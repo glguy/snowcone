@@ -72,7 +72,7 @@ function M.open(net, target, before, unpaced)
     -- what came before the message that opened it, or the latest; a flood
     -- of new senders gets a few such requests, not one each
     local now = clock.now()
-    if store.is_server(net, target) then
+    if store.is_server(net, target) then -- luacheck: ignore 542
         -- no history
     elseif unpaced then
         history.request(net, target, before and 'BEFORE' or 'LATEST', before)
