@@ -91,6 +91,7 @@ M.fold = store.fold
 M.name_matcher = store.name_matcher
 M.buffer = store.buffer
 M.is_channel = store.is_channel
+M.is_server = store.is_server
 M.settings = config.settings
 
 M.open = opening.open

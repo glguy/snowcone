@@ -34,8 +34,9 @@
 -- so and the view follows.
 --
 -- Status bar: ← when there is a previous buffer, to click back to it as
--- Meta-S goes; the buffer's name; click a channel's for its information,
--- a nick's for its WHOIS. Then the two who most recently started typing
+-- Meta-S goes; the buffer's name; click a channel's for its information
+-- (ui/details/channel.lua), a nick's for what we know of it
+-- (ui/details/nick.lua). Then the two who most recently started typing
 -- there (not those who paused), then up to four buffers with unseen
 -- messages, mentions first, and a count of the rest, which opens the jump
 -- list.
@@ -75,7 +76,6 @@ local message_text <const> = require 'hub.lib.message_text'
 local talk             <const> = require 'hub.ui.talk'
 local ui_keys    <const> = require 'hub.ui.keys'
 local N          <const> = require 'hub.lib.numerics'
-local queries    <const> = require 'hub.features.queries'
 local scrub      <const> = require 'hub.lib.scrub'
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
 local tty        <const> = require 'hub.runtime.tty'
@@ -516,12 +516,13 @@ return {
                 draw.red(win)
                 win:waddstr(prefix)
             end
-            if not irc or rec.phase ~= 'connected' then
+            local live = common.connected(net)
+            if not live then
                 draw.yellow(win)
-            elseif irc_model.is_channel_name(irc, target) then
-                if irc_model.get_channel(irc, target) then draw.green(win) else draw.red(win) end
-            elseif irc_model.has_monitor(irc) and irc_model.get_monitor(irc, target) then
-                local entry = irc_model.get_monitor(irc, target)
+            elseif irc_model.is_channel_name(live, target) then
+                if irc_model.get_channel(live, target) then draw.green(win) else draw.red(win) end
+            elseif irc_model.has_monitor(live) and irc_model.get_monitor(live, target) then
+                local entry = irc_model.get_monitor(live, target)
                 ---@cast entry -nil found by the condition above
                 if entry.user then
                     if entry.user.away then draw.magenta(win) else draw.green(win) end
@@ -539,17 +540,14 @@ return {
             if user and user.away then draw.italic(win) end
             win:waddstr(scrub(name))
             draw.normal(win)
-            -- a channel's name opens its information, a nick's its WHOIS
-            if irc then
-                local _, x2 = ncurses.getyx(win)
-                if irc_model.is_channel_name(irc, name) then
-                    ctx.add_click(tty_height - 1, x1, x2, function()
-                        chat.channel_info(net, name)
-                        control.open_detail('channel', net, {name = name})
-                    end)
-                else
-                    ctx.add_click(tty_height - 1, x1, x2, function() queries.whois(net, name) end)
-                end
+            -- a channel's name opens its information, a nick's what we
+            -- know of it (ui/details/nick.lua), connected or not; a
+            -- server's nothing
+            local _, x2 = ncurses.getyx(win)
+            if chat.is_channel(net, name) then
+                ctx.add_click(tty_height - 1, x1, x2, function() talk.show_channel(net, name) end)
+            elseif not chat.is_server(net, name) then
+                ctx.add_click(tty_height - 1, x1, x2, function() talk.show_nick(net, name) end)
             end
 
             local nicks = {}

@@ -21,6 +21,21 @@ local function click_status(text)
     HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, utf8.len(bar, 1, at) - 1, false)
 end
 
+-- Click the detail pane, as drawn now, on the first `label` in it, `past`
+-- columns into it (none when not given)
+local function click_detail(label, past)
+    local y = 0
+    for row in detail_text():gmatch '[^\n]*' do
+        local x = row:find(label, 1, true)
+        if x then
+            HUB.current.routes['ui.entry']('on_mouse', y, utf8.len(row, 1, x) - 1 + (past or 0), false)
+            return
+        end
+        y = y + 1
+    end
+    error('no ' .. label .. ' in ' .. detail_text())
+end
+
 T.case('the message detail shows its message in its buffer or the console', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
@@ -1000,24 +1015,193 @@ T.case('a WHOIS opens in the detail pane, and from its status line', function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
-T.case("a query's nick in the status bar opens its WHOIS", function()
+T.case("a query's nick in the status bar opens what we know of it", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':srv 005 me PREFIX=(ov)@+ :are supported'
+    c:recv ':me!u@h JOIN #ops'
+    c:recv ':srv 353 me = #ops :@me @alice'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :me alice'
+    c:recv '@account=acct :alice!a@h.example PRIVMSG me :hi'
+    c:recv ':srv 730 me :alice!a@h.example'
     c:take()
     talk.set_target('test', 'alice')
     control.set_view 'buffer'
-    HUB.current.routes['ui.draw']()
-    for x = 0, tty_width - 1 do
-        HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, x, false)
-        if #c.sent > 0 then break end
-    end
-    T.eq(c:take(), {'WHOIS alice'}, 'sent')
-    c:recv ':srv 311 me alice a h.example * :Alice A'
-    c:recv ':srv 318 me alice :End of /WHOIS list.'
+
+    click_status 'alice'
     local detail = control.detail()
-    T.eq({detail and detail.kind, detail and detail.data.nick}, {'whois', 'alice'}, 'shown')
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'nick', 'alice'}, 'shown')
+    T.eq(c:take(), {}, 'nothing asked of the server')
+    local text = detail_text()
+    T.ok(text:find('address: a@h.example  as of their last message', 1, true), text)
+    T.ok(text:find('presence: online', 1, true), 'online')
+    T.ok(text:find('account: acct  as of their last message', 1, true), 'account')
+    T.ok(text:find('channels: #chan @#ops', 1, true), 'shared channels, with its prefix')
+    T.ok(text:find('last: %d'), 'when it last spoke')
+    T.ok(not text:find('→buffer', 1, true), 'its buffer is on screen: no →buffer')
+    talk.set_target('test', '#chan')
+    click_detail '→buffer'
+    T.eq(talk.target 'test', 'alice', '→buffer shows it')
+
+    -- it follows the nick's renames
+    c:recv ':alice!a@h.example NICK alicia'
+    T.eq(control.detail().data.name, 'alicia', 'renamed')
+    T.ok(detail_text():find('nick alicia', 1, true), 'titled anew')
+    c:take()
+
+    -- [whois] asks the server
+    click_detail 'whois'
+    T.eq(c:take(), {'WHOIS alicia'}, 'sent')
+    c:recv ':srv 311 me alicia a h.example * :Alicia'
+    c:recv ':srv 318 me alicia :End of /WHOIS list.'
+    T.eq(control.detail().kind, 'whois', 'its reply shown')
+    control.back_detail()
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alicia'}, '← back to the nick')
+
+    -- close closes the buffer, keeping the pane
+    control.open_detail('nick', 'test', {name = 'alicia'})
+    click_detail 'close]'
+    T.eq(chat.buffer('test', 'alicia'), nil, 'closed')
+    T.ok(control.detail(), 'the pane stays')
     T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case("a query's nick that is gone still shows, offline", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':bob!b@h.example PRIVMSG me :bye'
+    c:recv ':srv 731 me :bob'
+    control.open_detail('nick', 'test', {name = 'bob'})
+    local text = detail_text()
+    T.ok(text:find('presence: offline', 1, true), text)
+    T.ok(text:find('address: b@h.example', 1, true), 'from its last message')
+    T.ok(text:find('channels: -', 1, true), 'none shared')
+    T.ok(text:find('[open|close]', 1, true), 'its buffer open or not')
+    T.ok(text:find('unseen: 1 message', 1, true), 'unseen')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('/nickinfo shows a nick, with or without a buffer, and [open|close] opens one', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :me carol'
+    c:take()
+
+    -- a nick with no buffer: what the channels say
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    cmdline.execute 'nickinfo carol'
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'nick', 'carol'}, 'shown')
+    local text = detail_text()
+    T.ok(text:find('nick carol', 1, true), 'titled')
+    T.ok(text:find('presence: online', 1, true) and text:find('channels: #chan', 1, true), text)
+    T.ok(text:find('address: -', 1, true), 'no message to take it from')
+    T.ok(text:find('[open|close]', 1, true), 'closed, to open')
+    T.ok(not text:find('→buffer', 1, true), 'no buffer to go to')
+
+    -- open opens it, as /talk does, without showing it
+    click_detail 'open|'
+    T.ok(chat.buffer('test', 'carol'), 'opened')
+    T.eq(c:take(), {'MONITOR + carol'}, 'monitored')
+    T.eq(talk.target 'test', '#chan', 'not shown')
+    click_detail '→buffer'
+    T.eq(talk.target 'test', 'carol', '→buffer shows it')
+
+    -- no argument: the shown buffer's nick; a channel is refused
+    control.close_detail()
+    cmdline.execute 'nickinfo'
+    T.eq(control.detail() and control.detail().data.name, 'carol', 'the shown nick')
+    control.close_detail()
+    talk.set_target('test', '#chan')
+    cmdline.execute 'nickinfo'
+    T.ok(T.log_lines 'error'[1]:find('not a nick: #chan', 1, true), 'not a channel')
+    T.eq(control.detail(), nil, 'nothing shown')
+end)
+
+T.case("a nick pane follows its nick's changes without a buffer, and in the pane's history", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :me carol'
+    control.open_detail('nick', 'test', {name = 'carol'})
+    T.eq(chat.buffer('test', 'carol'), nil, 'no buffer')
+    c:recv ':carol!c@h NICK caroline'
+    T.eq(control.detail().data.name, 'caroline', 'followed')
+
+    control.follow_detail('channel', 'test', {name = '#chan'})
+    T.eq(control.detail().kind, 'channel', 'its channel')
+    c:recv ':caroline!c@h NICK carla'
+    control.back_detail()
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'carla'}, 'followed in the history')
+end)
+
+T.case('a server buffer opens no nick pane, from the status bar or /nickinfo', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local cmdline = T.require 'hub.ui.cmdline'
+    c:recv ':irc.example.net NOTICE me :*** a server notice'
+    c:recv ':irc.example.net PRIVMSG me :from the server'
+    talk.set_target('test', 'irc.example.net')
+    control.set_view 'buffer'
+    click_status 'irc.example.net'
+    T.eq(control.detail(), nil, 'no pane from its name')
+    cmdline.execute 'nickinfo'
+    T.ok(T.log_lines 'error'[1]:find('not a nick: irc.example.net', 1, true), 'refused')
+end)
+
+T.case('offline, a channel to rejoin is joined, and part means not rejoining it', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    T.require 'hub.net.manager'.disconnect 'test'
+    c:finish()
+    T.ok(chat.joined('test', '#chan'), 'to be rejoined: joined')
+    control.open_detail('channel', 'test', {name = '#chan'})
+    -- the state it is in, lit
+    local function lit()
+        HUB.current.routes['ui.draw']()
+        local pad = detail_pad()
+        for y = 0, pad.y do
+            if fake_ncurses.row(pad, y):find('[join|part|close]', 1, true) then
+                return fake_ncurses.reversed(pad, y)
+            end
+        end
+    end
+    T.eq(lit(), {'join'}, 'join lit')
+    click_detail 'part|'
+    T.eq(lit(), {'part'}, 'part lit')
+    T.ok(not chat.joined('test', '#chan'), 'not to be rejoined')
+    T.ok(chat.buffer('test', '#chan'), 'its buffer kept')
+    click_detail 'join|'
+    T.ok(not chat.joined('test', '#chan'), 'join is disabled offline')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case("offline, a nick's pane takes its address from its own messages, not ours", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':alice!a@their.example PRIVMSG me :hi'
+    c:recv ':me!u@mine.example PRIVMSG alice :hello back'
+    T.require 'hub.net.manager'.disconnect 'test'
+    c:finish()
+    control.open_detail('nick', 'test', {name = 'alice'})
+    local text = detail_text()
+    T.ok(text:find('address: a@their.example', 1, true), text)
+    T.ok(text:find('presence: not connected', 1, true), text)
+    T.eq(HUB.state.nets.test.irc, nil, 'no connection')
+    click_detail 'whois'
+    T.eq(control.detail().kind, 'nick', 'whois is disabled offline')
 end)
 
 T.case('← in the status bar goes back to the previous buffer', function()
@@ -1064,6 +1248,10 @@ T.case('each event a detail kind names opens it, once, after a reload too', func
     bus.emit('chat.show_channel', {net = 'test', target = '#chan'})
     local detail = control.detail()
     T.eq({detail.kind, detail.net, detail.data}, {'channel', 'test', {name = '#chan'}}, 'chat.show_channel')
+    control.close_detail()
+    bus.emit('chat.show_nick', {net = 'test', target = 'alice'})
+    detail = control.detail()
+    T.eq({detail.kind, detail.net, detail.data}, {'nick', 'test', {name = 'alice'}}, 'chat.show_nick')
 end)
 
 T.case('an error from code logs one line that opens its traceback', function()
@@ -1655,14 +1843,16 @@ T.case('channel information: topic, modes, members and lists, live', function()
 
     -- [↻] asks for a list; its entries show newest first
     local fetched
-    for y = 0, tty_height - 2 do
-        for x = 0, 40 do
-            HUB.current.routes['ui.entry']('on_mouse', y, x, false)
+    -- each [↻] in turn, past the modes', which asks for MODE again
+    local y = 0
+    for row in detail_text():gmatch '[^\n]*' do
+        local x = row:find('[↻]', 1, true)
+        if x then
+            HUB.current.routes['ui.entry']('on_mouse', y, utf8.len(row, 1, x), false)
             local sent = c:take()
-            -- past the modes' [↻], which asks for MODE again
             if sent[1] and sent[1]:find '+' then fetched = sent[1] break end
         end
-        if fetched then break end
+        y = y + 1
     end
     T.eq(fetched, 'MODE #chan +e', 'the first list, excepts')
     c:recv ':srv 367 me #chan *!*@old.example op!o@h 1600000000'
@@ -1691,15 +1881,7 @@ T.case('channel information: topic, modes, members and lists, live', function()
     T.ok(text:find('bans: 2 entries [-]', 1, true), 'open')
 
     -- [x] removes an entry; the server's MODE takes it off the list
-    local y = 0
-    for row in detail_text():gmatch '[^\n]*' do
-        local x = row:find('[x] *!*@old.example', 1, true)
-        if x then
-            HUB.current.routes['ui.entry']('on_mouse', y, x, false)
-            break
-        end
-        y = y + 1
-    end
+    click_detail '[x] *!*@old.example'
     T.eq(c:take(), {'MODE #chan -b *!*@old.example'}, 'removed by [x]')
     c:recv ':op!o@h MODE #chan -b *!*@old.example'
     T.ok(not detail_text():find('old.example', 1, true), 'gone from the list')
@@ -1728,6 +1910,68 @@ T.case('channel information: topic, modes, members and lists, live', function()
     -- not a channel
     cmdline.execute 'chaninfo bob'
     T.ok(T.log_lines 'error'[1]:find 'not a channel: bob', 'refused')
+end)
+
+T.case("a channel's pane moves it between [join|part|close]", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    talk.set_target('test', '#other')
+    control.set_view 'buffer'
+
+    -- closed: close does nothing; part opens the buffer without joining
+    control.open_detail('channel', 'test', {name = '#new'})
+    T.ok(detail_text():find('[join|part|close]', 1, true), detail_text())
+    T.ok(not detail_text():find('→buffer', 1, true), 'no buffer to go to')
+    c:take()
+    click_detail 'close]'
+    T.eq(c:take(), {}, 'closed already')
+    click_detail 'part|'
+    T.ok(chat.buffer('test', '#new'), 'part: a buffer, not joined')
+    T.eq(c:take(), {}, 'no JOIN')
+    T.eq(talk.target 'test', '#other', 'not shown')
+    T.ok(detail_text():find('→buffer', 1, true), '→buffer to it')
+
+    -- parted: join joins
+    click_detail 'join|'
+    T.eq(c:take(), {'JOIN #new'}, 'joined')
+    c:recv ':me!u@h JOIN #new'
+    c:recv ':srv 366 me #new :End of /NAMES list.'
+    c:take()
+    click_detail 'join|'
+    T.eq(c:take(), {}, 'joined already')
+
+    -- joined: part keeps the buffer and isn't rejoined next time
+    click_detail 'part|'
+    T.eq(c:take(), {'PART #new'}, 'parted')
+    c:recv ':me!u@h PART #new'
+    T.ok(chat.buffer('test', '#new'), 'the buffer stays')
+    T.eq(HUB.state.nets.test.intent.channels, {}, 'not rejoined next time')
+
+    -- parted: close closes the buffer, keeping the pane
+    click_detail 'close]'
+    T.eq(chat.buffer('test', '#new'), nil, 'closed')
+    T.ok(control.detail(), 'the pane stays')
+
+    -- closed: join opens the buffer and joins, as /talk does
+    click_detail 'join|'
+    T.eq(c:take(), {'JOIN #new'}, 'joined from closed')
+    T.ok(chat.buffer('test', '#new'), 'with its buffer')
+    c:recv ':me!u@h JOIN #new'
+    c:recv ':srv 366 me #new :End of /NAMES list.'
+    c:take()
+
+    -- joined: close parts and closes
+    click_detail 'close]'
+    T.eq(c:take(), {'PART #new'}, 'parted')
+    T.eq(chat.buffer('test', '#new'), nil, 'and closed')
+
+    -- not connected: join is disabled
+    HUB.state.nets.test.irc = nil
+    click_detail 'join|'
+    T.eq({c:take(), chat.buffer('test', '#new')}, {{}}, 'nothing joined or opened')
+    T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
 T.case('a topic is not fetched, none, or set', function()
@@ -1794,7 +2038,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     T.eq(irc_model.get_channel(irc, '#ext'), nil, 'not joined')
     T.eq({control.detail().kind, control.detail().data.name}, {'channel', '#Ext'}, 'shown')
     local text = detail_text()
-    T.ok(text:find('status: not joined', 1, true), text)
+    T.ok(text:find('[join|part|close]', 1, true) and not text:find('status:', 1, true), text)
     T.ok(text:find('topic: not fetched [↻]', 1, true), 'nothing yet')
     T.ok(text:find('modes: not known', 1, true), 'nothing yet')
     T.ok(not text:find('members:', 1, true), 'no members')
@@ -1841,15 +2085,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     T.eq(c:take(), {}, 'no PART')
     T.eq(irc_model.known_channel(irc, '#ext'), nil, 'forgotten')
     T.ok(detail_text():find('Not in this channel', 1, true), 'the pane says so')
-    local y = 0
-    for row in detail_text():gmatch '[^\n]*' do
-        local x = row:find('[↻]', 1, true)
-        if x then
-            HUB.current.routes['ui.entry']('on_mouse', y, x, false)
-            break
-        end
-        y = y + 1
-    end
+    click_detail '[↻]'
     T.eq(c:take(), {'MODE #Ext', 'TOPIC #Ext'}, 'its button looks again')
     T.ok(chat.buffer('test', '#ext'), 'with a buffer again')
 

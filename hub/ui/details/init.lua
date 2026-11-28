@@ -2,7 +2,8 @@
 -- the pane's frame: its content scrolled to fit, over the rule.
 --
 -- A renderer is {kind, render(ctx, win), title(detail), modes(detail),
--- keypress(ctx, key), filter, wide}; ctx.vs is the detail record. One with
+-- keypress(ctx, key), filter, wide}; ctx.vs is the detail record. It may
+-- also have awaits and subscribe (see M.subscribe, under Events). One with
 -- `filter` set takes the filter (Ctrl-S, /filter) while it is shown, and
 -- reads it with control.filter(ctx.id), as a view does. A `wide` one draws
 -- rows that don't wrap, which Left and Right scroll; the rest wrap at the
@@ -46,6 +47,7 @@ for _, m in ipairs {
     require 'hub.ui.details.keys',
     require 'hub.ui.details.listing',
     require 'hub.ui.details.message',
+    require 'hub.ui.details.nick',
     require 'hub.ui.details.reply',
     require 'hub.ui.details.value',
     require 'hub.ui.details.who',
@@ -309,15 +311,26 @@ end
 
 -- Events =============================================================
 
---- Open each kind on the events it names.
+--- Open each kind on the events it names: following what the pane shows,
+--- for ← to come back to, when that kind awaits it (awaits(detail, kind,
+--- net, data), as the nick pane does the WHOIS it asked for). A kind with
+--- subscribe(sub) subscribes to more.
 ---@param sub {on: fun(topic: string, fn: fun(ev: table))}
 function M.subscribe(sub)
     for kind, m in pairs(M.kinds) do
         for topic, open in pairs(m.events or {}) do
             sub.on(topic, function(ev)
-                control.open_detail(kind, open(ev))
+                local net, data = open(ev)
+                local shown = control.detail()
+                local shown_kind = shown and M.kinds[shown.kind]
+                if shown_kind and shown_kind.awaits and shown_kind.awaits(shown, kind, net, data) then
+                    control.follow_detail(kind, net, data)
+                else
+                    control.open_detail(kind, net, data)
+                end
             end)
         end
+        if m.subscribe then m.subscribe(sub) end
     end
 end
 

@@ -3,7 +3,7 @@
 -- match) and raises an error for any other. Constants are distinct numbers,
 -- but for COLORS, which is 256; functions do nothing unless defined below.
 -- Windows track the cursor through wmove and waddstr, and keep their text,
--- and which of it was written in italics or underlined.
+-- and which of it was written in italics, underlined or in reverse video.
 --
 --   local fake = dofile 'fake_ncurses.lua'
 --   fake.install()    -- sets the ncurses, tty_width and tty_height globals
@@ -51,7 +51,8 @@ M.windows = {}
 -- a row moves the cursor to the start of the next at once, and on the
 -- last row it stays in the last column.
 local function new_window(kind, h, w)
-    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, text = {}, slanted = {}, lined = {}}
+    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, text = {}, slanted = {}, lined = {},
+        reversed = {}}
     table.insert(M.windows, win)
     local function put(self, c)
         if self.y >= self.h then return end
@@ -64,6 +65,9 @@ local function new_window(kind, h, w)
         local lined = self.lined[self.y] or {}
         self.lined[self.y] = lined
         lined[self.x + 1] = rawget(self, 'underline')
+        local reversed = self.reversed[self.y] or {}
+        self.reversed[self.y] = reversed
+        reversed[self.x + 1] = rawget(self, 'reverse')
         self.x = self.x + 1
         if self.x >= self.w then
             if self.y + 1 < self.h then
@@ -89,7 +93,7 @@ local function new_window(kind, h, w)
                 end
             end
         elseif name == 'werase' then
-            return function(self) self.y, self.x, self.text, self.slanted, self.lined = 0, 0, {}, {}, {} end
+            return function(self) self.y, self.x, self.text, self.slanted, self.lined, self.reversed = 0, 0, {}, {}, {}, {} end
         elseif name == 'wresize' then
             return function(self, rows, cols) self.h, self.w = rows, cols end
         elseif name == 'pnoutrefresh' then
@@ -138,9 +142,14 @@ function M.underlines(win, y)
     return runs_in(win, y, win.lined)
 end
 
--- Attribute changes, as far as italics and underline go; the window is
--- the last argument
-local tracked <const> = {italic = 'WA_ITALIC', underline = 'WA_UNDERLINE'}
+--- The runs of text in reverse video in row y of a window, in order.
+function M.reversed(win, y)
+    return runs_in(win, y, win.reversed)
+end
+
+-- Attribute changes, as far as italics, underline and reverse video go;
+-- the window is the last argument
+local tracked <const> = {italic = 'WA_ITALIC', underline = 'WA_UNDERLINE', reverse = 'WA_REVERSE'}
 local function set_attr(on)
     return function(attr, ...)
         local n = select('#', ...)

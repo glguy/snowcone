@@ -594,6 +594,20 @@ function M.new_member(user, modes)
     return {user = user, modes = modes or {}}
 end
 
+--- A member's highest prefix mode, by PREFIX order, and its rank: the
+--- prefix's place in PREFIX, past them all ('' for the prefix) for none.
+---@param irc hub.Irc
+---@param member hub.Member
+---@return string prefix
+---@return integer rank
+function M.member_prefix(irc, member)
+    for i = 1, #irc.prefixes do
+        local p = irc.prefixes:sub(i, i)
+        if member.modes[irc.prefix_to_mode[p]] then return p, i end
+    end
+    return '', #irc.prefixes + 1
+end
+
 ---@param irc hub.Irc
 ---@param channel hub.Channel
 ---@param nick string

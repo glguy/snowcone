@@ -76,8 +76,9 @@ end
 ---@param net string
 ---@param nick string
 ---@param remote boolean|nil
+---@return hub.Task task the task asking, whose id the reply carries (hub.Whois.task)
 function M.whois(net, nick, remote)
-    task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
+    return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
 end
 
 -- Tab on the options offers formats for what a WHO is mostly for:

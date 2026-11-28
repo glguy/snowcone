@@ -8,6 +8,10 @@
 -- each part is and no members; it lives as long as the channel's buffer,
 -- or the connection.
 --
+-- [join|part|close] shows whether we are in the channel and whether its
+-- buffer is open, and moves between them; →buffer, last, shows the buffer
+-- when it isn't on screen already.
+--
 -- A fetched list shows its count and folds its entries behind [+]; [x]
 -- removes an entry. The filter (Ctrl-S, /filter) shows only the members
 -- and list entries that match, folded or not.
@@ -16,12 +20,14 @@
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local chat      <const> = require 'hub.features.chat'
+local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
+local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
@@ -88,12 +94,7 @@ local function members(ctx, win, irc, channel, pattern)
     local ranked = {}
     local counts = {}
     for _, member in pairs(channel.members) do
-        local rank, prefix = #irc.prefixes + 1, ''
-        for mode in pairs(member.modes) do
-            local p = irc.mode_to_prefix[mode]
-            local i = p and irc.prefixes:find(p, 1, true)
-            if i and i < rank then rank, prefix = i, p end
-        end
+        local prefix, rank = irc_model.member_prefix(irc, member)
         counts[prefix] = (counts[prefix] or 0) + 1
         local nick = member.user.nick
         if not pattern or matching.safematch(nick, pattern) then
@@ -207,6 +208,43 @@ local function list_mode(ctx, win, channel, mode, pattern)
     end
 end
 
+-- The channel's state as one control, [join|part|close], the one it is
+-- in lit: joined, which while not connected means the next connection
+-- joins it; parted, with its buffer open; or closed, with none. Clicking
+-- another moves there: join joins (opening the buffer, as /talk does),
+-- part parts and keeps the buffer, or opens one without joining, and
+-- close closes it, parting, as /close does. Not connected, part and close
+-- only change what the next connection joins, and join is disabled. Then
+-- →buffer to the buffer when it isn't on screen.
+local function buttons(ctx, win, name)
+    local net = ctx.net
+    local chats = net and common.enabled(net, 'chat')
+    local joined = chats and chat.joined(net, name)
+    local buffer = chats and chat.buffer(net, name) or nil
+    local state = joined and 'join' or buffer and 'part' or 'close'
+    local moves = {
+        join = function() chat.talk(net, name) end,
+        part = function()
+            if joined then chat.part(net, name) else chat.open(net, name) end
+        end,
+        close = function() chat.close(net, buffer and buffer.name or name) end,
+    }
+    local segments = {}
+    for _, choice in ipairs {'join', 'part', 'close'} do
+        local here = choice == state
+        table.insert(segments, {
+            label = choice,
+            on = here,
+            -- the state it is in stays lit, joined offline too
+            disabled = not chats or (choice == 'join' and not here and not common.connected(net)),
+            action = function() if not here then moves[choice]() end end,
+        })
+    end
+    ctx.add_segments(win, segments)
+    talk.buffer_link(ctx, win, net, buffer)
+    win:waddstr '\n'
+end
+
 function M.render(ctx, win)
     local name = ctx.vs.data.name
     local rec = ctx.net and HUB.state.nets[ctx.net]
@@ -214,9 +252,10 @@ function M.render(ctx, win)
     local channel = irc and irc_model.known_channel(irc, name)
 
     heading(win, scrub(channel and channel.name or name))
+    buttons(ctx, win, channel and channel.name or name)
     if not channel then
         if irc then
-            win:waddstr 'Not in this channel: /talk to join it, or look without joining '
+            win:waddstr 'Not in this channel: look without joining '
             ctx.add_chip(win, '↻', function() chat.channel_info(ctx.net, name) end)
             win:waddstr '\n'
         else
@@ -227,11 +266,6 @@ function M.render(ctx, win)
     ---@cast irc -nil the channel came from it
     local pattern = control.filter(ctx.id)
     local joined = irc_model.get_channel(irc, name) ~= nil
-
-    if not joined then
-        label(win, 'status')
-        win:waddstr 'not joined\n'
-    end
 
     label(win, 'topic')
     if channel.topic == nil then

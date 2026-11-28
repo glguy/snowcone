@@ -1,6 +1,9 @@
 -- Talking: the buffer shown for each network, the STATUSMSG prefix its
--- lines go out with, and what of a line the server would relay.
+-- lines go out with, and what of a line the server would relay. Also
+-- what leads to a buffer or name from elsewhere: whether a buffer is on
+-- screen and →buffer to it, and showing a channel's or nick's pane.
 
+local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local control   <const> = require 'hub.ui.control'
 local dispatch  <const> = require 'hub.runtime.dispatch'
@@ -32,6 +35,55 @@ function M.names_here(net)
         if folded and irc_model.fold(irc, word) == folded then return true end
         return channel and irc_model.get_member(irc, channel, word) ~= nil or false
     end
+end
+
+--- Whether a network's buffer is on screen: the buffer view showing it,
+--- on the current network.
+---@param net string
+---@param name string
+---@return boolean
+function M.on_screen(net, name)
+    local target = M.target(net)
+    return HUB.state.ui.view == 'buffer' and control.current_net() == net
+        and target ~= nil and chat.fold(net, target) == chat.fold(net, name)
+end
+
+--- Show a channel's information in the detail pane, asking the server for
+--- what it lacks, as /chaninfo does. `follow` keeps what the pane showed,
+--- for its ← to come back to (control.follow_detail).
+---@param net string
+---@param name string
+---@param follow boolean|nil
+function M.show_channel(net, name, follow)
+    chat.channel_info(net, name)
+    local open = follow and control.follow_detail or control.open_detail
+    open('channel', net, {name = name})
+end
+
+--- Show what we know of a nick in the detail pane, as /nickinfo does;
+--- `follow` as for show_channel.
+---@param net string
+---@param name string
+---@param follow boolean|nil
+function M.show_nick(net, name, follow)
+    local open = follow and control.follow_detail or control.open_detail
+    open('nick', net, {name = name})
+end
+
+--- Draw →buffer at the cursor, showing a buffer as /talk does, unless it
+--- is on screen already; it comes and goes, so it goes last on its row,
+--- after two spaces.
+---@param ctx hub.ViewContext
+---@param win ncurses.Window
+---@param net string
+---@param buffer hub.ChatBuffer|nil
+function M.buffer_link(ctx, win, net, buffer)
+    if not buffer or M.on_screen(net, buffer.name) then return end
+    local name = buffer.name
+    win:waddstr '  '
+    ctx.add_button(win, '→buffer', function()
+        bus.emit('chat.focus', {net = net, target = name})
+    end, true)
 end
 
 --- Show a buffer of a network, remembering the one shown before.
