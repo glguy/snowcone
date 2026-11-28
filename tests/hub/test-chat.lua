@@ -1258,6 +1258,23 @@ T.case('a flood of new senders makes a few history requests, and CTCP requests a
     T.eq(chat.buffer('test', 'carol').mention, true, 'an action is')
 end)
 
+T.case('our own JOINs ask for history unpaced, as a bouncer joins all its channels at once', function()
+    local c = boot()
+    local channels = T.require 'hub.features.chat.opening'.history_burst + 5
+    for i = 1, channels do c:recv(':me!u@h JOIN #c' .. i) end
+    local requests = 0
+    for _, line in ipairs(c:take()) do
+        if line:match '^CHATHISTORY' then requests = requests + 1 end
+    end
+    T.eq(requests, channels, 'history for every channel')
+    for i = 1, 30 do c:recv(':spam' .. i .. '!s@h PRIVMSG me :hi') end
+    requests = 0
+    for _, line in ipairs(c:take()) do
+        if line:match '^CHATHISTORY' then requests = requests + 1 end
+    end
+    T.eq(requests, T.require 'hub.features.chat.opening'.history_burst, 'new senders are still paced')
+end)
+
 T.case('/msg opens the target\'s buffer', function()
     local c, chat = boot()
     T.command('msg carol hello')

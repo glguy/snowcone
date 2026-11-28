@@ -56,8 +56,10 @@ end
 ---@param net string
 ---@param target string
 ---@param before string|nil server time of the message that opened it
+---@param unpaced boolean|nil ask for its history without pacing, as for
+--- our own JOIN: a bouncer sends one for each of its channels at once
 ---@return hub.ChatBuffer
-function M.open(net, target, before)
+function M.open(net, target, before, unpaced)
     local C = store.get(net)
     local key = store.fold(net, target)
     local buffer = C.buffers[key]
@@ -70,8 +72,11 @@ function M.open(net, target, before)
     -- what came before the message that opened it, or the latest; a flood
     -- of new senders gets a few such requests, not one each
     local now = clock.now()
-    if not store.is_server(net, target)
-    and ratelimit.wait(C.history_bucket or now, now, M.history_burst, M.history_interval) == 0 then
+    if store.is_server(net, target) then
+        -- no history
+    elseif unpaced then
+        history.request(net, target, before and 'BEFORE' or 'LATEST', before)
+    elseif ratelimit.wait(C.history_bucket or now, now, M.history_burst, M.history_interval) == 0 then
         C.history_bucket = ratelimit.take(C.history_bucket or now, now, M.history_interval)
         history.request(net, target, before and 'BEFORE' or 'LATEST', before)
     end

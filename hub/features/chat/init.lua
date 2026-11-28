@@ -160,10 +160,13 @@ end
 -- Place a message in a buffer, opening it if need be, unless the hide
 -- rules discard it; false when they do. `matched`: its text matched
 -- mention settings, which marks the message itself; a private message
--- can be a mention without that, by being to us.
+-- can be a mention without that, by being to us. Our own JOIN asks for
+-- its channel's history unpaced.
 local function add(net, target, msg, mention, activity, matched)
     if hide.discards(net, target, msg) then return false end
-    local buffer = opening.open(net, target, msg.tags and msg.tags.time)
+    local irc = store.model(net)
+    local own_join = msg.command == 'JOIN' and irc ~= nil and irc_model.is_me(irc, msg.nick)
+    local buffer = opening.open(net, target, msg.tags and msg.tags.time, own_join)
     local id = buffers.msgid(msg)
     -- a message the buffer already has, from history or a bouncer
     if id and buffers.find(buffer, id) then return true end
