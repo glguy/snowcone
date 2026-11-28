@@ -8,7 +8,8 @@
 -- them only with soju.im/bouncer-networks-notify, which the section says
 -- when it isn't enabled.
 --
--- Long lists show their first row; click [+N more] for the rest. Caps put
+-- Long lists show their first row; click [+N more] for the rest, and a
+-- channel or monitored nick for its pane. Caps put
 -- the trouble first: red for wanted but not enabled, green for enabled,
 -- plain for offered but unused.
 
@@ -18,6 +19,7 @@ local fields <const> = require 'hub.ui.fields'
 local own_nick <const> = require 'hub.net.nick'
 local scrub  <const> = require 'hub.lib.scrub'
 local tablex <const> = require 'pl.tablex'
+local talk   <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
@@ -273,21 +275,25 @@ local function render_connection(ctx, win, rec, now)
     words(ctx, win, 'isupport', keyvals(irc.isupport))
 
     label(win, 'channels')
-    local names = {}
+    -- channels and nicks click for their panes
+    local names, raw = {}, {}
     for _, channel in tablex.sort(irc.channels) do
         table.insert(names, scrub(channel.name))
+        table.insert(raw, channel.name)
     end
-    words(ctx, win, 'channels', names)
+    words(ctx, win, 'channels', names, nil, function(i) return talk.opener(rec.id, raw[i]) end)
 
     if irc.monitor then
         label(win, 'monitor')
-        local list = {}
+        local list, nicks = {}, {}
         for k, v in tablex.sort(irc.monitor) do
-            table.insert(list, (v.user and '+' or '-') .. scrub(v.user and v.user.nick or k))
+            local nick = v.user and v.user.nick or k
+            table.insert(list, (v.user and '+' or '-') .. scrub(nick))
+            table.insert(nicks, nick)
         end
         words(ctx, win, 'monitor', list, function(w, text)
             if text:sub(1, 1) == '+' then draw.green(w) end
-        end)
+        end, function(i) return talk.opener(rec.id, nicks[i]) end)
     end
 
     label(win, 'tasks')

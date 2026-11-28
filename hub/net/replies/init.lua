@@ -21,4 +21,13 @@ end
 
 M.address = solanum.address
 
+--- Whether a field (its label and kind, as the fields lists give them)
+--- holds a name to show the pane of: a channel's, or a nick's.
+---@param label string
+---@param kind string|nil
+---@return boolean
+function M.names(label, kind)
+    return kind == 'chan' or label == 'nick'
+end
+
 return M

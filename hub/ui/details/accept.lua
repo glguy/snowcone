@@ -1,14 +1,15 @@
 -- The accept list (hub.AcceptList, features/queries/accept.lua) in the
 -- detail pane: the nicks as the server last sent them, with how long ago,
--- each with [x] to take it off. [↻] asks for the list again; taking a nick
--- off does too, and shows the list as it is then. The filter (Ctrl-S,
--- /filter) shows only the nicks that match.
+-- each with [x] to take it off, and clicked for its nick pane. [↻] asks
+-- for the list again; taking a nick off does too, and shows the list as
+-- it is then. The filter (Ctrl-S, /filter) shows only the nicks that
+-- match.
 
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
 local queries   <const> = require 'hub.features.queries'
-local scrub     <const> = require 'hub.lib.scrub'
+local talk      <const> = require 'hub.ui.talk'
 
 local M = {kind = 'accept', filter = true}
 
@@ -36,7 +37,9 @@ function M.render(ctx, win)
         if not pattern or matching.safematch(nick, pattern) then
             shown = shown + 1
             ctx.add_chip(win, 'x', function() queries.accept(ctx.net, {'-' .. nick}) end, 'danger')
-            win:waddstr(' ', scrub(nick), '\n')
+            win:waddstr ' '
+            talk.draw_name(ctx, win, ctx.net, nick)
+            win:waddstr '\n'
         end
     end
     if pattern then

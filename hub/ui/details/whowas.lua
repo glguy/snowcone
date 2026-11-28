@@ -1,6 +1,7 @@
 -- A WHOWAS reply (hub.Whowas, features/queries/whowas.lua) in the detail
--- pane: each past entry the server keeps, newest first. The filter
--- (Ctrl-S, /filter) shows only the entries with a field that matches.
+-- pane: each past entry the server keeps, newest first, its nick clicked
+-- for its nick pane. The filter (Ctrl-S, /filter) shows only the entries
+-- with a field that matches.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local control   <const> = require 'hub.ui.control'
@@ -8,6 +9,7 @@ local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
+local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
@@ -47,7 +49,10 @@ function M.render(ctx, win)
     for _, e in ipairs(w.entries) do
         if pattern and not matching.safematch(haystack(e), pattern) then goto continue end
         shown = shown + 1
-        heading(win, string.format('%s!%s@%s', scrub(e.nick), scrub(e.user or '?'), scrub(e.host or '?')))
+        -- the nick opens what we know of it; ← comes back here
+        local nick = scrub(e.nick)
+        heading(win, string.format('%s!%s@%s', nick, scrub(e.user or '?'), scrub(e.host or '?')),
+            talk.opener(ctx.net, e.nick, true), utf8.len(nick) or #nick)
 
         label(win, 'gecos')
         addircstr(win, e.gecos or '')

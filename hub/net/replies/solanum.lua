@@ -15,8 +15,8 @@
 --   reasons  a ban reason, and after a | the oper reason
 --   addr     an address, maybe in parentheses; 0 (hidden from us) and
 --            255.255.255.255 (hidden, or none) mean the server won't say
---   chan     a channel's name, which the listings' tables make a button
---            that talks there
+--   chan     a channel's name, which opens its pane where shown (and so
+--            does a field labeled nick)
 --
 -- The replies that take reading beyond their fields have a reader in
 -- M.readers (net/replies/read.lua): the auth block (RPL_STATSILINE), whose

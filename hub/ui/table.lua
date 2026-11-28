@@ -11,14 +11,15 @@
 -- Rows without a cell in the column come last either way.
 --
 -- A column is {header, text(row), key(row), paint(win, row), formatted,
--- optional}: text gives the cell's text, nil for none; paint, when there
--- is one, draws it in color at the same width. A formatted column's text
--- has IRC formatting, drawn as such. key gives what a cell sorts by,
--- for text that doesn't sort as what it means: a number (a duration), or
--- text in lowercase hex (lib/address_key.lua); without one, or for nil,
--- the cell's text sorts, its runs of digits as numbers. Ascending,
--- numbers come before text; descending reverses that, though rows
--- without a cell stay last either way. An optional column shows only
+-- optional, click(row, net)}: text gives the cell's text, nil for none;
+-- paint, when there is one, draws it in color at the same width; click
+-- gives what clicking the cell does on the network, or nil. A formatted
+-- column's text has IRC formatting, drawn as such. key gives what a cell
+-- sorts by, for text that doesn't sort as what it means: a number (a
+-- duration), or text in lowercase hex (lib/address_key.lua); without one,
+-- or for nil, the cell's text sorts, its runs of digits as numbers.
+-- Ascending, numbers come before text; descending reverses that, though
+-- rows without a cell stay last either way. An optional column shows only
 -- when some row has a cell in it. The last column shown isn't padded.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
@@ -210,12 +211,14 @@ function M.draw_header(win, layout, holder)
     draw.normal(win)
 end
 
---- Draw a row.
-function M.draw_row(win, layout, row)
+--- Draw a row, of a reply from `net` when its cells can be clicked.
+---@param net string|nil
+function M.draw_row(win, layout, row, net)
     for i, c in ipairs(layout) do
         local col = c.col
         local text = col.text(row)
         local used
+        local y, x1 = ncurses.getyx(win)
         if text == nil then
             draw.muted(win)
             win:waddstr '-'
@@ -231,6 +234,8 @@ function M.draw_row(win, layout, row)
                 win:waddstr(scrub(text))
             end
             used = width(shown(col, text))
+            local action = col.click and col.click(row, net)
+            if action then clicks.add(y, x1, x1 + used, action) end
         end
         if i < #layout then win:waddstr(string.rep(' ', c.width - used + 1)) end
     end

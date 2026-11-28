@@ -1,9 +1,12 @@
 -- A WHOIS reply (hub.Whois, features/queries/whois.lua) in the detail pane.
+-- Click its nick, or one of its channels, for that one's pane; ← comes
+-- back.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local scrub     <const> = require 'hub.lib.scrub'
+local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
@@ -20,6 +23,17 @@ function M.title(detail)
     return (detail.data.operspy and 'operspy whois ' or 'whois ') .. scrub(detail.data.nick)
 end
 
+-- A channel of the reply split into its prefixes (the network's PREFIX
+-- symbols, and ! for one only operspy shows) and its name
+local function prefixes(net, entry)
+    local rec = net and HUB.state.nets[net]
+    local irc = rec and rec.irc
+    local symbols = (irc and irc.prefixes or '@+') .. '!'
+    local at = 1
+    while at <= #entry and symbols:find(entry:sub(at, at), 1, true) do at = at + 1 end
+    return entry:sub(1, at - 1), entry:sub(at)
+end
+
 local function text(win, value)
     win:waddstr(value and scrub(tostring(value)) or '-')
 end
@@ -28,7 +42,10 @@ function M.render(ctx, win)
     ---@type hub.Whois
     local w = ctx.vs.data
 
-    heading(win, string.format('%s!%s@%s', scrub(w.nick), scrub(w.user or '?'), scrub(w.host or '?')))
+    -- the nick opens what we know of it; ← comes back here
+    local nick = scrub(w.nick)
+    heading(win, string.format('%s!%s@%s', nick, scrub(w.user or '?'), scrub(w.host or '?')),
+        talk.opener(ctx.net, w.nick, true), utf8.len(nick) or #nick)
 
     label(win, 'gecos')
     addircstr(win, w.gecos or '')
@@ -90,15 +107,22 @@ function M.render(ctx, win)
     win:waddstr '\n'
 
     label(win, 'channels')
-    local channels = {}
-    for i, channel in ipairs(w.channels) do channels[i] = scrub(channel) end
-    words(ctx, win, 'channels', channels, function(win_, name)
+    local net = ctx.net
+    local channels, split = {}, {}
+    for i, channel in ipairs(w.channels) do
+        channels[i] = scrub(channel)
+        split[i] = {prefixes(net, channel)}
+    end
+    words(ctx, win, 'channels', channels, function(win_, _, i)
         -- channels only operspy shows stand out, then operators and
         -- voiced users
-        local prefix = name:match '^[^#&]*'
+        local prefix = split[i][1]
         if w.operspy and prefix:find '^!' then draw.magenta(win_)
         elseif prefix:find '@' then draw.green(win_)
         elseif prefix ~= '' then draw.yellow(win_) end
+    end, function(i)
+        -- a channel opens its information; ← comes back here
+        return talk.opener(net, split[i][2], true)
     end)
 
     -- the last activity and the signon, each a time and how long before

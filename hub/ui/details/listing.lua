@@ -8,7 +8,7 @@
 -- (net/replies/solanum.lua or hybrid.lua), its values read for what they
 -- mean: times as dates, seconds and minutes as durations, ban types by
 -- name, a reason apart from its oper reason, an address the server won't
--- give as "-", a channel as a button that talks there. A reply the
+-- give as "-", a channel or nick as a name that opens its pane. A reply the
 -- network has a reader for (net/replies/read.lua: auth blocks, links,
 -- modules) has the columns of what the reader makes of it. A reply the
 -- network doesn't name the fields of is one column of text: its
@@ -24,10 +24,6 @@
 -- tables are sorted by until then (hub.ListingSort).
 
 local address_key <const> = require 'hub.lib.address_key'
-local bus     <const> = require 'hub.runtime.bus'
-local chat    <const> = require 'hub.features.chat'
-local clicks  <const> = require 'hub.ui.clicks'
-local common  <const> = require 'hub.features.common'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
 local ircd    <const> = require 'hub.net.ircd'
@@ -35,6 +31,7 @@ local read    <const> = require 'hub.net.replies.read'
 local replies <const> = require 'hub.net.replies'
 local scrub   <const> = require 'hub.lib.scrub'
 local tables  <const> = require 'hub.ui.table'
+local talk    <const> = require 'hub.ui.talk'
 
 local M = {kind = 'listing', filter = true, wide = true}
 
@@ -53,28 +50,25 @@ end
 
 -- A column whose cells are the i-th of a row's, sorted by the i-th of its
 -- keys when it has one
-local function column(i, header, formatted, optional, paint)
+local function column(i, header, formatted, optional, paint, click)
     return {header = header, text = function(cells) return cells[i] end,
         key = function(cells) return cells.keys and cells.keys[i] end,
-        formatted = formatted, optional = optional, paint = paint}
+        formatted = formatted, optional = optional, paint = paint, click = click}
 end
 
--- The i-th cell as a channel: on a network with chat, a button that
--- talks there, as /talk does
-local function channel_paint(net, i)
+-- The i-th cell as a channel, in green
+local function channel_paint(i)
     return function(win, cells)
-        local name = cells[i]
         draw.green(win)
-        if net and common.enabled(net, 'chat') then
-            clicks.button(win, scrub(name), function()
-                chat.talk(net, name)
-                bus.emit('chat.focus', {net = net, target = name})
-            end, true)
-        else
-            win:waddstr(scrub(name))
-        end
+        win:waddstr(scrub(cells[i]))
         draw.normal(win)
     end
+end
+
+-- The i-th cell as a name, a channel's or a nick's, that opens its pane;
+-- ← comes back here
+local function name_click(i)
+    return function(cells, net) return talk.opener(net, cells[i], true) end
 end
 
 local function nonempty(value)
@@ -107,7 +101,7 @@ end
 --- The columns of a reply with fields, and its cells.
 ---@return table[] columns
 ---@return fun(msg: hub.Message): table cells
-local function by_fields(net, meant, fields, relabel)
+local function by_fields(meant, fields, relabel)
     local columns = {}
     for _, spec in ipairs(fields) do
         local label, kind = spec:match '^(.-):(%a+)$'
@@ -116,7 +110,9 @@ local function by_fields(net, meant, fields, relabel)
             label = relabel and relabel[label] or label
             local formatted = kind == 'text' or kind == 'reasons'
             local i = #columns + 1
-            table.insert(columns, column(i, label, formatted, false, kind == 'chan' and channel_paint(net, i) or nil))
+            local named = replies.names(label, kind)
+            table.insert(columns, column(i, label, formatted, false, kind == 'chan' and channel_paint(i) or nil,
+                named and name_click(i) or nil))
             if kind == 'reasons' then
                 table.insert(columns, column(#columns + 1, 'oper reason', true, true))
             end
@@ -282,7 +278,7 @@ local function sections_of(net, holder, messages, relabel, lines, sort)
                 columns, cells = read_columns[reader]()
                 convert = function(m) return cells(reader(meant, m)) end
             elseif meant.fields[n] then
-                columns, convert = by_fields(net, meant, meant.fields[n], relabel)
+                columns, convert = by_fields(meant, meant.fields[n], relabel)
             else
                 columns, convert = plain(type(n) == 'number' and 2 or 1)
             end
@@ -367,7 +363,7 @@ function M.runs(ctx, opts)
                 draw.normal(win)
             end)
             run(1, function(win) tables.draw_header(win, layout, section) end)
-            run(#shown, function(win, j) tables.draw_row(win, layout, shown[j]) end, layout, section)
+            run(#shown, function(win, j) tables.draw_row(win, layout, shown[j], ctx.net) end, layout, section)
         end
     end
 

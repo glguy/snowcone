@@ -3,7 +3,8 @@
 -- shown in reverse video):
 --
 --   summary  what it means, for a command that has one; the pane opens
---            here when there is one
+--            here when there is one. The channels and nicks it names
+--            click for their panes, ← coming back
 --   message  as the server sent it: tags, source, our delivery and the
 --            server's receipt, command and arguments
 --   raw      that with its strings escaped
@@ -98,19 +99,53 @@ end
 -- Width of a summary's label column
 local summary_width <const> = 8
 
--- A line of a summary: its label, then each part {text, color}, the text
--- scrubbed already, separated by commas, wrapping under the first.
--- Nothing without a part.
+-- A line of a summary: its label, then each part {text, color, links =},
+-- the text scrubbed already, separated by commas, wrapping under the
+-- first. Each link {skip, cells, action} clicks `cells` cells after the
+-- part's first `skip`, when the part doesn't wrap before them. Nothing
+-- without a part.
 local function line(ctx, win, label, parts)
     if #parts == 0 then return end
     field(win, label, summary_width)
     for i, part in ipairs(parts) do
         if part[2] then part[2](win) end
+        local y1, x1 = ncurses.getyx(win)
+        if i > 1 then x1 = x1 + 1 end
         draw.wrap_text(win, (i > 1 and ' ' or '') .. part[1] .. (i < #parts and ',' or ''),
             ctx.cols, summary_width + 2)
+        local y2 = ncurses.getyx(win)
+        for _, link in ipairs(part.links or {}) do
+            -- the first part starts the value column, so what starts it
+            -- stays on its row however the rest wraps
+            if (i == 1 and link[1] == 0) or y1 == y2 then
+                ctx.add_click(y1, x1 + link[1], x1 + link[1] + link[2], link[3])
+            end
+        end
         draw.normal(win)
     end
     win:waddstr '\n'
+end
+
+local function cells(text)
+    return utf8.len(text) or #text
+end
+
+-- A part naming channels or nicks, each clicked for its pane (← comes
+-- back here): pieces are text between the names, and {name} for a name;
+-- a name that opens nothing (a server's) is only text
+local function named(net, pieces, color)
+    local text, links = '', {}
+    for _, piece in ipairs(pieces) do
+        if type(piece) == 'table' then
+            local shown = scrub(piece[1])
+            local open = talk.opener(net, piece[1], true)
+            if open then table.insert(links, {cells(text), cells(shown), open}) end
+            text = text .. shown
+        else
+            text = text .. piece
+        end
+    end
+    return {text, color, links = links}
 end
 
 -- Text with its formatting under a label, wrapping under its column
@@ -144,9 +179,12 @@ end
 
 -- Parts that say who set something and when, as far as we know: `time`
 -- in epoch seconds
-local function set_by(who, time)
+local function set_by(net, who, time)
     local parts = {}
-    if who then table.insert(parts, {'by ' .. scrub(who)}) end
+    if who then
+        local nick, rest = who:match '^([^!]*)(.*)$'
+        table.insert(parts, named(net, {'by ', {nick}, scrub(rest)}))
+    end
     if time then
         local ago = math.max(0, os.time() - time)
         table.insert(parts, {draw.date('%Y-%m-%d %H:%M', time) .. ', ' .. draw.duration(ago) .. ' ago'})
@@ -197,13 +235,13 @@ local function sender(ctx, win, msg)
     local from, identity, role = {}, {}, {}
     if ours then
         table.insert(from, {'us', draw.bold})
-        if irc and irc.nick then table.insert(from, {scrub(irc.nick)}) end
+        if irc and irc.nick then table.insert(from, named(ctx.net, {{irc.nick}})) end
     elseif msg.nick then
-        local nick = scrub(msg.nick)
+        local address = ''
         if msg.user or msg.host then
-            nick = nick .. ' ' .. scrub(msg.user or '?') .. '@' .. scrub(msg.host or '?')
+            address = ' ' .. scrub(msg.user or '?') .. '@' .. scrub(msg.host or '?')
         end
-        table.insert(from, {nick, draw.bold})
+        table.insert(from, named(ctx.net, {{msg.nick}, address}, draw.bold))
         local realhost = tag_value(tags, 'solanum.chat/realhost')
         if realhost then table.insert(from, {'real host ' .. scrub(realhost)}) end
 
@@ -266,14 +304,15 @@ local function chat_summary(ctx, win, msg)
     else
         kind = msg.command == 'NOTICE' and 'notice' or 'message'
     end
-    local sent = {{kind .. ' to ' .. scrub(target)}}
+    local net = ctx.net
+    local sent = {named(net, {kind .. ' to ', {target}})}
     if prefix then
         table.insert(sent, {scrub(prefix) .. ' and above only', draw.red})
     end
     if msg.context then
         local channel = tag_value(msg.tags, irc_model.channel_context_tag)
             or tag_value(msg.tags, '+draft/channel-context') or '?'
-        table.insert(sent, {'privately, in ' .. scrub(channel), draw.red})
+        table.insert(sent, named(net, {'privately, in ', {channel}}, draw.red))
     end
     line(ctx, win, 'sent', stamped(sent, msg))
     local parent = tag_value(msg.tags, '+reply')
@@ -304,7 +343,7 @@ end
 
 -- A topic change: the new topic and the one it replaced
 function summaries.TOPIC(ctx, win, msg)
-    line(ctx, win, 'changed', stamped({{'topic of ' .. scrub(msg[1] or '?')}}, msg))
+    line(ctx, win, 'changed', stamped({named(ctx.net, {'topic of ', {msg[1] or '?'}})}, msg))
 
     if msg[2] == '' then
         line(ctx, win, 'topic', {{'cleared', draw.yellow}})
@@ -314,22 +353,22 @@ function summaries.TOPIC(ctx, win, msg)
 
     local before = msg.topic_before or {}
     topic_line(ctx, win, 'before', before.topic)
-    line(ctx, win, 'was set', set_by(before.who, before.time))
+    line(ctx, win, 'was set', set_by(ctx.net, before.who, before.time))
 end
 
 -- Joining a channel: with extended-join, the realname too
 function summaries.JOIN(ctx, win, msg)
-    line(ctx, win, 'joined', stamped({{scrub(msg[1] or '?')}}, msg))
+    line(ctx, win, 'joined', stamped({named(ctx.net, {{msg[1] or '?'}})}, msg))
     reason(ctx, win, 'realname', msg[3])
 end
 
 function summaries.PART(ctx, win, msg)
-    line(ctx, win, 'left', stamped({{scrub(msg[1] or '?')}}, msg))
+    line(ctx, win, 'left', stamped({named(ctx.net, {{msg[1] or '?'}})}, msg))
     reason(ctx, win, 'reason', msg[2])
 end
 
 function summaries.KICK(ctx, win, msg)
-    line(ctx, win, 'kicked', stamped({{scrub(msg[2] or '?') .. ' from ' .. scrub(msg[1] or '?')}}, msg))
+    line(ctx, win, 'kicked', stamped({named(ctx.net, {{msg[2] or '?'}, ' from ', {msg[1] or '?'}})}, msg))
     reason(ctx, win, 'reason', msg[3])
 end
 
@@ -344,12 +383,12 @@ function summaries.QUIT(ctx, win, msg)
     line(ctx, win, 'quit', quit)
     reason(ctx, win, 'reason', msg[1])
     local channels = {}
-    for _, name in ipairs(msg.channels or {}) do table.insert(channels, {scrub(name)}) end
+    for _, name in ipairs(msg.channels or {}) do table.insert(channels, named(ctx.net, {{name}})) end
     line(ctx, win, 'left', channels)
 end
 
 function summaries.NICK(ctx, win, msg)
-    line(ctx, win, 'renamed', stamped({{'to ' .. scrub(msg[1] or '?'), draw.bold}}, msg))
+    line(ctx, win, 'renamed', stamped({named(ctx.net, {'to ', {msg[1] or '?'}}, draw.bold)}, msg))
 end
 
 function summaries.ACCOUNT(ctx, win, msg)
@@ -398,7 +437,7 @@ function summaries.MODE(ctx, win, msg)
     local target = msg[1] or '?'
     -- the network's model, for a channel's modes
     local chan_irc = irc and irc_model.is_channel_name(irc, target) and irc or nil
-    line(ctx, win, 'changed', stamped({{'modes of ' .. scrub(target)}}, msg))
+    line(ctx, win, 'changed', stamped({named(ctx.net, {'modes of ', {target}})}, msg))
 
     for i, change in ipairs(mode_changes(chan_irc, msg)) do
         local sign, flag, arg = change[1], change[2], change[3]
@@ -410,7 +449,15 @@ function summaries.MODE(ctx, win, msg)
         if sign == '+' then draw.green(win) else draw.red(win) end
         win:waddstr(sign, scrub(flag))
         draw.normal(win)
-        if arg then win:waddstr(' ', scrub(arg)) end
+        if arg then
+            win:waddstr ' '
+            -- a prefix mode's argument is a member's nick
+            if chan_irc and chan_irc.mode_to_prefix[flag] then
+                talk.draw_name(ctx, win, ctx.net, arg)
+            else
+                win:waddstr(scrub(arg))
+            end
+        end
         local name
         if chan_irc then
             local prefix = chan_irc.mode_to_prefix[flag]
@@ -459,7 +506,7 @@ local function reply_field(ctx, win, label, kind, value)
     if kind == 'text' then
         formatted(ctx, win, label, value)
     elseif kind == 'time' and n then
-        line(ctx, win, label, set_by(nil, n))
+        line(ctx, win, label, set_by(nil, nil, n))
     elseif kind == 'secs' and n then
         line(ctx, win, label, {{draw.duration(n)}})
     elseif kind == 'mins' and n then
@@ -474,6 +521,8 @@ local function reply_field(ctx, win, label, kind, value)
     elseif kind == 'addr' then
         local addr = replies.address(value)
         line(ctx, win, label, {{addr and scrub(addr) or '(hidden)'}})
+    elseif replies.names(label, kind) then
+        line(ctx, win, label, {named(ctx.net, {{value}})})
     else
         line(ctx, win, label, {{scrub(value)}})
     end

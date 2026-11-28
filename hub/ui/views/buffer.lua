@@ -544,11 +544,8 @@ return {
             -- know of it (ui/details/nick.lua), connected or not; a
             -- server's nothing
             local _, x2 = ncurses.getyx(win)
-            if chat.is_channel(net, name) then
-                ctx.add_click(tty_height - 1, x1, x2, function() talk.show_channel(net, name) end)
-            elseif not chat.is_server(net, name) then
-                ctx.add_click(tty_height - 1, x1, x2, function() talk.show_nick(net, name) end)
-            end
+            local open = talk.opener(net, name)
+            if open then ctx.add_click(tty_height - 1, x1, x2, open) end
 
             local nicks = {}
             for _, entry in ipairs(buffer and chat.typing(net, buffer) or {}) do

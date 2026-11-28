@@ -24,15 +24,23 @@ local function word_width(word)
     return width(word)
 end
 
---- Start a section, after a blank line unless it is the first.
-function M.heading(win, text)
+--- Start a section, after a blank line unless it is the first. With
+--- `action`, its first `cells` cells click to it (a nick before its
+--- user@host).
+---@param win ncurses.Window
+---@param text string
+---@param action fun()|nil
+---@param cells integer|nil
+function M.heading(win, text, action, cells)
     local y, x = ncurses.getyx(win)
     if y > 0 or x > 0 then
         win:waddstr '\n'
     end
     draw.green(win)
     draw.bold(win)
+    local row, at = ncurses.getyx(win)
     win:waddstr(text, '\n')
+    if action then clicks.add(row, at, at + (cells or utf8.len(text) or #text), action) end
     draw.normal(win)
 end
 
@@ -62,7 +70,9 @@ end
 ---@param color_of fun(win: ncurses.Window, text: string, i: integer)|nil sets
 --- the color, or other attributes, of the i-th word, or of both halves of a
 --- pair from its key
-function M.words(ctx, win, id, list, color_of)
+---@param action_of? fun(i: integer): (fun()|nil) what clicking the i-th
+--- word does, if anything
+function M.words(ctx, win, id, list, color_of, action_of)
     if #list == 0 then
         win:waddstr '-\n'
         return
@@ -94,6 +104,7 @@ function M.words(ctx, win, id, list, color_of)
             win:waddstr('\n', indent)
         end
         local text = type(word) == 'table' and word[1] or word
+        local y, x1 = ncurses.getyx(win)
         draw.normal(win)
         if color_of then color_of(win, text, i) end
         win:waddstr(text)
@@ -104,6 +115,10 @@ function M.words(ctx, win, id, list, color_of)
             if color_of then color_of(win, text, i) end
             win:waddstr(word[2])
         end
+        local action = action_of and action_of(i)
+        local y2, x2 = ncurses.getyx(win)
+        -- a word too wide for its row wraps inside itself: no click then
+        if action and y2 == y then ctx.add_click(y, x1, x2, action) end
         draw.normal(win)
         win:waddstr ' '
     end

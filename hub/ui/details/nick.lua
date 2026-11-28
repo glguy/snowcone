@@ -3,7 +3,8 @@
 -- that is gone too: its address and account from its newest message in
 -- its private buffer, whether it is online and away (MONITOR, and
 -- away-notify where it reaches), the channels we share with its prefix in
--- each, its typing, when it last spoke and what is unseen.
+-- each (click one for its information), its typing, when it last spoke
+-- and what is unseen.
 --
 -- [whois] asks the server for the rest, disabled while not connected;
 -- [open|close] shows whether its private buffer is open, lit, and opens
@@ -141,7 +142,8 @@ local function shared(ctx, win, irc, nick)
         local member = channel.members[nick_key]
         if member then
             local prefix = irc_model.member_prefix(irc, member)
-            table.insert(list, {key = irc_model.fold(irc, channel.name), text = prefix .. scrub(channel.name)})
+            table.insert(list, {key = irc_model.fold(irc, channel.name), text = prefix .. scrub(channel.name),
+                                name = channel.name})
         end
     end
     table.sort(list, function(a, b) return a.key < b.key end)
@@ -150,6 +152,9 @@ local function shared(ctx, win, irc, nick)
     label(win, 'channels')
     words(ctx, win, 'channels', texts, function(w, text)
         if irc.prefix_to_mode[text:sub(1, 1)] then draw.yellow(w) end
+    end, function(i)
+        -- a channel opens its information; ← comes back
+        return talk.opener(ctx.net, list[i].name, true)
     end)
 end
 

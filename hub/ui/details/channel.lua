@@ -1,8 +1,9 @@
 -- A channel's information in the detail pane, read live from the model
 -- (net/irc.lua): topic and who set it, creation time, modes, our own
 -- prefix modes (op, voice, ...), members by rank (in italics when known to
--- be away), and the list modes (bans, quiets, ...). [↻] asks the server
--- for a list, or for the topic or modes, again or for the first time.
+-- be away; click one for its nick pane, ui/details/nick.lua), and the
+-- list modes (bans, quiets, ...). [↻] asks the server for a list, or for
+-- the topic or modes, again or for the first time.
 --
 -- A channel we aren't in shows its snapshot (net/irc.lua), with how old
 -- each part is and no members; it lives as long as the channel's buffer,
@@ -63,7 +64,7 @@ end
 local prefix_names <const> = {q = 'owner', a = 'admin', o = 'op', h = 'halfop', v = 'voice'}
 
 -- Our nick with its prefixes, colored as in the nick list, and what they are
-local function ours(win, irc, channel)
+local function ours(ctx, win, irc, channel)
     local member = irc.nick and irc_model.get_member(irc, channel, irc.nick)
     if not member then return end
     local prefixes, names = '', {}
@@ -82,7 +83,7 @@ local function ours(win, irc, channel)
         draw.yellow(win)
     end
     if member.user.away then draw.italic(win) end
-    win:waddstr(prefixes, scrub(member.user.nick))
+    talk.draw_name(ctx, win, ctx.net, member.user.nick, prefixes .. scrub(member.user.nick))
     draw.normal(win)
     key(win, 'as')
     win:waddstr(#names > 0 and table.concat(names, ', ') or 'member')
@@ -100,7 +101,7 @@ local function members(ctx, win, irc, channel, pattern)
         if not pattern or matching.safematch(nick, pattern) then
             table.insert(ranked, {
                 rank = rank, text = prefix .. nick, nick = irc_model.fold(irc, nick),
-                away = member.user.away and true or false,
+                name = nick, away = member.user.away and true or false,
             })
         end
     end
@@ -131,6 +132,9 @@ local function members(ctx, win, irc, channel, pattern)
             if p == irc.prefixes:sub(1, 1) then draw.green(w) else draw.yellow(w) end
         end
         if ranked[i].away then draw.italic(w) end
+    end, function(i)
+        -- a nick opens what we know of it; ← comes back here
+        return talk.opener(ctx.net, ranked[i].name, true)
     end)
 end
 
@@ -198,7 +202,7 @@ local function list_mode(ctx, win, channel, mode, pattern)
         draw.normal(win)
         if entry.who then
             key(win, 'by')
-            win:waddstr(scrub(nick_of(entry.who)))
+            talk.draw_name(ctx, win, ctx.net, nick_of(entry.who))
         end
         if entry.ts then
             key(win, 'on')
@@ -281,7 +285,7 @@ function M.render(ctx, win)
     win:waddstr '\n'
     if channel.topic_who then
         label(win, 'set by')
-        win:waddstr(scrub(nick_of(channel.topic_who)))
+        talk.draw_name(ctx, win, ctx.net, nick_of(channel.topic_who))
         if channel.topic_time then
             key(win, 'on')
             when(win, channel.topic_time)
@@ -334,7 +338,7 @@ function M.render(ctx, win)
     win:waddstr '\n'
 
     if joined then
-        ours(win, irc, channel)
+        ours(ctx, win, irc, channel)
         members(ctx, win, irc, channel, pattern)
     end
 

@@ -4,14 +4,16 @@
 -- their colors, the address with its organization, the idle time as a
 -- duration, and "-" for a field the server left empty (ui/table.lua,
 -- which keeps its layout on the hub.Who). The table is wide, for Left and
--- Right; click a column's header to sort by it; the filter (Ctrl-S,
--- /filter) shows only the users with a field that matches.
+-- Right; click a column's header to sort by it, a nick or channel for its
+-- pane; the filter (Ctrl-S, /filter) shows only the users with a field
+-- that matches.
 
 local address_key <const> = require 'hub.lib.address_key'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
 local scrub   <const> = require 'hub.lib.scrub'
 local tables  <const> = require 'hub.ui.table'
+local talk    <const> = require 'hub.ui.talk'
 
 local M = {kind = 'who', filter = true, wide = true}
 
@@ -76,9 +78,11 @@ local columns <const> = {
             if r.oper then draw.bold(win) end
             win:waddstr(scrub(r.nick))
             draw.normal(win)
-        end},
+        end,
+        click = function(r, net) return talk.opener(net, r.nick, true) end},
     {letter = 'f', header = 'status', text = function(r) return r.status end, paint = paint_status},
-    {letter = 'c', header = 'channel', text = function(r) return r.channel end},
+    {letter = 'c', header = 'channel', text = function(r) return r.channel end,
+        click = function(r, net) return talk.opener(net, r.channel, true) end},
     {letter = 'u', header = 'user', text = function(r) return r.user end},
     {letter = 'h', header = 'host', text = function(r) return r.host end},
     {letter = 'i', header = 'ip', text = function(r) return r.ip end,
@@ -129,7 +133,7 @@ function M.rows(ctx)
         if i == 1 then
             tables.draw_header(win, layout, w)
         elseif i <= 1 + #shown then
-            tables.draw_row(win, layout, shown[i - 1])
+            tables.draw_row(win, layout, shown[i - 1], ctx.net)
         elseif i == 2 and #shown == 0 then
             draw.yellow(win)
             win:waddstr(#w.rows == 0 and 'no users' or 'no user matches')

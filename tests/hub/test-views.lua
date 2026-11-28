@@ -929,6 +929,26 @@ T.case('a connecting network shows its step in /session and /networks', function
     end
 end)
 
+T.case('/session opens the pane of a channel clicked', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':me!u@h JOIN #chan'
+    control.set_view 'session'
+    HUB.current.routes['ui.draw']()
+    local rows = rows_of(document_pad())
+    for y = 0, #rows do
+        local x = rows[y]:find('channels: #chan', 1, true)
+        if x then
+            HUB.current.routes['ui.entry']('on_mouse', y, utf8.len(rows[y], 1, x) + #'channels: ', false)
+            break
+        end
+    end
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'channel', '#chan'}, 'a channel')
+    T.eq(control.can_go_back(), false, 'opened afresh, from a view')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case("/session lists a bouncer's networks, the one this connection is bound to, and why there are none", function()
     local c = boot()
     local control = T.require 'hub.ui.control'

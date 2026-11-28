@@ -1,13 +1,16 @@
 -- Talking: the buffer shown for each network, the STATUSMSG prefix its
 -- lines go out with, and what of a line the server would relay. Also
 -- what leads to a buffer or name from elsewhere: whether a buffer is on
--- screen and →buffer to it, and showing a channel's or nick's pane.
+-- screen and →buffer to it, showing a channel's or nick's pane, and what
+-- clicking a name does (opener, draw_name).
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
+local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local irc_model <const> = require 'hub.net.irc'
+local scrub     <const> = require 'hub.lib.scrub'
 
 local M = {}
 
@@ -68,6 +71,41 @@ end
 function M.show_nick(net, name, follow)
     local open = follow and control.follow_detail or control.open_detail
     open('nick', net, {name = name})
+end
+
+--- What clicking a name does: a channel's opens its information, a
+--- nick's what we know of it, following what the pane showed when
+--- `follow`; nil for a server's, or for no name ('', '*' or '?'), or
+--- without chat.
+---@param net string|nil
+---@param name string|nil
+---@param follow boolean|nil
+---@return fun()|nil
+function M.opener(net, name, follow)
+    if not (net and name and common.enabled(net, 'chat')) then return nil end
+    if name == '' or name == '*' or name == '?' then return nil end
+    if chat.is_channel(net, name) then
+        return function() M.show_channel(net, name, follow) end
+    elseif not chat.is_server(net, name) then
+        return function() M.show_nick(net, name, follow) end
+    end
+end
+
+--- Draw a name at the cursor, scrubbed, clicked for its pane (opener,
+--- following what the pane showed) when it is a channel's or a nick's.
+---@param ctx hub.ViewContext
+---@param win ncurses.Window
+---@param net string|nil
+---@param name string
+---@param shown string|nil what to draw in its place (with a prefix)
+function M.draw_name(ctx, win, net, name, shown)
+    local open = M.opener(net, name, true)
+    local _, x1 = ncurses.getyx(win)
+    win:waddstr(shown or scrub(name))
+    if open then
+        local y, x2 = ncurses.getyx(win)
+        ctx.add_click(y, x1, x2, open)
+    end
 end
 
 --- Draw →buffer at the cursor, showing a buffer as /talk does, unless it

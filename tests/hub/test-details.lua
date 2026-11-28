@@ -85,6 +85,77 @@ T.case('the message detail shows its message in its buffer or the console', func
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case("a message summary's sender nick and channel open their panes, with ← back", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv '@msgid=m1 :alice!a@h.example PRIVMSG #chan :hello'
+    local msg = chat.find(chat.buffer('test', '#chan'), 'm1')
+    control.open_detail('message', 'test', msg)
+    -- the address after the nick isn't the nick's
+    click_detail('from: alice', #'from: alice ')
+    T.eq(control.detail().kind, 'message', 'its address is not clickable')
+    click_detail('from: alice', #'from: ')
+    local detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'nick', 'alice'}, 'the nick pane')
+    control.back_detail()
+    T.eq(control.detail().data, msg, 'back to the message')
+
+    -- the channel it was sent to opens its information
+    click_detail 'message to #chan'
+    T.eq(control.detail().kind, 'message', '"message to" is not clickable')
+    click_detail('message to #chan', #'message to ')
+    detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'channel', '#chan'}, 'the channel pane')
+    control.back_detail()
+    T.eq(control.detail().data, msg, 'back again')
+
+    -- a private message's target, a nick, opens its nick pane
+    c:recv '@msgid=m2 :alice!a@h.example PRIVMSG me :psst'
+    local private = chat.find(chat.buffer('test', 'alice'), 'm2')
+    control.open_detail('message', 'test', private)
+    click_detail('message to me', #'message to ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'me'}, 'the nick pane')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case("summaries name channels and nicks to click: KICK, MODE's members, JOIN, topic setters", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':srv 005 me PREFIX=(ov)@+ CHANMODES=b,k,l,imnt :are supported'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :@me bob carol'
+    c:recv '@msgid=k :op!o@h KICK #chan bob :bye'
+    c:recv '@msgid=m :op!o@h MODE #chan +ob carol *!*@x'
+    local buffer = chat.buffer('test', '#chan')
+    local function opens(msgid, label, past)
+        control.open_detail('message', 'test', chat.find(buffer, msgid))
+        click_detail(label, past)
+        local detail = control.detail()
+        local got = {detail.kind, detail.data.name}
+        control.close_detail()
+        return got
+    end
+    T.eq(opens('k', 'bob from #chan'), {'nick', 'bob'}, 'the kicked nick')
+    T.eq(opens('k', 'bob from #chan', #'bob from '), {'channel', '#chan'}, 'its channel')
+    T.eq(opens('m', 'modes of #chan', #'modes of '), {'channel', '#chan'}, 'the channel whose modes')
+    T.eq(opens('m', '+o carol', #'+o '), {'nick', 'carol'}, 'a prefix mode names a member')
+    T.eq(opens('m', '+b *!*@x', #'+b '), {'message', nil}, 'a ban mask is no name')
+
+    -- the channel pane's topic setter and our own row
+    c:recv ':srv 332 me #chan :topic'
+    c:recv ':srv 333 me #chan dave!d@h 1700000000'
+    control.open_detail('channel', 'test', {name = '#chan'})
+    click_detail('set by: dave', #'set by: ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'dave'}, 'who set the topic')
+    control.back_detail()
+    click_detail('you: @me', #'you: ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'me'}, 'ourselves')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('the message detail reads OFTC hybrid replies and notices', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
@@ -530,7 +601,11 @@ T.case('a WHOWAS opens in the detail pane', function()
     c:recv ':srv 369 me old :End of WHOWAS'
     local detail = control.detail()
     T.eq({detail.kind, detail.net, #detail.data.entries}, {'whowas', 'test', 2}, 'shown')
-    HUB.current.routes['ui.draw']()
+    click_detail 'old!u2'
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'old'}, 'its nick opens its pane')
+    control.back_detail()
+    click_detail('old!u2', #'old')
+    T.eq(control.detail().kind, 'whowas', 'its address does not')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
@@ -552,6 +627,16 @@ T.case('a WHO opens in the detail pane as a table', function()
     T.ok(text:find('alice H@     #chan   ~a   -  0    -    acct    Alice A', 1, true), 'none and 0 idle are -')
     T.ok(text:find('bob   GB     #chan   b    -  1    5m   -       Bob', 1, true), 'idle as a duration')
     T.ok(text:find('who #chan %tcuinfdlar,7 (2 users)', 1, true), 'the title')
+
+    -- a nick or channel cell opens its pane; ← comes back
+    click_detail 'bob   GB'
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'bob'}, 'a nick')
+    control.back_detail()
+    click_detail('bob   GB     #chan', #'bob   GB     ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'channel', '#chan'}, 'a channel')
+    control.back_detail()
+    click_detail('bob   GB', #'bob   ')
+    T.eq(control.detail().kind, 'who', 'a status is no name')
 
     control.set_filter('detail', 'Bob')
     text = detail_text()
@@ -609,6 +694,9 @@ T.case('the accept list shows a nick a row, each with [x] to take it off', funct
     local text = detail_text()
     T.ok(text:find('2 nicks, as of', 1, true), 'how many, and how old')
     T.ok(text:find('%[x%] alice') and text:find('%[x%] bob'), 'each with [x]')
+    click_detail('[x] alice', #'[x] ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alice'}, 'a nick opens its pane')
+    control.back_detail()
 
     control.set_filter('detail', 'al')
     text = detail_text()
@@ -1001,6 +1089,16 @@ T.case('a WHOIS opens in the detail pane, and from its status line', function()
     T.eq(detail.data.channels, {'@#ops', '+#chan', '#lobby'}, 'channels')
     HUB.current.routes['ui.draw']()
 
+    -- its nick opens its pane, and a channel, past its prefix, its
+    -- information; ← comes back
+    click_detail 'alice!a@h.example'
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alice'}, 'its nick')
+    control.back_detail()
+    click_detail '+#chan'
+    T.eq({control.detail().kind, control.detail().data.name}, {'channel', '#chan'}, 'its channel')
+    control.back_detail()
+    T.eq(control.detail().kind, 'whois', 'back to the whois')
+
     -- the status line opens it again
     control.close_detail()
     control.set_view 'status'
@@ -1137,7 +1235,7 @@ T.case("a nick pane follows its nick's changes without a buffer, and in the pane
     c:recv ':carol!c@h NICK caroline'
     T.eq(control.detail().data.name, 'caroline', 'followed')
 
-    control.follow_detail('channel', 'test', {name = '#chan'})
+    click_detail '#chan'
     T.eq(control.detail().kind, 'channel', 'its channel')
     c:recv ':caroline!c@h NICK carla'
     control.back_detail()
@@ -1974,6 +2072,33 @@ T.case("a channel's pane moves it between [join|part|close]", function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case("a channel's members open their nick pane, and a nick's channels theirs, with ← back", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':srv 005 me PREFIX=(ov)@+ :are supported'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :@me +carol'
+    c:recv ':me!u@h JOIN #other'
+    c:recv ':srv 353 me = #other :me carol'
+    c:take()
+
+    control.open_detail('channel', 'test', {name = '#chan'})
+    click_detail '+carol'
+    local detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'nick', 'carol'}, 'a member opens its nick')
+    T.ok(control.can_go_back(), 'with ← back')
+    T.ok(detail_text():find('channels: +#chan #other', 1, true), detail_text())
+
+    click_detail '#other'
+    detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'channel', '#other'}, 'a channel opens its information')
+    control.back_detail()
+    control.back_detail()
+    detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'channel', '#chan'}, 'back where it started')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('a topic is not fetched, none, or set', function()
     local c = boot()
     local cmdline = T.require 'hub.ui.cmdline'
@@ -2103,7 +2228,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     T.eq(irc_model.known_channel(irc, '#ext'), nil, 'parted')
 end)
 
-T.case('a LIST shows its channels biggest first, and a click on one talks there', function()
+T.case('a LIST shows its channels biggest first, and a click on one opens its information', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local cmdline = T.require 'hub.ui.cmdline'
@@ -2137,8 +2262,11 @@ T.case('a LIST shows its channels biggest first, and a click on one talks there'
             break
         end
     end
-    T.eq({HUB.state.ui.view, talk.target 'test'}, {'buffer', '#lobby'}, 'its buffer is shown')
-    T.eq(c:take(), {'JOIN #lobby'}, 'and joined')
+    local detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'channel', '#lobby'}, 'its information')
+    T.ok(control.can_go_back(), 'with ← back to the list')
+    T.ok(talk.target 'test' ~= '#lobby', 'not shown')
+    T.ok(not table.concat(c:take(), ' '):find('JOIN', 1, true), 'nor joined')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

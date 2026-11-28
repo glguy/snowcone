@@ -142,7 +142,7 @@ Some things to know:
 - The status bar's yellow tags say what alters the view from its default:
   its modes, scroll position and filter.
 - The detail pane at the top shows one thing in full: click a log line
-  marked ▸, a message in a buffer or the console, or a channel name, or
+  marked ▸, a message in a buffer or the console, or a channel or nick name, or
   use `/who`, `/whois`, `/whowas`, `/stats`, `/trace`, `/etrace`,
   `/masktrace`, `/chantrace`, `/motd`, `/info`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/modlist`, `/accept`, `/chaninfo`, `/nickinfo`, `/quote` or `/eval`. It is as tall as its
   content, up to half the screen. The band under it has ✕ to close it
