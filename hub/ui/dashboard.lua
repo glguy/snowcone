@@ -115,10 +115,9 @@ function M.action_bar(ctx, win, y)
     end)
     ctx.chip_gap(win)
 
-    if vs.filter then
-        ctx.add_chip(win, 'CLEAR FILTER', function() vs.filter = nil end, 'accent')
-        ctx.chip_gap(win)
-    end
+    -- disabled while there is no filter to clear
+    ctx.add_chip(win, 'CLEAR FILTER', function() vs.filter = nil end, vs.filter and 'accent' or 'disabled')
+    ctx.chip_gap(win)
 
     draw.cyan(win)
     ctx.add_chip(win, settings.duration, function(shifted)

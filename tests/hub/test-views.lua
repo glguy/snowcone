@@ -801,6 +801,15 @@ T.case('chips and segments: padded when modern, capped when rounded, bracketed w
     T.eq(drawn({separators = 'rounded'}, pair), cap_l .. 'x' .. cap_r .. cap_l .. 'y' .. cap_r,
         'rounded: the caps part them')
     T.eq(drawn({theme = 'classic', separators = 'rounded'}, pair), '[x] [y]', 'classic: a space, rounded or not')
+
+    -- a disabled chip takes its place but no click
+    local pressed = false
+    local function disabled(win) clicks.chip(win, 'x', function() pressed = true end, 'disabled') end
+    T.eq(drawn({}, disabled), ' x ', 'modern: in its place')
+    T.eq(clicks.hit(0, 1, false), false, 'no click')
+    T.eq(drawn({theme = 'classic'}, disabled), '[x]', 'classic: in brackets')
+    T.eq(clicks.hit(0, 1, false), false, 'no click there either')
+    T.eq(pressed, false, 'never pressed')
 end)
 
 T.case('IRC colors on a band of color keep the band, and stay readable on it', function()
@@ -1065,6 +1074,30 @@ local function main_rows()
     end
     error 'no main pad'
 end
+
+T.case('CLEAR FILTER keeps its place in the action bar, disabled with no filter', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local clicks = T.require 'hub.ui.clicks'
+    control.set_view 'cliconn'
+    local vs = control.view_state 'cliconn'
+    -- where it is drawn, and whether a click there hits anything
+    local function find()
+        for y, row in pairs(main_rows()) do
+            local x = row:find('CLEAR FILTER', 1, true)
+            if x then return y, utf8.len(row, 1, x) end
+        end
+        error 'no CLEAR FILTER'
+    end
+    local y1, x1 = find()
+    T.eq(clicks.hit(y1, x1, false), false, 'disabled: no click')
+    vs.filter = 'x'
+    local y2, x2 = find()
+    T.eq({y2, x2}, {y1, x1}, 'in the same place')
+    T.eq(clicks.hit(y2, x2, false), true, 'enabled')
+    T.eq(vs.filter, nil, 'cleared by the click')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
 
 local function on_main(text)
     for _, row in pairs(main_rows()) do

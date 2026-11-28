@@ -87,7 +87,7 @@ function M.button(win, text, action, plain)
     M.add(y1, x1, x2, action)
 end
 
----@alias hub.ChipRole 'neutral'|'accent'|'ok'|'warn'|'danger'
+---@alias hub.ChipRole 'neutral'|'accent'|'ok'|'warn'|'danger'|'disabled'
 
 --- Draw `text` at the cursor in colors and attributes, then put back the
 --- ones the window had.
@@ -110,7 +110,9 @@ end
 --- given), and make it clickable: on the modern theme the label padded on
 --- a color of its role, or between caps with glyphs that have them; on
 --- the classic, in brackets in reverse video, in the role's color but for
---- neutral, which keeps the color set.
+--- neutral, which keeps the color set. A disabled chip, for an action that
+--- can't be done now, is drawn in its place, muted (in brackets without
+--- reverse video on the classic theme), and doesn't take a click.
 ---@param win ncurses.Window
 ---@param label string
 ---@param action fun(shifted: boolean|nil)
@@ -131,12 +133,17 @@ function M.chip(win, label, action, role)
         end
     else
         local attrs, pair = ncurses.attrget(win)
-        local color = theme.classic_chip[role]
-        if color then draw[color](win) end
-        draw.reversevideo(win)
+        if role == 'disabled' then
+            draw.muted(win)
+        else
+            local color = theme.classic_chip[role]
+            if color then draw[color](win) end
+            draw.reversevideo(win)
+        end
         win:waddstr('[', label, ']')
         ncurses.attrset(attrs, pair, win)
     end
+    if role == 'disabled' then return end
     local _, x2 = ncurses.getyx(win)
     M.add(y1, x1, x2, action)
 end
@@ -157,15 +164,16 @@ end
 --- Draw choices of one setting at the cursor as one control, a segment
 --- each, clickable, the one `on` lit: on the modern theme, adjacent chips,
 --- the lit one in the accent color; on the classic, [a|b|c] with the lit
---- one in reverse video.
+--- one in reverse video. A `disabled` segment is drawn muted, unlit, and
+--- takes no click.
 ---@param win ncurses.Window
----@param segments {label: string, action: fun(shifted: boolean|nil), on: boolean|nil}[]
+---@param segments {label: string, action: fun(shifted: boolean|nil), on: boolean|nil, disabled: boolean|nil}[]
 function M.segments(win, segments)
     local glyphs = theme.glyphs()
     local _, base = draw.base(win)
     for i, seg in ipairs(segments) do
         local y1, x1 = ncurses.getyx(win)
-        local fore, back = theme.chip(seg.on and 'accent' or 'neutral')
+        local fore, back = theme.chip(seg.disabled and 'disabled' or seg.on and 'accent' or 'neutral')
         if fore then
             local first, last = i == 1, i == #segments
             if first and glyphs.cap_left then put(win, glyphs.cap_left, back, base) end
@@ -178,12 +186,17 @@ function M.segments(win, segments)
         else
             win:waddstr(i == 1 and '[' or '|')
             _, x1 = ncurses.getyx(win)
-            if seg.on then draw.reversevideo(win) end
+            local attrs, pair = ncurses.attrget(win)
+            if seg.disabled then
+                draw.muted(win)
+            elseif seg.on then
+                draw.reversevideo(win)
+            end
             win:waddstr(seg.label)
-            if seg.on then draw.reversevideo_(win) end
+            ncurses.attrset(attrs, pair, win)
         end
         local _, x2 = ncurses.getyx(win)
-        M.add(y1, x1, x2, seg.action)
+        if not seg.disabled then M.add(y1, x1, x2, seg.action) end
     end
     if #segments > 0 and not theme.modern() then win:waddstr ']' end
 end

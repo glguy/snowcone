@@ -1223,7 +1223,10 @@ T.case("a /quote's reply shows as tables at [table|raw], and back again", functi
 
     cmdline.execute 'quote STATS k'
     c:take()
-    T.ok(not detail_text():find('table', 1, true), 'no control while waiting')
+    T.ok(detail_text():find('[table|raw] >>> STATS k', 1, true), 'the control in its place while waiting')
+    local top = rows_of(detail_pad())[0]
+    HUB.current.routes['ui.entry']('on_mouse', 0, utf8.len(top, 1, top:find('table', 1, true)), false)
+    T.eq(control.detail().table, nil, 'disabled: no table without a reply')
     c:recv '@label=sc1 :srv BATCH +s labeled-response'
     c:recv '@batch=s :srv 216 me K bad.example * ~u :spam|by alice'
     c:recv '@batch=s :srv 219 me k :End of /STATS report'

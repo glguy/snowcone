@@ -78,16 +78,15 @@ function M.rows(ctx)
     local pattern = control.filter(ctx.id)
 
     -- the line sent, after the views of its reply as one control, a
-    -- segment each, the shown one lit
+    -- segment each, the shown one lit; disabled until the reply comes
     local function draw_line(win)
-        if reply.messages[1] then
-            local vs = ctx.vs
-            ctx.add_segments(win, {
-                {label = 'table', on = vs.table == true, action = function() vs.table = true end},
-                {label = 'raw', on = not vs.table, action = function() vs.table = nil end},
-            })
-            win:waddstr ' '
-        end
+        local vs = ctx.vs
+        local none = reply.messages[1] == nil
+        ctx.add_segments(win, {
+            {label = 'table', on = vs.table == true, disabled = none, action = function() vs.table = true end},
+            {label = 'raw', on = not vs.table, disabled = none, action = function() vs.table = nil end},
+        })
+        win:waddstr ' '
         draw.blue(win)
         win:waddstr '>>> '
         draw.normal(win)

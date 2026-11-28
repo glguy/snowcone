@@ -42,8 +42,8 @@ local text_role_rgb <const> = {
 }
 
 -- Chips by role, {background, text} by RGB: neutral for settings and
--- most actions, accent for the choice in effect, and ok, warn and danger
--- for what an action does
+-- most actions, accent for the choice in effect, ok, warn and danger for
+-- what an action does, and disabled for one that can't be done now
 local dark_rgb <const> = 0x232634
 local chip_rgb <const> = {
     neutral = {0x51576d, text_rgb},
@@ -51,6 +51,7 @@ local chip_rgb <const> = {
     ok      = {0xa6d189, dark_rgb},
     warn    = {0xe5c890, dark_rgb},
     danger  = {0xe78284, dark_rgb},
+    disabled = {0x414559, text_role_rgb.muted},
 }
 
 -- The command line's words by role, by RGB and on the classic theme: a
@@ -119,7 +120,7 @@ end
 
 --- The text and background of a chip of a role, or nil on the classic
 --- theme.
----@param role 'neutral'|'accent'|'ok'|'warn'|'danger'
+---@param role hub.ChipRole
 ---@return integer|nil fore
 ---@return integer|nil back
 function M.chip(role)
