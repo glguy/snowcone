@@ -113,7 +113,8 @@ Some things to know:
   `!` for unseen chat; click one, use Meta-1..9, or `/net <id>` to choose
   the current network. A network without `autoconnect` stays off it until
   `/connect`, and `/shelve` disconnects one and takes it off again.
-  `/networks` shows them all.
+  `/networks` shows them all. In the buffer view, `←` before the buffer's
+  name goes back to the previous buffer, as Meta-S does.
 - Commands that act on a network can name one after the command:
   `/quote@oftc WHOIS someone`. `/quote` sends tags as typed:
   `/quote @+draft/react=👍;+draft/reply=abc TAGMSG #chan`.

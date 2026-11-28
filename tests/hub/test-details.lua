@@ -11,7 +11,15 @@ local T = dofile(here .. '/lib.lua')
 local V = dofile(here .. '/viewlib.lua')(T, here)
 local FakeTransport, fake_ncurses, ncurses, boot = V.FakeTransport, V.fake_ncurses, V.ncurses, V.boot
 local key, type_text, detail_pad, rows_of, has_row = V.key, V.type_text, V.detail_pad, V.rows_of, V.has_row
-local detail_text = V.detail_text
+local detail_text, status_bar = V.detail_text, V.status_bar
+
+-- Click the first column of the status bar whose text starts `text`
+local function click_status(text)
+    local bar = status_bar()
+    local at = bar:find(text, 1, true)
+    if not at then error('no ' .. text .. ' in ' .. bar) end
+    HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, utf8.len(bar, 1, at) - 1, false)
+end
 
 T.case('the message detail shows its message in its buffer or the console', function()
     local c = boot()
@@ -1010,6 +1018,23 @@ T.case("a query's nick in the status bar opens its WHOIS", function()
     local detail = control.detail()
     T.eq({detail and detail.kind, detail and detail.data.nick}, {'whois', 'alice'}, 'shown')
     T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('← in the status bar goes back to the previous buffer', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #a'
+    c:recv ':me!u@h JOIN #b'
+    control.set_view 'buffer'
+    talk.set_target('test', '#a')
+    control.view_state 'buffer'.previous.test = nil
+    T.ok(not status_bar():find('←', 1, true), 'nowhere to go back to')
+    talk.set_target('test', '#b')
+    click_status '←'
+    T.eq(talk.target 'test', '#a', 'back')
+    click_status '←'
+    T.eq(talk.target 'test', '#b', 'and back again, as Meta-S goes')
 end)
 
 T.case('each event a detail kind names opens it, once, after a reload too', function()

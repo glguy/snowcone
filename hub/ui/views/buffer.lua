@@ -33,8 +33,9 @@
 -- asked for there; when it forwards the JOIN elsewhere, both buffers say
 -- so and the view follows.
 --
--- Status bar: the buffer's name; click a channel's for its information, a
--- nick's for its WHOIS. Then the two who most recently started typing
+-- Status bar: ← when there is a previous buffer, to click back to it as
+-- Meta-S goes; the buffer's name; click a channel's for its information,
+-- a nick's for its WHOIS. Then the two who most recently started typing
 -- there (not those who paused), then up to four buffers with unseen
 -- messages, mentions first, and a count of the rest, which opens the jump
 -- list.
@@ -487,11 +488,11 @@ return {
         end
     end,
 
-    -- The target behind its STATUSMSG prefix (red), colored by whether we
-    -- can reach it and in italics when it is a nick known to be away, who
-    -- is typing there, then buffers with unseen messages
-    -- (magenta for mentions): a few, mentions first, then how many more
-    -- (click it for the jump list)
+    -- ← back to the previous buffer, the target behind its STATUSMSG
+    -- prefix (red), colored by whether we can reach it and in italics when
+    -- it is a nick known to be away, who is typing there, then buffers
+    -- with unseen messages (magenta for mentions): a few, mentions first,
+    -- then how many more (click it for the jump list)
     status = function(ctx, win)
         local net = ctx.net
         if not (net and common.enabled(net, 'chat')) then return end
@@ -501,6 +502,15 @@ return {
 
         if target then
             ctx.fragment(win)
+            -- ← goes back to the previous buffer, as Meta-S does
+            local previous = ctx.vs.previous and ctx.vs.previous[net]
+            if previous then
+                local _, x1 = ncurses.getyx(win)
+                win:waddstr '←'
+                local _, x2 = ncurses.getyx(win)
+                ctx.add_click(tty_height - 1, x1, x2, function() talk.set_target(net, previous) end)
+                win:waddstr ' '
+            end
             local prefix = talk.statusmsg(net)
             if prefix then
                 draw.red(win)
