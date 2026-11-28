@@ -1513,6 +1513,41 @@ T.case('closing a channel parts it, and its buffer stays closed', function()
     T.eq(c:take(), {}, 'no PART')
 end)
 
+T.case('part leaves the shown channel, with or without a reason, and keeps its buffer', function()
+    local c, chat = boot()
+    c:recv ':me!u@h JOIN #chan'
+    c:take()
+    T.command('part', nil, '#chan')
+    T.eq(c:take(), {'PART #chan'}, 'no reason')
+    c:recv ':me!u@h PART #chan'
+    T.ok(chat.buffer('test', '#chan'), 'the buffer stays')
+
+    T.command('part', nil, '#chan')
+    T.eq(c:take(), {}, 'not in it: nothing sent')
+    T.ok(T.log_lines 'error'[1]:find('not in #chan', 1, true), 'refused')
+
+    c:recv ':me!u@h JOIN #chan'
+    c:take()
+    T.command('part see you later', nil, '#chan')
+    T.eq(c:take(), {'PART #chan :see you later'}, 'with a reason')
+
+    c:recv ':alice!a@h PRIVMSG me :hi'
+    T.command('part', nil, 'alice')
+    T.ok(T.log_lines 'error'[2]:find('not a channel: alice', 1, true), 'not a channel')
+
+    -- offline, the channel is only taken off those the next connection joins
+    c:recv ':me!u@h JOIN #chan'
+    T.require 'hub.net.manager'.disconnect 'test'
+    c:finish()
+    c:take()
+    T.ok(chat.joined('test', '#chan'), 'to be rejoined')
+    T.command('part', nil, '#chan')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.ok(not chat.joined('test', '#chan'), 'not to be rejoined')
+    T.ok(chat.buffer('test', '#chan'), 'its buffer kept')
+    T.eq(HUB.state.nets.test.intent.channels, {}, 'gone from the intent')
+end)
+
 T.case('topic sets and clears, and Tab offers the current one to edit', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

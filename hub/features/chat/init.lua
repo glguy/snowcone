@@ -90,10 +90,13 @@ M.get = store.get
 M.fold = store.fold
 M.name_matcher = store.name_matcher
 M.buffer = store.buffer
+M.is_channel = store.is_channel
 M.settings = config.settings
 
 M.open = opening.open
 M.close = opening.close
+M.part = opening.part
+M.joined = opening.joined
 
 M.look = buffers.look
 M.find = buffers.find
@@ -498,9 +501,9 @@ end
 
 --- Open a buffer to talk in: join a channel we aren't in, monitor a nick.
 function M.talk(net, target)
-    local irc = store.model(net)
+    local irc = common.connected(net)
     opening.open(net, target)
-    if irc and HUB.state.nets[net].phase == 'connected' then
+    if irc then
         if irc_model.is_channel_name(irc, target) then
             if not irc_model.get_channel(irc, target) then
                 query(net, 'JOIN', target)

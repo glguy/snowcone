@@ -1,7 +1,7 @@
--- Chat's commands: opening and closing buffers (/talk, /close), talking
--- (/msg, /notice, /ctcp, and /cmsg, a private message shown in a
--- channel), a channel's information (/chaninfo) and setting its topic
--- (/topic). The channel operator commands are in chat/modes.lua.
+-- Chat's commands: opening, parting and closing buffers (/talk, /part,
+-- /close), talking (/msg, /notice, /ctcp, and /cmsg, a private message
+-- shown in a channel), a channel's information (/chaninfo) and setting
+-- its topic (/topic). The channel operator commands are in chat/modes.lua.
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
@@ -114,6 +114,16 @@ M.commands = {
         chat.channel_info(ctx.net, target)
         bus.emit('chat.show_channel', {net = ctx.net, target = target})
     end, common.default_first()),
+    command('part', '$T', '[reason]', 'Part the shown channel, keeping its buffer; offline, not to rejoin it',
+    function(ctx, reason)
+        local channel = ctx.target
+        if not (channel and chat.is_channel(ctx.net, channel)) then
+            error('not a channel: ' .. tostring(channel or 'no buffer'), 0)
+        elseif not chat.joined(ctx.net, channel) then
+            error('not in ' .. channel, 0)
+        end
+        chat.part(ctx.net, channel, reason)
+    end),
     command('topic', '$T', '[text]', "Set the shown channel's topic, or clear it", function(ctx, text)
         local channel = modes.shown_channel(ctx)
         send.send(ctx.net, 'TOPIC', channel, text)

@@ -21,6 +21,7 @@
 -- renames the private buffer.
 
 local clock     <const> = require 'hub.runtime.clock'
+local common    <const> = require 'hub.features.common'
 local irc_model <const> = require 'hub.net.irc'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
@@ -105,9 +106,8 @@ M.pause = 10
 -- Tell a buffer how our typing goes; false when the notice couldn't go
 -- out at once
 local function tell(net, target, state)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
-    if not (irc and rec.phase == 'connected' and send.ready(net)) then return false end
+    local irc = common.connected(net)
+    if not (irc and send.ready(net)) then return false end
     if not irc_model.client_tag_allowed(irc, 'typing') then return false end
     if store.is_server(net, target) or not store.buffer(net, target) then
         return false

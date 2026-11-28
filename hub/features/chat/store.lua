@@ -61,16 +61,25 @@ function M.model(net)
     return rec and rec.irc
 end
 
+--- Whether a name is a channel's: by the connection's CHANTYPES, or # and
+--- & without a connection.
+---@param net string
+---@param name string
+---@return boolean
+function M.is_channel(net, name)
+    local rec = HUB.state.nets[net]
+    local irc = rec and rec.irc
+    if irc then return irc_model.is_channel_name(irc, name) end
+    return name:find '^[#&]' ~= nil
+end
+
 --- A buffer named for a server, which sends WALLOPS and messages to
 --- broadcast masks; such a buffer has no history, typing or MONITOR.
 ---@param net string
 ---@param name string
 ---@return boolean
 function M.is_server(net, name)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
-    local channel = irc and irc_model.is_channel_name(irc, name) or not irc and name:find '^[#&]'
-    return not channel and name:find('.', 1, true) ~= nil
+    return not M.is_channel(net, name) and name:find('.', 1, true) ~= nil
 end
 
 --- Fold a target with the network's casemapping: the one the server

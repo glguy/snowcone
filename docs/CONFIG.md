@@ -492,7 +492,7 @@ Each `[[networks.buffers]]` entry names a channel or nick and sets how its buffe
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | | Required. The channel or nick, matched with the network's casemapping. Two entries can't name the same buffer. |
-| `join` | `false` | JOIN the channel after every registration, so also after each reconnect. The channels to join go as many to a line as fit, in the order of the entries. Leave it out for a channel a bouncer joins for you, or for a nick. A new connection also rejoins the channels you were in when the last one ended, configured or not, and sets you away again if you were. Closing a channel's buffer, even while disconnected, leaves it out. |
+| `join` | `false` | JOIN the channel after every registration, so also after each reconnect. The channels to join go as many to a line as fit, in the order of the entries. Leave it out for a channel a bouncer joins for you, or for a nick. A new connection also rejoins the channels you were in when the last one ended, configured or not, and sets you away again if you were. Closing a channel's buffer, even while disconnected, leaves it out, and so does parting it while disconnected (`/part`). |
 | `key` | none | The channel key (`+k`) to join with. A key you joined with later, or one set while you are in the channel, takes its place until you leave. |
 | `mention.patterns`, `mention.regexes` | | The buffer's own mention patterns and regular expressions, as in the [top-level table](#mention). See below. |
 | `activity` | `true` | With `false`, only mentions mark the buffer unseen. Other messages are still stored. |

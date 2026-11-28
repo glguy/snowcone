@@ -82,6 +82,15 @@ function M.joined(rec, irc, name)
     end
 end
 
+--- Whether a channel is wanted: one a new connection joins.
+---@param rec hub.Network
+---@param irc hub.Irc|nil
+---@param name string
+---@return boolean
+function M.wants(rec, irc, name)
+    return find(M.of(rec), irc, name) ~= nil
+end
+
 --- We left a channel (PART, KICK), or closed its buffer: not wanted.
 ---@param rec hub.Network
 ---@param irc hub.Irc|nil

@@ -21,6 +21,15 @@ function M.enabled(net, feature)
     return rec ~= nil and rec.cfg.features[feature] == true
 end
 
+--- The protocol model of a network's connection once it is registered,
+--- and so can send what a user asks for; nil before, and while it is down.
+---@param net string network id
+---@return hub.Irc|nil
+function M.connected(net)
+    local rec = HUB.state.nets[net]
+    return rec and rec.phase == 'connected' and rec.irc or nil
+end
+
 --- The network's servers file (runtime/config.lua), or its defaults.
 ---@param net string network id
 ---@return table|nil # nil for an unknown network

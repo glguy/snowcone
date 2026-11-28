@@ -93,6 +93,34 @@ function M.drop(net, key, target)
     bus.emit('chat.buffer', {net = net, target = target, opened = false})
 end
 
+--- Whether we are in a channel: on the connection once registered, else
+--- whether the next registration joins it (net/intent.lua).
+---@param net string
+---@param name string
+---@return boolean
+function M.joined(net, name)
+    local irc = common.connected(net)
+    if irc then return irc_model.get_channel(irc, name) ~= nil end
+    return intent.wants(HUB.state.nets[net], store.model(net), name)
+end
+
+--- Part a channel and keep its buffer; our PART coming back drops it
+--- from the channels rejoined on the next connection (net/handlers.lua).
+--- While not connected, it is only dropped from them.
+---@param net string
+---@param target string
+---@param reason string|nil sent when not empty
+function M.part(net, target, reason)
+    local irc = common.connected(net)
+    if not irc then
+        intent.left(HUB.state.nets[net], store.model(net), target)
+    elseif reason and reason ~= '' then
+        query(net, 'PART', target, reason)
+    else
+        query(net, 'PART', target)
+    end
+end
+
 --- Forget a buffer: part its channel if we are in it, and stop
 --- monitoring its nick.
 function M.close(net, target)
