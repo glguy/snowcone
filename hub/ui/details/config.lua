@@ -337,7 +337,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             muted(win, '- ')
             -- open, as it is there to fill in
             ctx.add_chip(win, 'add', function()
-                if stage(config_edit.set, path, {}) then vs.open[path] = true end
+                if stage(config_edit.add_table, path) then vs.open[path] = true end
             end)
         end
         unset_chip(v ~= nil)

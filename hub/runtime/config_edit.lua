@@ -294,6 +294,20 @@ function M.add_form(path, label)
     add {op = 'set', path = path, value = entry}
 end
 
+--- Stage a table of settings, not set now, empty, to be filled in: what
+--- it needs set is checked when saved, as a new entry's is.
+---@param path string
+function M.add_table(path)
+    local s = schema_at(path, true)
+    if not (s.type == 'table' and s.fields) then
+        error(path .. ' is not a table of settings', 0)
+    end
+    if select(2, M.at(M.view().preview, config.path_keys(path, path))) ~= nil then
+        error(path .. ' is set', 0)
+    end
+    add {op = 'set', path = path, value = {}, record = true}
+end
+
 --- The alternatives a list of tables at path can add, by label; {''}
 --- for a list of one kind, and {} for a setting that isn't such a list.
 ---@param s table
