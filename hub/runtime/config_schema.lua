@@ -334,7 +334,7 @@ M.network = table_ {
     buffers      = array(buffer_schema, 'Channels to join, and settings for the buffers of channels and nicks.'),
     snomask      = {type = 'string', pattern = middle,
                     doc = 'Which server notices to see, set after becoming an operator'},
-    quit_message = {type = 'string', pattern = line, default = 'snowcone',
+    quit_message = {type = 'string', pattern = line, default = 'quitting',
                     doc = 'The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting.'},
     servers_file = {type = 'string', doc = "A TOML file describing the network's servers."},
     server       = required_table(server_fields,
