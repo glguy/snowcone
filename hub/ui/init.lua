@@ -320,6 +320,7 @@ local view_modules <const> = {
     require 'hub.ui.views.buffer',
     require 'hub.ui.views.channels',
     require 'hub.ui.views.netcount',
+    require 'hub.ui.views.watches',
     require 'hub.ui.views.repeats',
     require 'hub.ui.views.console',
     require 'hub.ui.views.help',

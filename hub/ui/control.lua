@@ -18,12 +18,12 @@ local M = {}
 -- loaded, or need a feature the current network lacks, are skipped.
 M.profiles = {
     dashboard = {
-        'cliconn', 'connload', 'cliexit', 'exitload', 'bans', 'channels', 'netcount',
+        'cliconn', 'connload', 'cliexit', 'exitload', 'bans', 'channels', 'netcount', 'watches',
         'console', 'networks', 'status',
     },
     chat = {'buffer', 'console', 'networks', 'status'},
     all = {
-        'cliconn', 'connload', 'cliexit', 'exitload', 'bans', 'channels', 'netcount',
+        'cliconn', 'connload', 'cliexit', 'exitload', 'bans', 'channels', 'netcount', 'watches',
         'console', 'buffer', 'networks', 'status',
     },
 }

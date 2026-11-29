@@ -1,14 +1,10 @@
--- Users per address range (/nettrack), and the connection watches
--- (/addwatch).
+-- Users per address range (/nettrack).
 --
 -- A tracker's + lists its ranges and - folds them; x removes a tracker
--- or a range. A watch's x removes it, and A, B and F turn its matching,
--- beep and flash on (capital) or off; →cliconn shows cliconn filtered by
--- its pattern.
+-- or a range.
 --
 -- View state: expanded (the trackers listed by range).
 
-local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local nettrack  <const> = require 'hub.features.snotice.nettrack'
@@ -43,19 +39,6 @@ local function render_entry(win, y, name, count, nested)
     end
     dashboard.add_population(win, count)
     win:waddstr '  '
-end
-
--- The columns of a watch's chips, x then A, B and F, with spaces between
-local actions_width <const> = 15
-
-local function toggle(ctx, win, watch, field, on, off)
-    ctx.chip_gap(win)
-    if watch[field] then
-        ctx.add_chip(win, on, function() stores.set_watch_flag(watch, field, false) end, 'ok')
-    else
-        draw.yellow(win) -- for the classic theme's neutral chip
-        ctx.add_chip(win, off, function() stores.set_watch_flag(watch, field, true) end)
-    end
 end
 
 return {
@@ -98,39 +81,6 @@ return {
                 draw.green(win)
                 ctx.add_chip(win, '+', function() vs.expanded[name] = true end)
             end
-            y = y + 1
-        end
-
-        y = y + 1
-        if y + 1 < ctx.rows and next(S.watches) then
-            draw.green(win)
-            win:wmove(y, 0)
-            win:waddstr 'Actions                  Watch Hits Pattern'
-            y = y + 1
-        end
-
-        for i, watch in ipairs(S.watches) do
-            if y + 1 >= ctx.rows then break end
-            win:wmove(y, 0)
-            ctx.add_chip(win, 'x', function() stores.remove_watch(ctx.net, watch) end, 'danger')
-            toggle(ctx, win, watch, 'active', 'A', 'a')
-            toggle(ctx, win, watch, 'beep', 'B', 'b')
-            toggle(ctx, win, watch, 'flash', 'F', 'f')
-            draw.normal(win)
-            -- the chips end at one column, gaps or none, under the header
-            local _, x = ncurses.getyx(win)
-            win:waddstr(string.rep(' ', math.max(1, actions_width + 1 - x)))
-            ctx.add_button(win, '→cliconn', function()
-                control.set_filter('cliconn', watch.pattern)
-                control.set_view 'cliconn'
-            end, true)
-            win:waddstr(string.format(' %3d ', i))
-            ;(dashboard.color(watch.color) or draw.red)(win)
-            win:waddstr '◆'
-            draw.blue(win)
-            win:waddstr(string.format(' %4d', watch.hits))
-            draw.normal(win)
-            win:waddstr(string.format(' %-40s', scrub(watch.pattern)))
             y = y + 1
         end
     end,

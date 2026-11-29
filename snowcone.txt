@@ -129,7 +129,8 @@ VIEWS
   connload, exitload   Connection and exit load per server, and DNS rotations
   bans                 K-Lines, D-Lines and kills
   channels             New channels, flooders and spambots
-  netcount             Users per address range, and connection watches
+  netcount             Users per address range
+  watches              Connection watches and their hits
 
   For chat: buffer (the shown buffer) and list (/list results). For
   everyone: console (raw IRC traffic), status, networks, session, stats,

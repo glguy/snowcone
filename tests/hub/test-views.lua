@@ -1533,7 +1533,8 @@ T.case('/help lists views as a row, then commands by group, and searches', funct
     type_text 'watch'
     t = text()
     T.ok(t:find('/addwatch', 1, true) and t:find('/delwatch', 1, true), 'matches')
-    T.ok(not t:find('/oper', 1, true) and not t:find('Views', 1, true), 'nothing else')
+    T.ok(t:find('Views', 1, true) and t:find('/watches', 1, true), 'and the watches view')
+    T.ok(not t:find('/oper', 1, true) and not t:find('/netcount', 1, true), 'nothing else')
     type_text 'zzz'
     T.ok(text():find('No command matches', 1, true), 'none')
     key(0x1b)
@@ -1632,6 +1633,39 @@ T.case('connload colors versions from green, the newest, to red, the oldest', fu
     end
     T.eq(gradient, {196, 226, 46, 46, 46}, 'red, yellow, then green for both of the newest and services')
     T.eq(T.log_lines 'error', {}, 'no drawing errors')
+end)
+
+-- The row of the document pad with text, its number and the column the
+-- text starts at
+local function document_find(text)
+    HUB.current.routes['ui.draw']()
+    local rows = rows_of(document_pad())
+    for y = 0, #rows do
+        local x = rows[y] and rows[y]:find(text, 1, true)
+        if x then return y, utf8.len(rows[y], 1, x) - 1, rows[y] end
+    end
+end
+
+local function click(y, x)
+    HUB.current.routes['ui.entry']('on_mouse', y, x, false)
+end
+
+T.case('the watches view lists watches, and x removes one', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    local watches = T.require 'hub.features.snotice.stores'.get('test').watches
+    control.set_view 'watches'
+    local before = #watches
+    if before == 0 then
+        T.ok(document_find 'No watches', 'says there are none')
+    end
+    cmdline.execute "addwatch 'badguy' red"
+    local y, _, row = document_find 'badguy'
+    T.ok(y and row:find(string.format('%3d ◆', before + 1), 1, true), 'numbered: ' .. tostring(row))
+    click(y, 1)
+    T.eq(#watches, before, 'removed')
+    T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
 T.run()

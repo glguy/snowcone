@@ -227,7 +227,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 | Feature | Requires | What it does |
 |---|---|---|
 | `chat` | | Chat buffers, talk mode, mentions, chat history and the chat commands. |
-| `snotice` | | Parses server notices into the connection, exit, ban, channel and address-range views (cliconn, cliexit, connload, exitload, bans, channels, netcount), sets the snomask after opering, and runs watches. |
+| `snotice` | | Parses server notices into the connection, exit, ban, channel, address-range and watch views (cliconn, cliexit, connload, exitload, bans, channels, netcount, watches), sets the snomask after opering, and runs watches. |
 | `oper` | `snotice` | The K-Line workflow (stage, test and send K-Lines, unklines and undlines), plus `/testline`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from snotice's views. `/oper` doesn't need it. |
 | `admin` | | Commands for running the servers: on Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart` (CONNECT, SQUIT, REHASH, DIE, RESTART); and on Solanum `/grant`, `/dehelper` and `/shedding`. Leave it out for opers without these privileges, so the commands don't show. |
 | `topology` | `snotice` | Server populations from MAP, links from LINKS, versions, uptimes and DNS rotations, shown in the load views. Shedding and drain notices update `/maintenance` as they happen. |
@@ -605,7 +605,7 @@ A message is decided as it reaches its buffer, including from chat history. A QU
 | `flash` | `false` | Flash the screen on a match. |
 | `active` | `true` | With `false`, the watch is listed but doesn't match. |
 
-The netcount view lists watches with their hit counts. `/addwatch 'pattern' [color] [[no]beep] [[no]flash]` adds a watch, its options in any order, and `/editwatch number` changes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts. `/savewatches` writes the network's watches as they are now into its `[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See [Changes hub makes to the file](#changes-hub-makes-to-the-file).
+The watches view lists watches with their hit counts. `/addwatch 'pattern' [color] [[no]beep] [[no]flash]` adds a watch, its options in any order, and `/editwatch number` changes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts. `/savewatches` writes the network's watches as they are now into its `[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See [Changes hub makes to the file](#changes-hub-makes-to-the-file).
 
 ### The servers file
 
