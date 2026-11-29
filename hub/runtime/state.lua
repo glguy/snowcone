@@ -20,6 +20,8 @@ local M = {}
 ---@field clock {started: number}
 ---@field ui hub.UiState (ui/control.lua)
 ---@field spell hub.SpellState the open dictionary (runtime/spell.lua)
+---@field config_edit hub.ConfigEdit changes to the configuration file, staged
+--- (runtime/config_edit.lua)
 
 --- Each feature's state. Per-network state is by network id
 --- (features/common.lua).

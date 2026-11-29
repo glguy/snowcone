@@ -21,7 +21,7 @@ Contents:
   - [The servers file](#the-servers-file)
 - [Secrets](#secrets)
 - [Reloading](#reloading)
-- [Changes hub makes to the file](#changes-hub-makes-to-the-file): what `/savewatches` and the like keep
+- [Changes hub makes to the file](#changes-hub-makes-to-the-file): `/config`, `/set`, `/unset`, `/savewatches`, and what they keep
 
 ## The file
 
@@ -718,13 +718,25 @@ A configuration that fails to load leaves the running one in place. The error is
 
 ## Changes hub makes to the file
 
-Some commands, such as `/savewatches`, change the configuration file and then reload it. The new file is checked first, as a reload would load it, command-line overrides included. One that wouldn't load is not written, and the command fails. The file is rewritten in place, so it keeps its permissions, and a symlink still points to it.
+Some commands change the configuration file and then reload it: `/savewatches`, and `/config save`, which saves the changes `/set` and `/unset` stage.
+
+`/set KEY.PATH=value` stages a change. It names the setting and reads the value as a [command-line override](#the-file) does: `/set networks.libera.quit_message='back soon'`. `/unset KEY.PATH` stages removing a setting. A list entry is named by its number, and the entries after it move up. A required setting can be removed, to be given again before saving, but not one that says what kind an entry is, such as a layer's `type`: remove the entry instead. Each change is checked against the schema as it is staged. The whole file is checked only when it is saved, so a change that needs another before it loads, such as a server's `host` and `port`, can be made in steps.
+
+`/config` shows the file in the detail pane, with the staged changes applied and their settings in yellow:
+
+- A setting with a few choices shows them, and a click on one stages it.
+- `edit` puts `/set` with the current value in the input line, to change and run. A list of values, such as `mention.patterns`, has a row for each, and its `+add` puts `/set` of one more in the input line.
+- A secret shows its [form](#secrets). One that isn't set has a `+` chip for each form. Text is edited like any value. A form that is a table shows its own settings, such as a command's `arguments` and `multiline`. For another form, remove the secret with `x` and add it again.
+- `x` stages removing a setting or list entry, and `↑` and `↓` move an entry a place, as to put a proxy layer before the TLS layer that goes through it. A `+` chip adds an entry of each kind the list takes, open to be filled in.
+- `diff` shows the lines of the file the changes alter. `?` shows what each setting is for.
+
+`/config save` (or the pane's `save`) writes the changes, and `/config discard` drops them. Changes that undo each other leave nothing to save. The changes hold for the file, and its text, they were staged on. If the file changes outside hub, or `/reload FILE` switches to another one, they are refused until discarded, since an entry's number could then mean another entry. The new file is checked first, as a reload would load it, command-line overrides included. One that wouldn't load is not written, and the command fails. The file is rewritten in place, so it keeps its permissions, and a symlink still points to it.
 
 What it keeps, and what it doesn't:
 
 - Keys stay in their order, and tables, arrays of tables, dotted keys and inline tables keep their form. A value hub doesn't change keeps how it was written. A changed string keeps its quotes when they can hold the new text, and takes double quotes when they can't. A changed number is written plainly, in decimal. A key hub adds goes after the ones already there.
 - A table's `[header]` is left out when nothing is under it but other tables' headers and it has no comment, as `[plugins]` above `[plugins.custom]`. The file means the same without it.
-- A comment block stays when it sits directly above a key or a table's header. A comment at the end of a line moves to its own line above it.
+- A comment block stays when it sits directly above a key or a table's header. A comment at the end of a line moves to its own line above it. A secret given in another form keeps the comment above it.
 - A comment separated from what follows by a blank line is dropped, and so is a comment at the end of the file.
 - Spacing is made regular: a blank line between tables, one space each side of `=`, inline tables as `{a = 1}`, and quoted keys in double quotes.
 

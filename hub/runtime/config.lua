@@ -28,6 +28,69 @@ function M.config_dir()
     return path.join(config_home, 'snowcone')
 end
 
+--- The keys of a KEY.PATH: split at dots, a number indexing a list.
+--- `src` names the setting in errors.
+---@param keypath string
+---@param src string
+---@return (string|integer)[]
+function M.path_keys(keypath, src)
+    local keys = {}
+    for key in (keypath .. '.'):gmatch '([^.]*)%.' do
+        if key == '' then
+            error('empty key in ' .. src, 0)
+        end
+        table.insert(keys, math.tointeger(tonumber(key)) or key)
+    end
+    return keys
+end
+
+--- Follow keys from raw configuration to the table holding the last one:
+--- a name under `networks` is a network's id. With `create`, a missing
+--- table on the way is made; without, nil is returned. Returns the table
+--- and the last key.
+---@param tab table
+---@param keys (string|integer)[]
+---@param src string names the setting in errors
+---@param create boolean|nil
+---@return table|nil
+---@return string|integer
+function M.walk(tab, keys, src, create)
+    -- a name under `networks` is a network's id, there or at the end
+    local function resolved(i)
+        local key = keys[i]
+        if i == 2 and keys[1] == 'networks' and type(key) == 'string' then
+            for j, net in ipairs(tab) do
+                if type(net) == 'table' and net.id == key then return j end
+            end
+            error('no network ' .. key .. ': ' .. src, 0)
+        end
+        return key
+    end
+    for i = 1, #keys - 1 do
+        local key = resolved(i)
+        if tab[key] == nil then
+            if not create then return nil, keys[#keys] end
+            tab[key] = {}
+        elseif type(tab[key]) ~= 'table' then
+            error('a value that is not a table is in the way: ' .. src, 0)
+        end
+        tab = tab[key]
+    end
+    return tab, resolved(#keys)
+end
+
+--- A value as written after KEY.PATH=: read as a TOML value (true, 3,
+--- 'text', [1, 2]), or else taken as text.
+---@param text string
+---@return any
+function M.parse_value(text)
+    local parsed = mytoml.parse_toml('v = ' .. text)
+    if parsed then
+        return parsed.v
+    end
+    return text
+end
+
 --- Apply a command-line override, KEY.PATH=value, to raw configuration.
 --- The path is split at dots; a number indexes a list, and a name under
 --- `networks` is a network's id. The value is read as a TOML value (true,
@@ -37,41 +100,9 @@ function M.apply_override(tab, src)
     if keypath == nil then
         error('override needs KEY.PATH=value: ' .. src, 0)
     end
-
-    local keys = {}
-    for key in (keypath .. '.'):gmatch '([^.]*)%.' do
-        if key == '' then
-            error('override has an empty key: ' .. src, 0)
-        end
-        table.insert(keys, math.tointeger(tonumber(key)) or key)
-    end
-
-    local parsed = mytoml.parse_toml('v = ' .. value)
-    if parsed then
-        value = parsed.v
-    end
-
-    for i = 1, #keys - 1 do
-        local key = keys[i]
-        if keys[i - 1] == 'networks' and i == 2 and type(key) == 'string' then
-            -- a network by its id
-            local found
-            for j, net in ipairs(tab) do
-                if type(net) == 'table' and net.id == key then found = j end
-            end
-            if not found then
-                error('override names no network ' .. key .. ': ' .. src, 0)
-            end
-            key = found
-        end
-        if tab[key] == nil then
-            tab[key] = {}
-        elseif type(tab[key]) ~= 'table' then
-            error('override goes inside a value that is not a table: ' .. src, 0)
-        end
-        tab = tab[key]
-    end
-    tab[keys[#keys]] = value
+    local parent, key = M.walk(tab, M.path_keys(keypath, src), src, true)
+    ---@cast parent -nil made when missing
+    parent[key] = M.parse_value(value)
 end
 
 local function parse(filename, text)

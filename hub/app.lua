@@ -59,6 +59,7 @@ local function module_names(opts)
     table.insert(names, 'hub.commands.quote')
     table.insert(names, 'hub.commands.core')
     table.insert(names, 'hub.commands.crypto')
+    table.insert(names, 'hub.commands.config')
     for _, name in ipairs(opts.modules or {}) do
         table.insert(names, name)
     end

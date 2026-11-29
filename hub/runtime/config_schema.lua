@@ -54,7 +54,8 @@ local function required_port(doc)
 end
 
 local command_schema <const> = table_ {
-    command   = {type = 'string', required = true, doc = 'The program to run.'},
+    command   = {type = 'string', required = true, pattern = '.', expected = 'a program',
+                 doc = 'The program to run.'},
     arguments = array({type = 'string'}, 'Its arguments, passed as they are, with no shell.'),
     multiline = {type = 'boolean', default = false,
                  doc = 'Use all of the output, as for a PEM key, rather than only its first line.'},
@@ -65,13 +66,13 @@ local command_schema <const> = table_ {
 command_schema.label = 'command'
 
 local prompt_schema <const> = table_ {
-    prompt = {type = 'string', required = true,
+    prompt = {type = 'string', required = true, pattern = '.', expected = 'a label',
               doc = 'Asked for in the input line when needed, showing the network and label.'},
 }
 prompt_schema.label = 'prompt'
 
 local file_schema <const> = table_ {
-    file = {type = 'string', required = true,
+    file = {type = 'string', required = true, pattern = '.', expected = 'a path',
             doc = 'The contents of the file (see Paths), without its final line break.'},
 }
 file_schema.label = 'file'

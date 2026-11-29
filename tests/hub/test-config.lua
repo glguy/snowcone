@@ -537,12 +537,223 @@ T.case('a configuration not read from a file can\'t be saved', function()
     T.raises('not read from a file', T.require 'hub.runtime.config'.save, function() end)
 end)
 
+-- Boot on a configuration file in a fresh directory, with what config_edit
+-- stages; returns the module and the file
+local function edit_on(text)
+    config_module()
+    local file = write(tempdir() .. '/hub.toml', text)
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    return T.require 'hub.runtime.config_edit', file
+end
+
+T.case('staged changes are checked against the schema as they are made', function()
+    local edit = edit_on(idle_network_toml)
+    edit.set('networks.test.quit_message', 'bye')
+    edit.set('ui.theme', 'classic')
+    T.raises('no setting networks.test.nope', edit.set, 'networks.test.nope', 1)
+    T.raises('no network other', edit.set, 'networks.other.quit_message', 'x')
+    T.raises('ui.theme must be one of', edit.set, 'ui.theme', 'loud')
+    T.raises('Type mismatch', edit.set, 'networks.test.autoconnect', 'yes')
+    T.raises('can take new entries of socks, http, tls', edit.append, 'networks.test.layers', '')
+    T.eq(#edit.changes(), 2, 'only what fits is staged')
+    local preview = assert(edit.view().preview)
+    T.eq({preview.ui.theme, preview.networks[1].quit_message}, {'classic', 'bye'}, 'the file with them applied')
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(T.require 'hub.runtime.config'.network 'test' and HUB.state.config.file)).ui,
+        nil, 'the file itself unchanged')
+end)
+
+T.case('changes that undo each other leave nothing staged', function()
+    local edit = edit_on(idle_network_toml)
+    edit.set('ui.theme', 'classic')
+    edit.set('networks.test.quit_message', 'bye')
+    T.eq(edit.differences(), {'networks.test.quit_message', 'ui.theme'}, 'two settings differ')
+    edit.set('ui.theme', 'modern')
+    edit.unset('ui.theme')
+    T.eq(edit.differences(), {'networks.test.quit_message'}, 'one is back as it was')
+    T.eq(#edit.changes(), 4, 'its steps still staged, with the other')
+    edit.unset('networks.test.quit_message')
+    T.eq({#edit.changes(), edit.differences()}, {0, {}}, 'all undone: nothing staged')
+
+    -- a new section or list entry is a change while still empty
+    edit.set('mention', {})
+    edit.append('networks.test.buffers', '')
+    T.eq(edit.differences(), {'mention', 'networks.test.buffers.1'}, 'both staged')
+end)
+
+T.case('a list entry moves, and moving it back leaves nothing staged', function()
+    local edit = edit_on(idle_network_toml .. [==[
+
+# reach the proxy first
+[[networks.layers]]
+type = 'tls'
+
+[[networks.layers]]
+type = 'socks'
+host = 'proxy'
+port = 1080
+]==])
+    edit.move('networks.test.layers', 2, 1)
+    local layers = edit.view().preview.networks[1].layers
+    T.eq({layers[1].type, layers[2].type}, {'socks', 'tls'}, 'moved up')
+    T.raises('no entry 3 in', edit.move, 'networks.test.layers', 3, 1)
+    T.raises('is not a list', edit.move, 'networks.test.identity', 1, 2)
+    edit.move('networks.test.layers', 1, 2)
+    T.eq(#edit.changes(), 0, 'back where it was')
+    edit.move('networks.test.layers', 2, 1)
+    edit.save()
+    local saved = require 'pl.file'.read(HUB.state.config.file)
+    T.ok(saved:find("type = 'socks'.-# reach the proxy first\n%[%[networks.layers%]%]\ntype = 'tls'"), 'its comment went with it: ' .. saved)
+end)
+
+T.case("removing a value from a list moves the later ones' comments up with them", function()
+    local edit = edit_on(idle_network_toml .. "\n[mention]\npatterns = [\n  'a',\n  # about b\n  'b',\n]\n")
+    edit.unset('mention.patterns.1')
+    edit.set('mention.patterns.2', 'c')
+    edit.save()
+    local saved = require 'pl.file'.read(HUB.state.config.file)
+    T.ok(saved:find("# about b\n%s*'b',"), 'b keeps its comment: ' .. saved)
+    T.eq(mytoml.parse_toml(saved).mention.patterns, {'b', 'c'}, 'the values')
+end)
+
+T.case('a list in one of its forms moves, and an entry of no kind says so', function()
+    local text = idle_network_toml .. "\n[[networks.hide]]\nnick = ['n1', 'n2']\n"
+    local edit, file = edit_on(text)
+    edit.move('networks.test.hide.1.nick', 2, 1)
+    T.eq(edit.view().preview.networks[1].hide[1].nick, {'n2', 'n1'}, 'a hide rule list moved')
+    edit.discard()
+    -- edited outside hub into what wouldn't load
+    write(file, text .. "\n[[networks.layers]]\ntype = 'TLS'\n")
+    T.raises('networks.test.layers.1 fits none of its kinds', edit.set, 'networks.test.layers.1.type', 'tls')
+    edit.set('networks.test.layers.1', {type = 'tls'})
+    T.eq(edit.view().preview.networks[1].layers[1].type, 'tls', 'set whole')
+end)
+
+T.case('a staged list entry gets the fields only one value fits', function()
+    local edit = edit_on(idle_network_toml)
+    edit.append('networks.test.layers', 'tls')
+    edit.append('networks.test.oper.credentials', 'challenge')
+    edit.set('networks.test.oper.credentials.1.username', 'op')
+    local net = edit.view().preview.networks[1]
+    T.eq(net.layers, {{type = 'tls'}}, 'a layer of its type')
+    T.eq(net.oper.credentials, {{mechanism = 'challenge', username = 'op'}}, 'a credential of its mechanism')
+    edit.unset('networks.test.layers.1')
+    T.eq(edit.view().preview.networks[1].layers, nil, 'an entry removed by number, and the list it made')
+end)
+
+T.case('saving replays the changes on the file they were staged on', function()
+    local edit, file = edit_on('# mine\n' .. idle_network_toml)
+    edit.set('networks.test.quit_message', 'bye')
+    local generation = HUB.current.id
+    edit.save()
+    T.eq(#edit.changes(), 0, 'nothing left staged')
+    local text = require 'pl.file'.read(file)
+    T.eq(mytoml.parse_toml(text).networks[1].quit_message, 'bye', 'saved')
+    T.ok(text:find('# mine', 1, true), 'its comment kept')
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+    T.raises('nothing to save', edit.save)
+end)
+
+T.case('changes are refused on a file that changed since they were staged', function()
+    local edit, file = edit_on(idle_network_toml)
+    edit.set('networks.test.quit_message', 'bye')
+    -- an entry's number would mean another one now
+    local changed = idle_network_toml .. 'reclaim_nick = false\n'
+    write(file, changed)
+    T.ok(edit.view().error:find('changed since the changes were staged', 1, true), edit.view().error)
+    T.raises('changed since', edit.set, 'ui.theme', 'classic')
+    T.raises('changed since', edit.save)
+    T.eq(require 'pl.file'.read(file), changed, 'left alone')
+    edit.discard()
+    edit.set('ui.theme', 'classic')
+    T.eq(#edit.changes(), 1, 'staging again once discarded')
+end)
+
+T.case('changes are refused on another file than they were staged on', function()
+    local edit = edit_on(idle_network_toml)
+    edit.set('networks.test.quit_message', 'forA')
+    local other = write(tempdir() .. '/b.toml', idle_network_toml .. "quit_message = 'B own'\n")
+    T.ok(T.reload {config_file = other}, 'switched files')
+    T.raises('the staged changes are for', edit.save)
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(other)).networks[1].quit_message, 'B own', 'B left alone')
+end)
+
+T.case('staging refuses what can only go wrong', function()
+    local edit = edit_on(idle_network_toml .. [==[
+[[networks.oper.credentials]]
+mechanism = 'password'
+username = 'op'
+password = 'hunter2'
+]==])
+    T.raises('says what kind of entry it is in', edit.unset, 'networks.test.oper.credentials.1.mechanism')
+    -- to be given again, in another form, before saving
+    edit.unset('networks.test.oper.credentials.1.password')
+    edit.add_form('networks.test.oper.credentials.1.password', 'file')
+    T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {file = ''}, 'a form to fill in')
+    T.raises('is set: remove it first', edit.add_form, 'networks.test.oper.credentials.1.password', 'command')
+    edit.unset('networks.test.oper.credentials.1.password')
+    T.raises('has no form text to add', edit.add_form, 'networks.test.oper.credentials.1.password', 'text')
+    T.raises('is not a secret', edit.add_form, 'networks.test.layers.1', 'tls')
+    edit.discard()
+    T.raises('no entry 3 in', edit.set, 'networks.test.buffers.3.name', '#x')
+    T.raises('no entry 2 in', edit.unset, 'networks.test.oper.credentials.2')
+    T.raises('a path', edit.set, 'networks.test.registration.password', {file = ''})
+    edit.set('networks.test.buffers.1', {name = '#x'})
+    T.eq(#edit.changes(), 1, 'one more at the end is a new entry')
+end)
+
+T.case('a network whose id reads as a number or has a dot is named by its place', function()
+    local edit = edit_on(idle_network_toml)
+    T.eq({edit.entry_key({id = 'libera'}, 'id', 2), edit.entry_key({id = '1'}, 'id', 2),
+          edit.entry_key({id = 'a.b'}, 'id', 2), edit.entry_key({id = '0x1'}, 'id', 2)},
+        {'libera', 2, 2, 2}, 'by id only when it reads back')
+end)
+
+T.case('a save that would not load keeps its changes and says why', function()
+    local edit, file = edit_on(idle_network_toml)
+    edit.append('networks.test.layers', 'socks')
+    T.raises('Missing field', edit.save)
+    T.ok(edit.error():find('Missing field', 1, true), edit.error())
+    T.eq(#edit.changes(), 1, 'still staged')
+    T.eq(require 'pl.file'.read(file), idle_network_toml, 'file unchanged')
+    edit.discard()
+    T.eq({#edit.changes(), edit.error()}, {0, nil}, 'discarded, and the error with them')
+end)
+
 -- The error for TOML that must not parse
 local function toml_error(text, what)
     local value, err = mytoml.parse_toml(text)
     T.eq(value, nil, what)
     return assert(err, what)
 end
+
+T.case('a secret given in another form keeps the comment above it', function()
+    local edit, file = edit_on(idle_network_toml .. "[networks.registration]\n# mine\npassword = 'x'\n")
+    edit.unset('networks.test.registration.password')
+    edit.add_form('networks.test.registration.password', 'command')
+    edit.set('networks.test.registration.password.command', 'pass')
+    edit.save()
+    T.ok(require 'pl.file'.read(file):find('# mine\n[networks.registration.password]\ncommand = "pass"\n', 1, true),
+        require 'pl.file'.read(file))
+    T.wait_until(function() return HUB.state.config.networks[1].registration.password.command end, 'reloaded')
+    edit = T.require 'hub.runtime.config_edit'
+    edit.unset('networks.test.registration.password')
+    edit.set('networks.test.registration.password', 'y')
+    edit.save()
+    T.ok(require 'pl.file'.read(file):find('# mine\npassword = "y"\n', 1, true), require 'pl.file'.read(file))
+end)
+
+T.case('the diff shows the lines changed, with two around each', function()
+    local lines = {idle_network_toml}
+    for i = 1, 40 do lines[#lines + 1] = string.format("[[networks.watches]]\npattern = 'p%d'\n", i) end
+    local edit = edit_on(table.concat(lines))
+    edit.set('networks.test.watches.20.pattern', 'changed')
+    edit.set('networks.test.watches.40.pattern', 'last')
+    T.eq(edit.diff(), {
+        {' ', ''}, {' ', '[[networks.watches]]'}, {'-', "pattern = 'p20'"}, {'+', "pattern = 'changed'"},
+        {' ', ''}, {' ', '[[networks.watches]]'}, {'…'},
+        {' ', ''}, {' ', '[[networks.watches]]'}, {'-', "pattern = 'p40'"}, {'+', "pattern = 'last'"},
+    }, 'each change, the lines alike at both ends cut')
+end)
 
 T.case('TOML errors give positions, not the text of the file', function()
     local err = toml_error('a = 1\npassword = "hunter2\n', 'rejected')

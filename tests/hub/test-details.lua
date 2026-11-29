@@ -2270,4 +2270,208 @@ T.case('a LIST shows its channels biggest first, and a click on one opens its in
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+-- Boot the UI on a configuration file in a fresh directory, and open
+-- /config on it; returns the file
+local function config_pane(text)
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(V.path.mkdir(dir))
+    T.cleanup(function() require 'pl.dir'.rmtree(dir) end)
+    local file = dir .. '/hub.toml'
+    assert(require 'pl.file'.write(file, text))
+    T.boot {ui = true, transport = FakeTransport.new()}
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    T.command 'config'
+    detail_text()
+    return file
+end
+
+local config_toml <const> = [==[
+[ui]
+profile = 'chat'
+
+[[networks]]
+id = 'test'
+server = {host = 'test.example', port = 6667}
+identity = {nick = 'me'}
+autoconnect = false
+registration.password = 'hunter2'
+]==]
+
+T.case('the config pane shows the file by its schema', function()
+    config_pane(config_toml)
+    local vs = T.require 'hub.ui.control'.detail()
+    vs.open['networks.test'] = true
+    vs.open['networks.test.registration'] = true
+    local text = detail_text()
+    T.ok(text:find('nothing changed', 1, true), text)
+    T.ok(text:find('profile', 1, true) and text:find('dashboard', 1, true), 'a choice: ' .. text)
+    T.ok(text:find('1 test', 1, true), 'a network by its id')
+    T.ok(text:find('quit_message "snowcone" default', 1, true), 'what is not set, with its default')
+    T.ok(text:find('password text "hunter2"', 1, true), 'a secret by its form, and its text: ' .. text)
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('the config pane stages from its controls, and saves', function()
+    local file = config_pane(config_toml)
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local edit = T.require 'hub.runtime.config_edit'
+    click_detail 'classic'
+    T.eq(edit.changes()[1], {op = 'set', path = 'ui.theme', value = 'classic'}, 'a choice staged')
+    T.ok(detail_text():find('1 setting changed', 1, true), detail_text())
+
+    -- near the top, where the pane shows it
+    local vs = control.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    detail_text()
+    click_detail('id "test"', #'id "test" ')
+    T.eq({HUB.state.ui.input.mode, editor.content(control.editor())},
+        {'command', 'set networks.test.id="test"'}, '[edit] puts /set in the input line')
+
+    vs.diff = true
+    local diff = detail_text()
+    T.ok(diff:find('+ theme = "classic"', 1, true), diff)
+
+    local generation = HUB.current.id
+    click_detail 'save'
+    T.eq(#edit.changes(), 0, 'saved')
+    T.ok(require 'pl.file'.read(file):find('theme = "classic"', 1, true), 'into the file')
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+    T.eq(HUB.state.config.ui.theme, 'classic', 'in effect')
+end)
+
+T.case('what the config pane adds starts open', function()
+    config_pane(config_toml)
+    local vs = T.require 'hub.ui.control'.detail()
+    -- the list's +add in view, below its one network
+    vs.open.ui = nil
+    detail_text()
+    click_detail '+add'
+    T.ok(vs.open['networks.2'], 'a new network, by its number')
+    local text = detail_text()
+    T.ok(text:find('2 ', 1, true) and text:find('id required', 1, true), 'open, its fields to fill: ' .. text)
+    -- named, it stays open
+    T.command "set networks.2.id='new'"
+    T.ok(detail_text():find('server', 1, true), 'still open')
+end)
+
+T.case('a list entry named by its number opens and closes', function()
+    config_pane(config_toml .. "\n[[networks.layers]]\ntype = 'tls'\n")
+    local vs = T.require 'hub.ui.control'.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.layers'] = true
+    detail_text()
+    -- its chip, just before its title
+    click_detail('1 tls', -3)
+    T.ok(vs.open['networks.test.layers.1'], 'opened')
+    T.ok(detail_text():find('verify_host', 1, true), 'its settings shown')
+    click_detail('1 tls', -3)
+    T.ok(not vs.open['networks.test.layers.1'], 'closed')
+end)
+
+T.case("a secret's form is chosen as it is added, and a table form shows its settings", function()
+    -- the classic theme, to find the chips by their brackets
+    config_pane((config_toml:gsub("registration.password = 'hunter2'\n",
+        "registration.password = {command = 'pass', arguments = ['show', 'irc']}\n")
+        :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n")))
+    local control = T.require 'hub.ui.control'
+    local edit = T.require 'hub.runtime.config_edit'
+    local vs = control.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.registration'] = true
+    local text = detail_text()
+    T.ok(text:find('password command [x]', 1, true), 'its form, and x: ' .. text)
+    T.ok(text:find('command "pass"', 1, true) and text:find('arguments [+] 2 entries', 1, true), 'its settings: ' .. text)
+    T.ok(text:find('multiline [true|false] default', 1, true), 'a switch of its own: ' .. text)
+
+    -- another form: x, then add it
+    click_detail('password command [x]', #'password command [')
+    text = detail_text()
+    T.ok(text:find('password [+text] [+command] [+prompt] [+file]', 1, true), 'its forms to add: ' .. text)
+    click_detail '[+file]'
+    T.eq(edit.view().preview.networks[1].registration.password, {file = ''}, 'a file to fill in')
+    T.ok(detail_text():find('password file [x]', 1, true), detail_text())
+end)
+
+T.case('a list entry moves with its arrows, the ends disabled', function()
+    config_pane((config_toml .. "\n[[networks.layers]]\ntype = 'tls'\n\n[[networks.layers]]\ntype = 'socks'\nhost = 'p'\nport = 1\n")
+        :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n"))
+    local vs = T.require 'hub.ui.control'.detail()
+    local edit = T.require 'hub.runtime.config_edit'
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.layers'] = true
+    vs.open['networks.test.layers.1'] = true
+    -- the first can't go up; columns are counted in characters
+    click_detail('1 tls [↑]', utf8.len '1 tls [')
+    T.eq(#edit.changes(), 0, 'the end does nothing')
+    click_detail('1 tls [↑] [↓]', utf8.len '1 tls [↑] [')
+    local layers = edit.view().preview.networks[1].layers
+    T.eq({layers[1].type, layers[2].type}, {'socks', 'tls'}, 'moved down')
+    T.ok(vs.open['networks.test.layers.2'] and not vs.open['networks.test.layers.1'], 'open where it went')
+end)
+
+T.case('a list of values has a row for each, and adds through the input line', function()
+    config_pane((config_toml .. "mention.patterns = ['one', 'two']\n")
+        :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n"))
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local edit = T.require 'hub.runtime.config_edit'
+    local vs = control.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.mention'] = true
+    vs.open['networks.test.mention.patterns'] = true
+    local text = detail_text()
+    T.ok(text:find('1 "one" [edit] [↑] [↓] [x]', 1, true) and text:find('2 "two" [edit]', 1, true), text)
+    click_detail('2 "two" [edit] [↑]', utf8.len '2 "two" [edit] [')
+    local preview = edit.view().preview
+    T.eq(preview.networks[1].mention.patterns, {'two', 'one'}, 'moved up')
+    click_detail('[+add]', 1)
+    T.eq(editor.content(control.editor()), "set networks.test.mention.patterns.3=''", '+add is /set of the next')
+    click_detail('1 "two" [edit]', utf8.len '1 "two" [')
+    T.eq(editor.content(control.editor()), 'set networks.test.mention.patterns.1="two"', 'edit is /set of it')
+end)
+
+T.case('a required setting with several forms can be removed, to add another', function()
+    config_pane((config_toml .. "\n[[networks.oper.credentials]]\nmechanism = 'challenge'\nusername = 'op'\nkey.file = 'k.pem'\n")
+        :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n"))
+    local vs = T.require 'hub.ui.control'.detail()
+    local edit = T.require 'hub.runtime.config_edit'
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.oper'] = true
+    vs.open['networks.test.oper.credentials'] = true
+    vs.open['networks.test.oper.credentials.1'] = true
+    local text = detail_text()
+    T.ok(text:find('key file [x]', 1, true), 'x on the key: ' .. text)
+    T.ok(text:find('username "op" [edit]\n', 1, true), 'none on a required setting of one form: ' .. text)
+    T.ok(text:find('mechanism "challenge"\n', 1, true), 'nor anything on what says its kind: ' .. text)
+    click_detail('key file [x]', utf8.len 'key file [')
+    T.ok(detail_text():find('key required [+text]', 1, true), 'required, its forms to add: ' .. detail_text())
+    click_detail '[+store]'
+    T.eq(edit.view().preview.networks[1].oper.credentials[1].key, {store = ''}, 'another form')
+end)
+
+T.case('a list not set reads so, and open entries keep their place as others go', function()
+    config_pane((config_toml .. "\n[[networks.buffers]]\nname = '#a'\n\n[[networks.buffers]]\nname = '#b'\n")
+        :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n"))
+    local vs = T.require 'hub.ui.control'.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.buffers'] = true
+    vs.open['networks.test.buffers.2'] = true
+    vs.open['networks.test.buffers.2.mention'] = true
+    local text = detail_text()
+    T.ok(text:find('features not set [+add]', 1, true), 'not set, unlike empty: ' .. text)
+    -- the first goes: the second is first now, still open with its mention
+    click_detail('1 #a [↑] [↓] [x]', utf8.len '1 #a [↑] [↓] [')
+    T.eq({vs.open['networks.test.buffers.1'], vs.open['networks.test.buffers.1.mention'],
+          vs.open['networks.test.buffers.2']}, {true, true, nil}, 'open state moved up with #b')
+end)
+
 T.run()
