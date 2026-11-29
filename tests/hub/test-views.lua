@@ -1650,6 +1650,59 @@ local function click(y, x)
     HUB.current.routes['ui.entry']('on_mouse', y, x, false)
 end
 
+T.case('netcount: a range has TRACE, and its →cliconn prefilters by it', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local clicks = T.require 'hub.ui.clicks'
+    control.set_view 'netcount'
+    c:take()
+
+    T.ok(not document_find '192.0.2.0/24', 'folded')
+    local y, x, row = document_find '▸ docs'
+    T.ok(row:find('2 ranges', 1, true), 'says how many: ' .. row)
+    click(y, x)
+    T.ok(document_find '▾ docs', 'marked open')
+    y = document_find '├ 192.0.2.0/24'
+    T.ok(y, 'listed once expanded')
+    T.ok(document_find '└ 2001:db8::/32' == y + 1, 'IPv4 first, the last its own branch')
+    local _, cx = document_find 'Count'
+    local _, nx, nrow = document_find '└ 2001:db8::/32'
+    local at = utf8.offset(nrow, cx + 5)
+    T.eq(nrow:sub(at, at), '0', 'counts end under Count: ' .. nrow)
+    T.eq(nx, 2, 'under the marker')
+    T.ok(not document_find 'Pattern', 'no watches here')
+
+    click(document_find '192.0.2.0/24', select(2, document_find 'TRACE') + 1)
+    T.eq(c:take(), {'MASKTRACE *@192.0.2.0/24'}, 'traced')
+    local _, lx = document_find '192.0.2.0/24'
+    T.eq(clicks.hit(y, lx + 2, false), false, 'the range itself takes no click')
+
+    local _, bx = document_find '→cliconn'
+    click(y, bx)
+    T.eq({HUB.state.ui.view, control.view_state('cliconn').prefilter}, {'cliconn', 'ip 192.0.2.0/24'},
+        'cliconn with the range')
+
+    control.set_view 'netcount'
+    y, x = document_find '▾ docs'
+    click(y, x + 3)
+    T.ok(document_find '▸ docs' and not document_find '192.0.2.0/24', 'folded again')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('netcount: TRACE is disabled without MASKTRACE', function()
+    local c = boot(nil, nil, 'oftc-hybrid')
+    local control = T.require 'hub.ui.control'
+    local clicks = T.require 'hub.ui.clicks'
+    control.set_view 'netcount'
+    control.view_state('netcount').expanded = {docs = true}
+    c:take()
+    local y, x = document_find 'TRACE'
+    T.ok(y, 'still shown')
+    T.eq(clicks.hit(y, x + 1, false), false, 'takes no click')
+    T.eq(c:take(), {}, 'no MASKTRACE on hybrid')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('the watches view lists watches, and x removes one', function()
     boot()
     local control = T.require 'hub.ui.control'
