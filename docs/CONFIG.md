@@ -211,7 +211,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 | `buffers` | none | Channels to join, and settings for the buffers of channels and nicks. See [Buffers](#buffers). |
 | `hide` | none | Rules for the messages the buffer view leaves out. See [Hide rules](#hide-rules). |
 | `reclaim_nick` | `true` | When the wanted nick is taken, or the server changes our nick, watch the wanted one with MONITOR and take it back once it is free. A nick the server holds for a while, or refuses for changing nick too fast, is tried again later. Behind a bouncer, the nick it gives us, and changes made by its other clients, are left alone. The wanted nick is the configured one, or the last given to `/nick`, which later connections register with too until the configured nick changes. |
-| `quit_message` | `'snowcone'` | The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting. |
+| `quit_message` | `'quitting'` | The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting. |
 | `snomask` | `'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid | Which server notices to see, set after becoming an operator: on Solanum the server notice mask (`MODE nick +s mask`), on OFTC hybrid the user modes that select notices (`MODE nick +modes`). Used only with the `snotice` feature. |
 | `servers_file` | none | A TOML file describing the network's servers. See [The servers file](#the-servers-file). |
 | `server`, `layers`, `websocket` | | How to connect. See [Connecting](#connecting). `server` is required. |
