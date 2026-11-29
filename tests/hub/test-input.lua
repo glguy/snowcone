@@ -930,4 +930,26 @@ T.case('/profile completes the profiles', function()
     T.eq(cmdline.complete_args('profile chat ', ''), {}, 'one profile')
 end)
 
+T.case('a command taking a file completes paths', function()
+    boot()
+    local cmdline = T.require 'hub.ui.cmdline'
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.dir'.makepath(dir .. '/keys'))
+    for _, name in ipairs {'cert.pem', 'cert.key', '.hidden', 'with space', 'keys/inner.pem'} do
+        assert(io.open(dir .. '/' .. name, 'w')):close()
+    end
+    T.eq(cmdline.complete_args('cert_fp ', dir .. '/'),
+        {dir .. '/cert.key', dir .. '/cert.pem', dir .. '/keys/'},
+        'the entries, a directory with a /, no dot files or spaces')
+    T.eq(cmdline.complete_args('cert_fp ', dir .. '/cert.p'), {dir .. '/cert.pem'}, 'the seed narrows')
+    T.eq(cmdline.complete_args('cert_fp ', dir .. '/.'), {dir .. '/.hidden'}, 'dot files for a dot')
+    T.eq(cmdline.complete_args('cert_fp ', dir .. '/keys/'), {dir .. '/keys/inner.pem'}, 'into a directory')
+    T.eq(cmdline.complete_args('cert_fp ', dir .. '/nowhere/'), {}, 'none in a missing directory')
+    T.eq(cmdline.complete_args('cert_fp x ', dir .. '/'), {}, 'one file')
+    T.eq(cmdline.complete_args('reload ', dir .. '/k'), {dir .. '/keys/'}, '/reload too')
+    T.eq(cmdline.complete_args('cert_fp ', '~'), {'~/'}, 'a lone ~ is the home directory')
+    require 'pl.dir'.rmtree(dir)
+end)
+
 T.run()

@@ -5,6 +5,7 @@
 
 local file <const> = require 'pl.file'
 local files <const> = require 'hub.runtime.files'
+local common <const> = require 'hub.features.common'
 local config <const> = require 'hub.runtime.config'
 local dispatch <const> = require 'hub.runtime.dispatch'
 local log  <const> = require 'hub.runtime.log'
@@ -81,6 +82,7 @@ end
 M.commands = {
     {
         name = 'ecdsa_new', spec = '$g', usage = 'file', group = 'keys',
+        complete = common.complete_file,
         help = 'Make an ECDSA key file and show its NickServ SET PUBKEY command',
         fn = function(_, filename)
             task.spawn('ecdsa_new', {owner = 'crypto'}, function(t)
@@ -97,6 +99,7 @@ M.commands = {
     },
     {
         name = 'ecdsa_fp', spec = '$g', usage = 'file', group = 'keys',
+        complete = common.complete_file,
         help = "Show the NickServ SET PUBKEY command for an ECDSA key file",
         fn = function(_, filename)
             local pem = check_ok(file.read(config.user_path(filename)))
@@ -119,6 +122,7 @@ M.commands = {
     },
     {
         name = 'cert_new', spec = '$g', usage = 'file', group = 'keys',
+        complete = common.complete_file,
         help = 'Make a self-signed client certificate and show its NickServ CERT ADD command',
         fn = function(_, filename)
             task.spawn('cert_new', {owner = 'crypto'}, function(t)
@@ -150,6 +154,7 @@ M.commands = {
     },
     {
         name = 'cert_fp', spec = '$g', usage = 'file', group = 'keys',
+        complete = common.complete_file,
         help = 'Show the NickServ CERT ADD command for a certificate file',
         fn = function(_, filename)
             local pem <const> = check_ok(file.read(config.user_path(filename)))
