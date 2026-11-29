@@ -1,7 +1,6 @@
 -- A nick in the detail pane (/nickinfo, or a private buffer's name in the
 -- status bar), from what the hub already knows, so it shows for a nick
--- that is gone too: its address and account from its newest message in
--- its private buffer, whether it is online and away (MONITOR, and
+-- that is gone too: whether it is online and away (MONITOR, and
 -- away-notify where it reaches), the channels we share with its prefix in
 -- each (click one for its information), its typing, when it last spoke
 -- and what is unseen.
@@ -189,32 +188,7 @@ function M.render(ctx, win)
     talk.buffer_link(ctx, win, net, buffer)
     win:waddstr '\n'
 
-    label(win, 'address')
-    if msg and msg.user and msg.host then
-        win:waddstr(scrub(msg.user), '@', scrub(msg.host))
-        draw.muted(win)
-        win:waddstr '  as of their last message'
-        draw.normal(win)
-    else
-        win:waddstr '-'
-    end
-    win:waddstr '\n'
-
     presence(win, irc, name)
-
-    label(win, 'account')
-    local account = msg and msg.tags and msg.tags.account
-    if account then
-        draw.cyan(win)
-        win:waddstr(scrub(account))
-        draw.normal(win)
-        draw.muted(win)
-        win:waddstr '  as of their last message'
-        draw.normal(win)
-    else
-        win:waddstr '-'
-    end
-    win:waddstr '\n'
 
     if irc then shared(ctx, win, irc, name) end
 

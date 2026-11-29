@@ -1134,9 +1134,9 @@ T.case("a query's nick in the status bar opens what we know of it", function()
     T.eq({detail and detail.kind, detail and detail.data.name}, {'nick', 'alice'}, 'shown')
     T.eq(c:take(), {}, 'nothing asked of the server')
     local text = detail_text()
-    T.ok(text:find('address: a@h.example  as of their last message', 1, true), text)
+    T.ok(not text:find('address', 1, true), 'no address: [whois] asks for it')
     T.ok(text:find('presence: online', 1, true), 'online')
-    T.ok(text:find('account: acct  as of their last message', 1, true), 'account')
+    T.ok(not text:find('account', 1, true), 'no account: the hub keeps none for other users')
     T.ok(text:find('channels: #chan @#ops', 1, true), 'shared channels, with its prefix')
     T.ok(text:find('last: %d'), 'when it last spoke')
     T.ok(not text:find('→buffer', 1, true), 'its buffer is on screen: no →buffer')
@@ -1175,7 +1175,7 @@ T.case("a query's nick that is gone still shows, offline", function()
     control.open_detail('nick', 'test', {name = 'bob'})
     local text = detail_text()
     T.ok(text:find('presence: offline', 1, true), text)
-    T.ok(text:find('address: b@h.example', 1, true), 'from its last message')
+    T.ok(text:find('last: %d'), 'from its last message')
     T.ok(text:find('channels: -', 1, true), 'none shared')
     T.ok(text:find('[open|close]', 1, true), 'its buffer open or not')
     T.ok(text:find('unseen: 1 message', 1, true), 'unseen')
@@ -1201,7 +1201,7 @@ T.case('/nickinfo shows a nick, with or without a buffer, and [open|close] opens
     local text = detail_text()
     T.ok(text:find('nick carol', 1, true), 'titled')
     T.ok(text:find('presence: online', 1, true) and text:find('channels: #chan', 1, true), text)
-    T.ok(text:find('address: -', 1, true), 'no message to take it from')
+    T.ok(not text:find('last:', 1, true), 'no message to take it from')
     T.ok(text:find('[open|close]', 1, true), 'closed, to open')
     T.ok(not text:find('→buffer', 1, true), 'no buffer to go to')
 
@@ -1286,16 +1286,15 @@ T.case('offline, a channel to rejoin is joined, and part means not rejoining it'
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case("offline, a nick's pane takes its address from its own messages, not ours", function()
+T.case("offline, a nick's pane takes when it last spoke from its own messages, not ours", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
-    c:recv ':alice!a@their.example PRIVMSG me :hi'
-    c:recv ':me!u@mine.example PRIVMSG alice :hello back'
+    c:recv ':me!u@mine.example PRIVMSG alice :hello'
     T.require 'hub.net.manager'.disconnect 'test'
     c:finish()
     control.open_detail('nick', 'test', {name = 'alice'})
     local text = detail_text()
-    T.ok(text:find('address: a@their.example', 1, true), text)
+    T.ok(not text:find('last:', 1, true), text)
     T.ok(text:find('presence: not connected', 1, true), text)
     T.eq(HUB.state.nets.test.irc, nil, 'no connection')
     click_detail 'whois'
