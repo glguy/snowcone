@@ -301,7 +301,7 @@ T.case('a connection counts in every range it is in', function()
     T.eq(nettrack.total(trackers.wide), 2, 'so a tracker of overlapping ranges counts it twice')
 end)
 
-T.case('/nettrack refuses a prefix out of range without a traceback', function()
+T.case('a range with a prefix out of range is refused without a traceback', function()
     boot {'snotice'}
     local nettrack = T.require 'hub.features.snotice.nettrack'
     local ok, err = pcall(nettrack.new_range, '192.0.2.0/99999999999999999999')

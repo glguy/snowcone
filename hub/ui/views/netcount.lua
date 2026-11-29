@@ -1,7 +1,6 @@
--- Users per address range (/nettrack).
+-- Users per address range, from the servers file's net_tracks.
 --
--- A tracker's + lists its ranges and - folds them; x removes a tracker
--- or a range.
+-- A tracker's + lists its ranges and - folds them.
 --
 -- View state: expanded (the trackers listed by range).
 
@@ -9,7 +8,6 @@ local dashboard <const> = require 'hub.ui.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local nettrack  <const> = require 'hub.features.snotice.nettrack'
 local scrub     <const> = require 'hub.lib.scrub'
-local stores    <const> = require 'hub.features.snotice.stores'
 
 local function sorted_keys(t, less)
     local keys = {}
@@ -65,8 +63,6 @@ return {
             local tracker = S.net_trackers[name]
             draw.cyan(win)
             render_entry(win, y, name, nettrack.total(tracker))
-            ctx.add_chip(win, 'x', function() stores.remove_tracker(ctx.net, name) end, 'danger')
-            ctx.chip_gap(win)
             if vs.expanded[name] then
                 draw.yellow(win)
                 ctx.add_chip(win, '-', function() vs.expanded[name] = nil end)
@@ -75,7 +71,6 @@ return {
                     if y + 1 >= ctx.rows then break end
                     draw.blue(win)
                     render_entry(win, y, label, tracker[label].count, true)
-                    ctx.add_chip(win, 'x', function() stores.remove_tracker(ctx.net, name, label) end, 'danger')
                 end
             else
                 draw.green(win)

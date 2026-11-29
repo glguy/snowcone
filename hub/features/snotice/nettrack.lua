@@ -1,9 +1,10 @@
 -- Counting connected users per address range, as records.
 --
--- A net tracker is a named group of ranges (lib/address_range.lua). Each
--- range keeps a count, set from TESTMASK replies and moved by connect and
--- exit notices. A connection counts in every range it is in, as TESTMASK
--- counts it, so ranges that overlap each count it.
+-- A net tracker is a named group of ranges (lib/address_range.lua), from
+-- the servers file's net_tracks. Each range keeps a count, set from
+-- TESTMASK replies and moved by connect and exit notices. A connection
+-- counts in every range it is in, as TESTMASK counts it, so ranges that
+-- overlap each count it.
 
 local address_range <const> = require 'hub.lib.address_range'
 

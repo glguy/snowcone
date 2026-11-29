@@ -6,7 +6,8 @@
 --   new_channels   channel creations, flooders and spambots
 --   trackers       load averages of connections, exits, bans and filter
 --                  hits (lib/loadavg.lua)
---   net_trackers   users per address range (nettrack.lua)
+--   net_trackers   users per address range, from the servers file's
+--                  net_tracks (nettrack.lua)
 --   watches        connection masks to mark and alert on (/addwatch and
 --                  the network's `watches`)
 --
@@ -51,8 +52,7 @@ M.sizes = {users = 1000, exits = 1000, klines = 1000, new_channels = 100}
 ---@field new_channels hub.OrderedMap channel creations, flooders and spambots
 ---@field trackers {conn: hub.LoadTracker, exit: hub.LoadTracker, kline: hub.LoadTracker, filter: hub.LoadTracker}
 ---@field net_trackers table<string, table<string, hub.Range>> ranges by
---- label, in trackers by name (nettrack.lua)
----@field file_tracks table<string, true>|nil the trackers the servers file made
+--- label, in trackers by name, from the servers file (nettrack.lua)
 ---@field watches hub.Watch[]
 
 --- Fresh stores for a network record.
@@ -107,19 +107,6 @@ end
 ---@param on boolean
 function M.set_watch_flag(watch, field, on)
     watch[field] = on or nil
-end
-
---- Stop counting a tracker, or one range of it.
----@param net string
----@param name string
----@param label string|nil a range of the tracker; nil for all of it
-function M.remove_tracker(net, name, label)
-    local trackers = M.get(net).net_trackers
-    if label == nil then
-        trackers[name] = nil
-    elseif trackers[name] then
-        trackers[name][label] = nil
-    end
 end
 
 --- The stores of a network, created on first use.

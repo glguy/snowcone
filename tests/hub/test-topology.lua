@@ -53,7 +53,6 @@ T.case('a reload makes the address ranges match the servers file', function()
     boot()
     local S = snotice()
     S.net_trackers.docs['192.0.2.0/24'].count = 5
-    S.net_trackers.mine = {}  -- as /nettrack makes
     local dir = os.tmpname()
     os.remove(dir)
     assert(require 'pl.path'.mkdir(dir))
@@ -70,7 +69,6 @@ T.case('a reload makes the address ranges match the servers file', function()
     T.eq(S.net_trackers.docs['2001:db8::/32'], nil, 'a dropped range')
     T.ok(S.net_trackers.new, 'a new tracker')
     T.eq(S.net_trackers['odd.prefix'], nil, 'a tracker the file no longer names')
-    T.ok(S.net_trackers.mine, 'one /nettrack made stays')
     require 'pl.dir'.rmtree(dir)
 end)
 

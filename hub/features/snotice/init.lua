@@ -11,7 +11,7 @@
 -- keeping their hit counts; /addwatch ones stay. /savewatches writes the
 -- network's watches as they are into the configuration file.
 --
--- Commands: /addwatch, /editwatch, /delwatch, /savewatches and /nettrack.
+-- Commands: /addwatch, /editwatch, /delwatch and /savewatches.
 
 local bus      <const> = require 'hub.runtime.bus'
 local common   <const> = require 'hub.features.common'
@@ -117,8 +117,7 @@ end
 
 -- The servers file's servers, and its address ranges to count, made to
 -- match the file: trackers it no longer names go, ranges it dropped go,
--- and ranges it keeps keep their counts. A tracker from the file replaces
--- one /nettrack made with its name. Ranges added while opered are
+-- and ranges it keeps keep their counts. Ranges added while opered are
 -- counted now; otherwise opering counts them.
 local function apply_servers(net)
     local servers = common.servers(net)
@@ -127,17 +126,10 @@ local function apply_servers(net)
     local S = stores.get(net)
     local irc = HUB.state.nets[net].irc
     local opered = irc and irc.oper
-    local wanted = servers.net_tracks or {}
-
-    -- the trackers the file made last time
-    local previous = S.file_tracks or {}
-    for name in pairs(previous) do
-        if not wanted[name] then S.net_trackers[name] = nil end
-    end
-    S.file_tracks = {}
-    for name, ranges in pairs(wanted) do
-        S.file_tracks[name] = true
-        local old = previous[name] and S.net_trackers[name] or {}
+    local previous = S.net_trackers
+    S.net_trackers = {}
+    for name, ranges in pairs(servers.net_tracks or {}) do
+        local old = previous[name] or {}
         local tracker = {}
         S.net_trackers[name] = tracker
         for _, label in ipairs(ranges) do
@@ -516,17 +508,6 @@ M.commands = {
         name = 'savewatches', spec = '', scope = 'net', feature = 'snotice',
         help = "Write the network's watches into the configuration file",
         fn = savewatches,
-    },
-    {
-        name = 'nettrack', spec = '$g $g', usage = 'name address[/prefix]', scope = 'net', feature = 'snotice',
-        help = 'Count users in an address range',
-        fn = function(ctx, name, range)
-            nettrack.add(stores.get(ctx.net).net_trackers, name, range)
-            local irc = HUB.state.nets[ctx.net].irc
-            if irc and irc.oper then
-                query(ctx.net, 'TESTMASK', '*@' .. range)
-            end
-        end,
     },
 }
 
