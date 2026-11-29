@@ -158,16 +158,15 @@ function M.pick_credentials(cfg, name)
     return picked
 end
 
+local network_fields <const> = cschema.network.fields
+
 local all_features <const> = {}
 for _, name in ipairs(cschema.features) do
     all_features[name] = true
 end
 
--- `i` names the network in errors until its id is known to be valid
-local function normalize_network(net, i)
-    local label = type(net.id) == 'string' and net.id or tostring(i)
-    schema.check(cschema.network, net, {'networks', label})
-
+-- What the schema can't say about a network, which it has checked
+local function normalize_network(net)
     local server = net.server
     if server.path then
         if server.host or server.port then
@@ -189,7 +188,7 @@ local function normalize_network(net, i)
     end
 
     if net.ircd == nil then
-        net.ircd = 'solanum'
+        net.ircd = network_fields.ircd.default
     elseif not tablex.find(cschema.ircds, net.ircd) then
         error(string.format('networks.%s.ircd: unknown ircd %s (known: %s)',
             net.id, net.ircd, table.concat(cschema.ircds, ', ')), 0)
@@ -218,11 +217,12 @@ local function normalize_network(net, i)
 
     net.buffers = net.buffers or {}
 
-    if net.autoconnect == nil then net.autoconnect = true end
-    if net.reclaim_nick == nil then net.reclaim_nick = true end
+    if net.autoconnect == nil then net.autoconnect = network_fields.autoconnect.default end
+    if net.reclaim_nick == nil then net.reclaim_nick = network_fields.reclaim_nick.default end
+    local delays = network_fields.reconnect.fields
     net.reconnect = net.reconnect or {}
-    net.reconnect.min_delay = net.reconnect.min_delay or 1
-    net.reconnect.max_delay = net.reconnect.max_delay or 300
+    net.reconnect.min_delay = net.reconnect.min_delay or delays.min_delay.default
+    net.reconnect.max_delay = net.reconnect.max_delay or delays.max_delay.default
     if net.reconnect.max_delay < net.reconnect.min_delay then
         error(string.format('networks.%s.reconnect: max_delay is below min_delay', net.id), 0)
     end
@@ -272,11 +272,8 @@ function M.normalize(raw)
 
     local networks = {}
     local seen = {}
-    for i, net in ipairs(raw.networks or {}) do
-        if type(net) ~= 'table' then
-            error('networks.' .. i .. ' is not a table', 0)
-        end
-        normalize_network(net, i)
+    for _, net in ipairs(raw.networks or {}) do
+        normalize_network(net)
         if seen[net.id] then
             error('Duplicate network id: ' .. net.id, 0)
         end
@@ -285,7 +282,7 @@ function M.normalize(raw)
     end
 
     local ui = raw.ui or {}
-    ui.profile = ui.profile or 'all'
+    ui.profile = ui.profile or cschema.file.fields.ui.fields.profile.default
 
     return {
         ui = ui,

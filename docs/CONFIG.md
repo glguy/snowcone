@@ -133,6 +133,8 @@ In TOML, tables such as `[networks.server]` and `[[networks.layers]]` belong to 
 
 ### `[ui]`
 
+How the screen looks, and which views Ctrl-N and Ctrl-P go through.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `profile` | `'all'` | The view rotation for Ctrl-N/Ctrl-P: `'dashboard'`, `'chat'` or `'all'`. `/profile` changes it until the configured value next changes. |
@@ -141,10 +143,12 @@ In TOML, tables such as `[networks.server]` and `[[networks.layers]]` belong to 
 
 ### `[mention]`
 
+What makes a channel message a mention.
+
 | Field | Meaning |
 |---|---|
-| `patterns` | Lua patterns; a malformed one fails the load. A channel message matching any of them, or any of `regexes`, is a mention: its buffer is marked `!` and a notification may be sent. Your nick is not matched unless a pattern names it, so without any patterns no channel message is a mention. A private message to you is always a mention, whatever these say; see [Buffers](#buffers). A [buffer's own](#buffers) mention settings replace both rules. |
-| `regexes` | PCRE2 regular expressions, matched as written: `(?i)` ignores case. They need `rex_pcre2`; a configuration with one fails to load without it, and so does one that doesn't compile. |
+| `patterns` | Lua patterns: a channel message matching any of them, or any of `regexes`, is a mention. A malformed one fails the load. A mention's buffer is marked `!` and a notification may be sent. Your nick is not matched unless a pattern names it, so without any patterns no channel message is a mention. A private message to you is always a mention, whatever these say; see [Buffers](#buffers). A [buffer's own](#buffers) mention settings replace both rules. |
+| `regexes` | PCRE2 regular expressions, which make a mention as `patterns` do. They are matched as written: `(?i)` ignores case. They need `rex_pcre2`; a configuration with one fails to load without it, and so does one that doesn't compile. |
 
 A network's own `[networks.mention]` replaces these for that network. It does not add to them. Setting either `patterns` or `regexes` replaces both lists: a network with only `regexes` uses none of the top-level `patterns`.
 
@@ -154,7 +158,7 @@ Notifications are sent for mentions while the terminal doesn't have focus. A buf
 
 | Field | Meaning |
 |---|---|
-| `backend` | Required when the table is present. `'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`. `'iterm2'` uses iTerm2's notification escape. |
+| `backend` | Required when the table is present. How to notify: `'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`. `'iterm2'` uses iTerm2's notification escape. |
 
 Without this table, no notifications are sent.
 
@@ -176,6 +180,8 @@ A dictionary that isn't UTF-8 (many `en_US` files are ISO8859-1) checks only wor
 Without this table, or without hunspell, nothing is checked.
 
 ### `[plugins]`
+
+Plugins to load, and their settings.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -205,7 +211,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 | `hide` | none | Rules for the messages the buffer view leaves out. See [Hide rules](#hide-rules). |
 | `reclaim_nick` | `true` | When the wanted nick is taken, or the server changes our nick, watch the wanted one with MONITOR and take it back once it is free. A nick the server holds for a while, or refuses for changing nick too fast, is tried again later. Behind a bouncer, the nick it gives us, and changes made by its other clients, are left alone. The wanted nick is the configured one, or the last given to `/nick`, which later connections register with too until the configured nick changes. |
 | `quit_message` | `'snowcone'` | The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting. |
-| `snomask` | `'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid | What chooses the server notices to see, set after becoming an operator: on Solanum the server notice mask (`MODE nick +s mask`), on OFTC hybrid the user modes that select notices (`MODE nick +modes`). Used only with the `snotice` feature. |
+| `snomask` | `'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid | Which server notices to see, set after becoming an operator: on Solanum the server notice mask (`MODE nick +s mask`), on OFTC hybrid the user modes that select notices (`MODE nick +modes`). Used only with the `snotice` feature. |
 | `servers_file` | none | A TOML file describing the network's servers. See [The servers file](#the-servers-file). |
 | `server`, `layers`, `websocket` | | How to connect. See [Connecting](#connecting). `server` is required. |
 | `identity`, `registration` | | What to register with. See [Registering](#registering). `identity` is required. |
@@ -233,6 +239,8 @@ A connection is a socket to `server`, then any `layers` in order, then IRC, carr
 
 #### `[networks.server]`
 
+Where to connect: a host and port over TCP, or a UNIX domain socket.
+
 | Field | Meaning |
 |---|---|
 | `host` | The hostname or address to connect to over TCP. |
@@ -250,7 +258,7 @@ path = '/var/run/ircd.sock'
 
 #### `[[networks.layers]]`
 
-Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. A proxy goes before the TLS layer that should travel through it:
+Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks'` or `'http'`. A proxy goes before the TLS layer that should travel through it:
 
 ```toml
 [[networks.layers]]   # first: reach the proxy
@@ -310,7 +318,14 @@ username = 'proxyuser'
 password = 'proxypass'
 ```
 
-`host` and `port` are required. `username` and `password` must be given together or both left out. One without the other fails the connection attempt (the load doesn't catch it), rather than connecting silently without authentication. `password` is a [secret](#secrets). SOCKS5 allows neither to be empty, and each is at most 255 bytes.
+| Field | Meaning |
+|---|---|
+| `host` | Required. The proxy's hostname or address. |
+| `port` | Required. The proxy's port. |
+| `username` | The username to authenticate with. |
+| `password` | A [secret](#secrets): the password to authenticate with. |
+
+`username` and `password` must be given together or both left out. One without the other fails the connection attempt (the load doesn't catch it), rather than connecting silently without authentication. `password` is a [secret](#secrets). SOCKS5 allows neither to be empty, and each is at most 255 bytes.
 
 ##### HTTP CONNECT layer
 
@@ -359,6 +374,8 @@ A gateway that predates the IRCv3 subprotocols may refuse an offer of more than 
 
 #### `[networks.identity]`
 
+Who to register as.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `nick` | | Required. The nick to register with, and the one `reclaim_nick` takes back. No spaces or control characters. A nick the server refuses as erroneous stops the network from connecting until the configuration changes. |
@@ -367,6 +384,8 @@ A gateway that predates the IRCv3 subprotocols may refuse an offer of more than 
 | `bot` | `false` | Mark the connection as a bot: after registration, set the user mode the server names in ISUPPORT `BOT` (IRCv3 bot mode). A server that names none gets no mode, and the log says so. |
 
 #### `[networks.registration]`
+
+What is sent before registering: a server password, and changes to the capabilities requested.
 
 | Field | Meaning |
 |---|---|
@@ -432,7 +451,7 @@ mechanism = 'EXTERNAL'
 | Field | Meaning |
 |---|---|
 | `name` | The name used in `automatic` and `/sasl`. Defaults to `mechanism`. |
-| `mechanism` | Required; see the list below. The load doesn't check it: a mechanism not listed, or a field it needs that is missing, fails when the credential is used. |
+| `mechanism` | Required. The SASL mechanism, from the list below. The load doesn't check it: a mechanism not listed, or a field it needs that is missing, fails when the credential is used. |
 | `username` | The authentication identity. |
 | `password` | A [secret](#secrets): the password, or the passphrase of `key`. |
 | `key` | The [private key](#private-keys) for the challenge mechanisms. |
@@ -478,7 +497,7 @@ password = { command = 'pass', arguments = ['show', 'oper'] }
 | Field | Meaning |
 |---|---|
 | `name` | The name used in `automatic` and `/oper`. Defaults to `mechanism`. |
-| `mechanism` | Required. `'password'` logs in with OPER; `'challenge'` with CHALLENGE, using an RSA key, in the form the network's [`ircd`](#network-settings) uses. |
+| `mechanism` | Required. How to log in: `'password'` with OPER; `'challenge'` with CHALLENGE, using an RSA key, in the form the network's [`ircd`](#network-settings) uses. |
 | `username` | Required. The operator name. |
 | `password` | With `'password'`, required: a [secret](#secrets) sent with OPER. With `'challenge'`, a secret that decrypts `key`. |
 | `key` | With `'challenge'`, required: the [private key](#private-keys), usually `key.file`. |
@@ -545,7 +564,7 @@ A rule with `action = 'discard'` keeps the messages it matches out of buffers al
 | `command` | The IRC command, in capitals: `PRIVMSG`, `NOTICE`, `WALLOPS`, `OPERWALL`, `JOIN`, `PART`, `KICK`, `TOPIC`, `MODE`, `QUIT`, `NICK`, `ACCOUNT`, `CHGHOST`, or a channel error's numeric by its digits, such as `'474'`. A command that never reaches a buffer fails the load. |
 | `pattern` | The text of a PRIVMSG or NOTICE, as a Lua pattern. |
 | `regex` | The text of a PRIVMSG or NOTICE, as a PCRE2 regular expression, matched as written: `(?i)` ignores case. A configuration with one fails to load without `rex_pcre2`. |
-| `action` | `'hide'`, the default, `'show'` or `'discard'`. |
+| `action` | What to do with a matching message: `'hide'`, the default, `'show'` or `'discard'`. |
 
 Each matching field takes one string or a list of them, and a list matches when any of its entries does. A rule matches when every field it has matches. It must have at least one, can't have both `pattern` and `regex`, and fails the load with a pattern or regex that doesn't compile. A rule that could never match fails the load too: one with an empty list, a `nick` or `account` holding `!`, `@`, `*`, `?`, a comma or a space (they are matched exactly, not as masks), or a `pattern` or `regex` with a `command` list that has neither PRIVMSG nor NOTICE.
 
@@ -575,7 +594,7 @@ A message is decided as it reaches its buffer, including from chat history. A QU
 
 `[networks.mention]` takes `patterns` and `regexes` like the [top-level table](#mention) and replaces the top-level ones for this network. A [buffer's own](#buffers) replace both.
 
-`[[networks.watches]]` highlights connections whose server notices match a pattern, on networks with the `snotice` feature:
+`[[networks.watches]]` are patterns that highlight the connections whose server notices match, on networks with the `snotice` feature:
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -616,6 +635,24 @@ EU = { hostname = 'eu.irc.example', color = 'green' }
 docs = ['192.0.2.0/24', '2001:db8::/32']
 ```
 
+| Field | Meaning |
+|---|---|
+| `primary_hub` | The server at the root of the link tree, for the `topology` feature. |
+| `flags` | Rotation labels, shown in the load views' Flags column. |
+| `kline_tags` | Tags to choose from when staging a K-Line, for the `oper` feature. |
+| `kline_reasons` | Reasons to choose from when staging a K-Line, in order. |
+| `kline_reasons.name` | Required. What the reason is listed as. |
+| `kline_reasons.reason` | Required. The reason sent with the K-Line. |
+| `servers` | The network's servers, by name. |
+| `servers.alias` | A short name for the server in the connection views. |
+| `servers.region` | The server's region: a label in `regions`. |
+| `servers.ipv4`, `servers.ipv6` | The server's addresses, checked against the DNS rotations. |
+| `servers.expect` | Which of `flags` the server should be in. |
+| `regions` | The DNS rotations, by label. |
+| `regions.hostname` | The rotation's hostname, looked up every 30 seconds. |
+| `regions.color` | The color of the label in the load views. |
+| `net_tracks` | Address ranges counted in the netcount view, by name, for the `snotice` feature. |
+
 Server names contain dots, so they are quoted keys. An inline table may span lines (TOML 1.1), as `alpha.example` does here, or sit on one.
 
 [tests/hub/fixtures/servers.toml](../tests/hub/fixtures/servers.toml) uses every key.
@@ -637,8 +674,8 @@ A `command` secret has these fields:
 |---|---|---|
 | `command` | | Required. The program to run. |
 | `arguments` | none | Its arguments, passed as they are, with no shell. |
-| `multiline` | `false` | With `false`, only the first line of output is used. With `true`, all of it is, as for a PEM key. |
-| `use_tty` | `false` | With `false`, the program's standard input is empty. With `true`, the program shares snowcone's terminal as its standard input, for helpers that ask for a passphrase. Its output is still captured. |
+| `multiline` | `false` | Use all of the output, as for a PEM key, rather than only its first line. |
+| `use_tty` | `false` | Share snowcone's terminal with the program as its standard input, for helpers that ask for a passphrase. Otherwise its standard input is empty. Its output is still captured. |
 
 A command that exits with a non-zero status fails that secret, and the failure is logged with its error output.
 
@@ -660,7 +697,7 @@ A field that holds a private key (`client_key`, and `key` in SASL and `oper` cre
 key.store = 'pkcs11:token=mytoken;object=oper'
 ```
 
-The store is opened with the credential's `password`, or the layer's `client_password`, when one is given.
+`store` is the key's name in an OpenSSL store, such as a `pkcs11:` URI. The store is opened with the credential's `password`, or the layer's `client_password`, when one is given.
 
 ## Reloading
 

@@ -1,5 +1,9 @@
 -- Validation of configuration tables against a schema. Any mismatch,
--- including a field the schema doesn't name, raises an error.
+-- including a field the schema doesn't name, raises an error. Of the keys
+-- that describe a field rather than check it (runtime/config_schema.lua),
+-- only `label` is used here: it names an alternative in errors. An array
+-- with `name_by` names each element in errors by that field, such as a
+-- network by its id, when it is a string.
 
 local tablex <const> = require 'pl.tablex'
 
@@ -31,6 +35,10 @@ function M.check(schema, value, path)
             if success then
                 return
             end
+            -- each failure named by the alternative it is for
+            if subschema.label then
+                submsg = subschema.label .. ': ' .. submsg
+            end
             if i > 1 then
                 msg = msg .. "; " .. submsg
             else
@@ -48,9 +56,12 @@ function M.check(schema, value, path)
         if schema.type == 'table' then
             local validated = {}
             if schema.elements then
+                local by = schema.name_by
                 for i, elt in ipairs(value) do
                     validated[i] = true
-                    table.insert(path, i)
+                    -- named in errors by its `name_by` field, else its position
+                    local name = by and type(elt) == 'table' and type(elt[by]) == 'string' and elt[by] or i
+                    table.insert(path, name)
                     M.check(schema.elements, elt, path)
                     table.remove(path)
                 end

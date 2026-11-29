@@ -1,23 +1,38 @@
 -- Configuration schema. Every connection setting is per network, under
 -- [[networks]]. Checks for spaces and line breaks are schema constraints.
+--
+-- Besides what hub/lib/schema.lua checks, a schema may say:
+--   doc      what the field is for, in words found in docs/CONFIG.md
+--   default  the value an omitted field has, where it is a plain value
+--   secret   true for a secret (docs/CONFIG.md "Secrets"), never shown
+--   label    on each oneOf alternative, the name it is offered by
+-- A test keeps these in step with docs/CONFIG.md.
 
 local M = {}
 
-local function table_(fields)
-    return {type = 'table', fields = fields}
+-- Copy of a schema with more keys set
+local function with(schema, extra)
+    local copy = {}
+    for k, v in pairs(schema) do copy[k] = v end
+    for k, v in pairs(extra) do copy[k] = v end
+    return copy
 end
 
-local function required_table(fields)
-    return {type = 'table', required = true, fields = fields}
+local function table_(fields, doc)
+    return {type = 'table', fields = fields, doc = doc}
 end
 
-local function array(elements)
-    return {type = 'table', elements = elements}
+local function required_table(fields, doc)
+    return {type = 'table', required = true, fields = fields, doc = doc}
+end
+
+local function array(elements, doc)
+    return {type = 'table', elements = elements, doc = doc}
 end
 
 -- A table of any keys whose values all match one schema
-local function assocs(values)
-    return {type = 'table', assocs = values}
+local function assocs(values, doc)
+    return {type = 'table', assocs = values, doc = doc}
 end
 
 -- No spaces, line breaks or NUL: a single IRC parameter
@@ -32,211 +47,253 @@ M.colors = {
     black = true, red = true, green = true, yellow = true,
     blue = true, magenta = true, cyan = true, white = true,
 }
-local color_schema <const> = {type = 'string', values = M.colors}
 
 -- A TCP port number. 0 is excluded: it is not a usable port.
-local required_port_schema <const> = {
-    type = 'number', integer = true, minimum = 1, maximum = 65535, required = true,
-}
+local function required_port(doc)
+    return {type = 'number', integer = true, minimum = 1, maximum = 65535, required = true, doc = doc}
+end
 
 local command_schema <const> = table_ {
-    command = {type = 'string', required = true},
-    arguments = array {type = 'string'},
-    multiline = {type = 'boolean'},
-    use_tty = {type = 'boolean'},
+    command   = {type = 'string', required = true, doc = 'The program to run.'},
+    arguments = array({type = 'string'}, 'Its arguments, passed as they are, with no shell.'),
+    multiline = {type = 'boolean', default = false,
+                 doc = 'Use all of the output, as for a PEM key, rather than only its first line.'},
+    use_tty   = {type = 'boolean', default = false,
+                 doc = "Share snowcone's terminal with the program as its standard input, "
+                    .. 'for helpers that ask for a passphrase.'},
 }
+command_schema.label = 'command'
 
 local prompt_schema <const> = table_ {
-    prompt = {type = 'string', required = true},
+    prompt = {type = 'string', required = true,
+              doc = 'Asked for in the input line when needed, showing the network and label.'},
 }
+prompt_schema.label = 'prompt'
 
 local file_schema <const> = table_ {
-    file = {type = 'string', required = true},
+    file = {type = 'string', required = true,
+            doc = 'The contents of the file (see Paths), without its final line break.'},
 }
+file_schema.label = 'file'
 
-local function password(string_schema, required)
+-- A secret: the text itself, or where to get it
+local function password(string_schema, doc, required)
     return {
         required = required,
-        oneOf = {string_schema, command_schema, prompt_schema, file_schema},
+        secret = true,
+        doc = doc,
+        oneOf = {with(string_schema, {label = 'text'}), command_schema, prompt_schema, file_schema},
     }
 end
 
--- Secrets that may hold anything, such as PEM text
-local password_schema <const> = password {type = 'string'}
--- Secrets sent as part of an IRC line
-local line_password_schema <const> = password {type = 'string', pattern = line}
-local required_line_password_schema <const> = password({type = 'string', pattern = line}, true)
+local line_string <const> = {type = 'string', pattern = line}
 
 -- A private key: a secret holding its text, or the name of a key in an
 -- OpenSSL store, such as a pkcs11: URI
-local function private_key(required)
+local function private_key(doc, required)
     return {
         required = required,
+        secret = true,
+        doc = doc,
         oneOf = {
-            {type = 'string'}, command_schema, prompt_schema, file_schema,
-            table_ {store = {type = 'string', pattern = '.', expected = 'a store name', required = true}},
+            {type = 'string', label = 'text'}, command_schema, prompt_schema, file_schema,
+            with(table_ {
+                store = {type = 'string', pattern = '.', expected = 'a store name', required = true,
+                         doc = "`store` is the key's name in an OpenSSL store, such as a `pkcs11:` URI."},
+            }, {label = 'store'}),
         },
     }
 end
-local key_schema <const> = private_key()
-local required_key_schema <const> = private_key(true)
 
 local identity_fields <const> = {
-    nick     = {type = 'string', pattern = word, required = true},
-    user     = {type = 'string', pattern = middle},
-    realname = {type = 'string', pattern = '^[^\n\r\x00]+$'},
-    bot      = {type = 'boolean'},
+    nick     = {type = 'string', pattern = word, required = true,
+                doc = 'The nick to register with, and the one `reclaim_nick` takes back.'},
+    user     = {type = 'string', pattern = middle, doc = 'The username sent in USER.'},
+    realname = {type = 'string', pattern = '^[^\n\r\x00]+$', doc = 'The real name sent in USER.'},
+    bot      = {type = 'boolean', default = false, doc = 'Mark the connection as a bot'},
 }
 
 -- host and port for TCP, or path for a local (unix-domain) socket;
 -- config.lua checks that exactly one is given
 local server_fields <const> = {
-    host = {type = 'string'},
-    port = {type = 'number', integer = true, minimum = 1, maximum = 65535},
-    path = {type = 'string'},
+    host = {type = 'string', doc = 'The hostname or address to connect to over TCP.'},
+    port = {type = 'number', integer = true, minimum = 1, maximum = 65535, doc = 'The TCP port.'},
+    path = {type = 'string',
+            doc = 'The path of a UNIX domain socket to connect to instead of `host` and `port`.'},
 }
 
 -- What is sent before registering: PASS and the capabilities to request
-local registration_schema <const> = table_ {
-    capabilities = array {type = 'string', pattern = word},
-    username     = {type = 'string', pattern = '^[^\n\r\x00:]*$'},
-    password     = line_password_schema,
-}
+local registration_schema <const> = table_({
+    capabilities = array({type = 'string', pattern = word}, 'Changes to the requested capabilities'),
+    username     = {type = 'string', pattern = '^[^\n\r\x00:]*$',
+                    doc = 'With `password`, PASS sends `username:password`.'},
+    password     = password(line_string, 'The server password, sent with PASS before registration.'),
+}, 'What is sent before registering: a server password, and changes to the capabilities requested.')
 
-local proxy_host_schema <const> = {type = 'string', pattern = '.', expected = 'a host name', required = true}
+local layer_type_doc <const> = "Each layer's `type` says what it is: `'tls'`, `'socks'` or `'http'`."
+local proxy_host_schema <const> = {type = 'string', pattern = '.', expected = 'a host name', required = true,
+                                   doc = "The proxy's hostname or address."}
+local proxy_port_schema <const> = required_port "The proxy's port."
+local proxy_username_doc <const> = 'The username to authenticate with.'
+local proxy_password_doc <const> = 'A secret: the password to authenticate with.'
 
 -- RFC 1929: a username and password of 1 to 255 bytes; the native layer
 -- refuses longer ones, and a resolved secret is checked when connecting
 local non_empty <const> = {type = 'string', pattern = '.', expected = 'a non-empty string'}
 
 local socks_layer <const> = table_ {
-    type     = {type = 'string', pattern = '^socks$', required = true},
+    type     = {type = 'string', pattern = '^socks$', required = true, doc = layer_type_doc},
     host     = proxy_host_schema,
-    port     = required_port_schema,
-    username = non_empty,
-    password = password(non_empty),
+    port     = proxy_port_schema,
+    username = with(non_empty, {doc = proxy_username_doc}),
+    password = password(non_empty, proxy_password_doc),
 }
+socks_layer.label = 'socks'
 
 -- RFC 7617: the user-id ends at the first colon, so it can't contain one
 local http_layer <const> = table_ {
-    type     = {type = 'string', pattern = '^http$', required = true},
+    type     = {type = 'string', pattern = '^http$', required = true, doc = layer_type_doc},
     host     = proxy_host_schema,
-    port     = required_port_schema,
-    username = {type = 'string', pattern = '^[^:]*$', expected = 'no colon'},
-    password = password_schema,
+    port     = proxy_port_schema,
+    username = {type = 'string', pattern = '^[^:]*$', expected = 'no colon', doc = proxy_username_doc},
+    password = password({type = 'string'}, proxy_password_doc),
 }
+http_layer.label = 'http'
+
+local tls_layer <const> = table_ {
+    type            = {type = 'string', pattern = '^tls$', required = true, doc = layer_type_doc},
+    client_cert     = password({type = 'string'}, 'The client certificate, as PEM text.'),
+    client_key      = private_key 'The private key: PEM text, or a key in an OpenSSL store.',
+    client_password = password({type = 'string'},
+                               'A secret that decrypts an encrypted `client_key`, or unlocks a stored one.'),
+    verify_host     = {type = 'string', doc = "The name the server's certificate must match"},
+    sni_host        = {type = 'string', doc = 'The server name sent in the handshake'},
+    alpn            = array({type = 'string'}, 'Protocol names to offer with ALPN, in order.'),
+    pin             = {type = 'string', pattern = '^' .. string.rep('%x', 64) .. '$',
+                       expected = 'a SHA-256 in 64 hex digits',
+                       doc = "The server's key, as the SHA-256 of its public key"},
+}
+tls_layer.label = 'tls'
+
+local layers_schema <const> = array({oneOf = {socks_layer, http_layer, tls_layer}},
+    'Layers wrap the socket in order.')
 
 -- IRC over a WebSocket, on top of every layer. Sent in the HTTP request
 -- that opens it, so no spaces or control characters
-local websocket_schema <const> = table_ {
-    host   = {type = 'string', pattern = '^[^%c ]+$', expected = 'no spaces or control characters'},
-    path   = {type = 'string', pattern = '^/[^%c ]*$',
-              expected = "a path starting with '/', without spaces or control characters"},
-    origin = {type = 'string', pattern = '^[^%c ]+$', expected = 'no spaces or control characters'},
-    subprotocols = array {oneOf = {
-        {type = 'string', pattern = '^binary%.ircv3%.net$'},
-        {type = 'string', pattern = '^text%.ircv3%.net$'},
-    }},
-}
+local websocket_schema <const> = table_({
+    host   = {type = 'string', pattern = '^[^%c ]+$', expected = 'no spaces or control characters',
+              doc = 'The `Host` header.'},
+    path   = {type = 'string', pattern = '^/[^%c ]*$', default = '/',
+              expected = "a path starting with '/', without spaces or control characters",
+              doc = 'The path to request.'},
+    origin = {type = 'string', pattern = '^[^%c ]+$', expected = 'no spaces or control characters',
+              doc = 'The `Origin` header.'},
+    subprotocols = array({oneOf = {
+        {type = 'string', pattern = '^binary%.ircv3%.net$', label = 'binary'},
+        {type = 'string', pattern = '^text%.ircv3%.net$', label = 'text'},
+    }}, 'The IRCv3 subprotocols to offer, in order of preference'),
+}, 'With this table, IRC is carried over a WebSocket, as the IRCv3 WebSocket specification describes.')
 
-local layers_schema <const> = array {
-    oneOf = {
-        socks_layer,
-        http_layer,
-        table_ {
-            type            = {type = 'string', pattern = '^tls$', required = true},
-            client_cert     = password_schema,
-            client_key      = key_schema,
-            client_password = password_schema,
-            verify_host     = {type = 'string'},
-            sni_host        = {type = 'string'},
-            alpn            = array {type = 'string'},
-            pin             = {type = 'string', pattern = '^' .. string.rep('%x', 64) .. '$',
-                               expected = 'a SHA-256 in 64 hex digits'},
-        },
-    },
-}
+local credentials_doc <const> = 'A list of named credentials.'
 
 -- Operator logins, named like SASL credentials: OPER with a password,
 -- or CHALLENGE with an RSA key
+local oper_name <const> = {type = 'string', doc = 'The name used in `automatic` and `/oper`.'}
+local oper_mechanism_doc <const> = 'How to log in'
+local oper_username <const> = {type = 'string', required = true, pattern = middle, doc = 'The operator name.'}
 local oper_schema <const> = table_ {
-    automatic = array {type = 'string'},
-    credentials = array {oneOf = {
-        table_ {
-            name      = {type = 'string'},
-            mechanism = {type = 'string', pattern = '^password$', required = true},
-            username  = {type = 'string', required = true, pattern = middle},
-            password  = required_line_password_schema,
-        },
-        table_ {
-            name      = {type = 'string'},
-            mechanism = {type = 'string', pattern = '^challenge$', required = true},
-            username  = {type = 'string', required = true, pattern = middle},
-            key       = required_key_schema,
-            password  = password_schema,
-        },
-    }},
+    automatic = array({type = 'string'},
+        '`automatic` lists credential names, tried in order right after registration until one makes you an operator.'),
+    credentials = array({oneOf = {
+        with(table_ {
+            name      = oper_name,
+            mechanism = {type = 'string', pattern = '^password$', required = true, doc = oper_mechanism_doc},
+            username  = oper_username,
+            password  = password(line_string, 'A secret sent with OPER.', true),
+        }, {label = 'password'}),
+        with(table_ {
+            name      = oper_name,
+            mechanism = {type = 'string', pattern = '^challenge$', required = true, doc = oper_mechanism_doc},
+            username  = oper_username,
+            key       = private_key('The private key, usually `key.file`.', true),
+            password  = password({type = 'string'}, 'A secret that decrypts `key`.'),
+        }, {label = 'challenge'}),
+    }}, credentials_doc),
 }
 
 local sasl_schema <const> = table_ {
-    automatic = array {type = 'string'},
-    credentials = array (table_ {
-        name      = {type = 'string'},
-        mechanism = {type = 'string', required = true},
-        username  = {type = 'string'},
-        password  = password_schema,
-        key       = key_schema,
-        authzid   = {type = 'string'},
-    }),
+    automatic = array({type = 'string'}, '`automatic` lists credential names to use at registration.'),
+    credentials = array(table_ {
+        name      = {type = 'string', doc = 'The name used in `automatic` and `/sasl`.'},
+        mechanism = {type = 'string', required = true, doc = 'The SASL mechanism, from the list below.'},
+        username  = {type = 'string', doc = 'The authentication identity.'},
+        password  = password({type = 'string'}, 'A secret: the password, or the passphrase of `key`.'),
+        key       = private_key 'The private key for the challenge mechanisms.',
+        authzid   = {type = 'string',
+                     doc = 'The authorization identity, to log in as someone else when the server allows it.'},
+    }, credentials_doc),
 }
 
 -- Lua patterns and PCRE2 regular expressions; chat/config.lua checks that
 -- they compile
-local mention_schema <const> = table_ {
-    patterns = array {type = 'string'},
-    regexes  = array {type = 'string'},
-}
+local mention_schema <const> = table_({
+    patterns = array({type = 'string'},
+        'Lua patterns: a channel message matching any of them, or any of `regexes`, is a mention.'),
+    regexes  = array({type = 'string'}, 'PCRE2 regular expressions, which make a mention as `patterns` do.'),
+}, 'What makes a channel message a mention.')
 
 -- Settings for the buffer of a channel or nick; chat/config.lua checks that
 -- label isn't true, and that names and labels are not repeated
 local buffer_schema <const> = table_ {
-    name     = {type = 'string', required = true, pattern = '^[^\n\r\x00 ,]+$'},
-    join     = {type = 'boolean'},
-    key      = {type = 'string', pattern = '^[^\n\r\x00 ,]+$'},
+    name     = {type = 'string', required = true, pattern = '^[^\n\r\x00 ,]+$',
+                doc = "The channel or nick, matched with the network's casemapping."},
+    join     = {type = 'boolean', default = false,
+                doc = 'JOIN the channel after every registration, so also after each reconnect.'},
+    key      = {type = 'string', pattern = '^[^\n\r\x00 ,]+$', doc = 'The channel key (`+k`) to join with.'},
     mention  = mention_schema,
-    activity = {type = 'boolean'},
-    label    = {oneOf = {
-        {type = 'string', pattern = '^%w$', expected = 'one letter or digit'},
-        {type = 'boolean'},
-    }},
-    hidden   = {type = 'boolean'},
+    activity = {type = 'boolean', default = true, doc = 'With `false`, only mentions mark the buffer unseen.'},
+    label    = {
+        doc = "The buffer's key in the jump pane (`j` in the buffer view): one letter or digit.",
+        oneOf = {
+            {type = 'string', pattern = '^%w$', expected = 'one letter or digit', label = 'key'},
+            {type = 'boolean', label = 'none'},
+        },
+    },
+    hidden   = {type = 'boolean', default = false, doc = 'Leave the buffer out of the jump pane.'},
 }
 
 -- A hide rule's matching field: one string, or a list of them
-local function strings(element)
-    return {oneOf = {element, array(element)}}
+local function strings(element, doc)
+    return {doc = doc, oneOf = {with(element, {label = 'one'}), with(array(element), {label = 'list'})}}
 end
 
 -- A rule hiding messages from the buffer view, discarding them, or
 -- showing what a later rule would hide; chat/hide.lua checks the rest
 local hide_schema <const> = table_ {
-    buffer  = strings {type = 'string'},
-    nick    = strings {type = 'string'},
-    account = strings {type = 'string'},
-    command = strings {type = 'string', pattern = '^[%u%d]+$', expected = 'an IRC command in capitals'},
-    pattern = strings {type = 'string'},
-    regex   = strings {type = 'string'},
-    action  = {type = 'string', values = {hide = true, show = true, discard = true}},
+    buffer  = strings({type = 'string'},
+        "The buffer the message is placed in: a channel or a nick, in any case the network's casemapping allows."),
+    nick    = strings({type = 'string'}, "The sender's nick, in any case."),
+    account = strings({type = 'string'}, "The sender's account, in any case, from the message's `account` tag."),
+    command = strings({type = 'string', pattern = '^[%u%d]+$', expected = 'an IRC command in capitals'},
+        'The IRC command, in capitals'),
+    pattern = strings({type = 'string'}, 'The text of a PRIVMSG or NOTICE, as a Lua pattern.'),
+    regex   = strings({type = 'string'}, 'The text of a PRIVMSG or NOTICE, as a PCRE2 regular expression'),
+    action  = {type = 'string', values = {hide = true, show = true, discard = true}, default = 'hide',
+               doc = 'What to do with a matching message'},
 }
 
 -- No shorter than this, so a refused connection can't spin
-local delay_schema <const> = {type = 'number', minimum = 0.1}
+local function delay(default, doc)
+    return {type = 'number', minimum = 0.1, default = default, doc = doc}
+end
 
 -- Lines that may go at once, and seconds to earn back one; config.lua
 -- checks that interval is above 0
 local rate_limit_schema <const> = table_ {
-    burst    = {type = 'number', integer = true, minimum = 1, required = true},
-    interval = {type = 'number', minimum = 0, required = true},
+    burst    = {type = 'number', integer = true, minimum = 1, required = true,
+                doc = 'Lines that may go to the server at once.'},
+    interval = {type = 'number', minimum = 0, required = true,
+                doc = 'Seconds to earn back one line of the burst, above 0.'},
 }
 
 --- The features a network may enable; config.lua checks names against it.
@@ -257,81 +314,103 @@ M.ircds = {'solanum', 'oftc-hybrid'}
 
 --- One entry of [[networks]].
 M.network = table_ {
-    id           = {type = 'string', required = true, pattern = '^[%w_.%-]+$'},
-    ircd         = {type = 'string'},
-    features     = array {type = 'string'},
-    autoconnect  = {type = 'boolean'},
-    reconnect    = table_ {min_delay = delay_schema, max_delay = delay_schema},
+    id           = {type = 'string', required = true, pattern = '^[%w_.%-]+$',
+                    doc = "The network's name in the status bar, in `/net <id>` and in `@id` "
+                        .. 'before a command, so keep it short.'},
+    ircd         = {type = 'string', default = 'solanum', doc = 'The server software the network runs'},
+    features     = array({type = 'string'}, 'Which features run on this network.'),
+    autoconnect  = {type = 'boolean', default = true,
+                    doc = 'Connect at startup, and after a reload that adds the network.'},
+    reconnect    = table_ {
+        min_delay = delay(1, 'Seconds before the first reconnect attempt; at least 0.1.'),
+        max_delay = delay(300, 'The longest wait between attempts.'),
+    },
     rate_limit   = rate_limit_schema,
-    reclaim_nick = {type = 'boolean'},
-    buffers      = array (buffer_schema),
-    snomask      = {type = 'string', pattern = middle},
-    quit_message = {type = 'string', pattern = line},
-    servers_file = {type = 'string'},
-    server       = required_table(server_fields),
+    reclaim_nick = {type = 'boolean', default = true,
+                    doc = 'When the wanted nick is taken, or the server changes our nick, watch the wanted one '
+                        .. 'with MONITOR and take it back once it is free.'},
+    buffers      = array(buffer_schema, 'Channels to join, and settings for the buffers of channels and nicks.'),
+    snomask      = {type = 'string', pattern = middle,
+                    doc = 'Which server notices to see, set after becoming an operator'},
+    quit_message = {type = 'string', pattern = line, default = 'snowcone',
+                    doc = 'The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting.'},
+    servers_file = {type = 'string', doc = "A TOML file describing the network's servers."},
+    server       = required_table(server_fields,
+                    'Where to connect: a host and port over TCP, or a UNIX domain socket.'),
     layers       = layers_schema,
     websocket    = websocket_schema,
-    identity     = required_table(identity_fields),
+    identity     = required_table(identity_fields, 'Who to register as.'),
     registration = registration_schema,
     sasl         = sasl_schema,
     oper         = oper_schema,
     mention      = mention_schema,
-    hide         = array(hide_schema),
-    watches      = array (table_ {
-        pattern = {type = 'string', required = true},
-        color  = color_schema,
-        beep    = {type = 'boolean'},
-        flash   = {type = 'boolean'},
-        active  = {type = 'boolean'},
-    }),
+    hide         = array(hide_schema, 'Rules for the messages the buffer view leaves out.'),
+    watches      = array(table_ {
+        pattern = {type = 'string', required = true,
+                   doc = 'A PCRE2 regular expression when `rex_pcre2` is installed, otherwise a Lua pattern.'},
+        color   = {type = 'string', values = M.colors, doc = 'The highlight color'},
+        beep    = {type = 'boolean', default = false, doc = 'Ring the bell on a match.'},
+        flash   = {type = 'boolean', default = false, doc = 'Flash the screen on a match.'},
+        active  = {type = 'boolean', default = true, doc = "With `false`, the watch is listed but doesn't match."},
+    }, 'Patterns that highlight the connections whose server notices match'),
 }
+
+local server_address_doc <const> = "The server's addresses, checked against the DNS rotations."
 
 --- A network's servers file (servers_file).
 M.servers_file = table_ {
-    primary_hub   = {type = 'string'},
-    flags         = array {type = 'string'},
-    servers       = assocs (table_ {
-        alias  = {type = 'string'},
-        region = {type = 'string'},
-        ipv4   = {type = 'string'},
-        ipv6   = {type = 'string'},
-        expect = array {type = 'string'},
-    }),
-    regions       = assocs (table_ {
-        hostname = {type = 'string'},
-        color    = color_schema,
-    }),
-    kline_reasons = array (table_ {
-        name   = {type = 'string', pattern = line, required = true},
-        reason = {type = 'string', pattern = line, required = true},
-    }),
-    kline_tags    = array {type = 'string', pattern = word},
-    net_tracks    = assocs (array {type = 'string'}),
+    primary_hub   = {type = 'string', doc = 'The server at the root of the link tree, for the `topology` feature.'},
+    flags         = array({type = 'string'}, "Rotation labels, shown in the load views' Flags column."),
+    servers       = assocs(table_ {
+        alias  = {type = 'string', doc = 'A short name for the server in the connection views.'},
+        region = {type = 'string', doc = "The server's region: a label in `regions`."},
+        ipv4   = {type = 'string', doc = server_address_doc},
+        ipv6   = {type = 'string', doc = server_address_doc},
+        expect = array({type = 'string'}, 'Which of `flags` the server should be in.'),
+    }, "The network's servers, by name."),
+    regions       = assocs(table_ {
+        hostname = {type = 'string', doc = "The rotation's hostname, looked up every 30 seconds."},
+        color    = {type = 'string', values = M.colors, doc = 'The color of the label in the load views.'},
+    }, 'The DNS rotations, by label.'),
+    kline_reasons = array(table_ {
+        name   = {type = 'string', pattern = line, required = true, doc = 'What the reason is listed as.'},
+        reason = {type = 'string', pattern = line, required = true, doc = 'The reason sent with the K-Line.'},
+    }, 'Reasons to choose from when staging a K-Line, in order.'),
+    kline_tags    = array({type = 'string', pattern = word},
+        'Tags to choose from when staging a K-Line, for the `oper` feature.'),
+    net_tracks    = assocs(array {type = 'string'},
+        'Address ranges counted in the netcount view, by name, for the `snotice` feature.'),
 }
 
 --- The whole file.
 M.file = table_ {
-    ui = table_ {
+    ui = table_({
         -- the view rotations of ui/control.lua, which a test keeps in step
-        profile    = {type = 'string', values = {dashboard = true, chat = true, all = true}},
-        theme      = {type = 'string', values = {modern = true, classic = true}},
-        separators = {type = 'string', values = {powerline = true, rounded = true, slant = true, plain = true}},
-    },
-    networks = array {type = 'table'}, -- each checked against M.network
-    plugins = table_ {
-        modules   = array {type = 'string'},
-        directory = {type = 'string'},
-        custom    = {type = 'table'},
-    },
-    notifications = table_ {
+        profile    = {type = 'string', values = {dashboard = true, chat = true, all = true}, default = 'all',
+                      doc = 'The view rotation for Ctrl-N/Ctrl-P'},
+        theme      = {type = 'string', values = {modern = true, classic = true}, default = 'modern',
+                      doc = "The look of the screen's chrome."},
+        separators = {type = 'string', values = {powerline = true, rounded = true, slant = true, plain = true},
+                      default = 'powerline', doc = "The glyphs between the status bar's fragments"},
+    }, 'How the screen looks, and which views Ctrl-N and Ctrl-P go through.'),
+    networks = with(array(M.network, 'Each `[[networks]]` entry is one network that hub keeps a connection to.'),
+                    {name_by = 'id'}),
+    plugins = table_({
+        modules   = array({type = 'string'}, 'Plugin names to load, in order.'),
+        directory = {type = 'string', doc = 'Where plugin files are found.'},
+        custom    = {type = 'table', doc = 'Per-plugin settings.'},
+    }, 'Plugins to load, and their settings.'),
+    notifications = table_({
         backend = {type = 'string', required = true, pattern = '^%w+$',
-                   expected = 'a backend name: bell, mac or iterm2'},
-    },
+                   expected = 'a backend name: bell, mac or iterm2', doc = 'How to notify'},
+    }, "Notifications are sent for mentions while the terminal doesn't have focus."),
     mention = mention_schema,
-    spell = table_ {
-        dictionary = {type = 'string', required = true, pattern = '.', expected = 'a dictionary path'},
-        personal   = {type = 'string', pattern = '.', expected = 'a word list path'},
-    },
+    spell = table_({
+        dictionary = {type = 'string', required = true, pattern = '.', expected = 'a dictionary path',
+                      doc = 'A hunspell dictionary without its extension'},
+        personal   = {type = 'string', pattern = '.', expected = 'a word list path',
+                      doc = 'Your own words, one per line, also accepted.'},
+    }, 'Spell checking for the messages you type.'),
 }
 
 return M

@@ -14,7 +14,8 @@
 -- 'plain', a bar between fragments that share a background and nothing
 -- where the background changes.
 
-local colors <const> = require 'hub.ui.colors'
+local colors  <const> = require 'hub.ui.colors'
+local cschema <const> = require 'hub.runtime.config_schema'
 
 local M = {}
 
@@ -82,7 +83,8 @@ end
 --- The glyphs between fragments, by ui.separators.
 ---@return {right: string, right_thin: string, cap_left: string|nil, cap_right: string|nil}
 function M.glyphs()
-    return M.glyph_sets[ui_config().separators or 'powerline']
+    return M.glyph_sets[ui_config().separators
+        or cschema.file.fields.ui.fields.separators.default]
 end
 
 --- The background of the status bar's band and the color of text on it,

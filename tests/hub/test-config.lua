@@ -280,6 +280,97 @@ T.case('the profiles configuration takes are the view rotations', function()
     for name in pairs(profiles) do T.ok(values[name], 'configurable: ' .. name) end
 end)
 
+-- Visit every schema under `schema`: visit(schema, path, name), where name
+-- is the field's key, if it is a field
+local function walk_schema(schema, path, visit, name)
+    visit(schema, path, name)
+    for key, field in pairs(schema.fields or {}) do
+        walk_schema(field, path .. '.' .. key, visit, key)
+    end
+    if schema.elements then walk_schema(schema.elements, path .. '[]', visit) end
+    if schema.assocs then walk_schema(schema.assocs, path .. '.*', visit) end
+    for i, alternative in ipairs(schema.oneOf or {}) do
+        walk_schema(alternative, path .. '|' .. (alternative.label or i), visit)
+    end
+end
+
+-- docs/CONFIG.md as text, with links reduced to their words and bold to
+-- plain text, so a schema's doc can quote it
+local function config_doc()
+    local text = assert(require 'pl.file'.read(T.here .. '/../../docs/CONFIG.md'))
+    return (text:gsub('%[([^%]]*)%]%([^)]*%)', '%1'):gsub('%*%*', ''))
+end
+
+T.case('the schema says what each field is for, in the words of CONFIG.md', function()
+    T.boot()
+    local cschema = T.require 'hub.runtime.config_schema'
+    local doc = config_doc()
+    local function visit(schema, path, name)
+        -- a table of named fields is described by its fields
+        if name and not schema.fields then
+            T.ok(schema.doc, 'a doc: ' .. path)
+        end
+        if schema.doc then
+            local lowered = schema.doc:sub(1, 1):lower() .. schema.doc:sub(2)
+            T.ok(doc:find(schema.doc, 1, true) or doc:find(lowered, 1, true),
+                'CONFIG.md says what ' .. path .. ' says: ' .. schema.doc)
+        end
+        for i, alternative in ipairs(schema.oneOf or {}) do
+            T.ok(alternative.label, string.format('a label: %s alternative %d', path, i))
+        end
+    end
+    walk_schema(cschema.file, 'file', visit)
+    walk_schema(cschema.servers_file, 'servers_file', visit)
+end)
+
+T.case('the schema has the defaults CONFIG.md gives, and they pass it', function()
+    T.boot()
+    local cschema = T.require 'hub.runtime.config_schema'
+    local schema = T.require 'hub.lib.schema'
+    local lines = {}
+    for line in config_doc():gmatch '[^\n]+' do lines[#lines + 1] = line end
+    local function visit(field, path, name)
+        local default = field.default
+        if default == nil then return end
+        T.ok(pcall(schema.check, field, default), 'the default passes: ' .. path)
+        local literals = type(default) == 'string'
+            and {"`'" .. default .. "'`", '`' .. default .. '`'}
+            or {'`' .. tostring(default) .. '`'}
+        local found = false
+        for _, line in ipairs(lines) do
+            -- the field's own row: `name`, or `table.name`
+            if line:find('[`.]' .. name .. '`') then
+                for _, literal in ipairs(literals) do
+                    if line:find(literal, 1, true) then found = true end
+                end
+            end
+        end
+        T.ok(found, 'CONFIG.md gives the default of ' .. path .. ': ' .. tostring(default))
+    end
+    walk_schema(cschema.file, 'file', visit)
+    walk_schema(cschema.servers_file, 'servers_file', visit)
+end)
+
+T.case('a failed choice names each alternative by its label', function()
+    T.boot()
+    local ok, err = T.reload {config = {networks = {{
+        id = 'x', server = {host = 'h', port = 1}, identity = {nick = 'n'},
+        layers = {{type = 'tls', pin = 'nothex'}},
+    }}}}
+    T.eq(ok, false, 'a bad pin')
+    T.ok(err:find('socks: ', 1, true) and err:find('http: ', 1, true) and err:find('tls: ', 1, true), err)
+end)
+
+T.case('a schema error names a network by its id', function()
+    T.boot()
+    local ok, err = T.reload {config = {networks = {
+        {id = 'x', server = {host = 'h', port = 1}, identity = {nick = 'n'}},
+        {id = 'y', server = {host = 'h', port = 0}, identity = {nick = 'n'}},
+    }}}
+    T.eq(ok, false, 'port 0')
+    T.ok(err:find('networks.y.server.port', 1, true), err)
+end)
+
 T.case('every feature requirement names known features', function()
     T.boot()
     local cschema = T.require 'hub.runtime.config_schema'
