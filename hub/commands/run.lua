@@ -18,8 +18,10 @@ local M = {}
 
 --- Tab's candidates for a command's argument: before is the arguments
 --- before it, seed the start of it; nil for the default, channels and
---- nicks.
----@alias hub.Complete fun(ctx: hub.CommandContext, before: string, seed: string): string[]|nil
+--- nicks. Tab cycles them in the order given, unless the second value
+--- says they are names: then as the network sorts names, from whichever
+--- spoke last in the shown buffer, as the default's.
+---@alias hub.Complete fun(ctx: hub.CommandContext, before: string, seed: string): string[]|nil, boolean|nil
 
 --- Where a command line comes from.
 ---@class hub.CommandOrigin
@@ -158,12 +160,13 @@ function M.complete(seed, net)
 end
 
 --- Tab's candidates for a command's argument, from the command's
---- complete function; nil when it has none or offers none, for the
---- caller's default.
+--- complete function, and whether they are names (hub.Complete); nil
+--- when it has none or offers none, for the caller's default.
 ---@param prefix string the line before the word being completed
 ---@param seed string the start of that word
 ---@param origin hub.CommandOrigin|nil
 ---@return string[]|nil
+---@return boolean|nil names
 function M.complete_args(prefix, seed, origin)
     local word, before = prefix:match '^ *([^ ]+) +(.*)$'
     if not word then return nil end

@@ -23,14 +23,20 @@ local function model(net)
     return rec and rec.irc
 end
 
--- Tab on /close's target: the network's open buffers
+-- Tab on /close's target: the network's open buffers, sorted as the
+-- network folds them
 local function complete_buffer(ctx, before, seed)
     if before:find '%S' then return {} end
     local t = {}
+    local folded = {}
     local starts = chat.name_matcher(ctx.net, seed)
     for _, buffer in pairs(chat.get(ctx.net).buffers) do
-        if starts(buffer.name) then table.insert(t, buffer.name) end
+        if starts(buffer.name) then
+            table.insert(t, buffer.name)
+            folded[buffer.name] = chat.fold(ctx.net, buffer.name)
+        end
     end
+    table.sort(t, function(a, b) return folded[a] < folded[b] end)
     return t
 end
 

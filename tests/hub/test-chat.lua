@@ -1743,7 +1743,7 @@ T.case('Tab after close offers buffers, and after sasl credentials', function()
     c:recv ':me!u@h JOIN #other'
     c:recv ':bob!b@h PRIVMSG me :hi'
     local function sorted(t) table.sort(t) return t end
-    T.eq(sorted(T.complete_args('close ', '#')), {'#chan', '#other'}, 'channels')
+    T.eq(T.complete_args('close ', '#'), {'#chan', '#other'}, 'channels, sorted')
     T.eq(T.complete_args('close ', 'b'), {'bob'}, 'queries')
     T.eq(T.complete_args('close #chan ', ''), {}, 'one target')
     T.eq(sorted(T.complete_args('sasl ', '')), {'EXTERNAL', 'main'}, 'credentials by name')
@@ -1848,6 +1848,25 @@ T.case('Tab starts at the last speaker who matches, within the sorted cycle', fu
     T.eq(tab 'm', 'me', 'still offered, when alone')
     c:recv ':srv 353 me = #chan :mabel'
     T.eq(tab 'm', 'mabel', 'but we are not the last speaker')
+end)
+
+T.case("Tab on /mode's nicks starts at the last speaker, and /close's buffers sorted", function()
+    local c = boot()
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :@me Hal hallie halloy'
+    local tab = talk_tab()
+    HUB.state.ui.input.mode = 'command'
+
+    T.eq(tab 'mode +o hal', 'mode +o Hal', 'nobody has spoken: from the top, by fold')
+    T.eq(tab(), 'mode +o hallie', 'then on')
+    c:recv ':halloy!u@h PRIVMSG #chan :hi'
+    T.eq(tab 'mode +o hal', 'mode +o halloy', 'the last speaker')
+
+    c:recv ':Bob!b@h PRIVMSG me :hi'
+    c:recv ':alice!a@h PRIVMSG me :hi'
+    T.eq(tab 'close ', 'close #chan', 'buffers by fold, not from the last speaker')
+    T.eq(tab(), 'close alice', 'then on')
+    T.eq(tab(), 'close Bob', 'in any case')
 end)
 
 T.case('channel ban mask rules', function()

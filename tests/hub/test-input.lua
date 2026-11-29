@@ -952,4 +952,27 @@ T.case('a command taking a file completes paths', function()
     require 'pl.dir'.rmtree(dir)
 end)
 
+T.case("Tab cycles a command's candidates in its own order", function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.dir'.makepath(dir))
+    -- byte order, not the folded order a nick cycle would give
+    for _, name in ipairs {'B', 'a'} do
+        assert(io.open(dir .. '/' .. name, 'w')):close()
+    end
+    key(string.byte '/')
+    type_text('cert_fp ' .. dir .. '/')
+    key(9)
+    T.eq(editor.content(control.editor()), 'cert_fp ' .. dir .. '/B', 'the first')
+    key(9)
+    T.eq(editor.content(control.editor()), 'cert_fp ' .. dir .. '/a', 'then the next')
+    key(-ncurses.KEY_BTAB)
+    T.eq(editor.content(control.editor()), 'cert_fp ' .. dir .. '/B', 'and back')
+    key(0x1b)
+    require 'pl.dir'.rmtree(dir)
+end)
+
 T.run()

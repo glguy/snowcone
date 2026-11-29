@@ -293,6 +293,8 @@ local function complete_mode(ctx, before, seed)
     end
     if irc.mode_to_prefix[flag] then
         for _, member in pairs(channel.members) do offer(member.user.nick) end
+        -- names, cycled from whoever spoke last
+        return t[1] and t or nil, true
     elseif sign == '-' and irc.modes_A:find(flag, 1, true) then
         local entries = channel.list_modes[flag]
         if not entries then

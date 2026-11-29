@@ -39,10 +39,12 @@ function M.complete(seed)
     return run.complete(seed, control.current_net())
 end
 
---- Tab's candidates for a command's argument, or nil for the default.
+--- Tab's candidates for a command's argument, or nil for the default,
+--- and whether they are names (hub.Complete).
 ---@param prefix string the line before the word being completed
 ---@param seed string the start of that word
 ---@return string[]|nil
+---@return boolean|nil names
 function M.complete_args(prefix, seed)
     return run.complete_args(prefix, seed, origin())
 end

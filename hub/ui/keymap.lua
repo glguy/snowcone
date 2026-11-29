@@ -158,7 +158,16 @@ local function do_tab(dir)
             if next(t) then return cycle_end(t, dir), t end
             return
         end
-        local t = command and cmdline.complete_args(prefix, seed) or names_like(seed)
+        -- a command's candidates come in its own order, unless they are
+        -- names; the default's are names
+        local t, names
+        if command then t, names = cmdline.complete_args(prefix, seed) end
+        if t then
+            if not next(t) then return end
+            if not names then return cycle_end(t, dir), t end
+        else
+            t = names_like(seed)
+        end
         if next(t) then return name_cycle(t, dir) end
     end)
 end
