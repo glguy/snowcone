@@ -81,6 +81,25 @@ function M.whois(net, nick, remote)
     return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
 end
 
+--- Whether a network can MASKTRACE: connected as an operator, on an
+--- ircd that has it (OFTC hybrid doesn't).
+---@param net string
+---@return boolean
+function M.can_masktrace(net)
+    local irc = common.connected(net)
+    return irc ~= nil and irc.oper == true and not ircd.hybrid(net)
+end
+
+--- MASKTRACE the users a [nick!]user@host mask matches, and a realname
+--- mask; the reply opens in the detail pane.
+---@param net string
+---@param mask string
+---@param gecos string|nil
+---@return hub.Task
+function M.masktrace(net, mask, gecos)
+    return task.spawn('masktrace', {net = net, owner = M.name}, listing.masktrace, mask, gecos)
+end
+
 -- Tab on the options offers formats for what a WHO is mostly for:
 -- every field (bar the token and oplevel), who's who and addresses;
 -- and o, alone or with every field, for operators only. The address is asked for only while
@@ -291,8 +310,7 @@ M.commands = {
     function(ctx, mask, gecos)
         if ircd.hybrid(ctx.net) then error('OFTC hybrid has no MASKTRACE', 0) end
         if not listing.masktrace_mask(mask) then error('not a [nick!]user@host mask: ' .. mask, 0) end
-        task.spawn('masktrace', {net = ctx.net, owner = M.name}, listing.masktrace, mask,
-            gecos ~= '' and gecos or nil)
+        M.masktrace(ctx.net, mask, gecos ~= '' and gecos or nil)
     end, common.default_first()),
     command('chantrace', '$g', '[!]channel',
         "CHANTRACE a channel's users, shown as a table; ! for one we aren't on (operspy)",
