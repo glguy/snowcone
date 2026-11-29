@@ -1940,7 +1940,7 @@ T.case('quiet, ban, kick, kickban and their removal in the shown channel', funct
     T.command('unban *!*@old.example', nil, '#chan')
     T.eq(c:take(), {'MODE #chan -b *!*@old.example'}, 'sent unopped')
     T.command('quiet bob', nil, 'bob')
-    local errors = T.log_lines 'error'
+    errors = T.log_lines 'error'
     T.ok(errors[#errors]:find 'not a channel: bob', 'refused outside a channel')
     T.eq(c:take(), {}, 'nothing sent')
 end)

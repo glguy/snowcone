@@ -454,7 +454,8 @@ T.case('a line too long for the server to relay whole shows where it is cut', fu
     control.set_view 'buffer'
     local function x(n) return string.rep('x', n) end
 
-    local bar, line = typed('talk', x(25))
+    local _, bar, line
+    bar, line = typed('talk', x(25))
     T.eq(line, x(25), 'a line that just fits has no marker')
     T.ok(not bar:find(' talk -', 1, true), 'and no count')
 
@@ -760,7 +761,6 @@ T.case('a command line shows nothing wrong and nothing required to come just whe
     local c = boot()
     c:recv ':srv 005 me PREFIX=(ov)@+ CHANMODES=beIq,k,flj,imnpst :are supported'
     c:recv ':me!u@h JOIN #chan'
-    local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     local cmdline = T.require 'hub.ui.cmdline'
     talk.set_target('test', '#chan')

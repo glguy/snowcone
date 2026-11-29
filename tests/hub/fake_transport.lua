@@ -28,7 +28,8 @@ function M.new()
         function c:progress(step, text, info)
             self.cb('PROGRESS', step, text, info)
         end
-        function c:con(layers)
+        ---@diagnostic disable-next-line: redefined-local
+        function c:con(layers) -- luacheck: ignore 432
             for i, info in ipairs(layers or {}) do
                 info.layer = i
                 self:progress('done', info.type, info)

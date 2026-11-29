@@ -254,7 +254,6 @@ end)
 
 T.case('closing a query visited with Meta-A goes back to the channel', function()
     local c = boot()
-    local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     local cmdline = T.require 'hub.ui.cmdline'
     c:recv ':me!u@h JOIN #chan'
@@ -506,7 +505,6 @@ end
 
 T.case('a shown query follows its nick, and Meta-S still goes back', function()
     local c = boot()
-    local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     local cmdline = T.require 'hub.ui.cmdline'
     c:recv ':me!u@h JOIN #chan'
@@ -1590,7 +1588,6 @@ end)
 
 T.case('a forwarded JOIN shows the buffer forwarded to', function()
     local c = boot()
-    local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     c:take()
     T.require 'hub.ui.cmdline'.execute 'talk #angularjs'

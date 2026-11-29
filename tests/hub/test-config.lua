@@ -510,12 +510,12 @@ end)
 local idle_network_toml <const> = network_toml .. 'autoconnect = false\n'
 
 T.case('a save rewrites the file in place and reloads it', function()
-    local config = config_module()
+    config_module()
     local dir = tempdir()
     local file = write(dir .. '/hub.toml', '# mine\n[ui]\nprofile = \'chat\' # kept\n' .. idle_network_toml)
     T.ok(T.reload {config_file = file}, 'loaded from the file')
     local generation = HUB.current.id
-    config = T.require 'hub.runtime.config'
+    local config = T.require 'hub.runtime.config'
     config.save(function(raw) raw.ui.theme = 'classic' end)
     T.eq(require 'pl.file'.read(file),
         "# mine\n[ui]\n# kept\nprofile = 'chat'\ntheme = \"classic\"\n\n" .. idle_network_toml, 'the file')

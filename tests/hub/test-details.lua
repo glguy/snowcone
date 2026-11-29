@@ -170,7 +170,6 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
     c:recv ':srv 376 me :End of MOTD'
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local control = T.require 'hub.ui.control'
-    local message = T.require 'hub.ui.details.message'
     control.set_view 'status'
 
     local function summary(line)
@@ -805,7 +804,6 @@ end)
 
 T.case('an auth block reads out its flags, and MASKTRACE names the server', function()
     local c = boot()
-    local control = T.require 'hub.ui.control'
     local cmdline = T.require 'hub.ui.cmdline'
     c:take()
     cmdline.execute 'stats I'
@@ -1545,7 +1543,8 @@ T.case("a /quote's reply shows as tables at [table|raw], and back again", functi
 
     local function click(button)
         HUB.current.routes['ui.draw']()
-        local top = rows_of(detail_pad())[0]
+        ---@diagnostic disable-next-line: redefined-local
+        local top = rows_of(detail_pad())[0] -- luacheck: ignore 431
         local at = top:find(button, 1, true)
         if not at then error('no button ' .. button .. ' in ' .. top) end
         HUB.current.routes['ui.entry']('on_mouse', 0, utf8.len(top, 1, at), false)
@@ -1965,7 +1964,8 @@ T.case('channel information: topic, modes, members and lists, live', function()
     local function click_text(label)
         local rows = {}
         for row in detail_text():gmatch '[^\n]*' do table.insert(rows, row) end
-        for y, row in ipairs(rows) do
+        ---@diagnostic disable-next-line: redefined-local
+        for y, row in ipairs(rows) do -- luacheck: ignore 431
             local x = row:find(label, 1, true)
             if x and row:find 'bans:' then
                 HUB.current.routes['ui.entry']('on_mouse', y - 1, x, false)
@@ -2103,7 +2103,6 @@ end)
 T.case('a topic is not fetched, none, or set', function()
     local c = boot()
     local cmdline = T.require 'hub.ui.cmdline'
-    local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     c:recv ':me!u@h JOIN #chan'
     talk.set_target('test', '#chan')
