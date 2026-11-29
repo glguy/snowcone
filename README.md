@@ -198,6 +198,9 @@ The connection views can be filtered with the `/prefilter <disjunct>` command.
 
 Example: `/prefilter nick "glguy" and (host |\.com$|I or account "*")`
 
+An address range matches the addresses in it, as TESTMASK and MASKTRACE
+count them: `/prefilter ip 192.0.2.0/24 and not account "*"`.
+
 To reset the filter use an empty `/prefilter`
 
 ```
@@ -208,6 +211,7 @@ conjunct := atom ('and' conjunct)*
 atom     := '(' disjunct ')'
           | 'not' atom
           | field pattern
+          | 'ip' address '/' prefix     # e.g. 192.0.2.0/24 or 2001:db8::/32
 
 field    := 'account'                   # e.g. "acct", unknown is "*"
           | 'asn'                       # e.g. "1234"

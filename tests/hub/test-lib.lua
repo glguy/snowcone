@@ -334,6 +334,23 @@ T.case('prefilter regexes are extended PCRE2, and I ignores case', function()
     T.ok(q [[ip |^192\.0\.2\.| and not host |example|]] {ip = '192.0.2.7', host = 'h.test'}, 'in a query')
 end)
 
+T.case('prefilter ip takes an address range', function()
+    T.boot()
+    local q = T.require 'hub.lib.matchdsl'
+    T.ok(q 'ip 192.0.2.0/24' {ip = '192.0.2.7'}, 'in it')
+    T.ok(not q 'ip 192.0.2.0/24' {ip = '192.0.3.7'}, 'not in it')
+    T.ok(q 'ip 192.0.2.128/25' {ip = '192.0.2.200'}, 'a prefix that ends inside a byte')
+    T.ok(not q 'ip 192.0.2.128/25' {ip = '192.0.2.100'}, 'and outside it')
+    T.ok(q "ip 2001:db8::/32 and nick 'x'" {ip = '2001:db8::1', nick = 'x'}, 'a range before a word')
+    T.ok(q 'ip 2001:db8::/32' {ip = '2001:db8::1'}, 'IPv6')
+    T.ok(not q 'ip 2001:db8::/32' {ip = '192.0.2.7'}, 'not across families')
+    T.ok(not q 'ip 192.0.2.0/24' {ip = 'not an address'}, 'no address')
+    T.ok(not q 'ip 192.0.2.0/24' {}, 'none')
+    T.ok(q "ip 192.0.2.0/24 and not account '*'" {ip = '192.0.2.1', account = 'a'}, 'in a query')
+    T.raises('got prefix too long: 192.0.2.0/33 expected a pattern', q, 'ip 192.0.2.0/33')
+    T.raises('got `192.0.2.0/24` expected a pattern', q, 'nick 192.0.2.0/24')
+end)
+
 T.case('a prefilter query that does not parse says what it expected', function()
     T.boot()
     local q = T.require 'hub.lib.matchdsl'
