@@ -1364,6 +1364,30 @@ T.case('a staged K-Line turns the title red', function()
     T.eq(statusbar.title_color(), ncurses.COLOR_WHITE, 'only K-Lines')
 end)
 
+T.case('the status bar shows our oper modes after the network and its marker', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    control.set_view 'console'
+    T.ok(status_bar():find(' test o ', 1, true), 'o alone, in the empty marker column')
+
+    c:recv ':me!u@h MODE me :+ph'
+    T.ok(status_bar():find(' test hp ', 1, true), 'the ladder in order, o implied')
+    c:recv ':me!u@h MODE me :+a'
+    T.ok(status_bar():find(' test ahp ', 1, true), 'admin first')
+
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':alice!a@h PRIVMSG #chan :hello'
+    T.ok(status_bar():find(' test+ahp ', 1, true), 'right up against the marker')
+
+    c:recv ':me!u@h MODE me :-o'
+    T.ok(status_bar():find(' test+ ', 1, true), 'nothing without o')
+
+    c = boot(nil, nil, 'oftc-hybrid')
+    control.set_view 'console'
+    c:recv ':me!u@h MODE me :+Sph'
+    T.ok(status_bar():find(' test S ', 1, true), "OFTC hybrid's ladder: a and S")
+end)
+
 T.case('a ban staged from another view shows cliconn, where it is sent', function()
     boot()
     local control = T.require 'hub.ui.control'

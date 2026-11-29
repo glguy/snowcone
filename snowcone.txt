@@ -44,8 +44,10 @@ GETTING STARTED
 USING HUB
   The bottom line is the status bar: the view's name, then every network
   colored by state (green connected, yellow on the way, red idle), with
-  + or ! for unseen chat or a mention. Click a network, press Meta-1 to
-  Meta-9, or use /net to choose the current network. Views and commands
+  + or ! for unseen chat or a mention, and then, while you are an
+  operator there, your oper modes: o, or those of a, h and p on Solanum
+  and of a and S on OFTC hybrid that you have. Click a network, press
+  Meta-1 to Meta-9, or use /net to choose the current network. Views and commands
   act on the current network. In the buffer view the bar then starts with
   ← while there is a buffer to go back to, as Meta-S goes.
 

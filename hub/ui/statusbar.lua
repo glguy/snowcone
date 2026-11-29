@@ -10,7 +10,8 @@
 -- password prompt shows only its label and a spinner.
 --
 -- Otherwise, then the networks (click one to choose it), each marked !
--- for a mention waiting or + for other unseen chat; the view's own
+-- for a mention waiting or + for other unseen chat, and then, while we
+-- are an operator there, the oper modes we have; the view's own
 -- fragments (view.status); its modes in yellow, with the scroll and
 -- filter every view has; and the last log line.
 
@@ -20,6 +21,7 @@ local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
+local ircd      <const> = require 'hub.net.ircd'
 local matching  <const> = require 'hub.lib.matching'
 local oper      <const> = require 'hub.features.oper'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -104,10 +106,34 @@ function M.fragment(win, bg)
     win:waddstr ' '
 end
 
+-- The user modes that rank an operator, by ircd, in the order shown:
+-- each needs o, so o shows only without them
+local oper_ladders <const> = {
+    [ircd.SOLANUM] = {'a', 'h', 'p'},
+    [ircd.HYBRID] = {'a', 'S'},
+}
+
+--- Our oper modes on a network, as the bar shows them: those of its
+--- ircd's ladder we have, or o for an operator with none of them; nil
+--- when not an operator.
+---@param net string
+---@return string|nil
+function M.oper_letters(net)
+    local rec = HUB.state.nets[net]
+    local mode = rec and rec.irc and rec.irc.mode
+    if not (mode and mode.o) then return nil end
+    local letters = {}
+    for _, letter in ipairs(oper_ladders[ircd.of(net)] or {}) do
+        if mode[letter] then table.insert(letters, letter) end
+    end
+    return next(letters) and table.concat(letters) or 'o'
+end
+
 -- Every network not shelved, and the current one, as a region of its own,
 -- colored by phase (yellow while on the way): the current one on a
--- background of that color, so the bar's colors run through it. The first follows straight on from the title.
--- Click one to make it current.
+-- background of that color, so the bar's colors run through it. The first
+-- follows straight on from the title. Each has its unseen-chat marker and
+-- oper modes (M.oper_letters). Click one to make it current.
 local function draw_nets(win, ctx, titlecolor)
     local current = ctx.net
     local first = true
@@ -145,6 +171,15 @@ local function draw_nets(win, ctx, titlecolor)
                 ncurses.colorset(marker == 'mention' and ncurses.COLOR_MAGENTA or ncurses.COLOR_YELLOW, bg, win)
             end
             win:waddstr(marker == 'mention' and '!' or '+')
+        end
+
+        -- oper modes, after the marker's column (a space without one),
+        -- muted where the theme has it, so they don't compete with the name
+        local letters = M.oper_letters(id)
+        if letters then
+            draw.normal(win)
+            ncurses.colorset(theme.text 'muted' or (lit and ncurses.COLOR_BLACK or color), bg, win)
+            win:waddstr(marker and '' or ' ', letters)
         end
     end
     if first then
