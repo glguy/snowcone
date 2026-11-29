@@ -288,6 +288,19 @@ T.case('network trackers count connections by range', function()
     T.raises('bad address range', nettrack.new_range, 'nonsense')
 end)
 
+T.case('a connection counts in every range it is in', function()
+    local c = boot {'snotice'}
+    local nettrack = T.require 'hub.features.snotice.nettrack'
+    local trackers = stores().net_trackers
+    nettrack.add(trackers, 'wide', '192.0.2.0/24')
+    nettrack.add(trackers, 'wide', '192.0.2.128/25')
+    nettrack.add(trackers, 'other', '192.0.0.0/16')
+    notice(c, 'a.example', 'Client connecting: n (u@h) [192.0.2.200] {users} <*> [g]')
+    T.eq({trackers.wide['192.0.2.0/24'].count, trackers.wide['192.0.2.128/25'].count,
+        trackers.other['192.0.0.0/16'].count}, {1, 1, 1}, 'each range')
+    T.eq(nettrack.total(trackers.wide), 2, 'so a tracker of overlapping ranges counts it twice')
+end)
+
 T.case('/nettrack refuses a prefix out of range without a traceback', function()
     boot {'snotice'}
     local nettrack = T.require 'hub.features.snotice.nettrack'
