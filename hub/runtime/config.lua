@@ -199,6 +199,10 @@ end
 
 -- What the schema can't say about a network, which it has checked
 local function normalize_network(net)
+    -- a key path reads a number as a list position (M.path_keys)
+    if tonumber(net.id) then
+        error(string.format('networks.%s.id: reads as a number; a key path would take it for a position', net.id), 0)
+    end
     local server = net.server
     if server.path then
         if server.host or server.port then

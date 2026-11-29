@@ -200,7 +200,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 
 | Field | Default | Meaning |
 |---|---|---|
-| `id` | | Required. The network's name in the status bar, in `/net <id>` and in `@id` before a command, so keep it short. Letters, digits, `_`, `.` and `-`. Ids must be unique. |
+| `id` | | Required. The network's name in the status bar, in `/net <id>` and in `@id` before a command, so keep it short. Letters, digits, `_` and `-`, and not a number such as `2` or `0x1`: a key path such as `networks.<id>.nick` names the network by it. Ids must be unique. |
 | `ircd` | `'solanum'` | The server software the network runs: `'solanum'` or `'oftc-hybrid'`. It decides how server notices are recognized and parsed, what numerics mean, how `snomask` is set, how CHALLENGE works and how MAP, TESTMASK and TESTLINE replies read. OFTC hybrid has no MASKTRACE, CHANTRACE or TESTKLINE, and its connection notices carry no account, so a K-Line can't freeze one. |
 | `features` | all features | Which [features](#features) run on this network. |
 | `autoconnect` | `true` | Connect at startup, and after a reload that adds the network. With `false`, the network waits for `/connect` (as `/connect@id` when no network is current), and stays out of the status bar until then. |

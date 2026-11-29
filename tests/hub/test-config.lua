@@ -75,6 +75,14 @@ T.case('networks are checked as a whole: ids, reconnect delays, rate limits', fu
         return n
     end
     T.raises('Duplicate network id: test', config.normalize, {networks = {net(), net()}})
+    for _, id in ipairs {'a.b', 'a b', 'a=b', 'a@b', ''} do
+        T.raises('Pattern failure in networks.' .. id .. '.id: expected letters, digits, _ and -',
+            config.normalize, {networks = {net {id = id}}})
+    end
+    for _, id in ipairs {'1', '-1', '0x1', '1e3'} do
+        T.raises('networks.' .. id .. '.id: reads as a number', config.normalize, {networks = {net {id = id}}})
+    end
+    T.eq(config.normalize {networks = {net {id = '2600net'}}}.networks[1].id, '2600net', 'digits first')
     T.raises('networks.test.reconnect: max_delay is below min_delay', config.normalize,
         {networks = {net {reconnect = {min_delay = 10, max_delay = 5}}}})
     local cfg = config.normalize {networks = {net()}}

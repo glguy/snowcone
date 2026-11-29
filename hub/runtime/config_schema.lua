@@ -315,7 +315,8 @@ M.ircds = {'solanum', 'oftc-hybrid'}
 
 --- One entry of [[networks]].
 M.network = table_ {
-    id           = {type = 'string', required = true, pattern = '^[%w_.%-]+$',
+    id           = {type = 'string', required = true, pattern = '^[%w_%-]+$',
+                    expected = 'letters, digits, _ and -',
                     doc = "The network's name in the status bar, in `/net <id>` and in `@id` "
                         .. 'before a command, so keep it short.'},
     ircd         = {type = 'string', default = 'solanum', doc = 'The server software the network runs'},
