@@ -17,7 +17,7 @@
 --               otherwise) in the shown buffer, which keeps that until
 --               Meta-H there again; the mode reads `show` meanwhile
 --   Meta-Ctrl-K close the shown buffer, as /close does
---   Esc         clear the highlight and the STATUSMSG prefix
+--   Esc         clear the STATUSMSG prefix
 --
 -- Messages: click a sender to inspect the message in the detail pane.
 -- Before the sender, ▸ marks each message whose text matched the mention
@@ -28,7 +28,8 @@
 -- unseen. A private message meant for a channel (channel-context, sent
 -- with /cmsg) is shown there marked >, after its sender; ours marked <,
 -- after its recipient. A reply (the +reply tag) starts with ↩: click it
--- to scroll to the message it answers, which is highlighted until Esc. A
+-- to inspect the message it answers, scrolled into view. The inspected
+-- message's sender is drawn as a button would be. A
 -- channel's buffer shows why the server refused our JOIN, or a change we
 -- asked for there; when it forwards the JOIN elsewhere, both buffers say
 -- so and the view follows.
@@ -53,8 +54,7 @@
 --   unseen     the shown buffer, weak-keyed, to the message that had made
 --              it unseen when it last came into sight, or false
 --   watched    the frame it was last seen in
---   highlight  a message
---   reveal     a message to scroll to and highlight on the next frame
+--   reveal     a message to scroll to on the next frame
 --
 -- and kept here by ui/talk.lua:
 --
@@ -202,13 +202,14 @@ renderer[N.ERR_LINKCHANNEL] = function(win, msg)
     win:waddstr(scrub(msg[2] or ''), ' → ', scrub(msg[3] or ''))
 end
 
--- Scroll to the message with msgid `id` and highlight it (see reveal)
+-- Inspect the message with msgid `id`, scrolled to (see reveal)
 local function jump(ctx, buffer, id)
     local msg = chat.find(buffer, id)
     if not msg then
         log.add('error', 'the message replied to is not in this buffer')
         return
     end
+    control.open_detail('message', ctx.net, msg)
     ctx.vs.reveal = msg
 end
 
@@ -250,10 +251,9 @@ local function render_msg(ctx, win, buffer, msg)
         source = (source:match '^(.-)>>>$' or '') .. (msg[1] or '?')
     end
 
-    -- the highlighted or inspected message shows its sender as a button
-    -- would
+    -- the inspected message shows its sender as a button would
     local detail = control.detail()
-    local marked = msg == ctx.vs.highlight or detail and detail.data == msg
+    local marked = detail and detail.data == msg
     ctx.add_button(win, string.format('%16.16s', scrub(source)), function()
         control.open_detail('message', ctx.net, msg)
     end, not marked)
@@ -454,19 +454,15 @@ return {
         end
         if reveal then
             ctx.vs.reveal = nil
-            if draw.scroll_to(ctx.vs, ctx.rows, buffer.messages, show, function(msg) return msg == reveal end) then
-                ctx.vs.highlight = reveal
-            end
+            draw.scroll_to(ctx.vs, ctx.rows, buffer.messages, show, function(msg) return msg == reveal end)
         end
         draw.draw_rotation(win, ctx.vs, 0, ctx.rows, buffer.messages, show, function(w, msg)
             render_msg(ctx, w, buffer, msg)
         end)
     end,
 
-    -- Esc clears the highlight and the STATUSMSG prefix; it also scrolls
-    -- back to the newest
-    reset = function(vs)
-        vs.highlight = nil
+    -- Esc clears the STATUSMSG prefix; it also scrolls back to the newest
+    reset = function()
         local net = control.current_net()
         if net then talk.set_statusmsg(net, nil) end
     end,

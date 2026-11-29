@@ -1190,7 +1190,7 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('a click on a reply scrolls to the message it answers, until Esc', function()
+T.case('a click on a reply inspects the message it answers, scrolled into view', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
@@ -1241,15 +1241,18 @@ T.case('a click on a reply scrolls to the message it answers, until Esc', functi
     screen()
     T.eq(vs.filter, nil, 'the filter is cleared')
     T.ok(vs.scroll > 0, 'scrolled')
-    T.eq(vs.highlight and vs.highlight[2], 'the question', 'highlighted')
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data[2]}, {'message', 'the question'}, 'inspected')
     T.ok(shown 'the question', 'the parent is on the screen')
 
     key(0x1b)
-    T.eq({vs.scroll, vs.highlight}, {0}, 'Esc clears it')
+    T.eq(control.detail(), nil, 'Esc closes the pane')
+    key(0x1b)
+    T.eq(vs.scroll, 0, 'and then scrolls back')
     T.eq(T.log_lines 'error', {}, 'no errors')
     click_reply 'about something old'
     T.eq(T.log_lines 'error', {'the message replied to is not in this buffer'}, 'reported')
-    T.eq(vs.scroll, 0, 'not scrolled')
+    T.eq({vs.scroll, control.detail()}, {0, nil}, 'not scrolled, nothing inspected')
 end)
 
 T.case('▸ marks mentions, and the message that made the buffer unseen when it came into sight', function()

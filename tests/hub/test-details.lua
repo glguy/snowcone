@@ -68,7 +68,6 @@ T.case('the message detail shows its message in its buffer or the console', func
     T.eq({HUB.state.ui.view, talk.target 'test'}, {'buffer', '#chan'}, 'shows its buffer')
     T.eq(buffer_vs.filter, nil, 'the filter is cleared')
     T.ok(buffer_vs.scroll > 0, 'scrolled')
-    T.ok(buffer_vs.highlight == msg, 'highlighted')
     T.ok(control.detail().data == msg, 'still inspected')
 
     local console_vs = control.view_state 'console'
@@ -256,6 +255,45 @@ T.case('the message detail decodes server notices', function()
     T.eq(message.level(detail), 'raw', 'the raw level')
     HUB.current.routes['ui.draw']()
     T.ok(has_row(rows_of(detail_pad()), '^         2: "%*%*%* Notice'), 'escaped')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('a reply names the message it answers and shows its text; →parent opens it, ← back', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv '@msgid=q1 :alice!a@h PRIVMSG #chan :\x01ACTION asks the question\x01'
+    c:recv '@msgid=r1;+reply=q1 :carol!c@h PRIVMSG #chan :the answer'
+    c:recv '@msgid=r2;+reply=gone :carol!c@h PRIVMSG #chan :about something old'
+    local buffer = chat.buffer('test', '#chan')
+
+    control.open_detail('message', 'test', chat.find(buffer, 'r1'))
+    HUB.current.routes['ui.draw']()
+    local rows = rows_of(detail_pad())
+    T.ok(has_row(rows, '^reply to: action from alice$'), 'names the parent')
+    T.ok(has_row(rows, '^original: asks the question$'), 'and shows its text')
+    T.ok(not has_row(rows, 'q1'), 'not its msgid')
+    click_detail 'action from alice'
+    T.eq(control.detail().kind, 'message', '"action from" is not clickable')
+    click_detail('action from alice', #'action from ')
+    local detail = control.detail()
+    T.eq({detail.kind, detail.data.name}, {'nick', 'alice'}, 'the nick opens its pane')
+    control.back_detail()
+    T.ok(control.detail().data == chat.find(buffer, 'r1'), 'back to the reply')
+
+    T.ok(rows_of(detail_pad())[0]:find('→parent', 1, true), 'a jump to the parent')
+    click_detail('→parent', 1)
+    T.ok(control.detail().data == chat.find(buffer, 'q1'), 'opens the parent')
+    control.back_detail()
+    T.ok(control.detail().data == chat.find(buffer, 'r1'), 'back again')
+
+    control.open_detail('message', 'test', chat.find(buffer, 'r2'))
+    HUB.current.routes['ui.draw']()
+    rows = rows_of(detail_pad())
+    T.ok(has_row(rows, '^reply to: an earlier message, not in #chan$'), 'one it does not hold')
+    T.ok(not rows[0]:find('→parent', 1, true), 'with no jump to it')
+    T.ok(not has_row(rows, 'gone'), 'without its msgid')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

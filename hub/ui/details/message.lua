@@ -12,8 +12,10 @@
 -- After it, the places the message can be shown, each marked with an
 -- arrow as a jump and not a mode: →buffer, for a message a chat buffer
 -- holds, shows that buffer (the one shown, when it is among them)
--- scrolled to the message, highlighted; →console, for one the network's
--- console holds, shows it there. A line under them names the hide rule
+-- scrolled to the message, marked as the one inspected; →console, for
+-- one the network's console holds, shows it there; →parent, for a reply
+-- whose buffer holds the message it answers, shows that message here,
+-- ← coming back. A line under them names the hide rule
 -- that decided the message in that buffer (chat/hide.lua), when one did.
 
 local addircstr   <const> = require 'hub.ui.irc_formatting'
@@ -288,22 +290,53 @@ end
 
 local summaries = {}
 
+-- What kind of chat line a PRIVMSG or NOTICE is (message, notice,
+-- action, CTCP), scrubbed, and its text without CTCP framing
+local function chat_kind(msg)
+    local text = msg[2] or ''
+    local ctcp, args = text:match '^\x01([^\x01 ]+) ?([^\x01]*)\x01?$'
+    if ctcp == 'ACTION' then
+        return 'action', args
+    elseif ctcp then
+        return 'CTCP ' .. scrub(ctcp) .. (msg.command == 'NOTICE' and ' reply' or ''), args
+    end
+    return msg.command == 'NOTICE' and 'notice' or 'message', text
+end
+
+-- The message a reply answers (its +reply tag names the msgid), when
+-- the buffer holding the reply holds it too, and that buffer; nil for a
+-- message that answers none
+local function parent_of(net, msg)
+    local id = tag_value(msg.tags, '+reply')
+    if not id then return nil end
+    local buffer = net and chat.holder(net, msg, talk.target(net))
+    local parent = buffer and chat.find(buffer, id)
+    if parent and parent.command ~= 'PRIVMSG' and parent.command ~= 'NOTICE' then parent = nil end
+    return parent, buffer
+end
+
+-- What a reply answers: the kind of line and its sender, the nick clicked
+-- for its pane (← comes back), then its text
+local function replied_to(ctx, win, msg)
+    local net = ctx.net
+    local parent, buffer = parent_of(net, msg)
+    if not parent then
+        local where = buffer and ', not in ' .. scrub(buffer.name) or ''
+        line(ctx, win, 'reply to', {{'an earlier message' .. where, draw.yellow}})
+        return
+    end
+    local kind, text = chat_kind(parent)
+    local who = parent.source == '>>>' and 'us' or {parent.nick or parent.source or '?'}
+    line(ctx, win, 'reply to', {named(net, {kind .. ' from ', who})})
+    formatted(ctx, win, 'original', text)
+end
+
 -- A PRIVMSG or NOTICE between users or to a channel: how it was sent,
--- what became of our own, and the text
+-- what it answers, what became of our own, and the text
 local function chat_summary(ctx, win, msg)
     local prefix = msg.statusmsg
     local target = (msg[1] or ''):sub(#(prefix or '') + 1)
-
-    local text = msg[2] or ''
-    local ctcp, args = text:match '^\x01([^\x01 ]+) ?([^\x01]*)\x01?$'
-    local kind
-    if ctcp == 'ACTION' then
-        kind, text = 'action', args
-    elseif ctcp then
-        kind, text = 'CTCP ' .. scrub(ctcp) .. (msg.command == 'NOTICE' and ' reply' or ''), args
-    else
-        kind = msg.command == 'NOTICE' and 'notice' or 'message'
-    end
+    local kind, text = chat_kind(msg)
     local net = ctx.net
     local sent = {named(net, {kind .. ' to ', {target}})}
     if prefix then
@@ -315,8 +348,7 @@ local function chat_summary(ctx, win, msg)
         table.insert(sent, named(net, {'privately, in ', {channel}}, draw.red))
     end
     line(ctx, win, 'sent', stamped(sent, msg))
-    local parent = tag_value(msg.tags, '+reply')
-    if parent then line(ctx, win, 'reply to', {{scrub(parent)}}) end
+    if tag_value(msg.tags, '+reply') then replied_to(ctx, win, msg) end
 
     local fate = {}
     for _, part in ipairs {{delivery_text(msg)}, {receipt_text(msg)}} do
@@ -693,6 +725,13 @@ function M.render(ctx, win)
             control.set_current_net(net)
             control.set_view 'console'
             control.view_state 'console'.reveal = msg
+        end, true)
+        win:waddstr ' '
+    end
+    local parent = parent_of(net, msg)
+    if parent then
+        ctx.add_button(win, '→parent', function()
+            control.follow_detail('message', net, parent)
         end, true)
     end
     win:waddstr '\n'
