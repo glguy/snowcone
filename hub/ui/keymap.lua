@@ -105,7 +105,8 @@ function execute.password()
     control.answer_prompt(editor.content(control.editor()))
 end
 
--- Channel names, and nicks in the talk target when it is a channel
+-- Channel names, and nicks in the talk target when it is a channel, or
+-- the talk target itself when it is a nick
 local function names_like(seed)
     local net = control.current_net()
     local rec = net and HUB.state.nets[net]
@@ -118,11 +119,15 @@ local function names_like(seed)
         if starts(channel.name) then table.insert(t, channel.name) end
     end
     local target = talk.target(net)
-    local channel = target and irc_model.is_channel_name(irc, target) and irc_model.get_channel(irc, target)
-    if channel then
-        for _, member in pairs(channel.members) do
-            if starts(member.user.nick) then table.insert(t, member.user.nick) end
+    if target and irc_model.is_channel_name(irc, target) then
+        local channel = irc_model.get_channel(irc, target)
+        if channel then
+            for _, member in pairs(channel.members) do
+                if starts(member.user.nick) then table.insert(t, member.user.nick) end
+            end
         end
+    elseif target and starts(target) then
+        table.insert(t, target)
     end
     return t
 end

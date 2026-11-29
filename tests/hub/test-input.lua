@@ -110,6 +110,13 @@ T.case('keys reach input modes, views and commands', function()
     key(-string.byte 'a')
     T.eq({HUB.state.ui.view, talk.target 'test'}, {'buffer', 'bob'}, 'jumped')
 
+    -- tab completes the nick a query is with
+    key(string.byte 't')
+    type_text 'bo'
+    key(9)
+    T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'bob', 'completed in a query')
+    key(0x1b)
+
     -- n steps through buffers in the buffer view, and C-n still steps views
     key(string.byte 'n')
     T.eq(talk.target 'test', '#chan', 'next buffer')
