@@ -201,7 +201,7 @@ T.case('PONG goes ahead of queued lines and QUIT drops them', function()
     T.eq(c:take(), {'PRIVMSG #c m2'}, 'then the queue in order')
 
     manager().disconnect('test')
-    T.eq(c:take(), {'QUIT snowcone'}, 'QUIT at once')
+    T.eq(c:take(), {'QUIT quitting'}, 'QUIT at once')
     T.eq(sent[3].msg.delivery.state, 'dropped', 'the line still queued is dropped')
     T.eq(rec().sendq, nil, 'queue gone')
 end)

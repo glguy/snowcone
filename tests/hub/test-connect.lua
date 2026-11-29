@@ -324,7 +324,7 @@ T.case('quit sends QUIT and exits when the server closes', function()
     fake.conns[1]:take()
 
     HUB.current.routes['app.quit']()
-    T.eq(fake.conns[1]:take(), {'QUIT snowcone'}, 'QUIT sent')
+    T.eq(fake.conns[1]:take(), {'QUIT quitting'}, 'QUIT sent')
     T.ok(fake.conns[2].closed, 'unregistered connection closed at once')
     T.eq(rec('a').phase, 'closing', 'waiting for the server')
     T.ok(not HUB.shut_down, 'not yet shut down')
@@ -493,7 +493,7 @@ T.case('reload applies configuration changes per network', function()
     T.eq(rec('a').backoff, 2, 'backoff clamped to the new range')
 
     -- b: removed, with QUIT, and dropped once closed
-    T.eq(cb:take(), {'QUIT snowcone'}, 'b sent QUIT')
+    T.eq(cb:take(), {'QUIT quitting'}, 'b sent QUIT')
     T.eq(rec('b').phase, 'closing', 'b quitting')
     cb:finish()
     T.eq(rec('b'), nil, 'b record dropped')
