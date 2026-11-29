@@ -8,12 +8,14 @@
 -- every netsplit and netjoin. The servers file's servers get a row in the
 -- load views, and its net_tracks become trackers kept in step with it.
 -- The network's configured watches replace those it made before,
--- keeping their hit counts; /addwatch ones stay.
+-- keeping their hit counts; /addwatch ones stay. /savewatches writes the
+-- network's watches as they are into the configuration file.
 --
--- Commands: /addwatch, /editwatch, /delwatch and /nettrack.
+-- Commands: /addwatch, /editwatch, /delwatch, /savewatches and /nettrack.
 
 local bus      <const> = require 'hub.runtime.bus'
 local common   <const> = require 'hub.features.common'
+local config   <const> = require 'hub.runtime.config'
 local config_schema <const> = require 'hub.runtime.config_schema'
 local ircd     <const> = require 'hub.net.ircd'
 local loadavg  <const> = require 'hub.lib.loadavg'
@@ -26,6 +28,7 @@ local nettrack <const> = require 'hub.features.snotice.nettrack'
 local snote    <const> = require 'hub.net.snote'
 local stores   <const> = require 'hub.features.snotice.stores'
 local testmask <const> = require 'hub.features.queries.testmask'
+local toml_layout <const> = require 'hub.lib.toml_layout'
 
 local M = {}
 
@@ -201,7 +204,7 @@ function M.apply_watches()
                 end
             end
             local configured = {}
-            for _, w in ipairs(HUB.state.nets[id].cfg.watches or {}) do
+            for i, w in ipairs(HUB.state.nets[id].cfg.watches or {}) do
                 if matching.compile(w.pattern) then
                     table.insert(configured, {
                         pattern = w.pattern,
@@ -211,6 +214,9 @@ function M.apply_watches()
                         active = w.active ~= false,
                         hits = hits[w.pattern] or 0,
                         from_config = true,
+                        config_index = i,
+                        loaded = {pattern = w.pattern, color = w.color, beep = w.beep,
+                                  flash = w.flash, active = w.active ~= false},
                     })
                 else
                     log.add_net(id, 'config', 'bad watch pattern: %s', w.pattern)
@@ -407,6 +413,70 @@ local function editwatch(ctx, id, args)
     log.add_net(ctx.net, 'editwatch', 'Updated watch #%d', id)
 end
 
+-- A watch's fields, in the order a new entry in the file has them
+local watch_fields <const> = {'pattern', 'color', 'beep', 'flash', 'active'}
+local watch_schema <const> = config_schema.network.fields.watches.elements.fields
+
+-- Whether a field's new value goes into an entry: a new entry has what
+-- isn't the default; one from the file changes only where the watch
+-- changed since it was loaded, so an override stays out of the file
+local function write_field(watch, key)
+    local v = watch[key]
+    if watch.loaded then
+        return v ~= watch.loaded[key]
+    end
+    return v ~= watch_schema[key].default
+end
+
+-- Write the network's watches, in their order, as its `watches` in the
+-- configuration file. A configured watch keeps its entry, with its
+-- comments, and changes only in what changed since it was loaded. One
+-- whose entry the file no longer has where it was refuses the save:
+-- the file changed since, and needs /reload first.
+local function savewatches(ctx)
+    local watches = stores.get(ctx.net).watches
+    config.save(function(raw)
+        local net
+        for _, n in ipairs(raw.networks or {}) do
+            if n.id == ctx.net then net = n end
+        end
+        if not net then
+            error('the configuration file has no network ' .. ctx.net, 0)
+        end
+        local before = net.watches or {}
+        local list = {}
+        for _, watch in ipairs(watches) do
+            local entry
+            if watch.config_index then
+                entry = before[watch.config_index]
+                if not (entry and watch.loaded and entry.pattern == watch.loaded.pattern) then
+                    error('the watches in the configuration file changed since it was loaded; /reload first', 0)
+                end
+            else
+                entry = toml_layout.table({}, watch_fields)
+            end
+            for _, key in ipairs(watch_fields) do
+                if write_field(watch, key) then
+                    entry[key] = watch[key]
+                end
+            end
+            table.insert(list, entry)
+        end
+        if not list[1] then
+            net.watches = nil
+        else
+            -- into the file's own list, which keeps how it is written
+            local into = net.watches or {}
+            for i = #into, 1, -1 do into[i] = nil end
+            table.move(list, 1, #list, 1, into)
+            net.watches = into
+        end
+    end)
+    -- the file has them now: the reload replaces them all
+    for _, watch in ipairs(watches) do watch.from_config = true end
+    log.add_net(ctx.net, 'savewatches', 'Saved %d watches to %s', #watches, HUB.state.config.file)
+end
+
 M.commands = {
     {
         name = 'addwatch', spec = '$r', scope = 'net', feature = 'snotice',
@@ -441,6 +511,11 @@ M.commands = {
             table.remove(watches, i)
         end,
         complete = common.one_of(watch_numbers),
+    },
+    {
+        name = 'savewatches', spec = '', scope = 'net', feature = 'snotice',
+        help = "Write the network's watches into the configuration file",
+        fn = savewatches,
     },
     {
         name = 'nettrack', spec = '$g $g', usage = 'name address[/prefix]', scope = 'net', feature = 'snotice',

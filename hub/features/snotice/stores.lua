@@ -37,6 +37,10 @@ M.sizes = {users = 1000, exits = 1000, klines = 1000, new_channels = 100}
 ---@field flash boolean|nil
 ---@field from_config boolean|nil from the network's `watches`, replaced
 --- whenever the configuration is applied; /addwatch ones stay
+---@field config_index integer|nil its place in the network's `watches`, for
+--- /savewatches to write it back there
+---@field loaded table|nil its fields as the configuration gave them, overrides
+--- included, so /savewatches writes only what changed since
 
 --- What server notices tell about a network, state.features.snotice[net].
 ---@class hub.Stores

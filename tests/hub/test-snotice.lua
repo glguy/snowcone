@@ -345,6 +345,120 @@ T.case('/editwatch changes a watch by number', function()
         {'editwatch: no such watch: ' .. (n + 1), 'addwatch: unexpected token: 2'}, 'refused')
 end)
 
+T.case('/savewatches writes the watches into the configuration file', function()
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.path'.mkdir(dir))
+    T.cleanup(function() require 'pl.dir'.rmtree(dir) end)
+    local file = dir .. '/hub.toml'
+    local text = [==[
+[[networks]]
+id = 'test'
+server = {host = 'test.example', port = 6667}
+identity = {nick = 'me'}
+features = ['snotice']
+autoconnect = false
+
+# the bad ones
+[[networks.watches]]
+pattern = 'evil'
+beep = false
+
+[[networks.watches]]
+pattern = 'gone'
+]==]
+    assert(require 'pl.file'.write(file, text))
+    T.boot {transport = FakeTransport.new()}
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    local S = stores()
+    S.watches[1].active = false
+    S.watches[1].hits = 3
+    T.command "delwatch 2"
+    T.command "addwatch 'new' red flash"
+    local generation = HUB.current.id
+    T.command 'savewatches'
+    T.eq(T.log_lines 'error', {}, 'no errors')
+
+    T.eq(require 'pl.file'.read(file), [==[
+[[networks]]
+id = 'test'
+server = {host = 'test.example', port = 6667}
+identity = {nick = 'me'}
+features = ['snotice']
+autoconnect = false
+
+# the bad ones
+[[networks.watches]]
+pattern = 'evil'
+beep = false
+active = false
+
+[[networks.watches]]
+pattern = "new"
+color = "red"
+flash = true
+]==], 'kept its comment and fields; the deleted one gone; the new one in order')
+
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+    local now = {}
+    for _, w in ipairs(stores().watches) do
+        table.insert(now, string.format('%s:%s:%d:%s', w.pattern, tostring(w.active), w.hits, tostring(w.config_index)))
+    end
+    T.eq(now, {'evil:false:3:1', 'new:true:0:2'}, 'all from the file now, hits kept, none twice')
+end)
+
+T.case('/savewatches keeps a list written inline as it is', function()
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.path'.mkdir(dir))
+    T.cleanup(function() require 'pl.dir'.rmtree(dir) end)
+    local file = dir .. '/hub.toml'
+    assert(require 'pl.file'.write(file, [==[
+[[networks]]
+id = 'test'
+server = {host = 'test.example', port = 6667}
+identity = {nick = 'me'}
+features = ['snotice']
+autoconnect = false
+watches = [
+  {pattern = 'evil'},
+]
+]==]))
+    T.boot {transport = FakeTransport.new()}
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    T.command "addwatch 'new'"
+    T.command 'savewatches'
+    T.eq(T.log_lines 'error', {}, 'no errors')
+    T.ok(require 'pl.file'.read(file):find("watches = [\n  {pattern = 'evil'},\n  {pattern = \"new\"},\n]\n", 1, true),
+        require 'pl.file'.read(file))
+end)
+
+T.case('/savewatches refuses when the file changed since it was loaded', function()
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.path'.mkdir(dir))
+    T.cleanup(function() require 'pl.dir'.rmtree(dir) end)
+    local file = dir .. '/hub.toml'
+    local network = [==[
+[[networks]]
+id = 'test'
+server = {host = 'test.example', port = 6667}
+identity = {nick = 'me'}
+features = ['snotice']
+autoconnect = false
+]==]
+    assert(require 'pl.file'.write(file, network .. "\n[[networks.watches]]\npattern = 'evil'\n"))
+    T.boot {transport = FakeTransport.new()}
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    -- a watch added in front, by hand, after the load
+    local changed = network .. "\n[[networks.watches]]\npattern = 'fresh'\n\n[[networks.watches]]\npattern = 'evil'\n"
+    assert(require 'pl.file'.write(file, changed))
+    T.command 'savewatches'
+    local lines = T.log_lines 'error'
+    T.ok(lines[#lines] and lines[#lines]:find('changed since it was loaded', 1, true), tostring(lines[#lines]))
+    T.eq(require 'pl.file'.read(file), changed, 'left alone')
+end)
+
 T.case('a watch is removed by identity, whatever its place now', function()
     boot {'snotice'}
     local S = stores()

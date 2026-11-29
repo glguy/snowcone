@@ -4,6 +4,7 @@
  *
  */
 #include "mytoml.hpp"
+#include "format_toml.hpp"
 #include "parse_toml.hpp"
 
 extern "C" {
@@ -13,6 +14,7 @@ extern "C" {
 
 /// Functions in the module table
 static const luaL_Reg M[] {
+    {"format_toml", mytoml::l_format_toml},
     {"parse_toml", mytoml::l_parse_toml},
     {}
 };

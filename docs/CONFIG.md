@@ -21,6 +21,7 @@ Contents:
   - [The servers file](#the-servers-file)
 - [Secrets](#secrets)
 - [Reloading](#reloading)
+- [Changes hub makes to the file](#changes-hub-makes-to-the-file): what `/savewatches` and the like keep
 
 ## The file
 
@@ -604,7 +605,7 @@ A message is decided as it reaches its buffer, including from chat history. A QU
 | `flash` | `false` | Flash the screen on a match. |
 | `active` | `true` | With `false`, the watch is listed but doesn't match. |
 
-The netcount view lists watches with their hit counts. `/addwatch 'pattern' [color] [[no]beep] [[no]flash]` adds a watch, its options in any order, and `/editwatch number` changes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts.
+The netcount view lists watches with their hit counts. `/addwatch 'pattern' [color] [[no]beep] [[no]flash]` adds a watch, its options in any order, and `/editwatch number` changes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts. `/savewatches` writes the network's watches as they are now into its `[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See [Changes hub makes to the file](#changes-hub-makes-to-the-file).
 
 ### The servers file
 
@@ -714,3 +715,17 @@ key.store = 'pkcs11:token=mytoken;object=oper'
 - **Settings that wait for a new connection:** `join` and `key` in `buffers`; hub doesn't join or part channels on a reload. A change to `server`, `layers`, `websocket`, `identity`, `registration` or `sasl` marks the network `restart pending: /reconnect` in `/networks` and `/session` until you reconnect.
 
 A configuration that fails to load leaves the running one in place. The error is logged, hub switches to `/status` to show it, and `/client` shows `last load` with the time, `failed:` and the error under `code`.
+
+## Changes hub makes to the file
+
+Some commands, such as `/savewatches`, change the configuration file and then reload it. The new file is checked first, as a reload would load it, command-line overrides included. One that wouldn't load is not written, and the command fails. The file is rewritten in place, so it keeps its permissions, and a symlink still points to it.
+
+What it keeps, and what it doesn't:
+
+- Keys stay in their order, and tables, arrays of tables, dotted keys and inline tables keep their form. A value hub doesn't change keeps how it was written. A changed string keeps its quotes when they can hold the new text, and takes double quotes when they can't. A changed number is written plainly, in decimal. A key hub adds goes after the ones already there.
+- A table's `[header]` is left out when nothing is under it but other tables' headers and it has no comment, as `[plugins]` above `[plugins.custom]`. The file means the same without it.
+- A comment block stays when it sits directly above a key or a table's header. A comment at the end of a line moves to its own line above it.
+- A comment separated from what follows by a blank line is dropped, and so is a comment at the end of the file.
+- Spacing is made regular: a blank line between tables, one space each side of `=`, inline tables as `{a = 1}`, and quoted keys in double quotes.
+
+Hub doesn't change the servers files.

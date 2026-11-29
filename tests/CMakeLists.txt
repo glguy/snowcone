@@ -61,7 +61,7 @@ foreach(name ${lua_tests})
 endforeach()
 
 # hub's tests share tests/hub/lib.lua and load hub from the source tree
-foreach(name test-reload test-structure test-lib test-config test-connect test-registration test-reclaim test-tasks
+foreach(name test-reload test-structure test-lib test-config test-toml test-connect test-registration test-reclaim test-tasks
              test-oper-login test-send test-model test-cap test-ui test-snotice test-topology test-oper test-chat
              test-views test-details test-input test-plugins test-github test-spell)
   add_test(NAME hub-${name}

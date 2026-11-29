@@ -498,6 +498,45 @@ T.case('overrides reach any setting, with TOML values', function()
     end
 end)
 
+-- A network that stays unconnected, so a case leaves no connection behind
+local idle_network_toml <const> = network_toml .. 'autoconnect = false\n'
+
+T.case('a save rewrites the file in place and reloads it', function()
+    local config = config_module()
+    local dir = tempdir()
+    local file = write(dir .. '/hub.toml', '# mine\n[ui]\nprofile = \'chat\' # kept\n' .. idle_network_toml)
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    local generation = HUB.current.id
+    config = T.require 'hub.runtime.config'
+    config.save(function(raw) raw.ui.theme = 'classic' end)
+    T.eq(require 'pl.file'.read(file),
+        "# mine\n[ui]\n# kept\nprofile = 'chat'\ntheme = \"classic\"\n\n" .. idle_network_toml, 'the file')
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+    T.eq(HUB.state.config.ui.theme, 'classic', 'in effect')
+end)
+
+T.case('a save that would not load leaves the file alone', function()
+    config_module()
+    local dir = tempdir()
+    local text = idle_network_toml .. '[[networks.hide]]\nnick = "x"\n'
+    local file = write(dir .. '/hub.toml', text)
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    local config = T.require 'hub.runtime.config'
+    T.raises('networks.test.identity.nick', config.save, function(raw)
+        raw.networks[1].identity.nick = 'two words'
+    end)
+    -- what only a module checks counts too
+    T.raises('networks.test.hide.1', config.save, function(raw)
+        raw.networks[1].hide[1].nick = 'a!b'
+    end)
+    T.eq(require 'pl.file'.read(file), text, 'unchanged')
+end)
+
+T.case('a configuration not read from a file can\'t be saved', function()
+    T.boot()
+    T.raises('not read from a file', T.require 'hub.runtime.config'.save, function() end)
+end)
+
 -- The error for TOML that must not parse
 local function toml_error(text, what)
     local value, err = mytoml.parse_toml(text)

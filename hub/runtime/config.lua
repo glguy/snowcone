@@ -17,6 +17,7 @@ local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
 local schema  <const> = require 'hub.lib.schema'
 local cschema <const> = require 'hub.runtime.config_schema'
+local timer   <const> = require 'hub.runtime.timer'
 
 local M = {}
 
@@ -294,36 +295,115 @@ function M.normalize(raw)
     }
 end
 
+-- The command line's overrides, key.path=value
+local function overrides_of(args)
+    local _, overrides = app.parse_args(args, {config = true})
+    if not overrides then
+        error('Failed to parse command line flags', 0)
+    end
+    return overrides
+end
+
+-- The configuration a file's tables make, once the command line's
+-- overrides apply: normalized, with the servers files read
+local function from_file(raw, filename, args)
+    for _, o in ipairs(overrides_of(args)) do
+        M.apply_override(raw, o)
+    end
+    local cfg = M.normalize(raw)
+    cfg.file = filename
+    -- relative paths in a file are relative to where it is
+    cfg.dir = path.dirname(path.abspath(filename))
+    for _, net in ipairs(cfg.networks) do
+        read_servers(net, cfg.dir)
+    end
+    return cfg
+end
+
 --- Load configuration from the command line and files.
 ---@param args string[] command line: --config and key=value overrides
 ---@param override table|nil raw configuration to use instead of a file
 ---@param chosen string|nil a file to read in place of --config
 ---@return table
 function M.load(args, override, chosen)
-    local dir = M.config_dir()
-    local raw, filename
     if override then
-        raw, filename = override, '(provided)'
-    else
-        local flags, overrides = app.parse_args(args, {config = true})
-        if not flags then
-            error('Failed to parse command line flags', 0)
+        local dir = M.config_dir()
+        local cfg = M.normalize(override)
+        cfg.file = '(provided)'
+        cfg.dir = dir
+        for _, net in ipairs(cfg.networks) do
+            read_servers(net, dir)
         end
-        raw, filename = read_file(dir, flags, chosen)
-        -- relative paths in a file are relative to where it is
-        dir = path.dirname(path.abspath(filename))
-        for _, o in ipairs(overrides) do
-            M.apply_override(raw, o)
+        return cfg
+    end
+    local flags = app.parse_args(args, {config = true})
+    if not flags then
+        error('Failed to parse command line flags', 0)
+    end
+    local raw, filename = read_file(M.config_dir(), flags, chosen)
+    return from_file(raw, filename, args)
+end
+
+--- Change the configuration file and load it. `edit` changes the file's
+--- tables, read with how they are written (mytoml.parse_toml's layout
+--- mode), so comments, order and styles stay where they still apply.
+--- The file is written only when the result loads as a reload would load
+--- it, overrides included, and passes every module's check_config: else
+--- this raises and the file is left as it was. A write that fails partway
+--- puts the old text back, and the error says if that failed too. It is
+--- rewritten in place, so it keeps its permissions and stays the file a
+--- symlink names. The reload follows once the caller returns.
+---@param edit fun(raw: table)
+function M.save(edit)
+    local cfg = HUB.state.config
+    local filename = cfg and cfg.file
+    if filename == nil or filename == '(provided)' then
+        error('the configuration was not read from a file', 0)
+    end
+    local text = file.read(filename)
+    if not text then
+        error('Failed to read configuration file: ' .. filename, 0)
+    end
+    local raw, err = mytoml.parse_toml(text, {layout = true})
+    if raw == nil then
+        error(filename .. ': ' .. tostring(err), 0)
+    end
+    edit(raw)
+    local out
+    out, err = mytoml.format_toml(raw)
+    if out == nil then
+        error(filename .. ': ' .. tostring(err), 0)
+    end
+
+    -- what the writer made, read back as a reload would read it
+    local reread, reread_err = mytoml.parse_toml(out)
+    if reread == nil then
+        error(string.format('%s: the rewritten file would not read back: %s', filename, reread_err), 0)
+    end
+    local candidate = from_file(reread, filename, HUB.boot.args)
+    for _, entry in ipairs(HUB.current and HUB.current.modules or {}) do
+        local m = entry.module
+        if type(m) == 'table' and m.check_config then
+            m.check_config(candidate)
         end
     end
 
-    local cfg = M.normalize(raw)
-    cfg.file = filename
-    cfg.dir = dir
-    for _, net in ipairs(cfg.networks) do
-        read_servers(net, dir)
+    local f, open_err = io.open(filename, 'w')
+    if not f then
+        error('Failed to write configuration file: ' .. tostring(open_err), 0)
     end
-    return cfg
+    local ok, write_err = f:write(out)
+    local closed, close_err = f:close()
+    if not (ok and closed) then
+        -- put back what was there, if the disk lets us
+        local g = io.open(filename, 'w')
+        local restored = g and g:write(text) and g:close()
+        error(string.format('Failed to write configuration file %s: %s%s', filename,
+            tostring(write_err or close_err),
+            restored and '; it was put back as it was' or '; putting it back failed too, so it may be cut short'), 0)
+    end
+    -- not from inside the caller's frame: the reload replaces its code
+    timer.start('config', 0, 'app.reload')
 end
 
 --- Configuration of one network, from the active configuration.

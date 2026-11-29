@@ -569,9 +569,15 @@ function mybase64.from_base64(s, lenient) end
 mytoml = {}
 
 ---@param text string
+---@param opts {layout: boolean|nil}|nil layout: tables keep how they are written, for format_toml
 ---@return table|nil
 ---@return string|nil error
-function mytoml.parse_toml(text) end
+function mytoml.parse_toml(text, opts) end
+
+---@param value table
+---@return string|nil text
+---@return string|nil error
+function mytoml.format_toml(value) end
 
 -- Optional: nil when snowcone was built without the library.
 
