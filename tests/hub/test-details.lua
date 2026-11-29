@@ -1439,13 +1439,13 @@ T.case('/eval shows its values in the detail pane, tables as a tree', function()
     T.eq({detail.kind, detail.data.n}, {'value', 4}, 'shown, nil included')
     local text = detail_rows()
     T.ok(text:find('  2: "two"', 1, true), text)
-    T.ok(text:find('  4: [-] table: ', 1, true), 'results start open')
-    T.ok(text:find '     %[2%] = true\n     a = %[%+%] table: [^\n]* 1 entry', text)
+    T.ok(text:find('  4: ▾ table: ', 1, true), 'results start open')
+    T.ok(text:find '     %[2%] = true\n     a = ▸ table: [^\n]* 1 entry', text)
     T.ok(not text:find('\n       b = 1', 1, true), 'not opened')
 
     -- the top result's toggle closes it, on the pane's rows
     HUB.current.routes['ui.entry']('on_mouse', 3, 6, false)
-    T.ok(detail_rows():find('  4: [+] table: ', 1, true), 'closed by a click')
+    T.ok(detail_rows():find('  4: ▸ table: ', 1, true), 'closed by a click')
 
     -- a long table stops at 50 entries; a cycle doesn't recurse
     cmdline.execute 'eval local t = {} for i = 1, 60 do t[i] = i end t.self = t return t'
@@ -1879,11 +1879,13 @@ T.case('clicks follow a wide detail scrolled sideways, and its rule stays put', 
     T.eq(detail.kind, 'value', 'a wide kind')
     local function shown_open() return detail.open['1'] end
 
-    -- the toggle of row 0 is at columns 5-7; scrolled 3 over, at 2-4
+    -- the toggle of row 0 is from column 5 to the count; scrolled 3 over,
+    -- it ends 3 columns sooner
     detail.hscroll = 3
     HUB.current.routes['ui.draw']()
     T.ok(shown_open(), 'results start open')
-    HUB.current.routes['ui.entry']('on_mouse', 0, 6, false)
+    local ends = utf8.len(rows_of(detail_pad())[0]:match '^(.-) 1 entry')
+    HUB.current.routes['ui.entry']('on_mouse', 0, ends - 1, false)
     T.ok(shown_open(), 'not where it was drawn')
     HUB.current.routes['ui.entry']('on_mouse', 0, 3, false)
     T.ok(not shown_open(), 'where it is shown')
@@ -1956,10 +1958,10 @@ T.case('channel information: topic, modes, members and lists, live', function()
     c:recv ':srv 367 me #chan *!*@new.example op!o@h 1700000000'
     c:recv ':srv 368 me #chan :End of Channel Ban List'
     text = detail_text()
-    T.ok(text:find('bans: 2 entries [+] [↻]', 1, true), text)
+    T.ok(text:find('bans: ▸ 2 entries [↻]', 1, true), text)
     T.ok(not text:find('new.example', 1, true), 'folded')
 
-    -- [+] opens it, newest first; [-] folds it again
+    -- ▸ opens it, newest first; ▾ folds it again
     local function click_text(label)
         local rows = {}
         for row in detail_text():gmatch '[^\n]*' do table.insert(rows, row) end
@@ -1972,10 +1974,10 @@ T.case('channel information: topic, modes, members and lists, live', function()
         end
         error('no ' .. label)
     end
-    click_text '[+]'
+    click_text '▸ 2 entries'
     text = detail_text()
     T.ok(text:find('new.example', 1, true) < text:find('old.example', 1, true), 'newest first')
-    T.ok(text:find('bans: 2 entries [-]', 1, true), 'open')
+    T.ok(text:find('bans: ▾ 2 entries', 1, true), 'open')
 
     -- [x] removes an entry; the server's MODE takes it off the list
     click_detail '[x] *!*@old.example'
@@ -1984,7 +1986,7 @@ T.case('channel information: topic, modes, members and lists, live', function()
     T.ok(not detail_text():find('old.example', 1, true), 'gone from the list')
     c:recv ':op!o@h MODE #chan +b *!*@old.example'
 
-    click_text '[-]'
+    click_text '▾ 2 entries'
     T.ok(not detail_text():find('new.example', 1, true), 'folded again')
 
     -- the filter shows matching members and entries, folded or not
@@ -2177,7 +2179,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     text = detail_text()
     T.ok(text:find 'topic: their topic fetched %d+s ago', text)
     T.ok(text:find 'modes: k=sekrit n t fetched %d+s ago', text)
-    T.ok(text:find 'bans: 1 entry fetched %d+s ago', text)
+    T.ok(text:find 'bans: ▸ 1 entry fetched %d+s ago', text)
     T.ok(text:find('created: ', 1, true), 'created')
 
     -- /chaninfo again asks for the lists it has too
@@ -2363,11 +2365,11 @@ T.case('a list entry named by its number opens and closes', function()
     vs.open['networks.test'] = true
     vs.open['networks.test.layers'] = true
     detail_text()
-    -- its chip, just before its title
-    click_detail('1 tls', -3)
+    -- its title, after its marker
+    click_detail '▸ 1 tls'
     T.ok(vs.open['networks.test.layers.1'], 'opened')
     T.ok(detail_text():find('verify_host', 1, true), 'its settings shown')
-    click_detail('1 tls', -3)
+    click_detail '▾ 1 tls'
     T.ok(not vs.open['networks.test.layers.1'], 'closed')
 end)
 
@@ -2384,7 +2386,7 @@ T.case("a secret's form is chosen as it is added, and a table form shows its set
     vs.open['networks.test.registration'] = true
     local text = detail_text()
     T.ok(text:find('password command [x]', 1, true), 'its form, and x: ' .. text)
-    T.ok(text:find('command "pass"', 1, true) and text:find('arguments [+] 2 entries', 1, true), 'its settings: ' .. text)
+    T.ok(text:find('command "pass"', 1, true) and text:find('▸ arguments 2 entries', 1, true), 'its settings: ' .. text)
     T.ok(text:find('multiline [true|false] default', 1, true), 'a switch of its own: ' .. text)
 
     -- another form: x, then add it

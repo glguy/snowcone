@@ -2,8 +2,9 @@
 --
 -- What a button does shows in how it looks. One that sets a mode, a
 -- setting or a choice, or runs an action, is a chip (M.chip): its label
--- on a color of its role, or in brackets on the classic theme, [+], [↻],
--- [4h]. Choices of one setting are one control with a segment each
+-- on a color of its role, or in brackets on the classic theme, [↻], [x],
+-- [4h]. What folds rows under it is a disclosure (M.disclosure): plain,
+-- ▸ before its text when folded and ▾ when open. Choices of one setting are one control with a segment each
 -- (M.segments), the one in effect lit: [summary|message|raw] on the
 -- classic theme. One that goes somewhere else, another view, buffer or
 -- detail, is plain and starts with an arrow: →console, ←BACK, ↩. A name
@@ -70,6 +71,16 @@ function M.add(y, lo, hi, action)
     else
         pending[y] = {entry}
     end
+end
+
+--- Draw a disclosure at the cursor: ▾ and `text` when open, ▸ and it
+--- when folded, plain in the window's colors, one click that toggles it.
+---@param win ncurses.Window
+---@param open boolean|nil
+---@param text string
+---@param action function
+function M.disclosure(win, open, text, action)
+    M.button(win, (open and '▾ ' or '▸ ') .. text, action, true)
 end
 
 --- Draw `text` at the cursor, in reverse video unless `plain`, and make

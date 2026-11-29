@@ -395,7 +395,7 @@ or change stores themselves.
 `ctx` is what a view or detail kind draws with: `vs`, its persistent
 state (scroll, filter, its own fields); `net`, the current network (the
 detail's for a kind); `id`; the size (`rows`, `cols`); and
-`add_chip`/`add_segments`/`add_button`/`add_click`, mouse regions
+`add_chip`/`add_segments`/`add_button`/`add_disclosure`/`add_click`, mouse regions
 rebuilt every frame (`ui/clicks.lua`). A button that sets a mode or runs
 an action is a chip, `add_chip(win, label, action, role)`: the label on a
 color of its role (neutral, accent, ok, warn or danger) with the modern
@@ -408,7 +408,11 @@ Between two chips side by side goes `chip_gap(win)`: a space, or none
 between rounded caps, which part them. The choices of one setting are a
 single control, `add_segments`, with the one in effect lit: `[summary|message|raw]`
 with the classic theme. A button that goes somewhere else is plain with
-an arrow, `add_button(win, '→console', action, true)`, `←BACK`. A status
+an arrow, `add_button(win, '→console', action, true)`, `←BACK`. What
+folds rows under it is a disclosure, `add_disclosure(win, open, text,
+action)`: plain, ▸ before its text when folded and ▾ when open, the
+marker and text one click; in a tree the marker hangs in the indent, so
+names line up. A status
 function also gets `ctx.fragment(win)`, which starts each fragment it
 adds.
 

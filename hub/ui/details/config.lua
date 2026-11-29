@@ -7,7 +7,8 @@
 -- last save's error shows under them. A setting changed by what is staged
 -- has its name in yellow.
 --
--- Each table of settings is one row with [+] to open it; inside, the
+-- Each table of settings is one row, ▸ before its name to open it (▾),
+-- the marker hung in the indent so names line up; inside, the
 -- file's settings in its order, then those the schema has that the file
 -- doesn't, muted, with their default. A setting's controls:
 --   true or false, or one of a few words   the choices, the one in effect lit
@@ -205,12 +206,25 @@ local function takes_text(s)
     return false
 end
 
-local function name_cell(win, name, is_changed, indent, set)
-    win:waddstr(string.rep(' ', indent))
+-- A setting's name at its indent, in yellow when changed, cyan when set
+-- and muted when not; one that folds what is under it has its ▸ or ▾ in
+-- the two columns before the name
+local function name_cell(ctx, win, name, is_changed, indent, set, fold)
     if is_changed then draw.yellow(win) elseif set then draw.cyan(win) else draw.muted(win) end
-    win:waddstr(scrub(tostring(name)))
+    if fold then
+        win:waddstr(string.rep(' ', indent - 2))
+        ctx.add_disclosure(win, fold.open, scrub(tostring(name)), fold.action)
+    else
+        win:waddstr(string.rep(' ', indent), scrub(tostring(name)))
+    end
     draw.normal(win)
     win:waddstr ' '
+end
+
+-- A list whose values are each on a row, to edit, move and remove
+local function value_list(s)
+    return s.type == 'table' and s.elements and not s.elements.fields
+        and not s.elements.oneOf and s.elements.type ~= 'table'
 end
 
 local function muted(win, text)
@@ -235,13 +249,21 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     local path = path_text(keys)
     local chosen = config_edit.choose(s, v)
     local is_changed = changed(v, base)
-    name_cell(win, name, is_changed, indent, v ~= nil)
+    local open = vs.open[path]
+    -- a table there is opens and folds its rows under it
+    local fold
+    if v ~= nil and not s.secret and chosen.type == 'table'
+        and (chosen.fields or #config_edit.addable(chosen) > 0 or value_list(chosen)) then
+        fold = {open = open, action = function() vs.open[path] = not open or nil end}
+    end
+    name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold)
 
     -- x for what may go: a required setting with several forms too, to
-    -- be added again in another before the file loads
-    local function unset_chip()
+    -- be added again in another before the file loads; after a gap unless
+    -- it is first after the name
+    local function unset_chip(first)
         if v ~= nil and (not required or s.oneOf) then
-            gap(ctx, win)
+            if not first then gap(ctx, win) end
             ctx.add_chip(win, 'x', function() stage(config_edit.unset, path) end, 'danger')
         end
     end
@@ -310,7 +332,6 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         return
     end
 
-    local open = vs.open[path]
     if chosen.type == 'table' and chosen.fields then
         if v == nil then
             muted(win, '- ')
@@ -318,10 +339,8 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             ctx.add_chip(win, 'add', function()
                 if stage(config_edit.set, path, {}) then vs.open[path] = true end
             end)
-        else
-            ctx.add_chip(win, open and '-' or '+', function() vs.open[path] = not open or nil end)
         end
-        unset_chip()
+        unset_chip(v ~= nil)
         win:waddstr '\n'
         doc_line(ctx, win, s, indent)
         if open and type(v) == 'table' then
@@ -357,9 +376,8 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     end
     if chosen.type == 'table' and #addable > 0 then
         local list = type(v) == 'table' and v or {}
-        ctx.add_chip(win, open and '-' or '+', function() vs.open[path] = not open or nil end)
         draw.blue(win)
-        win:waddstr(string.format(' %d %s', #list, #list == 1 and 'entry' or 'entries'))
+        win:waddstr(string.format('%d %s', #list, #list == 1 and 'entry' or 'entries'))
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
@@ -377,15 +395,15 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             -- before it is named
             local number_path = path_text(append(keys, i))
             local entry_open = vs.open[entry_path] or vs.open[number_path]
-            win:waddstr(string.rep(' ', indent + 2))
-            ctx.add_chip(win, entry_open and '-' or '+', function()
-                -- a named one is kept open by name from now on
-                if number_path ~= entry_path then vs.open[number_path] = nil end
-                vs.open[entry_path] = not entry_open or nil
-            end)
-            win:waddstr ' '
+            -- its marker hung before it, as a setting's is
+            win:waddstr(string.rep(' ', indent))
             if changed(entry, base_entry) then draw.yellow(win) end
-            win:waddstr(scrub(cut(i .. ' ' .. entry_title(entry, alternative), value_cells)))
+            ctx.add_disclosure(win, entry_open, scrub(cut(i .. ' ' .. entry_title(entry, alternative), value_cells)),
+                function()
+                    -- a named one is kept open by name from now on
+                    if number_path ~= entry_path then vs.open[number_path] = nil end
+                    vs.open[entry_path] = not entry_open or nil
+                end)
             draw.normal(win)
             win:waddstr ' '
             -- by number: after one is removed the rest move up
@@ -411,8 +429,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
 
     -- a list of values, each on its row, to change, move and remove,
     -- and one more added through the input line
-    if chosen.type == 'table' and chosen.elements and not chosen.elements.fields
-        and not chosen.elements.oneOf and chosen.elements.type ~= 'table' then
+    if value_list(chosen) then
         local function add_chip()
             ctx.add_chip(win, '+add', function()
                 vs.open[path] = true
@@ -429,9 +446,8 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             return
         end
         local list = v
-        ctx.add_chip(win, open and '-' or '+', function() vs.open[path] = not open or nil end)
         draw.blue(win)
-        win:waddstr(string.format(' %d %s', #list, #list == 1 and 'entry' or 'entries'))
+        win:waddstr(string.format('%d %s', #list, #list == 1 and 'entry' or 'entries'))
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
@@ -579,7 +595,8 @@ function M.render(ctx, win)
         render_diff(win)
         return
     end
-    render_record(ctx, win, cschema.file, v.preview, v.base, {}, 0)
+    -- in from the edge, for the markers hung before the names
+    render_record(ctx, win, cschema.file, v.preview, v.base, {}, 2)
 end
 
 return M

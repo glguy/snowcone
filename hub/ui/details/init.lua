@@ -97,6 +97,7 @@ function M.context(detail, rows)
         cols = tty_width,
         add_click = clicks.add,
         add_button = clicks.button,
+        add_disclosure = clicks.disclosure,
         add_chip = clicks.chip,
         add_segments = clicks.segments,
         chip_gap = clicks.chip_gap,

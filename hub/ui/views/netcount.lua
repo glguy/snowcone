@@ -75,9 +75,9 @@ local function render_tracker(ctx, win, row, w)
     local open = row.ranges ~= nil
     draw.cyan(win)
     draw.bold(win)
-    ctx.add_button(win, pad((open and '▾ ' or '▸ ') .. row.name, w), function()
+    ctx.add_disclosure(win, open, pad(row.name, w - 2), function()
         vs.expanded[row.key] = not open or nil
-    end, true)
+    end)
     draw.bold_(win)
     win:waddstr '  '
     dashboard.add_population(win, nettrack.total(row.tracker))

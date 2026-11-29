@@ -13,7 +13,8 @@
 -- buffer is open, and moves between them; →buffer, last, shows the buffer
 -- when it isn't on screen already.
 --
--- A fetched list shows its count and folds its entries behind [+]; [x]
+-- A fetched list shows its count, which folds its entries under it (▸)
+-- and opens them (▾), but for a search, which shows what it finds; [x]
 -- removes an entry. The filter (Ctrl-S, /filter) shows only the members
 -- and list entries that match, folded or not.
 --
@@ -175,22 +176,24 @@ local function list_mode(ctx, win, channel, mode, pattern)
 
     local n = 0
     for _ in pairs(entries) do n = n + 1 end
-    win:waddstr(pattern and string.format('%d of %d ', #sorted, n)
-        or string.format('%d %s ', n, n == 1 and 'entry' or 'entries'))
-    fetched(win, channel, mode)
+    local count = pattern and string.format('%d of %d', #sorted, n)
+        or string.format('%d %s', n, n == 1 and 'entry' or 'entries')
     local vs = ctx.vs
     local open = vs.open_lists and vs.open_lists[mode]
-    if n > 0 then
-        ctx.add_chip(win, open and '-' or '+', function()
+    -- a search shows what it finds, folded or not, so it folds nothing
+    if n > 0 and not pattern then
+        ctx.add_disclosure(win, open, count, function()
             vs.open_lists = vs.open_lists or {}
             vs.open_lists[mode] = not open or nil
         end)
-        ctx.chip_gap(win)
+    else
+        win:waddstr(count)
     end
+    win:waddstr ' '
+    fetched(win, channel, mode)
     ctx.add_chip(win, '↻', function() chat.fetch_list(ctx.net, name, mode) end)
     win:waddstr '\n'
 
-    -- a search shows what it finds, folded or not
     if not (open or pattern) then return end
     for _, entry in ipairs(sorted) do
         win:waddstr(string.rep(' ', fields.width + 2))

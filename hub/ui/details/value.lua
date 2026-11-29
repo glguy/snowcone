@@ -1,5 +1,5 @@
 -- Lua values in the detail pane, from /eval: one row per result, and a
--- table as a tree. [+] opens a table's entries below it, indented, keys
+-- table as a tree. ▸ opens a table's entries below it (▾), indented, keys
 -- in order (numbers, then strings, then the rest); a table shows its
 -- first entries and a button for the rest. The values are the live
 -- ones, so the pane shows them as they are now. A table inside itself
@@ -108,8 +108,7 @@ local function render_value(ctx, win, v, id, indent, ancestors)
 
     local vs = ctx.vs
     local open = vs.open[id]
-    ctx.add_chip(win, open and '-' or '+', function() vs.open[id] = not open or nil end)
-    win:waddstr(' ', scrub(safe_tostring(v)))
+    ctx.add_disclosure(win, open, scrub(safe_tostring(v)), function() vs.open[id] = not open or nil end)
     draw.blue(win)
     win:waddstr(string.format(' %d %s\n', #keys, #keys == 1 and 'entry' or 'entries'))
     draw.normal(win)
