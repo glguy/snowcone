@@ -89,7 +89,9 @@ A plugin file runs again on every `/reload` and SIGUSR1, so a reload picks up ed
 2. The new generation becomes current, and networks in the configuration are added, removed or updated.
 3. The previous plugins' listeners and timers are closed and their tasks canceled, even for a plugin no longer listed.
 4. Each listed plugin's file runs and its returned function is called, in order.
-5. hub's modules activate, then `app.reloaded` is emitted with `{generation, first}`. `first` is true at startup.
+5. hub's modules activate.
+
+The start function is the place for whatever a plugin does on loading or reloading; no event marks either.
 
 What that means for a plugin:
 

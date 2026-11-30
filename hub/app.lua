@@ -286,7 +286,6 @@ local function activate(first)
         log.add('app', 'reloaded generation %d', current.id)
     end
 
-    bus.emit('app.reloaded', {generation = current.id, first = first})
     dispatch.dirty()
 end
 
