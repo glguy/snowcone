@@ -307,7 +307,7 @@ T.case('the message detail sums up a chat line', function()
     c:recv ':srv 366 me #c :End of /NAMES list.'
     c:recv('@account=work;solanum.chat/identified;bot;msgid=m1;solanum.chat/realhost=real.example'
         .. ' :alice!a@h.example PRIVMSG @#c :\x01ACTION waves\x01')
-    c:recv ':bob!b@h PRIVMSG #c :plain'
+    c:recv '@solanum.chat/realhost=h :bob!b@h PRIVMSG #c :plain'
     local chat = T.require 'hub.features.chat'
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local buffer = chat.buffer('test', '#c')
@@ -340,6 +340,7 @@ T.case('the message detail sums up a chat line', function()
         T.ok(has_row(rows, want), want)
     end
     T.ok(not has_row(rows, 'bot'), 'a bot only says so')
+    T.ok(has_row(rows, '^    from: bob b@h$'), 'a real host matching the host is left out')
 
     -- a command without a summary opens at the message level
     control.open_detail('message', 'test', snowcone.parse_irc ':alice!a@h AWAY :gone')

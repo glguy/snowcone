@@ -245,7 +245,7 @@ local function sender(ctx, win, msg)
         end
         table.insert(from, named(ctx.net, {{msg.nick}, address}, draw.bold))
         local realhost = tag_value(tags, 'solanum.chat/realhost')
-        if realhost then table.insert(from, {'real host ' .. scrub(realhost)}) end
+        if realhost and realhost ~= msg.host then table.insert(from, {'real host ' .. scrub(realhost)}) end
 
         local caps = irc and irc.caps_enabled or {}
         local account = tag_value(tags, 'account')
