@@ -3,7 +3,6 @@
 -- for its nick pane. The filter (Ctrl-S, /filter) shows only the entries
 -- with a field that matches.
 
-local addircstr <const> = require 'hub.ui.irc_formatting'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
@@ -55,7 +54,7 @@ function M.render(ctx, win)
             talk.opener(ctx.net, e.nick, true), utf8.len(nick) or #nick)
 
         label(win, 'gecos')
-        addircstr(win, e.gecos or '')
+        fields.text(ctx, win, e.gecos or '')
         win:waddstr '\n'
 
         label(win, 'account')

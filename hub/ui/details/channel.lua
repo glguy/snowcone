@@ -20,8 +20,8 @@
 --
 -- Detail data: {name}; the detail keeps the open lists in open_lists.
 
-local addircstr <const> = require 'hub.ui.irc_formatting'
 local chat      <const> = require 'hub.features.chat'
+local clicks    <const> = require 'hub.ui.clicks'
 local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
@@ -149,6 +149,14 @@ local function fetched(win, channel, what)
         draw.normal(win)
         win:waddstr(draw.duration(os.time() - t), ' ago ')
     end
+end
+
+-- How many cells fetched draws
+local function fetched_width(channel, what)
+    local t = channel.fetched and channel.fetched[what]
+    if not t then return 0 end
+    local ago = draw.duration(os.time() - t)
+    return #'fetched ' + (utf8.len(ago) or #ago) + #' ago '
 end
 
 local function list_mode(ctx, win, channel, mode, pattern)
@@ -280,8 +288,9 @@ function M.render(ctx, win)
     elseif channel.topic == '' then
         win:waddstr 'none '
     else
-        addircstr(win, channel.topic)
-        win:waddstr ' '
+        fields.text(ctx, win, channel.topic)
+        -- what follows a long topic goes under it, not across the edge
+        fields.fit(ctx, win, fetched_width(channel, 'topic') + clicks.chip_width '↻')
     end
     fetched(win, channel, 'topic')
     ctx.add_chip(win, '↻', function() chat.refresh_topic(ctx.net, name) end)

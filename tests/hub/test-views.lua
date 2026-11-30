@@ -866,6 +866,30 @@ T.case('a list wraps under its value column, even when a word ends at the edge',
     end
 end)
 
+T.case('a chip after wrapped text stays under the value column, even when the text ends at the edge', function()
+    boot()
+    local fields = T.require 'hub.ui.fields'
+    local ctx = {cols = 32}
+    local function chip_after(text)
+        local win = ncurses.newpad(10, 32)
+        fields.label(win, 'topic')
+        fields.text(ctx, win, text)
+        fields.fit(ctx, win, 3)
+        win:waddstr '[x]'
+        local rows = {}
+        for y = 0, win.y do table.insert(rows, fake_ncurses.row(win, y)) end
+        return rows
+    end
+    -- 31 columns a row: the label takes 12, so 19 cells of text end a
+    -- column before the last, where a space would move to the next row
+    T.eq(chip_after(string.rep('a', 19)), {'     topic: ' .. string.rep('a', 19), '            [x]'},
+        'text ending a column before the last')
+    T.eq(chip_after(string.rep('a', 15)), {'     topic: ' .. string.rep('a', 15) .. ' [x]'},
+        'a chip that fits stays on the row')
+    T.eq(chip_after(string.rep('a', 16)), {'     topic: ' .. string.rep('a', 16), '            [x]'},
+        'one that would reach the last column does not')
+end)
+
 T.case('wrapped text continues under its column, breaking a word too long for a row', function()
     boot()
     local draw = T.require 'hub.ui.draw'

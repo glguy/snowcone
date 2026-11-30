@@ -3,8 +3,9 @@
 -- further values of a row. Lists show their first row and fold the rest
 -- behind a button.
 
-local clicks <const> = require 'hub.ui.clicks'
-local draw   <const> = require 'hub.ui.draw'
+local addircstr <const> = require 'hub.ui.irc_formatting'
+local clicks    <const> = require 'hub.ui.clicks'
+local draw      <const> = require 'hub.ui.draw'
 
 local M = {}
 
@@ -57,6 +58,34 @@ function M.key(win, text)
     draw.blue(win)
     win:waddstr(x > M.width + 2 and '  ' or '', text, ' ')
     draw.normal(win)
+end
+
+--- Write text with its formatting (a topic, a realname, a reason) at the
+--- cursor, wrapping at spaces under the value column, or under column
+--- `column` for labels of another width.
+---@param ctx hub.ViewContext
+---@param win ncurses.Window
+---@param text string
+---@param column integer|nil
+function M.text(ctx, win, text, column)
+    addircstr(win, text, nil, {cols = ctx.cols, indent = column or M.width + 2})
+end
+
+--- Before something `cells` wide that follows a value on its row (a
+--- chip), a space, or the next row under the value column when the space
+--- and it would not fit before the row's last column. Writing the last
+--- column moves the cursor to the next row's first, so a space written
+--- there would leave what follows outside the value column.
+---@param ctx hub.ViewContext
+---@param win ncurses.Window
+---@param cells integer
+function M.fit(ctx, win, cells)
+    local _, x = ncurses.getyx(win)
+    if x > M.width + 2 and x + 1 + cells >= ctx.cols then
+        win:waddstr('\n', indent)
+    else
+        win:waddstr ' '
+    end
 end
 
 --- Write words, wrapping under the value column. Unless expanded, only

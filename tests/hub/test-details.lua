@@ -2176,6 +2176,42 @@ T.case('a topic is not fetched, none, or set', function()
     T.eq(c:take(), {'TOPIC #chan'}, 'asked again from its button')
 end)
 
+T.case('long text in a channel or WHOIS wraps under its value column', function()
+    local c = boot()
+    local cmdline = T.require 'hub.ui.cmdline'
+    local talk = T.require 'hub.ui.talk'
+    local long = string.rep('word ', 60) .. 'end'
+    -- every row of a field's text past its first starts under the values
+    local function under(label)
+        local rows, at = {}, nil
+        for row in detail_text():gmatch '[^\n]*' do
+            if at then
+                if not row:find '^            %S' then break end
+                table.insert(rows, row)
+            elseif row:find('^ *' .. label .. ': ') then
+                at = row
+            end
+        end
+        return at, rows
+    end
+
+    c:recv ':me!u@h JOIN #chan'
+    c:recv(':srv 332 me #chan :' .. long)
+    c:recv ':srv 366 me #chan :End of /NAMES list.'
+    talk.set_target('test', '#chan')
+    cmdline.execute 'chaninfo'
+    local first, rest = under 'topic'
+    T.ok(first and #rest > 0, 'the topic wraps: ' .. detail_text())
+    T.ok(rest[#rest]:find('end [↻]', 1, true), 'its button after it: ' .. detail_text())
+
+    cmdline.execute 'whois alice'
+    c:recv(':srv 311 me alice a h.example * :' .. long)
+    c:recv ':srv 318 me alice :End of /WHOIS list.'
+    first, rest = under 'gecos'
+    T.ok(first and #rest > 0 and rest[#rest]:find 'end$', 'the gecos wraps: ' .. detail_text())
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('channel information for a channel we are not in is a snapshot', function()
     local c = boot()
     local chat = T.require 'hub.features.chat'

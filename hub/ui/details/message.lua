@@ -18,11 +18,11 @@
 -- ← coming back. A line under them names the hide rule
 -- that decided the message in that buffer (chat/hide.lua), when one did.
 
-local addircstr   <const> = require 'hub.ui.irc_formatting'
 local chat        <const> = require 'hub.features.chat'
 local command_color <const> = require 'hub.ui.command_color'
 local control     <const> = require 'hub.ui.control'
 local draw        <const> = require 'hub.ui.draw'
+local fields      <const> = require 'hub.ui.fields'
 local irc_model   <const> = require 'hub.net.irc'
 local ircd        <const> = require 'hub.net.ircd'
 local numerics    <const> = require 'hub.lib.numerics'
@@ -153,7 +153,7 @@ end
 -- Text with its formatting under a label, wrapping under its column
 local function formatted(ctx, win, label, text)
     field(win, label, summary_width)
-    addircstr(win, text, nil, {cols = ctx.cols, indent = summary_width + 2})
+    fields.text(ctx, win, text, summary_width + 2)
     win:waddstr '\n'
 end
 
@@ -564,15 +564,15 @@ end
 -- target under its label, and any the fields don't name after them
 local function reply_summary(ctx, win, msg)
     reply_header(ctx, win, msg)
-    local fields = replies.of(ctx.net).fields[msg.command]
+    local specs = replies.of(ctx.net).fields[msg.command]
     local i = 2
-    for k, field_spec in ipairs(fields) do
+    for k, field_spec in ipairs(specs) do
         local label, kind = field_spec:match '^(.-):(%a+)$'
         label = label or field_spec
         local value
         if kind == 'rest' then
             -- leave one argument for each field after this one
-            local last = #msg - (#fields - k)
+            local last = #msg - (#specs - k)
             value = last >= i and table.concat(msg, ' ', i, last) or nil
             i = math.max(i, last + 1)
         else
@@ -618,7 +618,8 @@ end
 
 -- The message level ==================================================
 
-local function message_level(net, win, msg, show_raw)
+local function message_level(ctx, win, msg, show_raw)
+    local net = ctx.net
     if next(msg.tags) then
         draw.blue(win)
         win:waddstr '      tags:'
@@ -669,9 +670,9 @@ local function message_level(net, win, msg, show_raw)
         win:waddstr(string.format('%10d: ', i))
         draw.normal(win)
         if show_raw then
-            win:waddstr(rawstr(v))
+            draw.wrap_text(win, rawstr(v), ctx.cols, fields.width + 2)
         else
-            addircstr(win, v)
+            fields.text(ctx, win, v)
         end
         win:waddstr '\n'
     end
@@ -750,7 +751,7 @@ function M.render(ctx, win)
         sender(ctx, win, msg)
         summary(ctx, win, msg)
     else
-        message_level(ctx.net, win, msg, shown == 'raw')
+        message_level(ctx, win, msg, shown == 'raw')
     end
 end
 

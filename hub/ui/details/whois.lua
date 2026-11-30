@@ -2,7 +2,6 @@
 -- Click its nick, or one of its channels, for that one's pane; ← comes
 -- back.
 
-local addircstr <const> = require 'hub.ui.irc_formatting'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -48,7 +47,7 @@ function M.render(ctx, win)
         talk.opener(ctx.net, w.nick, true), utf8.len(nick) or #nick)
 
     label(win, 'gecos')
-    addircstr(win, w.gecos or '')
+    fields.text(ctx, win, w.gecos or '')
     win:waddstr '\n'
 
     label(win, 'account')
@@ -69,7 +68,7 @@ function M.render(ctx, win)
     elseif w.oper_text then
         key(win, 'operator')
         draw.red(win)
-        addircstr(win, w.oper_text)
+        fields.text(ctx, win, w.oper_text)
         draw.normal(win)
     end
     if w.helpop then
@@ -138,13 +137,13 @@ function M.render(ctx, win)
 
     if w.away then
         label(win, 'away')
-        addircstr(win, w.away)
+        fields.text(ctx, win, w.away)
         win:waddstr '\n'
     end
 
     for _, special in ipairs(w.specials) do
         label(win, 'special')
-        addircstr(win, special)
+        fields.text(ctx, win, special)
         win:waddstr '\n'
     end
 
@@ -152,7 +151,7 @@ function M.render(ctx, win)
     text(win, w.server)
     if w.server_info then
         win:waddstr '  '
-        addircstr(win, w.server_info)
+        fields.text(ctx, win, w.server_info)
     end
     win:waddstr '\n'
 end
