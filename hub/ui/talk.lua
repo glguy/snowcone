@@ -1,5 +1,6 @@
--- Talking: the buffer shown for each network, the STATUSMSG prefix its
--- lines go out with, and what of a line the server would relay. Also
+-- Talking: the buffer shown for each network, the settings its next line
+-- goes out with (a STATUSMSG prefix or a whisper, and a message it
+-- answers), and what of a line the server would relay. Also
 -- what leads to a buffer or name from elsewhere: whether a buffer is on
 -- screen and →buffer to it, showing a channel's or nick's pane, and what
 -- clicking a name does (opener, draw_name).
@@ -165,16 +166,134 @@ function M.rename(net, from, to)
     dispatch.dirty()
 end
 
---- The STATUSMSG prefix ('@' or '+') lines to a network's shown buffer
---- go out with, or nil. Each buffer keeps its own, so leaving one and
---- coming back doesn't drop its lines to the whole channel.
+---@class hub.TalkSettings
+---@field prefix string|nil a STATUSMSG prefix ('@' or '+'): the line goes to those in the channel with it
+---@field whisper string|nil a nick: the line goes privately to it, shown in the channel (channel-context)
+---@field reply hub.Message|nil the message the line answers (+reply)
+
+-- The settings table of a network's buffer, by default the shown one,
+-- made when `make`
+local function settings_of(net, target, make)
+    target = target or M.target(net)
+    if not target then return nil end
+    local vs = control.view_state 'buffer'
+    local key = chat.fold(net, target)
+    if make then
+        vs.settings = vs.settings or {}
+        vs.settings[net] = vs.settings[net] or {}
+        vs.settings[net][key] = vs.settings[net][key] or {}
+    end
+    return vs.settings and vs.settings[net] and vs.settings[net][key]
+end
+
+--- The settings the next line to a network's shown buffer goes out with
+--- (D-006 of CHANNELS.md): at most one of a STATUSMSG prefix and a
+--- whisper, and a message it answers. Each buffer keeps its own until a
+--- line is sent or they are cleared, so leaving one and coming back
+--- keeps them. Not to be changed: see the setters.
+---@param net string
+---@return hub.TalkSettings
+function M.settings(net)
+    return settings_of(net) or {}
+end
+
+--- The STATUSMSG prefix of a network's shown buffer, or nil.
 ---@param net string
 ---@return string|nil
 function M.statusmsg(net)
-    local target = M.target(net)
+    return M.settings(net).prefix
+end
+
+-- Set one field of a buffer's settings, `clears` the one it excludes
+local function set(net, target, field, value, clears)
+    local settings = settings_of(net, target, true)
+    if not settings then return end
+    settings[field] = value
+    if value ~= nil and clears then settings[clears] = nil end
+    dispatch.dirty()
+end
+
+--- Set the STATUSMSG prefix of a network's buffer, by default the shown
+--- one, which ends a whisper; nil sends to the whole target again.
+---@param net string
+---@param prefix string|nil
+---@param target string|nil
+function M.set_statusmsg(net, prefix, target)
+    set(net, target, 'prefix', prefix, 'whisper')
+end
+
+--- Whisper the next line in a network's channel, by default the shown
+--- one, to a nick, which ends a STATUSMSG prefix; nil sends to the whole
+--- channel again.
+---@param net string
+---@param nick string|nil
+---@param target string|nil
+function M.set_whisper(net, nick, target)
+    set(net, target, 'whisper', nick, 'prefix')
+end
+
+--- Answer a message with the next line to a network's buffer, by default
+--- the shown one; nil answers none.
+---@param net string
+---@param msg hub.Message|nil
+---@param target string|nil
+function M.set_reply(net, msg, target)
+    set(net, target, 'reply', msg)
+end
+
+--- Clear the settings of a network's buffer, by default the shown one.
+---@param net string
+---@param target string|nil
+function M.clear_settings(net, target)
+    target = target or M.target(net)
     local vs = control.view_state 'buffer'
-    local prefixes = target and vs.statusmsg and vs.statusmsg[net]
-    return prefixes and prefixes[chat.fold(net, target)]
+    local nets = target and vs.settings and vs.settings[net]
+    if nets then
+        nets[chat.fold(net, target)] = nil
+        dispatch.dirty()
+    end
+end
+
+--- The settings of a network's shown buffer as words, scrubbed: its
+--- STATUSMSG prefix, or → and the nick whispered to, then ↩ and the
+--- sender of the message answered; nil when there are none. Without the
+--- prefix, for a status bar that shows it before the buffer's name.
+---@param net string
+---@param no_prefix boolean|nil
+---@return string|nil
+function M.settings_text(net, no_prefix)
+    local settings = M.settings(net)
+    local words = {}
+    if settings.prefix and not no_prefix then table.insert(words, scrub(settings.prefix)) end
+    if settings.whisper then table.insert(words, '→ ' .. scrub(settings.whisper)) end
+    local reply = settings.reply
+    if reply then
+        local who = reply.source == '>>>' and 'us' or reply.nick or reply.source or '?'
+        table.insert(words, '↩ ' .. scrub(who))
+    end
+    return words[1] and table.concat(words, ' ') or nil
+end
+
+--- Where the next line to a network's shown buffer goes and the tags it
+--- carries, by its settings: the buffer behind its STATUSMSG prefix, or
+--- the nick whispered to with the channel as its channel-context; and
+--- the message it answers as +reply. Nil without a shown buffer.
+---@param net string
+---@return string|nil target
+---@return table<string, string> tags
+function M.destination(net)
+    local target = M.target(net)
+    local tags = {}
+    if not target then return nil, tags end
+    local settings = M.settings(net)
+    local reply = settings.reply
+    local msgid = reply and reply.tags.msgid
+    if msgid and msgid ~= true then tags['+reply'] = msgid end
+    if settings.whisper then
+        tags[irc_model.channel_context_tag] = target
+        return settings.whisper, tags
+    end
+    return (settings.prefix or '') .. target, tags
 end
 
 --- Input modes whose line goes to the shown buffer, and the command it
@@ -192,9 +311,9 @@ M.modes = {talk = 'PRIVMSG', quiet = 'PRIVMSG', action = 'PRIVMSG', notice = 'NO
 ---@return integer|nil over
 function M.overflow(net, mode, text)
     local irc = HUB.state.nets[net].irc
-    local target = M.target(net)
+    local target = M.destination(net)
     if not (irc and target) then return end
-    local room = irc_model.text_room(irc, M.modes[mode], (M.statusmsg(net) or '') .. target)
+    local room = irc_model.text_room(irc, M.modes[mode], target)
     if mode == 'action' then room = room - chat.action_overhead end
     room = math.max(room, 0)
     if #text <= room then return end
@@ -202,21 +321,6 @@ function M.overflow(net, mode, text)
     -- back to the start of a character the cut would break
     while text:byte(room + 1) & 0xC0 == 0x80 do room = room - 1 end
     return room, over
-end
-
---- Set the STATUSMSG prefix of a network's buffer, by default the shown
---- one; nil sends to the whole target again.
----@param net string
----@param prefix string|nil
----@param target string|nil
-function M.set_statusmsg(net, prefix, target)
-    target = target or M.target(net)
-    if not target then return end
-    local vs = control.view_state 'buffer'
-    vs.statusmsg = vs.statusmsg or {}
-    vs.statusmsg[net] = vs.statusmsg[net] or {}
-    vs.statusmsg[net][chat.fold(net, target)] = prefix
-    dispatch.dirty()
 end
 
 return M

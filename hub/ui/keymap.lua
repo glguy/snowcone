@@ -66,18 +66,30 @@ function execute.filter()
     control.set_input_mode()
 end
 
--- Send the line to the shown buffer, behind its STATUSMSG prefix, with
--- say(net, target, text). A line others would get only part of stays to
--- be shortened.
+-- Send the line to the shown buffer with say(net, target, text, tags), as
+-- its talk settings have it (ui/talk.lua), which then clear. A line others
+-- would get only part of, or with a tag the server refuses, stays to be
+-- changed.
 local function talk_with(say)
     local ed = control.editor()
     local text = editor.content(ed)
     local net = control.current_net()
-    local target = net and talk.target(net)
+    local target, tags
+    if net then target, tags = talk.destination(net) end
     local over = net and select(2, talk.overflow(net, HUB.state.ui.input.mode, text))
     if over then
         log.add('error', 'not sent: the line is too long by %d %s', over, over == 1 and 'byte' or 'bytes')
         return
+    end
+    if target and text ~= '' then
+        ---@cast net -nil there is a target only with a network
+        for tag in pairs(tags) do
+            local refusal = chat.client_tag_refusal(net, tag)
+            if refusal then
+                log.add('error', 'not sent: %s', refusal)
+                return
+            end
+        end
     end
     control.set_input_mode()
     if text == '' then
@@ -90,7 +102,8 @@ local function talk_with(say)
         return
     end
     ---@cast net -nil there is a target only with a network
-    local ok, err = pcall(say, net, (talk.statusmsg(net) or '') .. target, text)
+    talk.clear_settings(net)
+    local ok, err = pcall(say, net, target, text, tags)
     if not ok then
         log.add('error', '%s', err)
     end

@@ -296,7 +296,7 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
     T.eq(c:take(), {'PRIVMSG #chan shh', 'NOTICE #chan note'}, 'neither quiet talk nor notice mode')
 end)
 
-T.case('@ and + toggle sending to STATUSMSG, per buffer, until Esc', function()
+T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
@@ -333,8 +333,10 @@ T.case('@ and + toggle sending to STATUSMSG, per buffer, until Esc', function()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local echo = OrderedMap.get(buffer.messages, OrderedMap.last(buffer.messages))
     T.eq(echo.statusmsg, '@', 'shown in the channel, marked')
-    T.eq(talk.statusmsg 'test', '@', 'kept after a line')
+    T.eq(talk.statusmsg 'test', nil, 'for that line only')
+    T.ok(not status_bar():find('@#chan', 1, true), 'and the name is plain again')
 
+    key(string.byte '@')
     key(string.byte '+')
     T.eq(talk.statusmsg 'test', '@', 'a prefix the server lacks is refused')
     T.eq(#T.log_lines 'error', 1, 'with an error')
@@ -362,6 +364,66 @@ T.case('@ and + toggle sending to STATUSMSG, per buffer, until Esc', function()
     chat.open('test', '#chan')
     talk.set_target('test', '#chan')
     T.eq(talk.statusmsg 'test', nil, 'closing a buffer forgets it')
+end)
+
+T.case('a whisper and a reply go out with their tags, for one line', function()
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test',
+        server = {host = 'test.example', port = 6667},
+        identity = {nick = 'me'},
+    }}}}
+    local c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :message-tags'
+    c:recv ':srv CAP me ACK :message-tags'
+    c:recv ':srv 001 me :Welcome'
+    c:recv ':srv 005 me STATUSMSG=@ :are supported'
+    c:recv ':srv 376 me :End of MOTD'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv '@msgid=m1 :alice!a@h PRIVMSG #chan :question'
+    c:take()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    local question = chat.find(chat.buffer('test', '#chan'), 'm1')
+
+    talk.set_reply('test', question)
+    T.ok(status_bar():find('#chan ↩ alice', 1, true), 'shown after the name: ' .. status_bar())
+    key(string.byte 'a')
+    T.ok(status_bar():find(' action ↩ alice ', 1, true), 'and in the input mode')
+    type_text 'answers'
+    c:take() -- a reply's typing goes to the channel
+    key(13)
+    T.eq(c:take(), {'@+reply=m1 PRIVMSG #chan :\x01ACTION answers\x01'}, 'an action answering it')
+    T.eq(talk.settings 'test', {}, 'for that line only')
+
+    talk.set_statusmsg('test', '@')
+    talk.set_whisper('test', 'alice')
+    T.eq(talk.settings 'test', {whisper = 'alice'}, 'a whisper ends the prefix')
+    talk.set_statusmsg('test', '@')
+    T.eq(talk.settings 'test', {prefix = '@'}, 'and the prefix the whisper')
+    talk.set_whisper('test', 'alice')
+    talk.set_reply('test', question)
+    key(string.byte 't')
+    T.ok(status_bar():find(' talk → alice ↩ alice ', 1, true), 'both in the input mode')
+    type_text 'psst'
+    key(13)
+    T.eq(c:take(), {'@+channel-context=#chan;+reply=m1 PRIVMSG alice psst'}, 'a whispered reply')
+
+    -- a tag the server refuses keeps the line, and the settings
+    c:recv ':srv 005 me CLIENTTAGDENY=* :are supported'
+    talk.set_whisper('test', 'alice')
+    key(string.byte 't')
+    type_text 'refused'
+    key(13)
+    T.eq(c:take(), {}, 'not sent')
+    T.eq(HUB.state.ui.input.mode, 'talk', 'still typing')
+    T.ok(T.log_lines('error')[1]:find('CLIENTTAGDENY', 1, true), 'saying why')
+    key(0x1b)
+    T.eq(talk.settings 'test', {}, 'Esc clears them')
 end)
 
 T.case('pastes go to the editor up to a newline; an oversized one is reported', function()

@@ -97,13 +97,8 @@ M.commands = {
         if not irc_model.get_channel(irc, channel) then
             error('not in ' .. channel, 0)
         end
-        local tag = irc_model.channel_context_tag:sub(2)
-        if not irc.caps_enabled['message-tags'] then
-            error(ctx.net .. ' has not enabled message-tags, which client tags need', 0)
-        elseif not irc_model.client_tag_allowed(irc, tag) then
-            error(string.format('%s refuses the %s tag (CLIENTTAGDENY=%s)',
-                ctx.net, tag, tostring(irc.isupport.CLIENTTAGDENY)), 0)
-        end
+        local refusal = chat.client_tag_refusal(ctx.net, irc_model.channel_context_tag)
+        if refusal then error(refusal, 0) end
         send.send_tagged(ctx.net, {[irc_model.channel_context_tag] = channel}, 'PRIVMSG', nick, text)
     end),
     command('ctcp', '$a $r', 'target request', 'Send a CTCP request', function(ctx, target, text)

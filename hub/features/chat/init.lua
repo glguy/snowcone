@@ -516,19 +516,51 @@ function M.talk(net, target)
     end
 end
 
---- Send a message to a target.
-function M.say(net, target, text)
-    send.send(net, 'PRIVMSG', target, text)
+-- Send a line, with tags when there are any
+local function send_line(net, tags, command, target, text)
+    if tags and next(tags) then
+        send.send_tagged(net, tags, command, target, text)
+    else
+        send.send(net, command, target, text)
+    end
+end
+
+--- Send a message to a target, with client tags (+reply and the like)
+--- when given.
+---@param tags table<string, string>|nil
+function M.say(net, target, text, tags)
+    send_line(net, tags, 'PRIVMSG', target, text)
 end
 
 --- Send a notice to a target.
-function M.notice(net, target, text)
-    send.send(net, 'NOTICE', target, text)
+---@param tags table<string, string>|nil
+function M.notice(net, target, text, tags)
+    send_line(net, tags, 'NOTICE', target, text)
 end
 
 --- Send an action (CTCP ACTION, /me in other clients) to a target.
-function M.action(net, target, text)
-    send.send(net, 'PRIVMSG', target, '\x01ACTION ' .. text .. '\x01')
+---@param tags table<string, string>|nil
+function M.action(net, target, text, tags)
+    send_line(net, tags, 'PRIVMSG', target, '\x01ACTION ' .. text .. '\x01')
+end
+
+--- Why a network won't take a client-only tag, named with its +, or nil
+--- when it will: message-tags isn't enabled, or CLIENTTAGDENY denies it.
+---@param net string
+---@param tag string
+---@return string|nil
+function M.client_tag_refusal(net, tag)
+    local rec = HUB.state.nets[net]
+    local irc = rec and rec.irc
+    local name = tag:gsub('^%+', '')
+    if not irc then
+        return net .. ' is not connected'
+    elseif not irc.caps_enabled['message-tags'] then
+        return net .. ' has not enabled message-tags, which client tags need'
+    elseif not irc_model.client_tag_allowed(irc, name) then
+        return string.format('%s refuses the %s tag (CLIENTTAGDENY=%s)',
+            net, name, tostring(irc.isupport.CLIENTTAGDENY))
+    end
 end
 
 --- Bytes an action adds to its text.

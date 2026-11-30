@@ -203,12 +203,13 @@ local typing_modes <const> = {talk = true, action = true}
 -- input event and each second: whatever ended the mode, or moved it to
 -- another buffer, ends our typing where it was. A line recalled from
 -- history and left as it was is no typing, and neither is a line behind
--- a STATUSMSG prefix: the channel would see typing it never gets.
+-- a STATUSMSG prefix or whispered: the channel would see typing it never
+-- gets.
 local function compose()
     local input = HUB.state.ui.input
     local ed = input.editor
     local net = typing_modes[input.mode] and control.current_net() or nil
-    if net and talk.statusmsg(net) then net = nil end
+    if net and (talk.statusmsg(net) or talk.settings(net).whisper) then net = nil end
     local target = net and talk.target(net)
     chat.compose(net, target, target and editor.typed(ed) and editor.content(ed) or '')
 end

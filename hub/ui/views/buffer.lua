@@ -5,10 +5,14 @@
 --   t, a        talk and action modes, which tell the buffer we are typing
 --   Meta-T      quiet talk mode, which doesn't
 --   T           notice mode
---   @, +        toggle sending to a channel's ops or voiced users
---               (STATUSMSG), shown before the channel's name in the status
---               bar and the input mode; each buffer keeps its own until
---               Esc, and no typing notices go there
+--   @, +        toggle sending the next line to a channel's ops or voiced
+--               users (STATUSMSG), shown before the channel's name in the
+--               status bar and in the input mode; no typing notices go
+--               there
+--
+-- The talk settings (ui/talk.lua: the STATUSMSG prefix, a whisper, a
+-- reply) are for the next line: each buffer keeps its own until a line
+-- is sent there, or Esc clears them.
 --   n, p        step through the network's buffers
 --   j           list them in the detail pane, to jump to by label
 --               (ui/details/jump.lua)
@@ -60,7 +64,7 @@
 --
 --   targets    the shown buffer's name, by network
 --   previous   the previously shown buffer's name, by network
---   statusmsg  each buffer's STATUSMSG prefix, by network and folded name
+--   settings   each buffer's talk settings, by network and folded name
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
 local chat       <const> = require 'hub.features.chat'
@@ -461,10 +465,10 @@ return {
         end)
     end,
 
-    -- Esc clears the STATUSMSG prefix; it also scrolls back to the newest
+    -- Esc clears the talk settings; it also scrolls back to the newest
     reset = function()
         local net = control.current_net()
-        if net then talk.set_statusmsg(net, nil) end
+        if net then talk.clear_settings(net) end
     end,
 
     modes = function(ctx)
@@ -485,7 +489,7 @@ return {
     end,
 
     -- ← back to the previous buffer, the target behind its STATUSMSG
-    -- prefix (red), colored by whether we can reach it and in italics when
+    -- prefix (red) and before its other talk settings (red), colored by whether we can reach it and in italics when
     -- it is a nick known to be away, who is typing there, then buffers
     -- with unseen messages (magenta for mentions): a few, mentions first,
     -- then how many more (click it for the jump list)
@@ -542,6 +546,13 @@ return {
             local _, x2 = ncurses.getyx(win)
             local open = talk.opener(net, name)
             if open then ctx.add_click(tty_height - 1, x1, x2, open) end
+            -- the rest of the settings the next line goes out with
+            local settings = talk.settings_text(net, true)
+            if settings then
+                draw.red(win)
+                win:waddstr(' ', settings)
+                draw.normal(win)
+            end
 
             local nicks = {}
             for _, entry in ipairs(buffer and chat.typing(net, buffer) or {}) do
@@ -623,8 +634,8 @@ return {
                 previous = nil
                 vs.previous[net] = nil
             end
-            -- reopened, it sends to the whole channel
-            talk.set_statusmsg(net, nil, ev.target)
+            -- reopened, it starts without settings
+            talk.clear_settings(net, ev.target)
             local current = talk.target(net)
             if current and chat.fold(net, current) == key then
                 local best = chat.next_buffer(net, key, true)

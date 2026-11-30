@@ -363,17 +363,17 @@ function M.draw(win, textbox, layout, view, ctx)
         local input_mode_color = input_mode_palette[mode]
         transition(win, titlecolor, input_mode_color)
         -- padded on either side, as M.fragment pads a fragment; talking
-        -- behind a STATUSMSG prefix shows it, and a line too long to send
-        -- shows by how much, for when its cut is scrolled out of the
-        -- input line
+        -- with settings (a STATUSMSG prefix, a whisper, a reply) shows
+        -- them, and a line too long to send shows by how much, for when
+        -- its cut is scrolled out of the input line
         ncurses.colorset(ncurses.COLOR_WHITE, input_mode_color, win)
         local net = talk.modes[mode] and control.current_net()
-        local prefix = net and talk.statusmsg(net)
+        local settings = net and talk.settings_text(net)
         local cut, over
         if net then
             cut, over = talk.overflow(net, mode, ed.before_cursor .. ed.at_cursor)
         end
-        win:waddstr(' ', mode, ' ', prefix and prefix .. ' ' or '', over and '-' .. over .. ' ' or '')
+        win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '')
         transition(win, input_mode_color, nil)
 
         if mode == 'password' then
