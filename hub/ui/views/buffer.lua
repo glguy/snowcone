@@ -13,6 +13,9 @@
 -- The talk settings (ui/talk.lua: the STATUSMSG prefix, a whisper, a
 -- reply) are for the next line: each buffer keeps its own until a line
 -- is sent there, or Esc clears them.
+--   [, ]        inspect the message before or after the inspected one,
+--               of those shown, in the detail pane, scrolled into view;
+--               [ with none inspected starts at the newest
 --   n, p        step through the network's buffers
 --   j           list them in the detail pane, to jump to by label
 --               (ui/details/jump.lua)
@@ -76,6 +79,7 @@ local editor     <const> = require 'hub.ui.editor'
 local irc_model  <const> = require 'hub.net.irc'
 local log        <const> = require 'hub.runtime.log'
 local matching   <const> = require 'hub.lib.matching'
+local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local message_text <const> = require 'hub.lib.message_text'
 local talk             <const> = require 'hub.ui.talk'
 local ui_keys    <const> = require 'hub.ui.keys'
@@ -333,10 +337,52 @@ local function step_buffer(ctx, forward)
     talk.set_target(net, names[index][2])
 end
 
+-- Which of a buffer's messages the view shows, nil for all: a filter
+-- searches every message, hidden or not
+local function shown_filter(ctx, buffer)
+    local pattern = control.filter(ctx.id)
+    if pattern then
+        return function(msg) return matching.safematch(haystack(msg), pattern) end
+    elseif not showing(ctx.vs)[buffer] then
+        return function(msg) return not chat.hidden(buffer, msg) end
+    end
+end
+
 local function current_buffer(ctx)
     if not (ctx.net and common.enabled(ctx.net, 'chat')) then return nil end
     local target = talk.target(ctx.net)
     return target and chat.buffer(ctx.net, target), target
+end
+
+-- Inspect the message shown before the inspected one (`older`), or the one
+-- after it, scrolled into view and at the level the detail had; with none
+-- of the buffer's inspected, older starts at the newest
+local function step(ctx, older)
+    local buffer = current_buffer(ctx)
+    if not buffer then return end
+    local show = shown_filter(ctx, buffer)
+    local detail = control.detail()
+    local inspected = detail and detail.kind == 'message' and detail.data or nil
+    local list, at = {}, nil
+    for msg in OrderedMap.each(buffer.messages) do
+        if not show or show(msg) then
+            table.insert(list, msg)
+            if msg == inspected then at = #list end
+        end
+    end
+    local pick
+    if at then
+        pick = list[older and at + 1 or at - 1]
+    elseif older then
+        pick = list[1]
+    end
+    if not pick then return end
+    -- found only with a message inspected
+    ---@diagnostic disable-next-line: need-check-nil
+    local level = at and detail.level
+    control.open_detail('message', ctx.net, pick)
+    control.detail().level = level
+    ctx.vs.reveal = pick
 end
 
 local keys = {
@@ -349,6 +395,8 @@ local keys = {
     [string.byte 'n'] = function(ctx) step_buffer(ctx, true) end,
     [string.byte 'p'] = function(ctx) step_buffer(ctx, false) end,
     [string.byte 'j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
+    [string.byte '['] = function(ctx) step(ctx, true) end,
+    [string.byte ']'] = function(ctx) step(ctx, false) end,
     [string.byte 't'] = function()
         editor.reset(control.editor())
         control.set_input_mode 'talk'
@@ -441,20 +489,13 @@ return {
             dispatch.route 'notify.dismiss' (ctx.net, target)
         end
 
-        -- a message to bring into view clears what could hide it
+        -- a message to bring into view clears what would hide it
+        local show = shown_filter(ctx, buffer)
         local reveal = ctx.vs.reveal
-        if reveal then
+        if reveal and show and not show(reveal) then
             control.set_filter(ctx.id, nil)
             if chat.hidden(buffer, reveal) then showing(ctx.vs)[buffer] = true end
-        end
-
-        -- a filter searches every message, hidden or not
-        local pattern = control.filter(ctx.id)
-        local show
-        if pattern then
-            show = function(msg) return matching.safematch(haystack(msg), pattern) end
-        elseif not showing(ctx.vs)[buffer] then
-            show = function(msg) return not chat.hidden(buffer, msg) end
+            show = shown_filter(ctx, buffer)
         end
         if reveal then
             ctx.vs.reveal = nil

@@ -297,6 +297,49 @@ T.case('a reply names the message it answers and shows its text; →parent opens
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case('[ and ] step the inspected message through those the buffer shows', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':alice!a@h PRIVMSG #chan :one'
+    c:recv ':bob!b@h JOIN #chan'
+    c:recv ':alice!a@h PRIVMSG #chan :two'
+    c:recv ':alice!a@h PRIVMSG #chan :three'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    local function inspected()
+        local detail = control.detail()
+        return detail and detail.data[2] or detail and detail.data.command
+    end
+
+    key(string.byte ']')
+    T.eq(control.detail(), nil, '] with none inspected does nothing')
+    key(string.byte '[')
+    T.eq(inspected(), 'three', '[ starts at the newest')
+    control.detail().level = 'raw'
+    key(string.byte '[')
+    T.eq(inspected(), 'two', 'then older')
+    T.eq(control.detail().level, 'raw', 'at the level picked')
+    key(string.byte '[')
+    T.eq(inspected(), 'one', 'past the hidden join')
+    key(string.byte '[')
+    T.eq(inspected(), 'JOIN', 'to our own join, the oldest')
+    key(string.byte '[')
+    T.eq(inspected(), 'JOIN', 'where it stops')
+    key(string.byte ']')
+    key(string.byte ']')
+    key(string.byte ']')
+    T.eq(inspected(), 'three', '] goes back')
+
+    control.set_filter('buffer', 'one|three')
+    key(string.byte '[')
+    T.eq(inspected(), 'one', 'a filter steps through its matches')
+    HUB.current.routes['ui.draw']()
+    T.eq(control.filter 'buffer', 'one|three', 'and stays')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('the message detail sums up a chat line', function()
     local c = boot()
     local irc = HUB.state.nets.test.irc --[[@as hub.Irc]]
