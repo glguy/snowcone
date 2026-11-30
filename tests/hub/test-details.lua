@@ -1311,6 +1311,15 @@ T.case("a query's nick in the status bar opens what we know of it", function()
     control.back_detail()
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alicia'}, '← back to the nick')
 
+    -- [wii] asks the nick's own server
+    click_detail 'wii'
+    T.eq(c:take(), {'WHOIS alicia alicia'}, 'sent remote')
+    c:recv ':srv 311 me alicia a h.example * :Alicia'
+    c:recv ':srv 318 me alicia :End of /WHOIS list.'
+    T.eq(control.detail().kind, 'whois', 'its reply shown')
+    control.back_detail()
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alicia'}, '← back to the nick')
+
     -- close closes the buffer, keeping the pane
     control.open_detail('nick', 'test', {name = 'alicia'})
     click_detail 'close]'
@@ -1451,6 +1460,8 @@ T.case("offline, a nick's pane takes when it last spoke from its own messages, n
     T.eq(HUB.state.nets.test.irc, nil, 'no connection')
     click_detail 'whois'
     T.eq(control.detail().kind, 'nick', 'whois is disabled offline')
+    click_detail 'wii'
+    T.eq(control.detail().kind, 'nick', 'wii is disabled offline')
 end)
 
 T.case('← in the status bar goes back to the previous buffer', function()

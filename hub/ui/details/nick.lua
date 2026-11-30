@@ -5,14 +5,16 @@
 -- each (click one for its information), its typing, when it last spoke
 -- and what is unseen.
 --
--- [whois] asks the server for the rest, disabled while not connected;
+-- [whois] asks the server for the rest and [wii] asks the nick's own
+-- server, as /wii does, for its idle time too, both disabled while not
+-- connected;
 -- [open|close] shows whether its private buffer is open, lit, and opens
 -- it, as /talk does, or closes it, as /close does. →buffer, last, shows
 -- the buffer when it isn't on screen already.
 --
 -- Detail data: {name}, the nick, which follows its changes of nick, shown
 -- or in the pane's history; the detail keeps awaiting_whois, the id of the
--- task its [whois] started, until that task's reply comes.
+-- task its [whois] or [wii] started, until that task's reply comes.
 
 local chat      <const> = require 'hub.features.chat'
 local clock     <const> = require 'hub.runtime.clock'
@@ -41,7 +43,7 @@ function M.title(detail)
 end
 
 --- Whether a detail opening by event follows this one: the WHOIS its
---- [whois] asked for, by its task, so ← comes back here.
+--- [whois] or [wii] asked for, by its task, so ← comes back here.
 ---@param detail hub.Detail this one
 ---@param kind string the kind opening
 ---@param net string|nil its network
@@ -168,13 +170,18 @@ function M.render(ctx, win)
 
     heading(win, scrub(buffer and buffer.name or name))
 
-    -- [whois], disabled while not connected, its reply followed so ← comes
-    -- back; then the private buffer's state as one control, [open|close],
+    -- [whois] and [wii], disabled while not connected, a reply followed so
+    -- ← comes back; then the private buffer's state as one control, [open|close],
     -- the one it is in lit
     local vs = ctx.vs
+    local offline = not common.connected(net) and 'disabled' or nil
     ctx.add_chip(win, 'whois', function()
         vs.awaiting_whois = queries.whois(net, name).id
-    end, not common.connected(net) and 'disabled' or nil)
+    end, offline)
+    ctx.chip_gap(win)
+    ctx.add_chip(win, 'wii', function()
+        vs.awaiting_whois = queries.whois(net, name, true).id
+    end, offline)
     ctx.chip_gap(win)
     ctx.add_segments(win, {
         {label = 'open', on = buffer ~= nil, disabled = not chats, action = function()
