@@ -332,11 +332,11 @@ T.case('[ and ] step the inspected message through those the buffer shows', func
     key(string.byte ']')
     T.eq(inspected(), 'three', '] goes back')
 
-    control.set_filter('buffer', 'one|three')
+    control.set_filter('buffer', '[nr]e') -- one and three, as a regex or a Lua pattern
     key(string.byte '[')
     T.eq(inspected(), 'one', 'a filter steps through its matches')
     HUB.current.routes['ui.draw']()
-    T.eq(control.filter 'buffer', 'one|three', 'and stays')
+    T.eq(control.filter 'buffer', '[nr]e', 'and stays')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
