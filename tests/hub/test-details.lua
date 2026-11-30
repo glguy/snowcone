@@ -340,6 +340,78 @@ T.case('[ and ] step the inspected message through those the buffer shows', func
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+-- A network with message-tags and STATUSMSG, in #chan, shown
+local function boot_tags(caps)
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test',
+        server = {host = 'test.example', port = 6667},
+        identity = {nick = 'me'},
+    }}}}
+    local c = fake.last()
+    c:con()
+    c:recv(':srv CAP * LS :' .. caps)
+    if caps ~= '' then c:recv(':srv CAP me ACK :' .. caps) end
+    c:recv ':srv 001 me :Welcome'
+    c:recv ':srv 005 me STATUSMSG=@ :are supported'
+    c:recv ':srv 376 me :End of MOTD'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :@me alice'
+    c:recv ':srv 366 me #chan :End of /NAMES list.'
+    T.require 'hub.ui.talk'.set_target('test', '#chan')
+    T.require 'hub.ui.control'.set_view 'buffer'
+    c:take()
+    return c
+end
+
+T.case('r answers the inspected message, w whispers to its sender', function()
+    local c = boot_tags 'message-tags'
+    local talk = T.require 'hub.ui.talk'
+    c:recv '@msgid=m1 :alice!a@h PRIVMSG #chan :to all'
+    c:recv '@msgid=m2 :alice!a@h PRIVMSG @#chan :to ops'
+    c:recv '@msgid=m3;+channel-context=#chan :alice!a@h PRIVMSG me :to me'
+    local function send(text)
+        key(string.byte 't')
+        type_text(text)
+        c:take()
+        key(13)
+        return c:take()
+    end
+
+    key(string.byte 'r')
+    T.eq(talk.settings 'test', {}, 'r with nothing inspected does nothing')
+
+    key(string.byte '[')
+    key(string.byte 'r')
+    T.eq(send 'back', {'@+channel-context=#chan;+reply=m3 PRIVMSG alice back'}, 'a whisper is answered privately')
+    key(string.byte '[')
+    key(string.byte 'r')
+    T.eq(send 'ops', {'@+reply=m2 PRIVMSG @#chan ops'}, 'a line to ops, to ops')
+    key(string.byte '[')
+    key(string.byte 'w')
+    key(string.byte 'r')
+    T.eq(send 'aside', {'@+channel-context=#chan;+reply=m1 PRIVMSG alice aside'}, 'a whispered reply')
+    key(string.byte 'r')
+    key(string.byte 'r')
+    T.eq(talk.settings 'test', {}, 'r again answers none')
+    key(string.byte 'w')
+    key(string.byte 'w')
+    T.eq(talk.settings 'test', {}, 'w again whispers to none')
+
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('without the capability r and w do nothing', function()
+    local c = boot_tags ''
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':alice!a@h PRIVMSG #chan :no msgid'
+    key(string.byte '[')
+    key(string.byte 'r')
+    key(string.byte 'w')
+    T.eq(talk.settings 'test', {}, 'nothing chosen')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('the message detail sums up a chat line', function()
     local c = boot()
     local irc = HUB.state.nets.test.irc --[[@as hub.Irc]]

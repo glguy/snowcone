@@ -9,10 +9,12 @@
 --               users (STATUSMSG), shown before the channel's name in the
 --               status bar and in the input mode; no typing notices go
 --               there
---
--- The talk settings (ui/talk.lua: the STATUSMSG prefix, a whisper, a
--- reply) are for the next line: each buffer keeps its own until a line
--- is sent there, or Esc clears them.
+--   r           answer the inspected message with the next line (+reply),
+--               to its audience unless one is chosen: the same STATUSMSG
+--               prefix, or a whisper back to a whisper; again, answer none
+--   w           whisper the next line to the inspected message's sender,
+--               in this channel (channel-context); again, to the whole
+--               channel. /cmsg whispers to anyone
 --   [, ]        inspect the message before or after the inspected one,
 --               of those shown, in the detail pane, scrolled into view;
 --               [ with none inspected starts at the newest
@@ -24,7 +26,13 @@
 --               otherwise) in the shown buffer, which keeps that until
 --               Meta-H there again; the mode reads `show` meanwhile
 --   Meta-Ctrl-K close the shown buffer, as /close does
---   Esc         clear the STATUSMSG prefix
+--   Esc         clear the talk settings
+--
+-- @, +, r and w only choose settings (ui/talk.lua) for t, a or T to send
+-- with: r t replies, w r t whispers a reply. The status bar shows them
+-- after the buffer's name. Each buffer keeps its own until a line is sent
+-- there, or Esc clears them; without a message inspected here, or the
+-- server's support, r and w do nothing.
 --
 -- Messages: click a sender to inspect the message in the detail pane.
 -- Before the sender, ▸ marks each message whose text matched the mention
@@ -385,6 +393,15 @@ local function step(ctx, older)
     ctx.vs.reveal = pick
 end
 
+-- The inspected message, when the shown buffer holds it
+local function inspected_here(ctx)
+    local buffer = current_buffer(ctx)
+    local detail = control.detail()
+    local msg = buffer and detail and detail.kind == 'message' and detail.data
+    ---@cast buffer -nil there is a message only with a buffer
+    if msg and chat.holder(ctx.net, msg, buffer.name) == buffer then return msg end
+end
+
 local keys = {
     [meta 'h'] = function(ctx)
         local buffer = current_buffer(ctx)
@@ -397,6 +414,15 @@ local keys = {
     [string.byte 'j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
     [string.byte '['] = function(ctx) step(ctx, true) end,
     [string.byte ']'] = function(ctx) step(ctx, false) end,
+    -- nothing without a message inspected here, or the capability
+    [string.byte 'r'] = function(ctx)
+        local msg = inspected_here(ctx)
+        if msg then talk.reply_to(ctx.net, msg) end
+    end,
+    [string.byte 'w'] = function(ctx)
+        local msg = inspected_here(ctx)
+        if msg then talk.whisper_to(ctx.net, msg) end
+    end,
     [string.byte 't'] = function()
         editor.reset(control.editor())
         control.set_input_mode 'talk'

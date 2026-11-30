@@ -274,6 +274,102 @@ function M.settings_text(net, no_prefix)
     return words[1] and table.concat(words, ' ') or nil
 end
 
+-- A chat line someone sent, or we did
+local function chat_line(msg)
+    return msg.command == 'PRIVMSG' or msg.command == 'NOTICE'
+end
+
+--- The buffer a reply to a message would be set in: the one holding it,
+--- the shown one when it does; and why there can't be one, when not: the
+--- message is no chat line with a msgid, or the network refuses +reply
+--- (D-009 of CHANNELS.md).
+---@param net string
+---@param msg hub.Message
+---@return hub.ChatBuffer|nil buffer
+---@return string|nil refusal
+function M.reply_buffer(net, msg)
+    local msgid = msg.tags.msgid
+    if not chat_line(msg) or type(msgid) ~= 'string' or msgid == '' then
+        return nil, 'not a message to reply to'
+    end
+    local buffer = chat.holder(net, msg, M.target(net))
+    if not buffer then return nil, 'not in a buffer' end
+    local refusal = chat.client_tag_refusal(net, '+reply')
+    if refusal then return nil, refusal end
+    return buffer
+end
+
+--- The channel buffer a whisper to a message's sender would be set in,
+--- and the sender; or why there can't be one: the message is our own, or
+--- no chat line in a channel's buffer, or the network refuses
+--- channel-context.
+---@param net string
+---@param msg hub.Message
+---@return hub.ChatBuffer|nil buffer
+---@return string nick_or_refusal
+function M.whisper_buffer(net, msg)
+    local rec = HUB.state.nets[net]
+    local irc = rec and rec.irc
+    if not (chat_line(msg) and msg.nick) or (irc and irc_model.is_me(irc, msg.nick)) then
+        return nil, 'not a message from someone else'
+    end
+    local buffer = chat.holder(net, msg, M.target(net))
+    if not (buffer and irc and irc_model.is_channel_name(irc, buffer.name)) then
+        return nil, 'not in a channel'
+    end
+    local refusal = chat.client_tag_refusal(net, irc_model.channel_context_tag)
+    if refusal then return nil, refusal end
+    return buffer, msg.nick
+end
+
+--- Answer a message with the next line to the buffer holding it (`r`;
+--- reply_buffer), or stop answering it when the line already does. With
+--- no audience chosen, the line goes to the audience of the message
+--- (D-007): to the same STATUSMSG prefix, and to a private line shown in
+--- a channel as a whisper back. Returns the buffer, or nil and why not.
+---@param net string
+---@param msg hub.Message
+---@return hub.ChatBuffer|nil buffer
+---@return string|nil refusal
+function M.reply_to(net, msg)
+    local buffer, refusal = M.reply_buffer(net, msg)
+    if not buffer then return nil, refusal end
+    local name = buffer.name
+    local settings = settings_of(net, name) or {}
+    if settings.reply == msg then
+        M.set_reply(net, nil, name)
+        return buffer
+    end
+    M.set_reply(net, msg, name)
+    if settings.prefix or settings.whisper then return buffer end
+    local irc = HUB.state.nets[net].irc
+    if not (irc and irc_model.is_channel_name(irc, name)) then return buffer end
+    if msg.statusmsg then
+        M.set_statusmsg(net, msg.statusmsg, name)
+    elseif msg[1] and not irc_model.is_channel_name(irc, msg[1]) then
+        -- a private line: back to its recipient when ours, else its sender
+        local ours = msg.source == '>>>' or (msg.nick and irc_model.is_me(irc, msg.nick))
+        M.set_whisper(net, ours and msg[1] or msg.nick, name)
+    end
+    return buffer
+end
+
+--- Whisper the next line to a message's sender, in the channel holding
+--- it (`w`; whisper_buffer), or stop when the line already whispers to
+--- them. Returns the buffer, or nil and why not.
+---@param net string
+---@param msg hub.Message
+---@return hub.ChatBuffer|nil buffer
+---@return string|nil refusal
+function M.whisper_to(net, msg)
+    local buffer, nick = M.whisper_buffer(net, msg)
+    if not buffer then return nil, nick end
+    local settings = settings_of(net, buffer.name) or {}
+    local same = settings.whisper and chat.fold(net, settings.whisper) == chat.fold(net, nick)
+    M.set_whisper(net, not same and nick or nil, buffer.name)
+    return buffer
+end
+
 --- Where the next line to a network's shown buffer goes and the tags it
 --- carries, by its settings: the buffer behind its STATUSMSG prefix, or
 --- the nick whispered to with the channel as its channel-context; and
