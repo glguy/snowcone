@@ -75,6 +75,7 @@ end
 
 --- Draw a disclosure at the cursor: ▾ and `text` when open, ▸ and it
 --- when folded, plain in the window's colors, one click that toggles it.
+--- In a tree the marker hangs in the indent, so names line up.
 ---@param win ncurses.Window
 ---@param open boolean|nil
 ---@param text string

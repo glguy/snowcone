@@ -7,6 +7,16 @@
 -- or stop wanting it (M.stop), or when the connection ends. With
 -- `reclaim_nick` off the nick is still recorded, but never taken.
 --
+-- It starts when registration ends on another nick (a temporary one, or
+-- the one a bouncer welcomes us on), when a /nick is refused for now, and
+-- when the server changes our nick without our asking (services, or a
+-- collision). Nicks are compared as the server takes them, cut to
+-- NICKLEN, so a long nick the server shortens is the one wanted. Behind a
+-- bouncer (soju or ZNC, by the capabilities it offers) its other clients
+-- share the session: the nick it welcomes us on is kept, and a nick change
+-- we didn't ask for is theirs, so it isn't undone and it ends a reclaim
+-- under way.
+--
 -- The nick is watched with MONITOR while reclaiming (net/monitor.lua, as
 -- 'reclaim'). It comes free when MONITOR reports it offline, when whoever
 -- holds it quits or changes nick in a channel we share, or when a server

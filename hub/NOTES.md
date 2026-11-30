@@ -241,6 +241,12 @@ what someone might otherwise undo, not the history of what changed.
   limit. VERSION is a fixed string, so a reply never starts a process. A
   nick change onto a nick that already has a buffer renames nothing; the
   change is noted in the old buffer.
+- **admin** requires `oper`: its commands are for operators, and a
+  network without the oper feature is one where we don't act as one.
+- **Watches don't send notifications.** A hit beeps or flashes in the UI
+  as the watch asks, focused or not; notify is for mentions, only while
+  the terminal is unfocused. Folding beep and flash into notification
+  backends (a flash backend, several backends at once) is for later.
 
 ## User interface
 

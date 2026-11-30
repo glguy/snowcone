@@ -6,7 +6,6 @@ carry `net`, the network id.
 
 | Topic | Payload | Emitted by |
 | --- | --- | --- |
-| `app.reloaded` | `{generation, first}` after a generation becomes current | app |
 | `app.quit` | `{}` when quitting starts, before networks disconnect | app |
 | `clock.tick` | `{now}` once a second, when the tick runs | app |
 | `log` | `{category, text, time, timestamp, net?}` for each log line | runtime/log |
@@ -15,7 +14,7 @@ carry `net`, the network id.
 | `net.state` | `{net, phase, prev, reason?, kind?}` on every phase change; `reason` and `kind` when a connection ended (as for `net.closed`) | net/manager |
 | `net.connected` | `{net, transport}` transport, as described, is up, registration starts | net/manager |
 | `net.registered` | `{net, nick}` end of MOTD after welcome | net/registration |
-| `net.closed` | `{net, reason, kind}` an attempt ended: `reason` is the text logged, `kind` one of `local` (we ended it), `config` (stays down), `banned` (465; retries after `reconnect.max_delay`), `refused`, `timeout`, `stream`, `server` (the server's ERROR) | net/manager |
+| `net.closed` | `{net, reason, kind}` an attempt ended: `reason` is the text logged, `kind` one of `local` (we ended it), `config` (stays down), `banned` (465; retries after `reconnect.max_delay`), `timeout`, `stream` (also a refused connection), `server` (the server's ERROR) | net/manager |
 | `net.shelved` | `{net}` /shelve set a network aside; it is disconnecting, and out of the status bar until connected | net/manager |
 | `net.removed` | `{net}` a network left the configuration and its record is gone; drop its feature state | net/manager |
 | `irc.message` | `{net, msg}` every inbound message after the model update, except replayed history (chathistory batches) | net/manager |
@@ -42,4 +41,4 @@ carry `net`, the network id.
 | `query.whowas` | `{net, whowas}` a WHOWAS reply ended, as a `hub.Whowas`; the UI shows it | features/queries |
 | `query.accept` | `{net, accept}` the accept list came, as a `hub.AcceptList`; the UI shows it | features/queries |
 | `eval.result` | `{value}` /eval returned values: `{code, n, ...}`, live; the UI shows them | commands/core |
-| `notify.alert` | `{net, kind, text, beep?, flash?, color?}` something wants attention; the UI and notify decide how | features (snotice watches) |
+| `notify.alert` | `{net, kind, text, beep?, flash?, color?}` something wants attention; the UI beeps or flashes as asked | features (snotice watches) |
