@@ -33,7 +33,7 @@
 -- a buffer named for the other side, and a private message with the
 -- channel-context tag naming a channel we are in to that channel's
 -- buffer, marked msg.context: '>' from the sender to us, '<' from us to
--- the recipient (/cmsg sends one). Membership and identity changes go to
+-- the recipient (/wmsg sends one). Membership and identity changes go to
 -- the channels they concern and the user's private buffer. Hidden
 -- messages never count as activity or mentions.
 --

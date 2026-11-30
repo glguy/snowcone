@@ -1041,8 +1041,8 @@ T.case('a private message with channel-context shows in the channel', function()
     local odd = chat.newest(chat.buffer('test', '#b'))
     T.eq({odd[2], odd.context}, {'odd', nil}, 'to a channel: in that channel')
 
-    -- ours, from /cmsg in the shown channel
-    T.command('cmsg bob hello', 'test', '#a')
+    -- ours, from /wmsg, whatever is shown
+    T.command('wmsg #a bob hello', 'test', 'alice')
     T.eq(c:take(), {'@+channel-context=#a;label=sc1 PRIVMSG bob hello'}, 'tagged')
     local mine = chat.newest(a)
     T.eq({mine[1], mine[2], mine.context, mine.receipt}, {'bob', 'hello', '<', 'awaiting'}, 'in #a, marked')
@@ -1055,12 +1055,14 @@ T.case('a private message with channel-context shows in the channel', function()
     c:recv '@msgid=m2;+draft/channel-context=#a :me!u@h PRIVMSG bob :relayed'
     T.eq({chat.newest(a)[2], chat.newest(a).context}, {'relayed', '<'}, 'in #a, marked')
 
-    T.command('cmsg bob hi', 'test', 'bob')
-    T.command('cmsg #b hi', 'test', '#a')
-    T.eq(c:take(), {}, 'only from a channel, only to a nick')
+    T.command('wmsg bob alice hi', 'test', '#a')
+    T.command('wmsg #a #b hi', 'test', '#a')
+    T.command('wmsg #c bob hi', 'test', '#a')
+    T.eq(c:take(), {}, 'only in a channel we are in, only to a nick')
     local errors = T.log_lines 'error'
-    T.ok(errors[#errors - 1]:find 'not a channel', 'not from a private buffer')
-    T.ok(errors[#errors]:find 'not a nick', 'not to a channel')
+    T.ok(errors[#errors - 2]:find 'not a channel', 'not in a nick')
+    T.ok(errors[#errors - 1]:find 'not a nick', 'not to a channel')
+    T.ok(errors[#errors]:find 'not in #c', 'not in a channel we left')
 end)
 
 T.case("a channel's history marks the private messages shown in it", function()
@@ -1082,21 +1084,33 @@ T.case("a channel's history marks the private messages shown in it", function()
     T.eq(marks, {'psst >', 'hi <', 'other nil', 'plain nil'}, 'marked as live')
 end)
 
-T.case('/cmsg needs client tags, and the channel-context tag', function()
+T.case("Tab on /wmsg offers the channel's members after it", function()
+    local c = boot()
+    c:recv ':me!u@h JOIN #c'
+    c:recv ':srv 353 me = #c :me @Bob alice'
+    c:recv ':srv 366 me #c :End of /NAMES list.'
+    T.eq(T.complete_args('wmsg ', '#'), nil, 'the channel: the default')
+    T.eq(T.complete_args('wmsg #c ', ''), {'alice', 'Bob', 'me'}, 'then its members')
+    T.eq(T.complete_args('wmsg #c ', 'b'), {'Bob'}, 'that match')
+    T.eq(T.complete_args('wmsg #elsewhere ', ''), {}, 'none for a channel we are not in')
+    T.eq(T.complete_args('wmsg #c bob ', ''), nil, 'the text: the default')
+end)
+
+T.case('/wmsg needs client tags, and the channel-context tag', function()
     local c = boot()
     c:recv ':me!u@h JOIN #c'
     c:take()
-    T.command('cmsg bob hi', 'test', '#c')
+    T.command('wmsg #c bob hi', 'test', '#c')
     T.eq(c:take(), {}, 'nothing sent')
     local errors = T.log_lines 'error'
     T.ok(errors[#errors]:find('has not enabled message-tags', 1, true), 'and says why')
 
     -- as Solanum announces it
     c = boot_tags 'CLIENTTAGDENY=*,-draft/react,-draft/reply,-channel-context'
-    T.command('cmsg bob hi', 'test', '#c')
+    T.command('wmsg #c bob hi', 'test', '#c')
     T.eq(c:take(), {'@+channel-context=#c PRIVMSG bob hi'}, 'sent where excepted')
     c = boot_tags 'CLIENTTAGDENY=*'
-    T.command('cmsg bob hi', 'test', '#c')
+    T.command('wmsg #c bob hi', 'test', '#c')
     T.eq(c:take(), {}, 'not where denied')
     errors = T.log_lines 'error'
     T.ok(errors[#errors]:find('refuses the channel-context tag (CLIENTTAGDENY=*)', 1, true), 'and says why')

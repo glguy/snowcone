@@ -1,5 +1,5 @@
 -- Chat's commands: opening, parting and closing buffers (/talk, /part,
--- /close), talking (/msg, /notice, /ctcp, and /cmsg, a private message
+-- /close), talking (/msg, /notice, /ctcp, and /wmsg, a private message
 -- shown in a channel), a channel's or nick's information (/chaninfo,
 -- /nickinfo) and setting a channel's topic (/topic). The channel
 -- operator commands are in chat/modes.lua.
@@ -50,6 +50,23 @@ local function complete_topic(ctx, before, seed)
     end
 end
 
+-- Tab on /wmsg: the channel by default, then its members, then the text
+-- by default
+local function complete_wmsg(ctx, before, seed)
+    if common.words_before(before) ~= 1 then return nil end
+    local irc = model(ctx.net)
+    local channel = irc and irc_model.get_channel(irc, before:match '%S+')
+    if not channel then return {} end
+    ---@cast irc -nil the channel came from it
+    local t = {}
+    local starts = chat.name_matcher(ctx.net, seed)
+    for _, member in pairs(channel.members) do
+        if starts(member.user.nick) then table.insert(t, member.user.nick) end
+    end
+    table.sort(t, function(a, b) return irc_model.fold(irc, a) < irc_model.fold(irc, b) end)
+    return t
+end
+
 -- Open the buffer of each of a line's targets (a,b), without its
 -- STATUSMSG prefix (@#chan)
 local function open_targets(net, targets)
@@ -86,21 +103,21 @@ M.commands = {
         open_targets(ctx.net, target)
         chat.notice(ctx.net, target, text)
     end),
-    command('cmsg', '$a $t', 'nick text',
-        "Send a message to a nick, shown to them in the shown channel (channel-context)",
-    function(ctx, nick, text)
-        local channel = modes.shown_channel(ctx)
+    command('wmsg', '$a $a $t', 'channel nick text',
+        "Whisper to a nick: a message shown to them in a channel (channel-context)",
+    function(ctx, channel, nick, text)
         local irc = model(ctx.net) --[[@as hub.Irc]]
-        if irc_model.is_channel_name(irc, nick) then
+        if not irc_model.is_channel_name(irc, channel) then
+            error('not a channel: ' .. channel, 0)
+        elseif irc_model.is_channel_name(irc, nick) then
             error('not a nick: ' .. nick, 0)
-        end
-        if not irc_model.get_channel(irc, channel) then
+        elseif not irc_model.get_channel(irc, channel) then
             error('not in ' .. channel, 0)
         end
         local refusal = chat.client_tag_refusal(ctx.net, irc_model.channel_context_tag)
         if refusal then error(refusal, 0) end
         send.send_tagged(ctx.net, {[irc_model.channel_context_tag] = channel}, 'PRIVMSG', nick, text)
-    end),
+    end, complete_wmsg),
     command('ctcp', '$a $r', 'target request', 'Send a CTCP request', function(ctx, target, text)
         open_targets(ctx.net, target)
         send.send(ctx.net, 'PRIVMSG', target, '\x01' .. text .. '\x01')

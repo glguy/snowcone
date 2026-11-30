@@ -14,7 +14,7 @@
 --               prefix, or a whisper back to a whisper; again, answer none
 --   w           whisper the next line to the inspected message's sender,
 --               in this channel (channel-context); again, to the whole
---               channel. /cmsg whispers to anyone
+--               channel. /wmsg whispers to anyone
 --   [, ]        inspect the message before or after the inspected one,
 --               of those shown, in the detail pane, scrolled into view;
 --               [ with none inspected starts at the newest
@@ -41,7 +41,7 @@
 -- last came into sight (yellow): switched to, or seen again after another
 -- view or with the terminal focused again. History never makes a buffer
 -- unseen. A private message meant for a channel (channel-context, sent
--- with /cmsg) is shown there marked >, after its sender; ours marked <,
+-- with /wmsg) is shown there marked >, after its sender; ours marked <,
 -- after its recipient. A reply (the +reply tag) starts with ↩: click it
 -- to inspect the message it answers, scrolled into view. The inspected
 -- message's sender is drawn as a button would be. A
