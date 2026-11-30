@@ -672,7 +672,7 @@ T.case('HELP lists its lines, and fails on a topic it has none of', function()
 end)
 
 T.case('the admin feature MODLISTs as a listing, and sends the other module commands', function()
-    local c = boot {'admin'}
+    local c = boot {'snotice', 'oper', 'admin'}
     local events = {}
     T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
     local function last(category) local l = T.log_lines(category) return l[#l] end
@@ -716,7 +716,7 @@ T.case('the admin feature MODLISTs as a listing, and sends the other module comm
 end)
 
 T.case('the admin feature sends the server commands as Solanum reads them', function()
-    local c = boot {'admin'}
+    local c = boot {'snotice', 'oper', 'admin'}
     for _, line in ipairs {
         'serverconnect a.example', 'serverconnect a.example 7000', 'serverconnect a.example b.example',
         'serverconnect a.example 7000 b.example', 'serverquit a.example', 'serverquit a.example going away',
@@ -898,7 +898,7 @@ T.case('without the admin feature the module commands are refused, and hybrid ha
     T.eq(c:take(), {}, 'nothing sent')
     T.ok(T.log_lines 'error'[1]:find 'needs the admin feature', 'needs the feature')
 
-    c = boot({'admin'}, false, 'oftc-hybrid')
+    c = boot({'snotice', 'oper', 'admin'}, false, 'oftc-hybrid')
     T.command 'modunload m_foo.so'
     T.eq(c:take(), {}, 'nothing sent on hybrid')
     T.ok(T.log_lines 'error'[1]:find 'OFTC hybrid has no MODUNLOAD', 'and says why')

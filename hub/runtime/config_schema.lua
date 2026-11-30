@@ -303,9 +303,11 @@ M.features = {'snotice', 'oper', 'admin', 'topology', 'chat'}
 --- The features each feature needs on the same network; config.lua
 --- refuses a network that enables one without them. Only combinations
 --- that work are allowed: oper stages K-Lines that only snotice's views
---- show and send, and only its load views show topology.
+--- show and send, only its load views show topology, and admin's
+--- commands are for operators whose oper feature runs.
 M.feature_requires = {
     oper = {'snotice'},
+    admin = {'oper'},
     topology = {'snotice'},
 }
 

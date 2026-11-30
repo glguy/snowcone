@@ -271,6 +271,12 @@ T.case('an invalid configuration on reload leaves the old one active', function(
     T.eq(ok, false, 'topology, which only snotice shows')
     T.ok(err:find('networks.x.features: topology requires snotice', 1, true), err)
 
+    ok, err = T.reload {config = {networks = {network('x', {features = {'admin', 'snotice'}})}}}
+    T.eq(ok, false, 'admin, which is for operators')
+    T.ok(err:find('networks.x.features: admin requires oper', 1, true), err)
+    T.ok(T.reload {config = {networks = {network('x', {features = {'admin', 'oper', 'snotice'}})}}},
+        'admin with oper')
+
     -- names the client knows, not only words
     ok, err = T.reload {config = {ui = {profile = 'dashbaord'}}}
     T.eq(ok, false, 'an unknown profile')
