@@ -116,7 +116,7 @@ beep = true
 [[networks]]
 id = 'oftc'
 ircd = 'oftc-hybrid'
-features = ['chat']
+features = {snotice = false, oper = false, admin = false, topology = false}
 
 [networks.socket]
 type = 'tcp'
@@ -204,7 +204,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 |---|---|---|
 | `id` | | Required. The network's name in the status bar, in `/net <id>` and in `@id` before a command, so keep it short. Letters, digits, `_` and `-`, and not a number such as `2` or `0x1`: a key path such as `networks.<id>.nick` names the network by it. Ids must be unique. |
 | `ircd` | `'solanum'` | The server software the network runs: `'solanum'` or `'oftc-hybrid'`. It decides how server notices are recognized and parsed, what numerics mean, how `snomask` is set, how CHALLENGE works and how MAP, TESTMASK and TESTLINE replies read. OFTC hybrid has no MASKTRACE, CHANTRACE or TESTKLINE, and its connection notices carry no account, so a K-Line can't freeze one. |
-| `features` | all features | Which [features](#features) run on this network. |
+| `features` | all on | Which [features](#features) run on this network. |
 | `autoconnect` | `true` | Connect at startup, and after a reload that adds the network. With `false`, the network waits for `/connect` (as `/connect@id` when no network is current), and stays out of the status bar until then. |
 | `reconnect.min_delay` | `1` | Seconds before the first reconnect attempt; at least 0.1. |
 | `reconnect.max_delay` | `300` | The longest wait between attempts. The delay doubles after each failure up to this limit, and returns to `min_delay` once a connection has stayed registered for a minute. A server that refuses you as banned (465) is retried after this delay at once, since a ban won't lift soon. It must not be below `min_delay`. |
@@ -224,17 +224,25 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 
 ### Features
 
-`features` lists what hub does on a network beyond keeping the connection and answering queries: `/who`, `/whois`, `/wii`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/list`, `/findforwards` and `/accept` work on every network. Leave it out to enable everything. Name only what you want, for example `features = ['chat']` for a network where you only chat.
+`features` turns on and off what hub does on a network beyond keeping the connection and answering queries: `/who`, `/whois`, `/wii`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/list`, `/findforwards` and `/accept` work on every network. Each feature is on unless set to `false`. For a network where you only chat:
 
-| Feature | Requires | What it does |
-|---|---|---|
-| `chat` | | Chat buffers, talk mode, mentions, chat history and the chat commands. |
-| `snotice` | | Parses server notices into the connection, exit, ban, channel, address-range and watch views (cliconn, cliexit, connload, exitload, bans, channels, netcount, watches), sets the snomask after opering, and runs watches. |
-| `oper` | `snotice` | The K-Line workflow (stage, test and send K-Lines, unklines and undlines), plus `/testline`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from snotice's views. `/oper` doesn't need it. |
-| `admin` | `oper` | Commands for running the servers: on Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart` (CONNECT, SQUIT, REHASH, DIE, RESTART); and on Solanum `/grant`, `/dehelper` and `/shedding`. Leave it out for opers without these privileges, so the commands don't show. |
-| `topology` | `snotice` | Server populations from MAP, links from LINKS, versions, uptimes and DNS rotations, shown in the load views. Shedding and drain notices update `/maintenance` as they happen. |
+```toml
+[networks.features]
+snotice = false
+oper = false
+admin = false
+topology = false
+```
 
-A feature without the features it requires is an error.
+| Feature | Default | Requires | What it does |
+|---|---|---|---|
+| `chat` | `true` | | Chat buffers, talk mode, mentions, chat history and the chat commands. |
+| `snotice` | `true` | | Parses server notices into the connection, exit, ban, channel, address-range and watch views (cliconn, cliexit, connload, exitload, bans, channels, netcount, watches), sets the snomask after opering, and runs watches. |
+| `oper` | `true` | `snotice` | The K-Line workflow (stage, test and send K-Lines, unklines and undlines), plus `/testline`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from snotice's views. `/oper` doesn't need it. |
+| `admin` | `true` | `oper` | Commands for running the servers: on Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart` (CONNECT, SQUIT, REHASH, DIE, RESTART); and on Solanum `/grant`, `/dehelper` and `/shedding`. Turn it off for opers without these privileges, so the commands don't show. |
+| `topology` | `true` | `snotice` | Server populations from MAP, links from LINKS, versions, uptimes and DNS rotations, shown in the load views. Shedding and drain notices update `/maintenance` as they happen. |
+
+A feature that is on while a feature it requires is off is an error.
 
 ### Connecting
 

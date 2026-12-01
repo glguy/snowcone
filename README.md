@@ -69,7 +69,7 @@ patterns = ['%f[%w]mynick%f[^%w]']
 
 [[networks]]
 id = 'libera'
-features = ['snotice', 'oper', 'topology', 'chat']  # default: all
+features = {admin = false}            # default: all on
 servers_file = 'servers.toml'         # regions, aliases, kline reasons
 reconnect = { min_delay = 1, max_delay = 300 }
 rate_limit = { burst = 5, interval = 2 }  # optional; unlimited without it
@@ -95,7 +95,7 @@ beep = true
 
 [[networks]]
 id = 'oftc'
-features = ['chat']
+features = {snotice = false, oper = false, admin = false, topology = false}
 [networks.socket]
 type = 'tcp'
 host = 'irc.oftc.net'

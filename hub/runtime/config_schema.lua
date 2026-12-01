@@ -344,6 +344,25 @@ local rate_limit_schema <const> = table_ {
 --- The features a network may enable
 M.features = {'snotice', 'oper', 'admin', 'topology', 'chat'}
 
+-- What each feature does, in the words of CONFIG.md's table
+local feature_docs <const> = {
+    chat     = 'Chat buffers, talk mode, mentions, chat history and the chat commands.',
+    snotice  = 'Parses server notices into the connection, exit, ban, channel, address-range and watch views',
+    oper     = 'The K-Line workflow (stage, test and send K-Lines, unklines and undlines)',
+    admin    = 'Commands for running the servers',
+    topology = 'Server populations from MAP, links from LINKS, versions, uptimes and DNS rotations, '
+        .. 'shown in the load views.',
+}
+
+-- A toggle for each feature, on unless set to false
+local features_schema <const> = (function()
+    local fields = {}
+    for _, name in ipairs(M.features) do
+        fields[name] = {type = 'boolean', default = true, doc = feature_docs[name]}
+    end
+    return table_(fields, 'Which features run on this network.')
+end)()
+
 --- The features each feature needs on the same network; config.lua
 --- refuses a network that enables one without them. Only combinations
 --- that work are allowed: oper stages K-Lines that only snotice's views
@@ -369,7 +388,7 @@ M.network = table_ {
                         .. 'before a command, so keep it short.'},
     ircd         = {type = 'string', values = set_of(M.ircds), default = 'solanum',
                     doc = 'The server software the network runs'},
-    features     = array({type = 'string', values = set_of(M.features)}, 'Which features run on this network.'),
+    features     = features_schema,
     autoconnect  = {type = 'boolean', default = true,
                     doc = 'Connect at startup, and after a reload that adds the network.'},
     reconnect    = table_ {

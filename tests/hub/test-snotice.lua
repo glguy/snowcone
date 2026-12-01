@@ -31,7 +31,7 @@ local function boot(features)
         id = 'test',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = features,
+        features = T.features(features),
     }}}}
     local c = fake.last()
     c:con()
@@ -241,7 +241,7 @@ T.case('watches from configuration', function()
     local function config(watches)
         return {networks = {{
             id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
-            identity = {nick = 'me'}, features = {'snotice'}, watches = watches,
+            identity = {nick = 'me'}, features = {oper = false, admin = false, topology = false, chat = false}, watches = watches,
         }}}
     end
     local fake = FakeTransport.new()
@@ -369,7 +369,7 @@ T.case('/savewatches writes the watches into the configuration file', function()
 id = 'test'
 socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
-features = ['snotice']
+features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
 
 # the bad ones
@@ -397,7 +397,7 @@ pattern = 'gone'
 id = 'test'
 socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
-features = ['snotice']
+features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
 
 # the bad ones
@@ -431,7 +431,7 @@ T.case('/savewatches keeps a list written inline as it is', function()
 id = 'test'
 socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
-features = ['snotice']
+features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
 watches = [
   {pattern = 'evil'},
@@ -457,7 +457,7 @@ T.case('/savewatches refuses when the file changed since it was loaded', functio
 id = 'test'
 socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
-features = ['snotice']
+features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
 ]==]
     assert(require 'pl.file'.write(file, network .. "\n[[networks.watches]]\npattern = 'evil'\n"))
@@ -570,7 +570,7 @@ local function boot_hybrid(features)
         ircd = 'oftc-hybrid',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = features or {'snotice'},
+        features = T.features(features or {'snotice'}),
     }}}}
     local c = fake.last()
     c:con()
@@ -737,7 +737,7 @@ T.case('an unknown ircd is refused', function()
 end)
 
 T.case('a server notice is marked on a network without snotice, before anything sees it', function()
-    local fake = T.boot_networks {T.network('test', {features = {'chat'}})}
+    local fake = T.boot_networks {T.network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
     T.register(c)
     local seen = {}

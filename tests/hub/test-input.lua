@@ -872,7 +872,7 @@ end)
 T.case('a shape is for a command that can be used here', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
-        id = 'test', features = {'chat'},
+        id = 'test', features = {snotice = false, oper = false, admin = false, topology = false},
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}

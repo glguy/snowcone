@@ -303,7 +303,7 @@ T.case('rotations come from DNS', function()
 end)
 
 T.case('feature commands need the feature', function()
-    boot {features = {'snotice'}}
+    boot {features = {oper = false, admin = false, topology = false, chat = false}}
     T.command 'sync'
     local errors = T.log_lines 'error'
     T.eq(errors[#errors], 'sync needs the topology feature on test', 'refused')

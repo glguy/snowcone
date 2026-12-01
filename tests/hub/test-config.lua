@@ -244,14 +244,14 @@ T.case('an invalid configuration on reload leaves the old one active', function(
     T.ok(err:find('Missing field', 1, true), err)
     T.ok(HUB.state.config == before, 'old configuration kept')
 
-    ok, err = T.reload {config = {networks = {network('x', {features = {'nope'}})}}}
+    ok, err = T.reload {config = {networks = {network('x', {features = {nope = true}})}}}
     T.eq(ok, false, 'unknown feature')
-    T.ok(err:find('networks.x.features.1 must be one of admin, chat, oper, snotice, topology, not nope', 1, true), err)
+    T.ok(err:find('Unexpected field networks.x.features.nope', 1, true), err)
 
-    ok, err = T.reload {config = {networks = {network('x', {features = {'oper', 'chat'}})}}}
+    ok, err = T.reload {config = {networks = {network('x', {features = {snotice = false, admin = false, topology = false}})}}}
     T.eq(ok, false, 'a feature without one it requires')
     T.ok(err:find('networks.x.features: oper requires snotice', 1, true), err)
-    T.ok(T.reload {config = {networks = {network('x', {features = {'oper', 'snotice'}})}}}, 'with it')
+    T.ok(T.reload {config = {networks = {network('x', {features = {admin = false, topology = false, chat = false}})}}}, 'with it')
 
     -- what the modules check themselves (check_config)
     for needle, net in pairs {
@@ -267,14 +267,14 @@ T.case('an invalid configuration on reload leaves the old one active', function(
         T.ok(HUB.current == current, 'the old generation kept')
     end
 
-    ok, err = T.reload {config = {networks = {network('x', {features = {'topology'}})}}}
+    ok, err = T.reload {config = {networks = {network('x', {features = {snotice = false, oper = false, admin = false, chat = false}})}}}
     T.eq(ok, false, 'topology, which only snotice shows')
     T.ok(err:find('networks.x.features: topology requires snotice', 1, true), err)
 
-    ok, err = T.reload {config = {networks = {network('x', {features = {'admin', 'snotice'}})}}}
+    ok, err = T.reload {config = {networks = {network('x', {features = {oper = false, topology = false, chat = false}})}}}
     T.eq(ok, false, 'admin, which is for operators')
     T.ok(err:find('networks.x.features: admin requires oper', 1, true), err)
-    T.ok(T.reload {config = {networks = {network('x', {features = {'admin', 'oper', 'snotice'}})}}},
+    T.ok(T.reload {config = {networks = {network('x', {features = {topology = false, chat = false}})}}},
         'admin with oper')
 
     -- names the client knows, not only words
@@ -412,6 +412,7 @@ end)
 T.case('every feature requirement names known features', function()
     T.boot()
     local cschema = T.require 'hub.runtime.config_schema'
+    T.eq(T.feature_names, cschema.features, 'the test library knows them all')
     local known = {}
     for _, name in ipairs(cschema.features) do known[name] = true end
     for name, needs in pairs(cschema.feature_requires) do
@@ -536,11 +537,11 @@ T.case('overrides reach any setting, with TOML values', function()
     local config = T.require 'hub.runtime.config'
     local raw = {networks = {{id = 'libera'}, {id = 'oftc'}}}
     config.apply_override(raw, 'networks.oftc.reclaim_nick=false')
-    config.apply_override(raw, 'networks.1.features=["chat"]')
+    config.apply_override(raw, 'networks.1.features.chat=false')
     config.apply_override(raw, 'ui.profile=chat')
     config.apply_override(raw, "mention.patterns=['a=b']")
     T.eq(raw, {
-        networks = {{id = 'libera', features = {'chat'}}, {id = 'oftc', reclaim_nick = false}},
+        networks = {{id = 'libera', features = {chat = false}}, {id = 'oftc', reclaim_nick = false}},
         ui = {profile = 'chat'},
         mention = {patterns = {'a=b'}},
     }, 'applied')

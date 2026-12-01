@@ -2777,7 +2777,7 @@ T.case('a list not set reads so, and open entries keep their place as others go'
     vs.open['networks.test.buffers.2'] = true
     vs.open['networks.test.buffers.2.mention'] = true
     local text = detail_text()
-    T.ok(text:find('features not set [+add]', 1, true), 'not set, unlike empty: ' .. text)
+    T.ok(text:find('hide not set [+add]', 1, true), 'not set, unlike empty: ' .. text)
     -- the first goes: the second is first now, still open with its mention
     click_detail('1 #a [↑] [↓] [x]', utf8.len '1 #a [↑] [↓] [')
     T.eq({vs.open['networks.test.buffers.1'], vs.open['networks.test.buffers.1.mention'],

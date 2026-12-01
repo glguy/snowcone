@@ -112,8 +112,26 @@ function T.reload(opts)
     return assert(loadfile(T.init))(opts)
 end
 
---- A network's configuration for tests: no features unless extra names
---- them, and short reconnect delays.
+--- Every feature, as config_schema.features lists them
+T.feature_names = {'snotice', 'oper', 'admin', 'topology', 'chat'}
+
+--- Feature toggles with only the named features on, or nil (all on) for nil
+---@param names string[]|nil
+---@return table<string, boolean>|nil
+function T.features(names)
+    if names == nil then return nil end
+    local on = {}
+    for _, name in ipairs(names) do on[name] = true end
+    local toggles = {}
+    -- config_schema.features; test-config checks they are the same
+    for _, name in ipairs(T.feature_names) do
+        toggles[name] = on[name] or false
+    end
+    return toggles
+end
+
+--- A network's configuration for tests: every feature off unless extra
+--- gives features of its own, and short reconnect delays.
 ---@param id string
 ---@param extra table|nil fields to set or replace
 ---@return table
@@ -123,7 +141,7 @@ function T.network(id, extra)
         socket = {type = 'tcp', host = id .. '.test', port = 6667},
         identity = {nick = 'me'},
         reconnect = {min_delay = 1, max_delay = 8},
-        features = {},
+        features = {snotice = false, oper = false, admin = false, topology = false, chat = false},
     }
     for k, v in pairs(extra or {}) do net[k] = v end
     return net

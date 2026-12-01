@@ -18,7 +18,7 @@ local function boot(features, labeled, ircd)
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         servers_file = path.abspath(here .. '/fixtures/servers.toml'),
-        features = features,
+        features = T.features(features),
     }}}}
     local c = fake.last()
     c:con()
@@ -40,7 +40,7 @@ T.case('/oper logs in with a named credential, or the automatic ones', function(
         id = 'test',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = {'snotice', 'oper'},
+        features = {admin = false, topology = false, chat = false},
         oper = {credentials = {
             {mechanism = 'password', username = 'first', password = 'p1'},
             {name = 'other', mechanism = 'password', username = 'second', password = 'p2'},
@@ -95,7 +95,7 @@ T.case('/oper works on a network without the oper feature', function()
         id = 'test',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = {'chat'},
+        features = {snotice = false, oper = false, admin = false, topology = false},
         oper = {credentials = {{mechanism = 'password', username = 'o', password = 'p'}}},
     }}}}
     local c = fake.last()
@@ -1234,7 +1234,7 @@ T.case('Tab offers the servers MAP showed only while the topology feature runs',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         servers_file = path.abspath(here .. '/fixtures/servers.toml'),
-        features = {'snotice', 'oper', 'admin'},
+        features = {topology = false, chat = false},
     }}}})
     T.eq(T.complete_args('lusers ', 'n'), {}, 'not after a reload turns it off')
     T.eq(T.complete_args('lusers ', 'a'), {'alpha.example'}, "but the servers file's")

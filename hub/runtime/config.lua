@@ -192,11 +192,6 @@ end
 
 local network_fields <const> = cschema.network.fields
 
-local all_features <const> = {}
-for _, name in ipairs(cschema.features) do
-    all_features[name] = true
-end
-
 -- What the schema can't say about a network, which it has checked
 local function normalize_network(net)
     -- a key path reads a number as a list position (M.path_keys)
@@ -217,22 +212,21 @@ local function normalize_network(net)
         net.ircd = network_fields.ircd.default
     end
 
-    if net.features then
-        local set = {}
-        for _, name in ipairs(net.features) do
-            set[name] = true
-        end
-        for name in pairs(set) do
-            for _, needed in ipairs(cschema.feature_requires[name] or {}) do
-                if not set[needed] then
-                    error(string.format('networks.%s.features: %s requires %s', net.id, name, needed), 0)
-                end
+    -- each feature is on unless turned off; the set of those on replaces
+    -- the toggles
+    local toggles = net.features or {}
+    local set = {}
+    for _, name in ipairs(cschema.features) do
+        if toggles[name] ~= false then set[name] = true end
+    end
+    for name in pairs(set) do
+        for _, needed in ipairs(cschema.feature_requires[name] or {}) do
+            if not set[needed] then
+                error(string.format('networks.%s.features: %s requires %s', net.id, name, needed), 0)
             end
         end
-        net.features = set
-    else
-        net.features = tablex.copy(all_features)
     end
+    net.features = set
 
     net.buffers = net.buffers or {}
 

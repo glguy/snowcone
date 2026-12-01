@@ -429,7 +429,7 @@ end)
 -- MONITOR shared with chat's private buffers (net/monitor.lua)
 
 T.case('a reclaim and a private buffer watch one nick, which stays watched while either does', function()
-    local fake = boot {network('test', {features = {'chat'}})}
+    local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
     register(c, 'me', 'CHANTYPES=# MONITOR=100')
     c:take()
@@ -454,7 +454,7 @@ T.case('a reclaim and a private buffer watch one nick, which stays watched while
 end)
 
 T.case('a reclaim stopped before its MONITOR reply leaves no stale entry behind', function()
-    local fake = boot {network('test', {features = {'chat'}})}
+    local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
     local temp = on_temp_nick(c)
     T.command 'nick other'
@@ -469,7 +469,7 @@ T.case('a reclaim stopped before its MONITOR reply leaves no stale entry behind'
 end)
 
 T.case('a reconnection watches the open buffers\' nicks again, with the reclaim', function()
-    local fake = boot {network('test', {features = {'chat'}})}
+    local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
     register(c, 'me', 'CHANTYPES=# MONITOR=100')
     T.command 'talk bob'

@@ -73,7 +73,7 @@ T.case('the first view is one the network has the features for', function()
         id = 'chatty',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = {'chat'},
+        features = {snotice = false, oper = false, admin = false, topology = false},
     }}}}
     T.eq(HUB.state.ui.view, 'buffer', 'not a dashboard view')
     local control = T.require 'hub.ui.control'
@@ -85,7 +85,7 @@ T.case('the first view is one the network has the features for', function()
         id = 'plain',
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
-        features = {},
+        features = {snotice = false, oper = false, admin = false, topology = false, chat = false},
     }}}}
     T.eq(HUB.state.ui.view, 'console', 'no features: the first general view')
 end)
@@ -95,7 +95,7 @@ T.case('a view the network lacks the feature for gives way to its first view', f
         return {networks = {
             {id = 'full', socket = {type = 'tcp', host = 'a.example', port = 6667}, identity = {nick = 'me'}},
             {id = 'chatty', socket = {type = 'tcp', host = 'b.example', port = 6667}, identity = {nick = 'me'},
-             features = chatty_features},
+             features = T.features(chatty_features)},
         }}
     end
     T.boot {ui = true, transport = FakeTransport.new(), config = config {'chat'}}
@@ -143,7 +143,7 @@ end)
 T.case('without the oper feature, masks stage nothing when clicked', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
-        id = 'test', features = {'snotice', 'chat'},
+        id = 'test', features = {oper = false, admin = false, topology = false},
         socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}

@@ -513,7 +513,7 @@ T.case('reload applies configuration changes per network', function()
     local changed = network('a', {
         socket = {type = 'tcp', host = 'a.test', port = 7000},
         reconnect = {min_delay = 2, max_delay = 3},
-        features = {'chat'},
+        features = {snotice = false, oper = false, admin = false, topology = false},
     })
     T.ok(T.reload {config = {networks = {changed, network('c')}}}, 'reload')
     -- subscriptions belong to a generation, so after the reload
