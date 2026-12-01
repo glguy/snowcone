@@ -11,6 +11,9 @@ return {
     RPL_ISUPPORT = 5,
     RPL_SNOMASK = 8,
     RPL_REDIR = 10,
+    -- another server's ISUPPORT, after a VERSION of it: servers relay a
+    -- remote numeric below 100 at 100 more (Solanum's do_numeric)
+    RPL_REMOTEISUPPORT = 105,
     RPL_MAP = 15,
     RPL_MAPMORE = 16,
     RPL_MAPEND = 17,

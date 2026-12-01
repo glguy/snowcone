@@ -90,6 +90,7 @@ M.fields = {
     [N.RPL_CREATED] = text,
     [N.RPL_MYINFO] = {'server', 'version', 'umodes', 'cmodes', 'with arg'},
     [N.RPL_ISUPPORT] = {'tokens:rest', 'text:text'},
+    [N.RPL_REMOTEISUPPORT] = {'tokens:rest', 'text:text'},
     [N.RPL_SNOMASK] = {'snomask', 'text:text'},
     [N.RPL_REDIR] = {'server', 'port', 'text:text'},
     [N.RPL_MAP] = text,
