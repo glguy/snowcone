@@ -114,13 +114,29 @@ local identity_fields <const> = {
     bot      = {type = 'boolean', default = false, doc = 'Mark the connection as a bot'},
 }
 
--- host and port for TCP, or path for a local (unix-domain) socket;
--- config.lua checks that exactly one is given
-local server_fields <const> = {
-    host = {type = 'string', doc = 'The hostname or address to connect to over TCP.'},
-    port = {type = 'number', integer = true, minimum = 1, maximum = 65535, doc = 'The TCP port.'},
-    path = {type = 'string',
-            doc = 'The path of a UNIX domain socket to connect to instead of `host` and `port`.'},
+-- The socket a connection starts with: TCP to a host and port, or a local
+-- (UNIX domain) socket at a path
+local socket_type_doc <const> = "The socket's `type` says what it is: `'tcp'` or `'unix'`."
+
+local tcp_socket <const> = table_ {
+    type = {type = 'string', pattern = '^tcp$', required = true, doc = socket_type_doc},
+    host = {type = 'string', pattern = '.', expected = 'a host name', required = true,
+            doc = 'The hostname or address to connect to.'},
+    port = required_port 'The TCP port.',
+}
+tcp_socket.label = 'tcp'
+
+local unix_socket <const> = table_ {
+    type = {type = 'string', pattern = '^unix$', required = true, doc = socket_type_doc},
+    path = {type = 'string', pattern = '.', expected = 'a path', required = true,
+            doc = 'The path of the UNIX domain socket.'},
+}
+unix_socket.label = 'unix'
+
+local socket_schema <const> = {
+    required = true,
+    doc = 'Where the socket connects: a host and port over TCP, or a UNIX domain socket.',
+    oneOf = {tcp_socket, unix_socket},
 }
 
 -- What is sent before registering: PASS and the capabilities to request
@@ -355,8 +371,7 @@ M.network = table_ {
     quit_message = {type = 'string', pattern = line, default = 'quitting',
                     doc = 'The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting.'},
     servers_file = {type = 'string', doc = "A TOML file describing the network's servers."},
-    server       = required_table(server_fields,
-                    'Where to connect: a host and port over TCP, or a UNIX domain socket.'),
+    socket       = socket_schema,
     layers       = layers_schema,
     websocket    = websocket_schema,
     identity     = required_table(identity_fields, 'Who to register as.'),

@@ -30,8 +30,9 @@ username = 'u'
 
 [[networks]]
 id = 'libera'
-server.host = 'irc.libera.chat'
-server.port = 0x1A0B
+socket.type = 'tcp'
+socket.host = 'irc.libera.chat'
+socket.port = 0x1A0B
 identity = {nick = 'me', bot = false}
 quit_message = """
 bye"""
@@ -52,11 +53,11 @@ end)
 T.case('a changed value keeps its comments and style', function()
     local t = layout(sample)
     t.ui.profile = 'all'
-    t.networks[1].server.port = 6697
+    t.networks[1].socket.port = 6697
     local out = format(t)
     T.ok(out:find("# trailing\nprofile = 'all'\n", 1, true), out)
     -- a number's format is for the number it was written for
-    T.ok(out:find('server.port = 6697\n', 1, true), out)
+    T.ok(out:find('socket.port = 6697\n', 1, true), out)
 end)
 
 T.case("a changed string that its quotes can't hold takes basic quotes", function()

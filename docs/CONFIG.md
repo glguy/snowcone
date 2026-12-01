@@ -11,7 +11,7 @@ Contents:
 - [Networks](#networks)
   - [Network settings](#network-settings)
   - [Features](#features)
-  - [Connecting](#connecting): `server`, `layers` (TLS, SOCKS4, SOCKS5, HTTP CONNECT), `websocket`
+  - [Connecting](#connecting): `socket`, `layers` (TLS, SOCKS4, SOCKS5, HTTP CONNECT), `websocket`
   - [Registering](#registering): `identity`, `registration` (server password, capabilities)
   - [SASL](#sasl)
   - [Becoming an operator](#becoming-an-operator): `oper`
@@ -69,7 +69,8 @@ id = 'libera'
 servers_file = 'servers.toml'
 snomask = '+BFZbcklnsx'
 
-[networks.server]
+[networks.socket]
+type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 
@@ -117,7 +118,8 @@ id = 'oftc'
 ircd = 'oftc-hybrid'
 features = ['chat']
 
-[networks.server]
+[networks.socket]
+type = 'tcp'
 host = 'irc.oftc.net'
 port = 6697
 
@@ -128,7 +130,7 @@ type = 'tls'
 nick = 'mynick'
 ```
 
-In TOML, tables such as `[networks.server]` and `[[networks.layers]]` belong to the most recent `[[networks]]` entry above them.
+In TOML, tables such as `[networks.socket]` and `[[networks.layers]]` belong to the most recent `[[networks]]` entry above them.
 
 ## Top-level tables
 
@@ -214,7 +216,7 @@ Each `[[networks]]` entry is one network that hub keeps a connection to. There c
 | `quit_message` | `'quitting'` | The QUIT message for `/disconnect`, `/shelve`, `/reconnect` and quitting. |
 | `snomask` | `'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid | Which server notices to see, set after becoming an operator: on Solanum the server notice mask (`MODE nick +s mask`), on OFTC hybrid the user modes that select notices (`MODE nick +modes`). Used only with the `snotice` feature. |
 | `servers_file` | none | A TOML file describing the network's servers. See [The servers file](#the-servers-file). |
-| `server`, `layers`, `websocket` | | How to connect. See [Connecting](#connecting). `server` is required. |
+| `socket`, `layers`, `websocket` | | How to connect. See [Connecting](#connecting). `socket` is required. |
 | `identity`, `registration` | | What to register with. See [Registering](#registering). `identity` is required. |
 | `sasl` | | See [SASL](#sasl). |
 | `oper` | | See [Becoming an operator](#becoming-an-operator). |
@@ -236,33 +238,45 @@ A feature without the features it requires is an error.
 
 ### Connecting
 
-A connection is a socket to `server`, then any `layers` in order, then IRC, carried over a `websocket` if there is one.
+A connection is a `socket`, then any `layers` in order, then IRC, carried over a `websocket` if there is one.
 
-#### `[networks.server]`
+#### `[networks.socket]`
 
-Where to connect: a host and port over TCP, or a UNIX domain socket.
+Where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server.
+
+The socket's `type` says what it is: `'tcp'` or `'unix'`. It is required, like a layer's.
+
+```toml
+[networks.socket]
+type = 'tcp'
+host = 'irc.libera.chat'
+port = 6697
+```
 
 | Field | Meaning |
 |---|---|
-| `host` | The hostname or address to connect to over TCP. |
-| `port` | The TCP port. Required with `host`. |
-| `path` | The path of a UNIX domain socket to connect to instead of `host` and `port`. |
-
-Give either `host` and `port`, or `path`:
+| `host` | Required. The hostname or address to connect to. |
+| `port` | Required. The TCP port. |
 
 ```toml
-[networks.server]
+[networks.socket]
+type = 'unix'
 path = '/var/run/ircd.sock'
 ```
+
+| Field | Meaning |
+|---|---|
+| `path` | Required. The path of the UNIX domain socket. |
 
 `/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls=3f…`. Each TLS layer adds `tls=` and the key its server presented (see `pin` below), and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see [`resolve`](#resolving-a-proxy-layers-host)).
 
 #### `[[networks.layers]]`
 
-Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`. To use a proxy, `server` is the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
+Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`. To use a proxy, `socket` connects to the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
 
 ```toml
-[networks.server]     # the socket goes to the proxy
+[networks.socket]     # connect to the proxy
+type = 'tcp'
 host = '127.0.0.1'
 port = 9050
 
@@ -299,11 +313,11 @@ verify_host = 'irc.example.net'
 Notes:
 
 - A plain string in `client_cert` or `client_key` is the PEM text itself, not a path. Use `.file` for a path.
-- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `server.host`, or the `host` of the nearest proxy layer before it.
+- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `socket.host`, or the `host` of the nearest proxy layer before it.
   - An IP address is matched against the certificate's IP address entries.
   - Setting `verify_host` alone covers connecting by IP address, or to an onion service whose certificate names a public hostname.
 - `verify_host = ''` disables certificate verification, so any certificate is accepted. Use it only when something else establishes trust, such as `pin`.
-- Over `server.path`, with no proxy layer before the TLS layer, there is no host to default to. `verify_host` is then required (a hostname, or `''`), and connecting without it fails.
+- Over `socket.path`, with no proxy layer before the TLS layer, there is no host to default to. `verify_host` is then required (a hostname, or `''`), and connecting without it fails.
 - `sni_host` defaults to `verify_host` when that is set and non-empty, and otherwise to the same host. Set both only when they must differ. IP addresses are never sent as a server name, and `sni_host = ''` sends none.
 - `alpn`: each name is 1 to 255 bytes, for example `alpn = ['irc']`. By default no ALPN is sent, because some servers and proxies refuse a handshake that offers only protocols they don't speak. Set it for a front end that routes by ALPN. Use `['http/1.1']` on a TLS layer that wraps an HTTPS proxy.
 - `pin` is 64 hex digits, in either case: the SHA-256 of the server's DER-encoded public key (SubjectPublicKeyInfo). If the server presents a different key, the connection is dropped, before anything is sent over that layer, with a message naming the layer, and not retried: the network stays idle until you fix the configuration and `/connect`. The pin is checked as well as `verify_host`, not instead of it. The value is the same as the layer's `tls=` in `/session`, and as:
@@ -365,7 +379,7 @@ This takes the same fields as SOCKS5. With `username` and `password`, the CONNEC
 
 By default a proxy layer sends its `host` to the proxy as a name, and the proxy looks it up. With `resolve = 'client'`, snowcone looks it up and sends one address:
 
-- It picks the first address of the family the proxy was reached over: the family of `server`'s address, or of the address sent to the proxy layer before. When that is unknown, as over `server.path` or after a proxy that was sent a name, it picks the first address. SOCKS4 takes only IPv4 addresses. A link-local address with a scope, such as `fe80::1%en0`, is never picked: its interface is one of this host's, not the proxy's.
+- It picks the first address of the family the proxy was reached over: the family of `socket`'s address, or of the address sent to the proxy layer before. When that is unknown, as over `socket.path` or after a proxy that was sent a name, it picks the first address. SOCKS4 takes only IPv4 addresses. A link-local address with a scope, such as `fe80::1%en0`, is never picked: its interface is one of this host's, not the proxy's.
 - Only that address is tried. If the proxy can't reach it, the connection attempt fails, and the usual reconnect tries again. `/session` shows the address under `transport`, as `target=`.
 - The lookup doesn't go through the proxy, so the network you are on sees the name. Keep the default `'proxy'` for Tor and other proxies meant to hide where you connect.
 
@@ -376,7 +390,8 @@ An IP address in `host` is sent as an address either way. A scoped IPv6 address 
 With this table, IRC is carried over a WebSocket, as the IRCv3 WebSocket specification describes. It runs over the last of the `layers`, or the socket when there are none. For a `wss://irc.example.net/webirc` address, add a TLS layer:
 
 ```toml
-[networks.server]
+[networks.socket]
+type = 'tcp'
 host = 'irc.example.net'
 port = 443
 
@@ -390,12 +405,12 @@ path = '/webirc'
 
 | Field | Meaning |
 |---|---|
-| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `server.host` and `server.port`, or the `host` and `port` of the last proxy layer. |
+| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `socket.host` and `socket.port`, or the `host` and `port` of the last proxy layer. |
 | `path` | The path to request. Defaults to `/`. Must start with `/`. |
 | `origin` | The `Origin` header. Set it for a server that only accepts listed origins; by default none is sent. |
 | `subprotocols` | The IRCv3 subprotocols to offer, in order of preference: `binary.ircv3.net` and `text.ircv3.net`. Defaults to both, binary first. `[]` offers none; see below. |
 
-None of these may contain spaces or control characters. Over `server.path`, with no proxy layer, there is no host to default to, so `host` is required.
+None of these may contain spaces or control characters. Over `socket.path`, with no proxy layer, there is no host to default to, so `host` is required.
 
 Each line goes in its own message, and a carriage return ends a line just as a line feed does. When the server closes the WebSocket, the disconnect reason includes its close code and any reason it gave.
 
@@ -429,7 +444,8 @@ What is sent before registering: a server password, and changes to the capabilit
 `username:password` is the form bouncers such as soju and ZNC use:
 
 ```toml
-[networks.server]
+[networks.socket]
+type = 'tcp'
 host = 'bouncer.example.net'
 port = 6697
 
@@ -744,7 +760,7 @@ key.store = 'pkcs11:token=mytoken;object=oper'
   - `autoconnect` matters only for a network the reload adds. Changing it on a network already there neither connects nor disconnects it; use `/connect`, `/disconnect` or `/shelve`.
 - **Settings that apply at once:** `ircd`, `features`, `reconnect`, `rate_limit`, `reclaim_nick`, `quit_message`, `mention`, `watches`, `hide` (for messages that arrive afterwards), the `mention`, `activity`, `label` and `hidden` of `buffers`, the servers file and the top-level tables. Messages already received keep how they counted.
 - **Settings that wait for the next time you become an operator:** `snomask`, and the snomask modes a change of `ircd` implies. `oper` credentials are used by the next `/oper`, and `oper.automatic` at the next registration.
-- **Settings that wait for a new connection:** `join` and `key` in `buffers`; hub doesn't join or part channels on a reload. A change to `server`, `layers`, `websocket`, `identity`, `registration` or `sasl` marks the network `restart pending: /reconnect` in `/networks` and `/session` until you reconnect.
+- **Settings that wait for a new connection:** `join` and `key` in `buffers`; hub doesn't join or part channels on a reload. A change to `socket`, `layers`, `websocket`, `identity`, `registration` or `sasl` marks the network `restart pending: /reconnect` in `/networks` and `/session` until you reconnect.
 
 A configuration that fails to load leaves the running one in place. The error is logged, hub switches to `/status` to show it, and `/client` shows `last load` with the time, `failed:` and the error under `code`.
 

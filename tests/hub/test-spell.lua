@@ -29,7 +29,7 @@ local function boot(personal)
         spell = {dictionary = dictionary, personal = personal or unused},
         networks = {{
             id = 'test',
-            server = {host = 'test.example', port = 6667},
+            socket = {type = 'tcp', host = 'test.example', port = 6667},
             identity = {nick = 'me'},
         }},
     }}

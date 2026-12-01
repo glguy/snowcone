@@ -286,7 +286,7 @@ network:
 | --- | --- |
 | New network | Added, and connected if `autoconnect`. |
 | Removed network | QUIT, closed, record and feature state dropped. |
-| `server`, `layers`, `websocket`, `identity`, `registration`, `sasl` | Kept for the live connection, marked `restart_pending`; `/reconnect` applies them. |
+| `socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` | Kept for the live connection, marked `restart_pending`; `/reconnect` applies them. |
 | Anything else | Applies at once. |
 
 ## 5. Networks

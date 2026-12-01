@@ -71,7 +71,7 @@ end)
 T.case('the first view is one the network has the features for', function()
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {{
         id = 'chatty',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {'chat'},
     }}}}
@@ -83,7 +83,7 @@ T.case('the first view is one the network has the features for', function()
 
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {{
         id = 'plain',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {},
     }}}}
@@ -93,8 +93,8 @@ end)
 T.case('a view the network lacks the feature for gives way to its first view', function()
     local function config(chatty_features)
         return {networks = {
-            {id = 'full', server = {host = 'a.example', port = 6667}, identity = {nick = 'me'}},
-            {id = 'chatty', server = {host = 'b.example', port = 6667}, identity = {nick = 'me'},
+            {id = 'full', socket = {type = 'tcp', host = 'a.example', port = 6667}, identity = {nick = 'me'}},
+            {id = 'chatty', socket = {type = 'tcp', host = 'b.example', port = 6667}, identity = {nick = 'me'},
              features = chatty_features},
         }}
     end
@@ -144,7 +144,7 @@ T.case('without the oper feature, masks stage nothing when clicked', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', features = {'snotice', 'chat'},
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -648,7 +648,7 @@ T.case('a reload moves labels to newly configured buffers, and others take free 
     local function reload(buffers)
         T.ok(T.reload {config = {networks = {{
             id = 'test',
-            server = {host = 'test.example', port = 6667},
+            socket = {type = 'tcp', host = 'test.example', port = 6667},
             identity = {nick = 'me'},
             servers_file = path.abspath(here .. '/fixtures/servers.toml'),
             buffers = buffers,
@@ -1467,7 +1467,7 @@ T.case('Meta-H hides OFTC hybrid server notices in the console', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()

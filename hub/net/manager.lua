@@ -414,9 +414,9 @@ local function connect_body(t, attempt)
     secrets.prepare(t, needed)
 
     -- the native connect takes a local socket as its path and port 0
-    local server = cfg.server
-    local host, port = server.host, server.port
-    if server.path then host, port = server.path, 0 end
+    local socket = cfg.socket
+    local host, port = socket.host, socket.port
+    if socket.type == 'unix' then host, port = socket.path, 0 end
 
     local cb = dispatch.trampoline('net.on_event', id, attempt)
     local called, conn = pcall(transport_connect, host, port, layers, cb)
@@ -430,7 +430,7 @@ local function connect_body(t, attempt)
     rec.irc = irc_model.new()
     rec.liveness = clock.now()
     M.set_phase(id, 'connecting')
-    log.add_net(id, 'irc', 'connecting to %s', server.path or host .. ':' .. port)
+    log.add_net(id, 'irc', 'connecting to %s', port == 0 and host or host .. ':' .. port)
 
     -- this task registers, with the secrets it holds; it ends with the attempt
     t:wait_event('net.connected', function(ev) return ev.net == id end)
@@ -780,7 +780,7 @@ local function new_record(net)
 end
 
 -- Settings that only take effect on a new connection
-local restart_keys <const> = {'server', 'layers', 'websocket', 'identity', 'registration', 'sasl'}
+local restart_keys <const> = {'socket', 'layers', 'websocket', 'identity', 'registration', 'sasl'}
 
 -- Apply a network's new configuration. Everything is read from rec.cfg
 -- when used, so features, mention, reconnect and oper settings apply at

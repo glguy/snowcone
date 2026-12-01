@@ -203,16 +203,6 @@ local function normalize_network(net)
     if tonumber(net.id) then
         error(string.format('networks.%s.id: reads as a number; a key path would take it for a position', net.id), 0)
     end
-    local server = net.server
-    if server.path then
-        if server.host or server.port then
-            error(string.format('networks.%s.server: path is a local socket; leave out host and port', net.id), 0)
-        end
-    elseif not server.host then
-        error(string.format('networks.%s.server: host and port, or path, is required', net.id), 0)
-    elseif not server.port then
-        error(string.format('networks.%s.server: port is required with host', net.id), 0)
-    end
 
     for _, section in ipairs {'sasl', 'oper'} do
         local cfg = net[section]

@@ -24,7 +24,8 @@ GETTING STARTED
 	[[networks]]
 	id = 'libera'
 
-	[networks.server]
+	[networks.socket]
+	type = 'tcp'
 	host = 'irc.libera.chat'
 	port = 6697
 

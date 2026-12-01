@@ -159,7 +159,7 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -345,7 +345,7 @@ local function boot_tags(caps)
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -1723,7 +1723,7 @@ local function boot_labeled()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -2602,7 +2602,7 @@ profile = 'chat'
 
 [[networks]]
 id = 'test'
-server = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 autoconnect = false
 registration.password = 'hunter2'

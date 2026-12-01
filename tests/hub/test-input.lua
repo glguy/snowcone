@@ -185,7 +185,7 @@ T.case('a prompt goes when its task is canceled', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         registration = {password = {prompt = 'server password'}},
         identity = {nick = 'me'},
     }}}}
@@ -200,7 +200,7 @@ T.case('C-s leaves a prompt in place', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         registration = {password = {prompt = 'server password'}},
         identity = {nick = 'me'},
     }}}}
@@ -220,7 +220,7 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -300,7 +300,7 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -370,7 +370,7 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -873,7 +873,7 @@ T.case('a shape is for a command that can be used here', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', features = {'chat'},
-        server = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local common = T.require 'hub.features.common'
@@ -982,7 +982,7 @@ end)
 T.case('/net completes network ids', function()
     local networks = {}
     for _, id in ipairs {'alpha', 'beta', 'bravo'} do
-        table.insert(networks, {id = id, server = {host = id .. '.test', port = 6667}, identity = {nick = 'me'}})
+        table.insert(networks, {id = id, socket = {type = 'tcp', host = id .. '.test', port = 6667}, identity = {nick = 'me'}})
     end
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = networks}}
     local cmdline = T.require 'hub.ui.cmdline'

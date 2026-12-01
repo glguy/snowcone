@@ -670,8 +670,8 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
 /**
  * @brief Start a new IRC session
  *
- * param:       string      IRC server hostname (socket path when port is 0)
- * param:       integer     IRC server port number, 0..65535; 0 means a local socket
+ * param:       string      Host to connect to (socket path when port is 0)
+ * param:       integer     Port to connect to, 0..65535; 0 means a local socket
  * param:       table       Array of layers; each has a `type` of "tls", "socks4",
  *                          "socks5", "http" or "websocket"
  * param:       function    Callback function for events on IRC session
