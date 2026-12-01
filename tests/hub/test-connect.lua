@@ -180,13 +180,13 @@ T.case('a refused connection retries; a configuration error does not', function(
     T.ok(not rec().reconnect_timer, 'no retry')
 end)
 
-T.case('a socks password that resolves empty stops the connect', function()
-    local fake = boot {network('test', {layers = {{type = 'socks', host = 'p', port = 1080,
+T.case('a socks5 password that resolves empty stops the connect', function()
+    local fake = boot {network('test', {layers = {{type = 'socks5', host = 'p', port = 1080,
         username = 'u', password = {command = 'printf', arguments = {''}}}}})}
     T.wait_until(function() return rec().target == 'idle' end, 'target dropped to idle')
     T.eq(#fake.conns, 0, 'no attempt')
     T.ok(not rec().reconnect_timer, 'no retry')
-    T.ok(table.concat(T.log_lines 'irc', '\n'):find('socks password must not be empty', 1, true), 'reason logged')
+    T.ok(table.concat(T.log_lines 'irc', '\n'):find('socks5 password must not be empty', 1, true), 'reason logged')
 end)
 
 local pin_a <const> = string.rep('a', 64)
@@ -205,7 +205,7 @@ end)
 T.case('a failed pin closes as soon as its layer is established', function()
     local fake = boot {network('test', {layers = {
         {type = 'tls', pin = pin_a},
-        {type = 'socks', host = 'p', port = 1080},
+        {type = 'socks5', host = 'p', port = 1080},
     }})}
     local c = fake.last()
     c:progress('done', 'connected', {layer = 0, type = 'tcp', endpoint = '192.0.2.1:443'})
@@ -235,7 +235,7 @@ end)
 
 T.case('a reload while connecting keeps the pins the attempt began with', function()
     local tls_a = {type = 'tls', pin = pin_a}
-    local socks = {type = 'socks', host = 'p', port = 1080}
+    local socks = {type = 'socks5', host = 'p', port = 1080}
     local function change(layers)
         local cfg = T.require('pl.tablex').deepcopy(rec().cfg)
         cfg.layers = layers
@@ -278,15 +278,15 @@ end)
 T.case('each pin is checked against its own TLS layer', function()
     local layers = {
         {type = 'tls', pin = pin_a},
-        {type = 'socks', host = 'p', port = 1080},
+        {type = 'socks5', host = 'p', port = 1080},
         {type = 'tls', pin = string.upper(pin_b)},
     }
     local fake = boot {network('test', {layers = layers})}
-    fake.last():con {{type = 'tls', key = pin_a}, {type = 'socks', endpoint = 'p:1080'}, {type = 'tls', key = pin_b}}
+    fake.last():con {{type = 'tls', key = pin_a}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', key = pin_b}}
     T.eq(rec().phase, 'registering', 'both pins match, in any case')
 
     fake = boot {network('test', {layers = layers})}
-    fake.last():con {{type = 'tls', key = pin_b}, {type = 'socks', endpoint = 'p:1080'}, {type = 'tls', key = pin_a}}
+    fake.last():con {{type = 'tls', key = pin_b}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', key = pin_a}}
     T.eq(T.log_lines('irc')[#T.log_lines 'irc'], 'disconnected: layers[1]: TLS key ' .. pin_b .. ' does not match pin',
         'the keys in the wrong order fail')
 end)
@@ -409,7 +409,7 @@ end)
 
 T.case('the websocket reaches the transport after the layers', function()
     local fake = boot {network('test', {
-        layers = {{type = 'tls'}, {type = 'socks', host = 'p', port = 1080}},
+        layers = {{type = 'tls'}, {type = 'socks5', host = 'p', port = 1080}},
         websocket = {path = '/irc', origin = 'https://irc.example', subprotocols = {}},
     })}
     T.eq(#fake.last().layers, 3, 'one more layer')

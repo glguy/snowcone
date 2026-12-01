@@ -564,7 +564,7 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
                               "(a hostname, or \"\" to disable verification)", n);
             }
         }
-        else if (type == "socks"sv || type == "http"sv)
+        else if (type == "socks5"sv || type == "http"sv)
         {
             raw_field(L, layer, "host");
             check_layer_string(L, i, "host", true, Bytes::CString);
@@ -624,14 +624,14 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  *
  * param:       string      IRC server hostname (socket path when port is 0)
  * param:       integer     IRC server port number, 0..65535; 0 means a local socket
- * param:       table       Array of layers; each has a `type` of "tls", "socks", "http"
+ * param:       table       Array of layers; each has a `type` of "tls", "socks5", "http"
  *                          or "websocket"
  * param:       function    Callback function for events on IRC session
  *
  * Layers are applied in order on top of the base connection:
  * - { type = "tls", client_cert = X509?, client_key = PKey?,
  *     verify = string?, sni = string?, alpn = {string}? }
- * - { type = "socks", host = string, port = integer, username = string?,
+ * - { type = "socks5", host = string, port = integer, username = string?,
  *     password = string? }
  * - { type = "http", host = string, port = integer, username = string?,
  *     password = string? }
@@ -640,7 +640,7 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  * A tls layer's `verify` is the name the certificate must match ("" disables
  * verification) and `sni` the server name sent. Either one, when given and
  * non-empty, is the default for the other; otherwise both default to the
- * host the layer runs over (the base host, or the host of the nearest socks
+ * host the layer runs over (the base host, or the host of the nearest socks5
  * or http layer before it). Over a local socket with no proxy in between,
  * `verify` is required.
  *
@@ -662,7 +662,7 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  *   for the TCP or local connection and then each layer in turn. `text` is
  *   for the user. `info` has `layer`, 0 for the first and then the index in
  *   `layers`; `type`, "tcp", "local" or the layer's type; and
- *   - tcp, socks: `endpoint`, the address connected to, or that the proxy
+ *   - tcp, socks5: `endpoint`, the address connected to, or that the proxy
  *     reported
  *   - tls: `key`, the SHA-256 of the server's public key in lowercase hex
  *   - websocket: `subprotocol`, absent when the server chose none
@@ -764,7 +764,7 @@ auto l_start_irc(lua_State* const L) -> int
 
             layers.emplace_back(std::move(layer));
         }
-        else if (layer_type == "socks"sv)
+        else if (layer_type == "socks5"sv)
         {
             SocksLayer layer;
 

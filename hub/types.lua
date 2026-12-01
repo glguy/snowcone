@@ -54,7 +54,7 @@ function Listener:close() end
 ---@field alpn string[]|nil
 
 ---@class snowcone.ProxyLayer
----@field type 'socks'|'http'
+---@field type 'socks5'|'http'
 ---@field host string
 ---@field port integer
 ---@field username string|nil
@@ -82,8 +82,8 @@ snowcone = {}
 --- What establishing a layer found out.
 ---@class snowcone.LayerInfo
 ---@field layer integer 0 for the base connection, then the index in layers
----@field type 'tcp'|'local'|'tls'|'socks'|'http'|'websocket'
----@field endpoint string|nil tcp: address connected to; socks: as the proxy reported
+---@field type 'tcp'|'local'|'tls'|'socks5'|'http'|'websocket'
+---@field endpoint string|nil tcp: address connected to; socks5: as the proxy reported
 ---@field key string|nil tls: SHA-256 of the server's public key, lowercase hex
 ---@field subprotocol string|nil websocket: nil when the server chose none
 

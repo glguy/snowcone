@@ -372,7 +372,7 @@ T.case('a failed choice names each alternative by its label', function()
         layers = {{type = 'tls', pin = 'nothex'}},
     }}}}
     T.eq(ok, false, 'a bad pin')
-    T.ok(err:find('socks: ', 1, true) and err:find('http: ', 1, true) and err:find('tls: ', 1, true), err)
+    T.ok(err:find('socks5: ', 1, true) and err:find('http: ', 1, true) and err:find('tls: ', 1, true), err)
 end)
 
 T.case('a schema error names a network by its id', function()
@@ -411,7 +411,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
     T.ok(not ok and err:find('expected no colon', 1, true), 'the reason is given: ' .. tostring(err))
     for _, good in ipairs {
         {layers = {{type = 'http', host = 'p', port = 8080, username = 'u', password = ''}}},
-        {layers = {{type = 'socks', host = 'p', port = 1080, username = 'u', password = 'p'}}},
+        {layers = {{type = 'socks5', host = 'p', port = 1080, username = 'u', password = 'p'}}},
         {layers = {{type = 'tls', pin = string.rep('0123456789ABCDEF', 4)}}},
         {websocket = {}},
         {websocket = {host = 'irc.example:443', path = '/irc?a=b', origin = 'https://irc.example'}},
@@ -459,9 +459,9 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {server = {host = 'h', port = 0}},
         {server = {path = '/p', host = 'h'}},
         {server = {path = '/p', port = 1}},
-        {layers = {{type = 'socks', host = '', port = 1080}}},
-        {layers = {{type = 'socks', host = 'p', port = 1080, username = '', password = 'x'}}},
-        {layers = {{type = 'socks', host = 'p', port = 1080, username = 'u', password = ''}}},
+        {layers = {{type = 'socks5', host = '', port = 1080}}},
+        {layers = {{type = 'socks5', host = 'p', port = 1080, username = '', password = 'x'}}},
+        {layers = {{type = 'socks5', host = 'p', port = 1080, username = 'u', password = ''}}},
         {layers = {{type = 'http', host = 'p', port = 8080, username = 'a:b', password = 'x'}}},
         {layers = {{type = 'tls', pin = string.rep('a', 63)}}},
         {layers = {{type = 'tls', pin = 'tls=' .. string.rep('a', 64)}}},
@@ -568,7 +568,7 @@ T.case('staged changes are checked against the schema as they are made', functio
     T.raises('no network other', edit.set, 'networks.other.quit_message', 'x')
     T.raises('ui.theme must be one of', edit.set, 'ui.theme', 'loud')
     T.raises('Type mismatch', edit.set, 'networks.test.autoconnect', 'yes')
-    T.raises('can take new entries of socks, http, tls', edit.append, 'networks.test.layers', '')
+    T.raises('can take new entries of socks5, http, tls', edit.append, 'networks.test.layers', '')
     T.eq(#edit.changes(), 2, 'only what fits is staged')
     local preview = assert(edit.view().preview)
     T.eq({preview.ui.theme, preview.networks[1].quit_message}, {'classic', 'bye'}, 'the file with them applied')
@@ -602,13 +602,13 @@ T.case('a list entry moves, and moving it back leaves nothing staged', function(
 type = 'tls'
 
 [[networks.layers]]
-type = 'socks'
+type = 'socks5'
 host = 'proxy'
 port = 1080
 ]==])
     edit.move('networks.test.layers', 2, 1)
     local layers = edit.view().preview.networks[1].layers
-    T.eq({layers[1].type, layers[2].type}, {'socks', 'tls'}, 'moved up')
+    T.eq({layers[1].type, layers[2].type}, {'socks5', 'tls'}, 'moved up')
     T.raises('no entry 3 in', edit.move, 'networks.test.layers', 3, 1)
     T.raises('is not a list', edit.move, 'networks.test.identity', 1, 2)
     edit.move('networks.test.layers', 1, 2)
@@ -616,7 +616,7 @@ port = 1080
     edit.move('networks.test.layers', 2, 1)
     edit.save()
     local saved = require 'pl.file'.read(HUB.state.config.file)
-    T.ok(saved:find("type = 'socks'.-# reach the proxy first\n%[%[networks.layers%]%]\ntype = 'tls'"), 'its comment went with it: ' .. saved)
+    T.ok(saved:find("type = 'socks5'.-# reach the proxy first\n%[%[networks.layers%]%]\ntype = 'tls'"), 'its comment went with it: ' .. saved)
 end)
 
 T.case("removing a value from a list moves the later ones' comments up with them", function()
@@ -732,7 +732,7 @@ end)
 
 T.case('a save that would not load keeps its changes and says why', function()
     local edit, file = edit_on(idle_network_toml)
-    edit.append('networks.test.layers', 'socks')
+    edit.append('networks.test.layers', 'socks5')
     T.raises('Missing field', edit.save)
     T.ok(edit.error():find('Missing field', 1, true), edit.error())
     T.eq(#edit.changes(), 1, 'still staged')

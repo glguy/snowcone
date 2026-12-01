@@ -493,7 +493,7 @@ end)
     ok &= run({
         "progress names each layer, after connect returns",
         R"lua(
-conn = connect_raw('127.0.0.1', port, {{type = 'socks', host = 'irc.example', port = 6667}}, function(ev, a, b)
+conn = connect_raw('127.0.0.1', port, {{type = 'socks5', host = 'irc.example', port = 6667}}, function(ev, a, b)
   assert(conn, 'called back before connect returned')
   if ev == 'PROGRESS' then log(a .. ':' .. (b:gsub(':' .. port .. '$', ':PORT')))
   else log(ev .. ':' .. tostring(a)) end
@@ -528,7 +528,7 @@ end)
         "close from outside while a layer connects",
         R"lua(
 local timer = newtimer()
-conn = connect_raw('127.0.0.1', port, {{type = 'socks', host = 'h', port = 1}}, function(ev, a, b)
+conn = connect_raw('127.0.0.1', port, {{type = 'socks5', host = 'h', port = 1}}, function(ev, a, b)
   log(ev .. ':' .. tostring(a))
   if a == 'start' and b:find 'SOCKS' then timer:start(50, function() conn:close() end) end
 end)
@@ -563,7 +563,7 @@ end)
     ok &= run({
         "valid layer table is accepted",
         R"lua(
-conn = connect('127.0.0.1', port, {{type = 'socks', host = 'proxy.invalid', port = 1080}}, function(ev)
+conn = connect('127.0.0.1', port, {{type = 'socks5', host = 'proxy.invalid', port = 1080}}, function(ev)
   log(ev)
 end)
 )lua",
@@ -623,19 +623,19 @@ end)
     ok &= check_arguments(args("nil").c_str(), "table expected");
     ok &= check_arguments(args("{}", "70000").c_str(), "port out of range");
     ok &= check_arguments(args("{}", "-1").c_str(), "port out of range");
-    ok &= check_arguments(args("{ {type = 'socks', host = 'h'} }").c_str(), "'port' must be an integer");
-    ok &= check_arguments(args("{ {type = 'socks', host = 'h', port = 0} }").c_str(), "'port' must be an integer");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h'} }").c_str(), "'port' must be an integer");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 0} }").c_str(), "'port' must be an integer");
     ok &= check_arguments(args("{ {type = 'http', host = 'h', port = 65536} }").c_str(), "'port' must be an integer");
-    ok &= check_arguments(args("{ {type = 'socks', port = 1080} }").c_str(), "'host' must be a string");
-    ok &= check_arguments(args("{ {type = 'socks', host = 'h', port = 1080, username = 'u'} }").c_str(), "'username' and 'password' must be given together");
+    ok &= check_arguments(args("{ {type = 'socks5', port = 1080} }").c_str(), "'host' must be a string");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 1080, username = 'u'} }").c_str(), "'username' and 'password' must be given together");
     ok &= check_arguments(args("{ {type = 'http', host = 'h', port = 8080, password = 'p'} }").c_str(), "'username' and 'password' must be given together");
-    ok &= check_arguments(args("{ {type = 'socks', host = 'h', port = 1080, username = 'u', password = 7} }").c_str(), "'password' must be a string");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 1080, username = 'u', password = 7} }").c_str(), "'password' must be a string");
     // Hosts and types reach C APIs, so a NUL is refused instead of truncating
     ok &= check_arguments(args("{ {type = 'tls\\0junk'} }").c_str(), "missing or non-string 'type'");
-    ok &= check_arguments(args("{ {type = 'socks', host = 'h\\0x', port = 1080} }").c_str(), "'host' must be a string without NUL bytes");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h\\0x', port = 1080} }").c_str(), "'host' must be a string without NUL bytes");
     ok &= check_arguments("'irc.example\\0x', 6667, {}, function() end", "contains a NUL byte");
     // Credentials are sent with their lengths, so they may hold any bytes
-    ok &= check_accepted(args("{ {type = 'socks', host = 'h', port = 1, username = 'u\\0v', password = 'p\\0q'} }").c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, username = 'u\\0v', password = 'p\\0q'} }").c_str());
     ok &= check_arguments(args("{ {type = 'tls', sni = 5} }").c_str(), "'sni' must be a string");
     ok &= check_arguments(args("{ {type = 'tls', verify = {}} }").c_str(), "'verify' must be a string");
     ok &= check_arguments(args("{ {type = 'tls', alpn = 'irc'} }").c_str(), "'alpn' must be a list of protocol names");
@@ -664,8 +664,8 @@ end)
     ok &= check_arguments(args("{ {type = 'tls', sni = 'irc.example'} }", "0").c_str(), "requires 'verify'");
     ok &= check_accepted(args("{ {type = 'tls', verify = ''} }", "0").c_str());
     ok &= check_accepted(args("{ {type = 'tls', verify = 'irc.example'} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'socks', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'socks', host = 'h', port = 1, username = 'u', password = 'p'} }").c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, username = 'u', password = 'p'} }").c_str());
     // WebSocket fields go into the HTTP request, so they can't break out of it
     ok &= check_accepted(args("{ {type = 'tls'}, {type = 'websocket'} }").c_str());
     ok &= check_accepted(args("{ {type = 'websocket', host = 'h:80', path = '/irc?x=1', origin = 'https://h'} }").c_str());
@@ -683,7 +683,7 @@ end)
     ok &= check_arguments(args("{ {type = 'websocket', subprotocols = {x = 'text.ircv3.net'}} }").c_str(), "'subprotocols' must be a list");
     ok &= check_arguments(args("{ {type = 'websocket'}, {type = 'websocket'} }").c_str(), "layer 2: no layer can follow a websocket layer");
     ok &= check_accepted(args("{ {type = 'websocket', host = 'localhost'} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'socks', host = 'h', port = 1}, {type = 'websocket'} }", "0").c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'websocket'} }", "0").c_str());
 
     // snowcone.execute
     ok &= run({

@@ -131,7 +131,7 @@ local registration_schema <const> = table_({
     password     = password(line_string, 'The server password, sent with PASS before registration.'),
 }, 'What is sent before registering: a server password, and changes to the capabilities requested.')
 
-local layer_type_doc <const> = "Each layer's `type` says what it is: `'tls'`, `'socks'` or `'http'`."
+local layer_type_doc <const> = "Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`."
 local proxy_host_schema <const> = {type = 'string', pattern = '.', expected = 'a host name', required = true,
                                    doc = "The proxy's hostname or address."}
 local proxy_port_schema <const> = required_port "The proxy's port."
@@ -142,14 +142,14 @@ local proxy_password_doc <const> = 'A secret: the password to authenticate with.
 -- refuses longer ones, and a resolved secret is checked when connecting
 local non_empty <const> = {type = 'string', pattern = '.', expected = 'a non-empty string'}
 
-local socks_layer <const> = table_ {
-    type     = {type = 'string', pattern = '^socks$', required = true, doc = layer_type_doc},
+local socks5_layer <const> = table_ {
+    type     = {type = 'string', pattern = '^socks5$', required = true, doc = layer_type_doc},
     host     = proxy_host_schema,
     port     = proxy_port_schema,
     username = with(non_empty, {doc = proxy_username_doc}),
     password = password(non_empty, proxy_password_doc),
 }
-socks_layer.label = 'socks'
+socks5_layer.label = 'socks5'
 
 -- RFC 7617: the user-id ends at the first colon, so it can't contain one
 local http_layer <const> = table_ {
@@ -176,7 +176,7 @@ local tls_layer <const> = table_ {
 }
 tls_layer.label = 'tls'
 
-local layers_schema <const> = array({oneOf = {socks_layer, http_layer, tls_layer}},
+local layers_schema <const> = array({oneOf = {socks5_layer, http_layer, tls_layer}},
     'Layers wrap the socket in order.')
 
 -- IRC over a WebSocket, on top of every layer. Sent in the HTTP request

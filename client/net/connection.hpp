@@ -135,9 +135,9 @@ struct LayerInfo
 {
     /// 0 for the base, then the layers from 1
     std::size_t layer = 0;
-    /// tcp, local, tls, socks, http or websocket
+    /// tcp, local, tls, socks5, http or websocket
     std::string_view type{};
-    /// tcp: the address connected to; socks: the address the proxy reported
+    /// tcp: the address connected to; socks5: the address the proxy reported
     std::string endpoint{};
     /// tls: SHA-256 of the server's public key, in lowercase hex
     std::string key{};

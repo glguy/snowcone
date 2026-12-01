@@ -2708,7 +2708,7 @@ T.case("a secret's form is chosen as it is added, and a table form shows its set
 end)
 
 T.case('a list entry moves with its arrows, the ends disabled', function()
-    config_pane((config_toml .. "\n[[networks.layers]]\ntype = 'tls'\n\n[[networks.layers]]\ntype = 'socks'\nhost = 'p'\nport = 1\n")
+    config_pane((config_toml .. "\n[[networks.layers]]\ntype = 'tls'\n\n[[networks.layers]]\ntype = 'socks5'\nhost = 'p'\nport = 1\n")
         :gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n"))
     local vs = T.require 'hub.ui.control'.detail()
     local edit = T.require 'hub.runtime.config_edit'
@@ -2721,7 +2721,7 @@ T.case('a list entry moves with its arrows, the ends disabled', function()
     T.eq(#edit.changes(), 0, 'the end does nothing')
     click_detail('1 tls [↑] [↓]', utf8.len '1 tls [↑] [')
     local layers = edit.view().preview.networks[1].layers
-    T.eq({layers[1].type, layers[2].type}, {'socks', 'tls'}, 'moved down')
+    T.eq({layers[1].type, layers[2].type}, {'socks5', 'tls'}, 'moved down')
     T.ok(vs.open['networks.test.layers.2'] and not vs.open['networks.test.layers.1'], 'open where it went')
 end)
 

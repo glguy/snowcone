@@ -259,11 +259,11 @@ path = '/var/run/ircd.sock'
 
 #### `[[networks.layers]]`
 
-Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks'` or `'http'`. A proxy goes before the TLS layer that should travel through it:
+Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`. A proxy goes before the TLS layer that should travel through it:
 
 ```toml
 [[networks.layers]]   # first: reach the proxy
-type = 'socks'
+type = 'socks5'
 host = '127.0.0.1'
 port = 9050
 
@@ -295,7 +295,7 @@ verify_host = 'irc.example.net'
 Notes:
 
 - A plain string in `client_cert` or `client_key` is the PEM text itself, not a path. Use `.file` for a path.
-- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `server.host`, or the `host` of the nearest `socks` or `http` layer before it.
+- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `server.host`, or the `host` of the nearest `socks5` or `http` layer before it.
   - An IP address is matched against the certificate's IP address entries.
   - Setting `verify_host` alone covers connecting by IP address, or to an onion service whose certificate names a public hostname.
 - `verify_host = ''` disables certificate verification, so any certificate is accepted. Use it only when something else establishes trust, such as `pin`.
@@ -312,7 +312,7 @@ Notes:
 
 ```toml
 [[networks.layers]]
-type = 'socks'
+type = 'socks5'
 host = '127.0.0.1'
 port = 1080
 username = 'proxyuser'
@@ -358,7 +358,7 @@ path = '/webirc'
 
 | Field | Meaning |
 |---|---|
-| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `server.host` and `server.port`, or the `host` and `port` of the last `socks` or `http` layer. |
+| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `server.host` and `server.port`, or the `host` and `port` of the last `socks5` or `http` layer. |
 | `path` | The path to request. Defaults to `/`. Must start with `/`. |
 | `origin` | The `Origin` header. Set it for a server that only accepts listed origins; by default none is sent. |
 | `subprotocols` | The IRCv3 subprotocols to offer, in order of preference: `binary.ircv3.net` and `text.ircv3.net`. Defaults to both, binary first. `[]` offers none; see below. |

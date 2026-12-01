@@ -354,7 +354,7 @@ auto connect_layer(ConnectContext& ctx, SocksLayer& socks_layer) -> boost::asio:
         std::move(socks_layer.auth),
         boost::asio::use_awaitable
     );
-    co_return LayerInfo{.type = "socks", .endpoint = endpoint_text(endpoint)};
+    co_return LayerInfo{.type = "socks5", .endpoint = endpoint_text(endpoint)};
 }
 
 /// Ask the HTTP proxy at the end of the stream for a tunnel to the layer's
