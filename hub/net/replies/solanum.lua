@@ -22,6 +22,9 @@
 -- M.readers (net/replies/read.lua): the auth block (RPL_STATSILINE), whose
 -- fields depend on its flags, a link (RPL_STATSLINKINFO), and a module
 -- (RPL_MODLIST). Other replies not here, but for errors, have no summary.
+-- Every numeric Solanum sends is here but RPL_WHOSPCRPL (WHOX), whose
+-- arguments are the fields its WHO asked for, which the reply doesn't
+-- say; features/queries/who.lua reads them knowing the format.
 
 local N    <const> = require 'hub.lib.numerics'
 local read <const> = require 'hub.net.replies.read'
@@ -204,6 +207,8 @@ M.fields = {
     [N.RPL_REHASHING] = {'file', 'text:text'},
     [N.RPL_RSACHALLENGE] = text,
     [N.RPL_TIME] = {'server', 'time:text'},
+    -- "is now your hidden host (set by <oper>)", or "hostname reset by <oper>"
+    [N.RPL_HOSTHIDDEN] = {'host', 'text:text'},
 
     [N.ERR_NOSUCHNICK] = {'nick', 'text:text'},
     [N.ERR_NOSUCHSERVER] = {'server', 'text:text'},
