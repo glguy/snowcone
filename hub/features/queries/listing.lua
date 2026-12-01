@@ -12,6 +12,9 @@
 --   M.help(t, topic)              HELP
 --   M.modlist(t, pattern, server) MODLIST
 --   M.lusers(t, server)           LUSERS
+--   M.version(t, target)          VERSION
+--   M.admin(t, target)            ADMIN
+--   M.time(t, target)             TIME
 --   M.privs(t, nick)              PRIVS
 --   M.scan(t, args)               SCAN UMODES
 --   M.list(t, filter)             LIST
@@ -55,6 +58,7 @@ local NH        <const> = require 'hub.lib.numerics_hybrid'
 --- user's server where ETRACE gives the class
 ---@field lines hub.ListingLines|nil when the replies are lines of text
 ---@field at integer epoch seconds when the end came
+---@field task integer the id of the task that gathered it
 ---@field sort hub.ListingSort|nil how its tables are sorted at first
 ---@field view table|nil the UI's tables, worked out once (ui/details/listing.lua)
 
@@ -220,7 +224,7 @@ local function gather(t, spec)
     local command = spec.shown or table.concat(spec.args, ' ')
     ---@type hub.Listing
     local l = {kind = spec.kind, command = command, messages = {}, errors = {}, relabel = spec.relabel,
-        lines = spec.lines, sort = spec.sort, at = os.time()}
+        lines = spec.lines, sort = spec.sort, at = os.time(), task = t.id}
 
     local function fail(fmt, ...)
         t:log(spec.kind, fmt, ...)
@@ -388,6 +392,40 @@ end
 function M.info(t, target)
     gather(t, {kind = 'info', args = {'INFO', target}, target = target, rows = info_rows,
         ends = info_ends, key = 'info', about = by_source(t, target)})
+end
+
+-- VERSION and TIME are one reply each, which ends them; VERSION's
+-- ISUPPORT lines after it are left to the console. ADMIN's lines end at
+-- its email, or with no information
+local version_rows <const> = {[N.RPL_VERSION] = true}
+local version_ends <const> = {[N.RPL_VERSION] = 'row'}
+local time_rows <const> = {[N.RPL_TIME] = true}
+local time_ends <const> = {[N.RPL_TIME] = 'row'}
+local admin_rows <const> = range({}, N.RPL_ADMINME, N.RPL_ADMINEMAIL)
+local admin_ends <const> = {[N.RPL_ADMINEMAIL] = 'row', [N.ERR_NOADMININFO] = 'fails'}
+
+--- The VERSION of a server, a nick's, or ours.
+---@param t hub.Task
+---@param target string|nil
+function M.version(t, target)
+    gather(t, {kind = 'version', args = {'VERSION', target}, target = target, rows = version_rows,
+        ends = version_ends, key = 'version', about = by_source(t, target)})
+end
+
+--- The ADMIN of a server, a nick's, or ours.
+---@param t hub.Task
+---@param target string|nil
+function M.admin(t, target)
+    gather(t, {kind = 'admin', args = {'ADMIN', target}, target = target, rows = admin_rows,
+        ends = admin_ends, key = 'admin', about = by_source(t, target)})
+end
+
+--- The TIME of a server, a nick's, or ours.
+---@param t hub.Task
+---@param target string|nil
+function M.time(t, target)
+    gather(t, {kind = 'time', args = {'TIME', target}, target = target, rows = time_rows,
+        ends = time_ends, key = 'time', about = by_source(t, target)})
 end
 
 -- The traces all end at RPL_ENDOFTRACE, naming the target asked of; all

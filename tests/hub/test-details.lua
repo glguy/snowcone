@@ -1403,7 +1403,7 @@ T.case("a nick pane follows its nick's changes without a buffer, and in the pane
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'carla'}, 'followed in the history')
 end)
 
-T.case('a server buffer opens no nick pane, from the status bar or /nickinfo', function()
+T.case('a server buffer opens a server pane, from the status bar or /serverinfo, not /nickinfo', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
@@ -1413,9 +1413,101 @@ T.case('a server buffer opens no nick pane, from the status bar or /nickinfo', f
     talk.set_target('test', 'irc.example.net')
     control.set_view 'buffer'
     click_status 'irc.example.net'
-    T.eq(control.detail(), nil, 'no pane from its name')
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'server', 'irc.example.net'}, 'from its name')
+    local text = detail_text()
+    T.ok(text:find('server irc.example.net', 1, true), 'titled')
+    T.ok(text:find('last:', 1, true), 'when it last sent something')
+    T.ok(text:find('[close]', 1, true), 'its buffer to close')
+
+    control.close_detail()
+    cmdline.execute 'serverinfo'
+    T.eq(control.detail() and control.detail().kind, 'server', '/serverinfo: the shown buffer\'s')
     cmdline.execute 'nickinfo'
-    T.ok(T.log_lines 'error'[1]:find('not a nick: irc.example.net', 1, true), 'refused')
+    T.ok(T.log_lines 'error'[1]:find('not a nick: irc.example.net', 1, true), '/nickinfo refused')
+    cmdline.execute 'serverinfo bob'
+    T.ok(T.log_lines 'error'[2]:find('not a server: bob', 1, true), '/serverinfo refuses a nick')
+    cmdline.execute 'serverinfo a.example b.example'
+    T.ok(T.log_lines 'error'[3]:find('one server: a.example b.example', 1, true), 'and two')
+    cmdline.execute 'serverinfo $$*.example'
+    T.ok(T.log_lines 'error'[4]:find('not a server: $$*.example', 1, true), 'and a broadcast mask')
+end)
+
+T.case("a broadcast mask's buffer opens no pane and takes lines", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local cmdline = T.require 'hub.ui.cmdline'
+    cmdline.execute 'msg $$*.example hello'
+    c:take()
+    talk.set_target('test', '$$*.example')
+    control.set_view 'buffer'
+    click_status '$$*.example'
+    T.eq(control.detail(), nil, 'no pane from its name')
+    key(string.byte 'i')
+    T.eq(control.detail(), nil, 'nor from i')
+    key(string.byte 't')
+    T.eq(HUB.state.ui.input.mode, 'talk', 'it takes lines')
+    T.eq(T.log_lines 'error', {}, 'nothing refused')
+end)
+
+T.case('a server pane shows its servers file entry and topology, its links opening theirs', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    local topology = T.require 'hub.features.topology'.get 'test'
+    topology.population['alpha.example'] = 42
+    topology.links['alpha.example'] = {['hub.example'] = true, ['beta.example'] = true}
+    topology.upstream['alpha.example'] = 'hub.example'
+    topology.versions['alpha.example'] = 'solanum-1.0'
+    topology.drains['alpha.example'] = true
+    c:take()
+
+    -- named in any case, shown as the servers file spells it
+    cmdline.execute 'serverinfo ALPHA.example'
+    T.eq(control.detail().data.name, 'alpha.example', 'as spelled')
+    local text = detail_text()
+    for _, want in ipairs {'alias: al', 'region: EU', 'address: 127.0.0.1  2001:db8::1', 'users: 42',
+                           'upstream: hub.example', 'links: beta.example hub.example',
+                           'version: solanum-1.0', 'emptying: drain'} do
+        T.ok(text:find(want, 1, true), want .. ' in\n' .. text)
+    end
+    T.ok(not text:find('[close]', 1, true), 'no buffer to close')
+
+    -- VERSION, as /version does, its table followed and ← back here;
+    -- topology takes the version too
+    click_detail '[version]'
+    T.eq(c:take(), {'VERSION alpha.example'}, 'asked the server itself')
+    T.eq(control.detail().kind, 'server', 'shown until the reply')
+    c:recv ':alpha.example 351 me solanum-1.0(2.0) alpha.example :TS6ow'
+    T.eq({control.detail().kind, control.detail().data.kind}, {'listing', 'version'}, 'its table')
+    T.ok(detail_text():find('solanum-1.0(2.0)', 1, true), detail_text())
+    T.eq(topology.versions['alpha.example'], '2.0', 'topology took it')
+    control.back_detail()
+    T.eq(control.detail().kind, 'server', 'back')
+    T.eq(control.detail().awaiting, nil, 'awaiting nothing')
+
+    -- ADMIN with nothing to say fails, logged, and the pane stays
+    click_detail '[admin]'
+    T.eq(c:take(), {'ADMIN alpha.example'}, 'ADMIN')
+    c:recv ':alpha.example 423 me alpha.example :No administrative info available'
+    T.eq(control.detail().kind, 'server', 'nothing to show')
+
+    -- LUSERS, as /lusers does, its tables followed and ← back here
+    click_detail '[lusers]'
+    T.eq(c:take(), {'LUSERS * alpha.example'}, 'LUSERS names it second')
+    c:recv ':alpha.example 251 me :There are 3 users'
+    c:recv ':alpha.example 250 me :Highest connection count: 5'
+    T.eq(control.detail().kind, 'listing', 'its tables')
+    control.back_detail()
+    T.eq(control.detail().kind, 'server', 'back')
+
+    click_detail('upstream: hub.example', #'upstream: ')
+    T.eq({control.detail().kind, control.detail().data.name}, {'server', 'hub.example'}, 'its upstream')
+    T.ok(detail_text():find('role: primary hub', 1, true), 'the primary hub')
+    control.back_detail()
+    T.eq(control.detail().data.name, 'alpha.example', 'back')
+    T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
 T.case('offline, a channel to rejoin is joined, and part means not rejoining it', function()
@@ -1653,6 +1745,23 @@ local function reply_rows(control)
     end
     return rows
 end
+
+T.case("a server pane's query goes labeled where it can, and ← comes back", function()
+    local c = boot_labeled()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    control.set_view 'status'
+    cmdline.execute 'serverinfo irc.example'
+    click_detail '[time]'
+    T.eq(c:take(), {'@label=sc1 TIME irc.example'}, 'sent labeled')
+    c:recv '@label=sc1 :irc.example 391 me irc.example :Monday'
+    local detail = control.detail()
+    T.eq({detail.kind, detail.data.kind, #detail.data.messages}, {'listing', 'time', 1}, 'its table')
+    T.ok(detail_text():find('Monday', 1, true), detail_text())
+    T.eq(T.log_lines 'error', {}, 'drawn')
+    control.back_detail()
+    T.eq({control.detail().kind, control.detail().data.name}, {'server', 'irc.example'}, 'back')
+end)
 
 T.case('a labeled /quote shows its reply batch in the detail pane', function()
     local c = boot_labeled()

@@ -22,7 +22,7 @@ end
 M.address = solanum.address
 
 --- Whether a field (its label and kind, as the fields lists give them)
---- holds a name to show the pane of: a channel's, or a nick's.
+--- holds a name to show the pane of: a channel's, a nick's or a server's.
 ---@param label string
 ---@param kind string|nil
 ---@return boolean

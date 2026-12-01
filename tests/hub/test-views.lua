@@ -520,6 +520,36 @@ T.case('a shown query follows its nick, and Meta-S still goes back', function()
     T.eq(talk.target 'test', 'zed', 'and back to it by its new name')
 end)
 
+T.case('i opens the shown buffer\'s information; a server\'s buffer takes no lines', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':bob!b@h PRIVMSG me :hi'
+    c:recv ':irc.example WALLOPS :hello'
+    control.set_view 'buffer'
+    local function opened(target)
+        talk.set_target('test', target)
+        control.close_detail()
+        key(string.byte 'i')
+        local detail = control.detail()
+        return {detail and detail.kind, detail and detail.data.name}
+    end
+    T.eq(opened '#chan', {'channel', '#chan'}, 'a channel')
+    T.eq(opened 'bob', {'nick', 'bob'}, 'a nick')
+    T.eq(opened 'irc.example', {'server', 'irc.example'}, 'a server')
+
+    for _, k in ipairs {string.byte 't', string.byte 'a', string.byte 'T', -string.byte 't'} do
+        key(k)
+        T.eq(HUB.state.ui.input.mode, nil, 'no input mode')
+    end
+    T.eq(#T.log_lines 'error', 4, 'each refused')
+    T.ok(T.log_lines 'error'[1]:find('irc.example is a server', 1, true), T.log_lines 'error'[1])
+    talk.set_target('test', 'bob')
+    key(string.byte 't')
+    T.eq(HUB.state.ui.input.mode, 'talk', 'a nick takes lines')
+end)
+
 T.case('j lists the buffers to jump to by labels they keep', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

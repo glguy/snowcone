@@ -65,7 +65,7 @@ local function channel_paint(i)
     end
 end
 
--- The i-th cell as a name, a channel's or a nick's, that opens its pane;
+-- The i-th cell as a name, a channel's, nick's or server's, that opens its pane;
 -- ← comes back here
 local function name_click(i)
     return function(cells, net) return talk.opener(net, cells[i], true) end

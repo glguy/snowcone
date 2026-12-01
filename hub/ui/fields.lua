@@ -5,7 +5,9 @@
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local clicks    <const> = require 'hub.ui.clicks'
+local clock     <const> = require 'hub.runtime.clock'
 local draw      <const> = require 'hub.ui.draw'
+local irc_model <const> = require 'hub.net.irc'
 
 local M = {}
 
@@ -58,6 +60,29 @@ function M.key(win, text)
     draw.blue(win)
     win:waddstr(x > M.width + 2 and '  ' or '', text, ' ')
     draw.normal(win)
+end
+
+-- When a message came, epoch seconds: its server-time tag, else its
+-- arrival; nil for history without a tag
+local function epoch(msg)
+    if msg.tags and msg.tags.time then return irc_model.message_time(msg) end
+    if msg.timestamp then return os.time() - math.floor(clock.now() - msg.timestamp) end
+end
+
+--- When a message came, with how long ago it was, or the message's own
+--- time of day.
+---@param win ncurses.Window
+---@param msg hub.Message
+function M.when(win, msg)
+    local t = epoch(msg)
+    if not t then
+        win:waddstr(msg.time or '?')
+        return
+    end
+    local age = os.time() - t
+    win:waddstr(draw.date(age < 86400 and '%H:%M:%S' or '%Y-%m-%d %H:%M:%S', t))
+    M.key(win, 'ago')
+    win:waddstr(draw.duration(age))
 end
 
 --- Write text with its formatting (a topic, a realname, a reason) at the

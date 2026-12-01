@@ -1,8 +1,8 @@
 -- Chat's commands: opening, parting and closing buffers (/talk, /part,
 -- /close), talking (/msg, /notice, /ctcp, and /wmsg, a private message
--- shown in a channel), a channel's or nick's information (/chaninfo,
--- /nickinfo) and setting a channel's topic (/topic). The channel
--- operator commands are in chat/modes.lua.
+-- shown in a channel), a channel's, nick's or server's information
+-- (/chaninfo, /nickinfo, /serverinfo) and setting a channel's topic
+-- (/topic). The channel operator commands are in chat/modes.lua.
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
@@ -142,6 +142,21 @@ M.commands = {
         end
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
     end, common.default_first()),
+    command('serverinfo', '$R', '[server]',
+        "Show what we know of a server and ask it for its version, MOTD and more",
+    function(ctx, target)
+        if target:find ' ' then error('one server: ' .. target, 0) end
+        if target == '' then target = ctx.target end
+        if not (target and chat.is_server_name(ctx.net, target)) then
+            error('not a server: ' .. tostring(target or 'no buffer'), 0)
+        end
+        -- as the servers file and the topology spell it
+        local key = chat.fold(ctx.net, target)
+        for _, name in ipairs(common.server_names(ctx.net)) do
+            if chat.fold(ctx.net, name) == key then target = name end
+        end
+        bus.emit('chat.show_server', {net = ctx.net, target = target})
+    end, common.server_at(0)),
     command('part', '$T', '[reason]', 'Part the shown channel, keeping its buffer; offline, not to rejoin it',
     function(ctx, reason)
         local channel = ctx.target

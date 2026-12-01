@@ -81,6 +81,17 @@ function M.whois(net, nick, remote)
     return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
 end
 
+--- Ask a server for a listing as the command of the same name does: its
+--- MOTD, INFO, LUSERS, VERSION, ADMIN or TIME; all but LUSERS of a nick's
+--- server too. The listing that comes names the task (hub.Listing.task).
+---@param net string
+---@param kind 'motd'|'info'|'lusers'|'version'|'admin'|'time'
+---@param target string|nil ours when nil
+---@return hub.Task
+function M.listing(net, kind, target)
+    return task.spawn(kind, {net = net, owner = M.name}, listing[kind], target)
+end
+
 --- Whether a network can MASKTRACE: connected as an operator, on an
 --- ircd that has it (OFTC hybrid doesn't).
 ---@param net string
@@ -256,17 +267,32 @@ M.commands = {
     command('motd', '$R', '[target]', "The MOTD of a server or nick's, or ours, shown as a table",
     function(ctx, target)
         if target:find ' ' then error('one target: ' .. target, 0) end
-        task.spawn('motd', {net = ctx.net, owner = M.name}, listing.motd, target ~= '' and target or nil)
+        M.listing(ctx.net, 'motd', target ~= '' and target or nil)
     end, server_or_nick),
     command('info', '$R', '[target]', "The INFO of a server or nick's, or ours, shown as a table",
     function(ctx, target)
         if target:find ' ' then error('one target: ' .. target, 0) end
-        task.spawn('info', {net = ctx.net, owner = M.name}, listing.info, target ~= '' and target or nil)
+        M.listing(ctx.net, 'info', target ~= '' and target or nil)
+    end, server_or_nick),
+    command('version', '$R', '[target]', "The VERSION of a server or nick's, or ours, shown as a table",
+    function(ctx, target)
+        if target:find ' ' then error('one target: ' .. target, 0) end
+        M.listing(ctx.net, 'version', target ~= '' and target or nil)
+    end, server_or_nick),
+    command('admin', '$R', '[target]', "The ADMIN of a server or nick's, or ours, shown as a table",
+    function(ctx, target)
+        if target:find ' ' then error('one target: ' .. target, 0) end
+        M.listing(ctx.net, 'admin', target ~= '' and target or nil)
+    end, server_or_nick),
+    command('time', '$R', '[target]', "The TIME of a server or nick's, or ours, shown as a table",
+    function(ctx, target)
+        if target:find ' ' then error('one target: ' .. target, 0) end
+        M.listing(ctx.net, 'time', target ~= '' and target or nil)
     end, server_or_nick),
     command('lusers', '$R', '[server]', 'LUSERS: the counts of users, operators, channels and servers',
     function(ctx, server)
         if server:find ' ' then error('one server: ' .. server, 0) end
-        task.spawn('lusers', {net = ctx.net, owner = M.name}, listing.lusers, server ~= '' and server or nil)
+        M.listing(ctx.net, 'lusers', server ~= '' and server or nil)
     end, common.server_at(0)),
     command('privs', '$R', '[nick]', "PRIVS: a nick's operator privileges, or ours, shown as a table",
     function(ctx, nick)

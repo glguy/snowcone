@@ -134,7 +134,7 @@ end
 
 -- A part naming channels or nicks, each clicked for its pane (← comes
 -- back here): pieces are text between the names, and {name} for a name;
--- a name that opens nothing (a server's) is only text
+-- a name that opens nothing (a broadcast mask's) is only text
 local function named(net, pieces, color)
     local text, links = '', {}
     for _, piece in ipairs(pieces) do

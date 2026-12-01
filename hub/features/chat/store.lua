@@ -82,6 +82,16 @@ function M.is_server(net, name)
     return not M.is_channel(net, name) and name:find('.', 1, true) ~= nil
 end
 
+--- Whether a name is a server's own, not a broadcast mask ($$*.example,
+--- $#*.example) that is_server also takes: one to ask things of, and
+--- that takes no messages.
+---@param net string
+---@param name string
+---@return boolean
+function M.is_server_name(net, name)
+    return M.is_server(net, name) and not name:find '[$*?]'
+end
+
 --- Fold a target with the network's casemapping: the one the server
 --- announced, or the one last announced while it hasn't (between
 --- connections, and while registering), so keys stay the same.

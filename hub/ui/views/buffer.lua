@@ -21,6 +21,8 @@
 --   n, p        step through the network's buffers
 --   j           list them in the detail pane, to jump to by label
 --               (ui/details/jump.lua)
+--   i           open the shown buffer's information in the detail pane,
+--               as clicking its name in the status bar does
 --   Meta-H      show the messages the hide rules hide (chat/hide.lua;
 --               joins, parts, quits and identity changes unless configured
 --               otherwise) in the shown buffer, which keeps that until
@@ -32,7 +34,8 @@
 -- with: r t replies, w r t whispers a reply. The status bar shows them
 -- after the buffer's name. Each buffer keeps its own until a line is sent
 -- there, or Esc clears them; without a message inspected here, or the
--- server's support, r and w do nothing.
+-- server's support, r and w do nothing. A server's buffer takes no lines:
+-- there t, Meta-T, a, T, r and w only say so (a broadcast mask's does).
 --
 -- Messages: click a sender to inspect the message in the detail pane.
 -- Before the sender, ▸ marks each message whose text matched the mention
@@ -51,10 +54,11 @@
 --
 -- Status bar: ← when there is a previous buffer, to click back to it as
 -- Meta-S goes; the buffer's name; click a channel's for its information
--- (ui/details/channel.lua), a nick's for what we know of it
--- (ui/details/nick.lua). Then the two who most recently started typing
--- there (not those who paused), then up to four buffers with unseen
--- messages, mentions first, and a count of the rest, which opens the jump
+-- (ui/details/channel.lua), a nick's or a server's for what we know of
+-- it (ui/details/nick.lua, ui/details/server.lua). Then the two who most
+-- recently started typing there (not those who paused), then up to four
+-- buffers with unseen messages, mentions first, and a count of the rest,
+-- which opens the jump
 -- list.
 --
 -- With no buffer chosen, the view shows one with a mention, else one with
@@ -402,6 +406,17 @@ local function inspected_here(ctx)
     if msg and chat.holder(ctx.net, msg, buffer.name) == buffer then return msg end
 end
 
+-- Whether the shown buffer takes lines: not a server's, which says so; a
+-- broadcast mask's does
+local function takes_lines(ctx)
+    local target = talk.target(ctx.net)
+    if target and chat.is_server_name(ctx.net, target) then
+        log.add('error', '%s is a server, which takes no messages', target)
+        return false
+    end
+    return true
+end
+
 local keys = {
     [meta 'h'] = function(ctx)
         local buffer = current_buffer(ctx)
@@ -412,32 +427,21 @@ local keys = {
     [string.byte 'n'] = function(ctx) step_buffer(ctx, true) end,
     [string.byte 'p'] = function(ctx) step_buffer(ctx, false) end,
     [string.byte 'j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
+    [string.byte 'i'] = function(ctx)
+        local buffer, target = current_buffer(ctx)
+        local open = talk.opener(ctx.net, buffer and buffer.name or target)
+        if open then open() end
+    end,
     [string.byte '['] = function(ctx) step(ctx, true) end,
     [string.byte ']'] = function(ctx) step(ctx, false) end,
     -- nothing without a message inspected here, or the capability
     [string.byte 'r'] = function(ctx)
-        local msg = inspected_here(ctx)
+        local msg = takes_lines(ctx) and inspected_here(ctx)
         if msg then talk.reply_to(ctx.net, msg) end
     end,
     [string.byte 'w'] = function(ctx)
-        local msg = inspected_here(ctx)
+        local msg = takes_lines(ctx) and inspected_here(ctx)
         if msg then talk.whisper_to(ctx.net, msg) end
-    end,
-    [string.byte 't'] = function()
-        editor.reset(control.editor())
-        control.set_input_mode 'talk'
-    end,
-    [meta 't'] = function()
-        editor.reset(control.editor())
-        control.set_input_mode 'quiet'
-    end,
-    [string.byte 'a'] = function()
-        editor.reset(control.editor())
-        control.set_input_mode 'action'
-    end,
-    [string.byte 'T'] = function()
-        editor.reset(control.editor())
-        control.set_input_mode 'notice'
     end,
     [meta_ctrl 'k'] = function(ctx)
         -- a line being typed stays with the buffer it was meant for
@@ -446,6 +450,16 @@ local keys = {
         if target then chat.close(ctx.net, target) end
     end,
 }
+
+-- the input modes, for a buffer that takes lines
+for k, mode in pairs {[string.byte 't'] = 'talk', [meta 't'] = 'quiet',
+                      [string.byte 'a'] = 'action', [string.byte 'T'] = 'notice'} do
+    keys[k] = function(ctx)
+        if not takes_lines(ctx) then return end
+        editor.reset(control.editor())
+        control.set_input_mode(mode)
+    end
+end
 
 -- @ and + toggle sending to the channel's ops or voiced users (STATUSMSG)
 local function toggle_statusmsg(ctx, prefix)
@@ -607,9 +621,9 @@ return {
             if user and user.away then draw.italic(win) end
             win:waddstr(scrub(name))
             draw.normal(win)
-            -- a channel's name opens its information, a nick's what we
-            -- know of it (ui/details/nick.lua), connected or not; a
-            -- server's nothing
+            -- a channel's name opens its information, a nick's or a
+            -- server's what we know of it, connected or not; a broadcast
+            -- mask's nothing
             local _, x2 = ncurses.getyx(win)
             local open = talk.opener(net, name)
             if open then ctx.add_click(tty_height - 1, x1, x2, open) end

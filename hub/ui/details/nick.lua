@@ -17,7 +17,6 @@
 -- task its [whois] or [wii] started, until that task's reply comes.
 
 local chat      <const> = require 'hub.features.chat'
-local clock     <const> = require 'hub.runtime.clock'
 local common    <const> = require 'hub.features.common'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
@@ -83,26 +82,6 @@ local function newest(net, irc, buffer, name)
         if irc then return not irc_model.is_me(irc, msg.nick) end
         return chat.fold(net, msg.nick) == name_key
     end)
-end
-
--- When a message came, epoch seconds: its server-time tag, else its
--- arrival; nil for history without a tag
-local function epoch(msg)
-    if msg.tags and msg.tags.time then return irc_model.message_time(msg) end
-    if msg.timestamp then return os.time() - math.floor(clock.now() - msg.timestamp) end
-end
-
--- A time with how long ago it was, or the message's own time of day
-local function when(win, msg)
-    local t = epoch(msg)
-    if not t then
-        win:waddstr(msg.time or '?')
-        return
-    end
-    local age = os.time() - t
-    win:waddstr(draw.date(age < 86400 and '%H:%M:%S' or '%Y-%m-%d %H:%M:%S', t))
-    key(win, 'ago')
-    win:waddstr(draw.duration(age))
 end
 
 -- Whether it is online, and its away state when the server keeps it live
@@ -214,7 +193,7 @@ function M.render(ctx, win)
 
     if msg then
         label(win, 'last')
-        when(win, msg)
+        fields.when(win, msg)
         win:waddstr '\n'
     end
 
@@ -225,7 +204,7 @@ function M.render(ctx, win)
         draw.normal(win)
         if buffer.first_unseen then
             key(win, 'from')
-            when(win, buffer.first_unseen)
+            fields.when(win, buffer.first_unseen)
         end
         if buffer.mention then
             draw.magenta(win)

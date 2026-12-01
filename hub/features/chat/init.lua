@@ -92,6 +92,7 @@ M.name_matcher = store.name_matcher
 M.buffer = store.buffer
 M.is_channel = store.is_channel
 M.is_server = store.is_server
+M.is_server_name = store.is_server_name
 M.settings = config.settings
 
 M.open = opening.open
