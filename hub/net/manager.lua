@@ -251,6 +251,13 @@ local function build_layers(t, configured, websocket)
                 sni = layer.sni_host,
                 alpn = layer.alpn,
             })
+        elseif layer.type == 'socks4' then
+            table.insert(layers, {
+                type = 'socks4',
+                host = layer.host,
+                port = layer.port,
+                resolve = layer.resolve,
+            })
         elseif layer.type == 'socks5' or layer.type == 'http' then
             local password = secrets.resolve(t, layer.password)
             -- RFC 1929 has no empty password; config_schema checks literal ones
@@ -263,6 +270,7 @@ local function build_layers(t, configured, websocket)
                 port = layer.port,
                 username = layer.username,
                 password = password,
+                resolve = layer.resolve,
             })
         else
             error('bad layer type: ' .. tostring(layer.type), 0)
@@ -547,6 +555,7 @@ local transport_text <const> = {
     tcp = function(info) return 'tcp=' .. info.endpoint end,
     ['local'] = function() return 'local' end,
     tls = function(info) return 'tls=' .. info.key end,
+    socks4 = function(info) return 'socks4=' .. info.endpoint end,
     socks5 = function(info) return 'socks5=' .. info.endpoint end,
     http = function() return 'http' end,
     websocket = function(info) return 'ws=' .. (info.subprotocol or 'none') end,
@@ -560,6 +569,8 @@ local function describe_transport(established)
         if info then
             local describe = transport_text[info.type]
             table.insert(words, describe and describe(info) or info.type)
+            -- a proxy layer's host, when it was resolved here
+            if info.target then table.insert(words, 'target=' .. info.target) end
         end
     end
     return table.concat(words, ' ')

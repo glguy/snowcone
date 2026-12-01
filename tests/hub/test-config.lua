@@ -412,6 +412,10 @@ T.case('the schema accepts network settings in every form, and refuses what woul
     for _, good in ipairs {
         {layers = {{type = 'http', host = 'p', port = 8080, username = 'u', password = ''}}},
         {layers = {{type = 'socks5', host = 'p', port = 1080, username = 'u', password = 'p'}}},
+        {layers = {{type = 'socks4', host = 'p', port = 1080}}},
+        {layers = {{type = 'socks4', host = 'p', port = 1080, resolve = 'client'}}},
+        {layers = {{type = 'socks5', host = 'p', port = 1080, resolve = 'proxy'}}},
+        {layers = {{type = 'http', host = 'p', port = 8080, resolve = 'client'}}},
         {layers = {{type = 'tls', pin = string.rep('0123456789ABCDEF', 4)}}},
         {websocket = {}},
         {websocket = {host = 'irc.example:443', path = '/irc?a=b', origin = 'https://irc.example'}},
@@ -460,6 +464,10 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {server = {path = '/p', host = 'h'}},
         {server = {path = '/p', port = 1}},
         {layers = {{type = 'socks5', host = '', port = 1080}}},
+        {layers = {{type = 'socks4', host = 'p', port = 1080, username = 'u'}}},
+        {layers = {{type = 'socks4', host = 'p', port = 1080, password = 'p'}}},
+        {layers = {{type = 'socks5', host = 'p', port = 1080, resolve = 'local'}}},
+        {layers = {{type = 'http', host = 'p', port = 8080, resolve = true}}},
         {layers = {{type = 'socks5', host = 'p', port = 1080, username = '', password = 'x'}}},
         {layers = {{type = 'socks5', host = 'p', port = 1080, username = 'u', password = ''}}},
         {layers = {{type = 'http', host = 'p', port = 8080, username = 'a:b', password = 'x'}}},
@@ -568,7 +576,7 @@ T.case('staged changes are checked against the schema as they are made', functio
     T.raises('no network other', edit.set, 'networks.other.quit_message', 'x')
     T.raises('ui.theme must be one of', edit.set, 'ui.theme', 'loud')
     T.raises('Type mismatch', edit.set, 'networks.test.autoconnect', 'yes')
-    T.raises('can take new entries of socks5, http, tls', edit.append, 'networks.test.layers', '')
+    T.raises('can take new entries of socks4, socks5, http, tls', edit.append, 'networks.test.layers', '')
     T.eq(#edit.changes(), 2, 'only what fits is staged')
     local preview = assert(edit.view().preview)
     T.eq({preview.ui.theme, preview.networks[1].quit_message}, {'classic', 'bye'}, 'the file with them applied')

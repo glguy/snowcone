@@ -11,7 +11,7 @@ Contents:
 - [Networks](#networks)
   - [Network settings](#network-settings)
   - [Features](#features)
-  - [Connecting](#connecting): `server`, `layers` (TLS, SOCKS5, HTTP CONNECT), `websocket`
+  - [Connecting](#connecting): `server`, `layers` (TLS, SOCKS4, SOCKS5, HTTP CONNECT), `websocket`
   - [Registering](#registering): `identity`, `registration` (server password, capabilities)
   - [SASL](#sasl)
   - [Becoming an operator](#becoming-an-operator): `oper`
@@ -255,11 +255,11 @@ Give either `host` and `port`, or `path`:
 path = '/var/run/ircd.sock'
 ```
 
-`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls=3f…`. Each TLS layer adds `tls=` and the key its server presented (see `pin` below), and a WebSocket adds `ws=` and the subprotocol the server chose.
+`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls=3f…`. Each TLS layer adds `tls=` and the key its server presented (see `pin` below), and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see [`resolve`](#resolving-a-proxy-layers-host)).
 
 #### `[[networks.layers]]`
 
-Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`. To use a proxy, `server` is the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
+Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`. To use a proxy, `server` is the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
 
 ```toml
 [networks.server]     # the socket goes to the proxy
@@ -299,7 +299,7 @@ verify_host = 'irc.example.net'
 Notes:
 
 - A plain string in `client_cert` or `client_key` is the PEM text itself, not a path. Use `.file` for a path.
-- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `server.host`, or the `host` of the nearest `socks5` or `http` layer before it.
+- `verify_host` defaults to `sni_host` when that is set and non-empty. Otherwise it defaults to the host this layer runs over: `server.host`, or the `host` of the nearest proxy layer before it.
   - An IP address is matched against the certificate's IP address entries.
   - Setting `verify_host` alone covers connecting by IP address, or to an onion service whose certificate names a public hostname.
 - `verify_host = ''` disables certificate verification, so any certificate is accepted. Use it only when something else establishes trust, such as `pin`.
@@ -311,6 +311,23 @@ Notes:
   ```sh
   openssl s_client -connect irc.example.net:6697 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | sha256sum
   ```
+
+##### SOCKS4 layer
+
+```toml
+[[networks.layers]]
+type = 'socks4'
+host = 'irc.example.net'
+port = 6697
+```
+
+| Field | Meaning |
+|---|---|
+| `host` | Required. The host to reach through the proxy: a hostname or address. |
+| `port` | Required. The port to reach through the proxy. |
+| `resolve` | Where `host`'s name is resolved: `'proxy'` sends the name, `'client'` sends an address resolved here. Defaults to `'proxy'`; see [below](#resolving-a-proxy-layers-host). |
+
+SOCKS4 has no authentication: it sends an empty user ID and takes no `username` or `password`. It reaches only IPv4 addresses. A name sent to the proxy uses the SOCKS4a extension; for a server without it, set `resolve = 'client'`.
 
 ##### SOCKS5 layer
 
@@ -329,6 +346,7 @@ password = 'proxypass'
 | `port` | Required. The port to reach through the proxy. |
 | `username` | The username to authenticate with. |
 | `password` | A [secret](#secrets): the password to authenticate with. |
+| `resolve` | Where `host`'s name is resolved: `'proxy'` sends the name, `'client'` sends an address resolved here. Defaults to `'proxy'`; see [below](#resolving-a-proxy-layers-host). |
 
 `username` and `password` must be given together or both left out. One without the other fails the connection attempt (the load doesn't catch it), rather than connecting silently without authentication. `password` is a [secret](#secrets). SOCKS5 allows neither to be empty, and each is at most 255 bytes.
 
@@ -342,6 +360,16 @@ port = 6697
 ```
 
 This takes the same fields as SOCKS5. With `username` and `password`, the CONNECT request carries Basic authentication. Here the password may be empty, but the username can't contain `:`. For an HTTPS proxy, put a TLS layer (with `alpn = ['http/1.1']`) before this one.
+
+##### Resolving a proxy layer's `host`
+
+By default a proxy layer sends its `host` to the proxy as a name, and the proxy looks it up. With `resolve = 'client'`, snowcone looks it up and sends one address:
+
+- It picks the first address of the family the proxy was reached over: the family of `server`'s address, or of the address sent to the proxy layer before. When that is unknown, as over `server.path` or after a proxy that was sent a name, it picks the first address. SOCKS4 takes only IPv4 addresses. A link-local address with a scope, such as `fe80::1%en0`, is never picked: its interface is one of this host's, not the proxy's.
+- Only that address is tried. If the proxy can't reach it, the connection attempt fails, and the usual reconnect tries again. `/session` shows the address under `transport`, as `target=`.
+- The lookup doesn't go through the proxy, so the network you are on sees the name. Keep the default `'proxy'` for Tor and other proxies meant to hide where you connect.
+
+An IP address in `host` is sent as an address either way. A scoped IPv6 address such as `fe80::1%eth0` is sent as a name, since its scope names an interface on the proxy's host.
 
 #### `[networks.websocket]`
 
@@ -362,7 +390,7 @@ path = '/webirc'
 
 | Field | Meaning |
 |---|---|
-| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `server.host` and `server.port`, or the `host` and `port` of the last `socks5` or `http` layer. |
+| `host` | The `Host` header. Defaults to the host and port the WebSocket runs over: `server.host` and `server.port`, or the `host` and `port` of the last proxy layer. |
 | `path` | The path to request. Defaults to `/`. Must start with `/`. |
 | `origin` | The `Origin` header. Set it for a server that only accepts listed origins; by default none is sent. |
 | `subprotocols` | The IRCv3 subprotocols to offer, in order of preference: `binary.ircv3.net` and `text.ircv3.net`. Defaults to both, binary first. `[]` offers none; see below. |

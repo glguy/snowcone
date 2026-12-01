@@ -163,6 +163,7 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
     };
     field("type", info.type);
     field("endpoint", info.endpoint);
+    field("target", info.target);
     field("key", info.key);
     field("subprotocol", info.subprotocol);
 }
@@ -407,6 +408,38 @@ auto check_layer_port(lua_State* const L, lua_Integer const n) -> void
     luaL_error(L, "layer %d: 'port' must be an integer from 1 to 65535", static_cast<int>(n));
 }
 
+/// The Resolve a proxy layer's `resolve` names: nil for Proxy, "proxy" or
+/// "client"; nullopt for anything else
+auto to_resolve(lua_State* const L, int const idx) -> std::optional<Resolve>
+{
+    if (lua_type(L, idx) <= LUA_TNIL)
+    {
+        return Resolve::Proxy;
+    }
+    auto const str = to_string_view(L, idx);
+    if (str == "proxy"sv)
+    {
+        return Resolve::Proxy;
+    }
+    if (str == "client"sv)
+    {
+        return Resolve::Client;
+    }
+    return std::nullopt;
+}
+
+/// Raise a Lua error unless the value at the top of the stack is nil/absent,
+/// "proxy" or "client". Pops the value.
+auto check_layer_resolve(lua_State* const L, lua_Integer const n) -> void
+{
+    auto const resolve = to_resolve(L, -1);
+    lua_pop(L, 1);
+    if (not resolve)
+    {
+        luaL_error(L, "layer %d: 'resolve' must be \"proxy\" or \"client\"", static_cast<int>(n));
+    }
+}
+
 /// Raise a Lua error unless the value at the top of the stack is nil/absent
 /// or a non-empty string with no spaces or control characters, so it can't
 /// break out of the HTTP header or request line it is sent in. A `path` must
@@ -564,7 +597,7 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
                               "(a hostname, or \"\" to disable verification)", n);
             }
         }
-        else if (type == "socks5"sv || type == "http"sv)
+        else if (type == "socks4"sv || type == "socks5"sv || type == "http"sv)
         {
             raw_field(L, layer, "host");
             check_layer_string(L, i, "host", true, Bytes::CString);
@@ -572,17 +605,32 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
             raw_field(L, layer, "port");
             check_layer_port(L, i);
 
+            raw_field(L, layer, "resolve");
+            check_layer_resolve(L, i);
+
             raw_field(L, layer, "username");
-            // Credentials are sent with their lengths, so any bytes are fine
-            auto const username_given = check_layer_string(L, i, "username", false, Bytes::Any);
-
             raw_field(L, layer, "password");
-            auto const password_given = check_layer_string(L, i, "password", false, Bytes::Any);
-
-            // Either one alone would quietly connect without authenticating
-            if (username_given != password_given)
+            if (type == "socks4"sv)
             {
-                luaL_error(L, "layer %d: 'username' and 'password' must be given together", n);
+                // Ignoring them would quietly connect without authenticating
+                if (lua_type(L, -2) > LUA_TNIL || lua_type(L, -1) > LUA_TNIL)
+                {
+                    luaL_error(L, "layer %d: socks4 takes no 'username' or 'password'", n);
+                }
+                lua_pop(L, 2);
+            }
+            else
+            {
+                lua_insert(L, -2); // username on top
+                // Credentials are sent with their lengths, so any bytes are fine
+                auto const username_given = check_layer_string(L, i, "username", false, Bytes::Any);
+                auto const password_given = check_layer_string(L, i, "password", false, Bytes::Any);
+
+                // Either one alone would quietly connect without authenticating
+                if (username_given != password_given)
+                {
+                    luaL_error(L, "layer %d: 'username' and 'password' must be given together", n);
+                }
             }
 
             have_host = true;
@@ -624,25 +672,32 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  *
  * param:       string      IRC server hostname (socket path when port is 0)
  * param:       integer     IRC server port number, 0..65535; 0 means a local socket
- * param:       table       Array of layers; each has a `type` of "tls", "socks5", "http"
- *                          or "websocket"
+ * param:       table       Array of layers; each has a `type` of "tls", "socks4",
+ *                          "socks5", "http" or "websocket"
  * param:       function    Callback function for events on IRC session
  *
  * Layers are applied in order on top of the base connection:
  * - { type = "tls", client_cert = X509?, client_key = PKey?,
  *     verify = string?, sni = string?, alpn = {string}? }
+ * - { type = "socks4", host = string, port = integer, resolve = string? }
  * - { type = "socks5", host = string, port = integer, username = string?,
- *     password = string? }
+ *     password = string?, resolve = string? }
  * - { type = "http", host = string, port = integer, username = string?,
- *     password = string? }
+ *     password = string?, resolve = string? }
  * - { type = "websocket", host = string?, path = string?, origin = string?,
  *     subprotocols = {string}? }
  * A tls layer's `verify` is the name the certificate must match ("" disables
  * verification) and `sni` the server name sent. Either one, when given and
  * non-empty, is the default for the other; otherwise both default to the
- * host the layer runs over (the base host, or the host of the nearest socks5
- * or http layer before it). Over a local socket with no proxy in between,
- * `verify` is required.
+ * host the layer runs over (the base host, or the host of the nearest proxy
+ * layer before it). Over a local socket with no proxy in between, `verify`
+ * is required.
+ *
+ * A proxy layer's `resolve` says where its `host` is resolved: "proxy" (the
+ * default) sends the name, using SOCKS4a for socks4; "client" resolves it
+ * here and sends one address, of the family the proxy was reached over when
+ * that is known (IPv4 only for socks4). IP literals are sent as addresses
+ * either way. socks4 sends an empty user ID and takes no credentials.
  *
  * A websocket layer carries one IRC line per message, with the IRCv3
  * subprotocol binary.ircv3.net or text.ircv3.net, so it must be the last
@@ -662,8 +717,10 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  *   for the TCP or local connection and then each layer in turn. `text` is
  *   for the user. `info` has `layer`, 0 for the first and then the index in
  *   `layers`; `type`, "tcp", "local" or the layer's type; and
- *   - tcp, socks5: `endpoint`, the address connected to, or that the proxy
+ *   - tcp, socks4, socks5: `endpoint`, the address connected to, or that the proxy
  *     reported
+ *   - socks4, socks5, http: `target`, the address and port sent to the proxy,
+ *     only when `resolve` is "client" and `host` was a name resolved here
  *   - tls: `key`, the SHA-256 of the server's public key in lowercase hex
  *   - websocket: `subprotocol`, absent when the server chose none
  *   Closing the connection in a "done" callback keeps the next layer from
@@ -723,6 +780,44 @@ auto l_start_irc(lua_State* const L) -> int
     std::string hop_host = port == 0 ? "" : std::string{host};
     auto hop_port = static_cast<std::uint16_t>(port);
 
+    // Read the proxy layer table at index 5, already validated: host, port
+    // and resolve, and the credentials of a layer that takes them
+    auto const read_proxy_layer = [L, &hop_host, &hop_port](auto& layer) {
+        raw_field(L, 5, "host"); // 7
+        layer.host = *to_string_view(L, -1);
+        hop_host = layer.host;
+        lua_pop(L, 1);
+
+        raw_field(L, 5, "port"); // 7
+        layer.port = lua_tointeger(L, -1);
+        hop_port = layer.port;
+        lua_pop(L, 1);
+
+        raw_field(L, 5, "resolve"); // 7
+        layer.resolve = *to_resolve(L, -1);
+        lua_pop(L, 1);
+
+        if constexpr (requires { layer.auth; })
+        {
+            raw_field(L, 5, "username"); // 7
+            raw_field(L, 5, "password"); // 8
+            auto const username = to_string_view(L, -2);
+            auto const password = to_string_view(L, -1);
+            if (username && password)
+            {
+                layer.auth = proxy::UsernamePasswordCredential{
+                    .username = std::string{*username},
+                    .password = std::string{*password},
+                };
+            }
+            else
+            {
+                layer.auth = proxy::NoCredential{};
+            }
+            lua_pop(L, 2);
+        }
+    };
+
     for (lua_Integer i{0}; i < layers_n; ++i)
     {
         lua_rawgeti(L, 3, i + 1); // 5 - layer table
@@ -764,74 +859,22 @@ auto l_start_irc(lua_State* const L) -> int
 
             layers.emplace_back(std::move(layer));
         }
+        else if (layer_type == "socks4"sv)
+        {
+            Socks4Layer layer;
+            read_proxy_layer(layer);
+            layers.emplace_back(std::move(layer));
+        }
         else if (layer_type == "socks5"sv)
         {
-            SocksLayer layer;
-
-            raw_field(L, 5, "host"); // 7
-            layer.host = *to_string_view(L, 7);
-            hop_host = layer.host;
-            lua_pop(L, 1);
-
-            raw_field(L, 5, "port"); // 7
-            layer.port = lua_tointeger(L, 7);
-            hop_port = layer.port;
-            lua_pop(L, 1);
-
-            raw_field(L, 5, "username"); // 7
-            raw_field(L, 5, "password"); // 8
-            auto const username = to_string_view(L, 7);
-            auto const password = to_string_view(L, 8);
-
-            if (username && password)
-            {
-                layer.auth = proxy::UsernamePasswordCredential{
-                    .username = std::string{*username},
-                    .password = std::string{*password},
-                };
-            }
-            else
-            {
-                layer.auth = proxy::NoCredential{};
-            }
-
-            lua_pop(L, 2);
-
+            Socks5Layer layer;
+            read_proxy_layer(layer);
             layers.emplace_back(std::move(layer));
         }
         else if (layer_type == "http"sv)
         {
             HttpLayer layer;
-
-            raw_field(L, 5, "host"); // 7
-            layer.host = *to_string_view(L, 7);
-            hop_host = layer.host;
-            lua_pop(L, 1);
-
-            raw_field(L, 5, "port"); // 7
-            layer.port = lua_tointeger(L, 7);
-            hop_port = layer.port;
-            lua_pop(L, 1);
-
-            raw_field(L, 5, "username"); // 7
-            raw_field(L, 5, "password"); // 8
-            auto const username = to_string_view(L, 7);
-            auto const password = to_string_view(L, 8);
-
-            if (username && password)
-            {
-                layer.auth = proxy::UsernamePasswordCredential{
-                    .username = std::string{*username},
-                    .password = std::string{*password},
-                };
-            }
-            else
-            {
-                layer.auth = proxy::NoCredential{};
-            }
-
-            lua_pop(L, 2);
-
+            read_proxy_layer(layer);
             layers.emplace_back(std::move(layer));
         }
         else if (layer_type == "websocket"sv)

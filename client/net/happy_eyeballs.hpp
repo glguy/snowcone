@@ -41,6 +41,13 @@ public:
         return canceled_;
     }
 
+    /// Whether a cancellation other than none has been emitted
+    auto canceled() -> bool
+    {
+        std::lock_guard lock{mutex_};
+        return canceled_ != boost::asio::cancellation_type::none;
+    }
+
     /// Remove the registered handler, whichever operation registered it.
     auto clear() -> void
     {

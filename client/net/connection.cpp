@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 connection::connection(boost::asio::io_context& io_context)
@@ -182,6 +183,11 @@ struct ConnectContext
 
     /// Aborts the TCP connection attempts when the connection is closed
     happy_eyeballs::CancellationSource& close_cancellation;
+
+    /// The address family of the host the next layer talks to, when known:
+    /// the TCP peer, or the address the last proxy was asked to connect to.
+    /// Unknown over a local socket or after a proxy was sent a name.
+    std::optional<boost::asio::ip::tcp> hop_protocol{};
 };
 
 /// Reset the stream to TCP and connect to the host with happy eyeballs,
@@ -200,6 +206,7 @@ auto connect_layer(ConnectContext& ctx, IpLayer& layer) -> boost::asio::awaitabl
     boost::system::error_code ignored;
     socket.set_option(boost::asio::ip::tcp::no_delay{true}, ignored);
     set_buffer_size(socket, connection::irc_buffer_size);
+    ctx.hop_protocol = endpoint.protocol();
     co_return LayerInfo{.type = "tcp", .endpoint = endpoint_text(endpoint)};
 }
 
@@ -325,49 +332,233 @@ auto connect_layer(ConnectContext& ctx, TlsLayer& tls_layer) -> boost::asio::awa
     co_return LayerInfo{.type = "tls", .key = peer_fingerprint(tls.native_handle())};
 }
 
-/// IP literals are sent to the proxy as addresses rather than as domain names
-auto socks_host(std::string const& host) -> socks::Host
+using ResolveSignature = void(boost::system::error_code, boost::asio::ip::tcp::resolver::results_type);
+
+/// A lookup that completes once: with the resolver's answer, or with
+/// operation_aborted as soon as it is canceled. A resolver can't stop a
+/// getaddrinfo already under way, so a cancel doesn't wait for it.
+struct PendingLookup
 {
-    // A scope (fe80::1%eth0) names an interface on the proxy host. SOCKS5
-    // addresses can't carry one, so let the proxy resolve it as a name.
-    if (host.find('%') != std::string::npos)
+    explicit PendingLookup(boost::asio::any_io_executor const& executor)
+        : resolver{executor}
     {
-        return host;
     }
 
-    boost::system::error_code ec;
-    auto const address = boost::asio::ip::make_address(host, ec);
-    if (ec)
+    boost::asio::ip::tcp::resolver resolver;
+    boost::asio::any_completion_handler<ResolveSignature> handler;
+
+    /// Complete the lookup, unless it already has been. Runs on the
+    /// resolver's executor.
+    auto finish(boost::system::error_code const error, boost::asio::ip::tcp::resolver::results_type results) -> void
     {
-        return host;
+        if (handler)
+        {
+            auto completion = std::exchange(handler, nullptr);
+            std::move(completion)(error, std::move(results));
+        }
     }
-    return address;
+};
+
+/**
+ * @brief Resolve a proxy's target here and pick the one address to send
+ * (proxy_address::pick).
+ *
+ * Every family is asked for, whatever this host is configured for, since
+ * the proxy makes the connection. Closing the connection ends the lookup at
+ * once, even while getaddrinfo still runs.
+ *
+ * @param ipv4_only Consider only IPv4 addresses (SOCKS4)
+ * @throws boost::system::system_error for a failed lookup, operation_aborted
+ * for one ended by closing the connection, or NoIpv4Address
+ * @throws std::runtime_error when no address can be sent
+ */
+auto resolve_target(
+    ConnectContext& ctx,
+    std::string const& host,
+    std::uint16_t const port,
+    bool const ipv4_only
+) -> boost::asio::awaitable<boost::asio::ip::address>
+{
+    using boost::asio::ip::tcp;
+
+    auto const executor = co_await boost::asio::this_coro::executor;
+    auto const lookup = std::make_shared<PendingLookup>(executor);
+
+    // close() may run on any thread: post the cancel to the lookup's
+    // executor. Weak, so a cancel still queued keeps nothing alive. (Plain
+    // captures: GCC 11 miscompiles init-captures in coroutines.)
+    auto const weak = std::weak_ptr<PendingLookup>{lookup};
+    auto const canceled = ctx.close_cancellation.assign(
+        [weak, executor](boost::asio::cancellation_type) {
+            boost::asio::post(executor, [weak] {
+                if (auto const pending = weak.lock())
+                {
+                    pending->resolver.cancel();
+                    pending->finish(boost::asio::error::operation_aborted, {});
+                }
+            });
+        });
+    struct Clear
+    {
+        happy_eyeballs::CancellationSource& source;
+        ~Clear() { source.clear(); }
+    } const clear{ctx.close_cancellation};
+    if (canceled != boost::asio::cancellation_type::none)
+    {
+        throw boost::system::system_error{boost::asio::error::operation_aborted};
+    }
+
+    auto const service = std::to_string(port);
+    // lookup, host and service are captured by reference: the initiation
+    // runs synchronously inside co_await, while this frame is alive
+    auto const results = co_await boost::asio::async_initiate<decltype(boost::asio::use_awaitable), ResolveSignature>(
+        [&lookup, &host, &service](auto handler) {
+            lookup->handler = std::move(handler);
+            lookup->resolver.async_resolve(
+                host, service, tcp::resolver::numeric_service,
+                [lookup](boost::system::error_code const error, tcp::resolver::results_type results) {
+                    lookup->finish(error, std::move(results));
+                });
+        },
+        boost::asio::use_awaitable
+    );
+
+    // An answer that was already queued when the connection closed
+    if (ctx.close_cancellation.canceled())
+    {
+        throw boost::system::system_error{boost::asio::error::operation_aborted};
+    }
+
+    std::vector<boost::asio::ip::address> addresses;
+    for (auto const& entry : results)
+    {
+        addresses.push_back(entry.endpoint().address());
+    }
+    co_return proxy_address::pick(addresses, ctx.hop_protocol, ipv4_only);
+}
+
+/// What to send a proxy for its target host
+struct ProxyTarget
+{
+    socks::Host host;
+    /// Whether host is an address this client resolved the name to
+    bool resolved = false;
+
+    /// The resolved address and port, or empty when nothing was resolved
+    auto resolved_text(std::uint16_t const port) const -> std::string
+    {
+        if (not resolved)
+        {
+            return {};
+        }
+        return endpoint_text({std::get<boost::asio::ip::address>(host), port});
+    }
+};
+
+/**
+ * @brief The target to send a proxy for host.
+ *
+ * An IP literal is sent as an address. A scoped IPv6 literal (fe80::1%eth0)
+ * is sent as a name, since its scope names an interface on the proxy host
+ * and a SOCKS address can't carry one. Any other name is sent as is when
+ * the proxy resolves, or as the address resolve_target picks.
+ */
+auto proxy_target(
+    ConnectContext& ctx,
+    std::string const& host,
+    std::uint16_t const port,
+    Resolve const resolve,
+    bool const ipv4_only
+) -> boost::asio::awaitable<ProxyTarget>
+{
+    if (host.find('%') == std::string::npos)
+    {
+        boost::system::error_code ec;
+        auto const address = boost::asio::ip::make_address(host, ec);
+        if (not ec)
+        {
+            co_return ProxyTarget{.host = address};
+        }
+        if (Resolve::Client == resolve)
+        {
+            // Awaited on its own: GCC has mishandled co_await inside a braced
+            // initializer
+            auto const resolved = co_await resolve_target(ctx, host, port, ipv4_only);
+            co_return ProxyTarget{.host = resolved, .resolved = true};
+        }
+    }
+    co_return ProxyTarget{.host = host};
+}
+
+/// Record the family of the target a proxy now connects to, when it was
+/// sent an address
+auto set_hop(ConnectContext& ctx, socks::Host const& target) -> void
+{
+    if (auto const* const address = std::get_if<boost::asio::ip::address>(&target))
+    {
+        ctx.hop_protocol = address->is_v4() ? boost::asio::ip::tcp::v4() : boost::asio::ip::tcp::v6();
+    }
+    else
+    {
+        ctx.hop_protocol.reset();
+    }
+}
+
+/// Ask the SOCKS4 proxy at the end of the stream for a tunnel to the layer's
+/// host and port. Returns the bound address the proxy reported, and the
+/// address the host was resolved to here, if it was.
+auto connect_layer(ConnectContext& ctx, Socks4Layer& socks_layer) -> boost::asio::awaitable<LayerInfo>
+{
+    auto const target = co_await proxy_target(ctx, socks_layer.host, socks_layer.port, socks_layer.resolve, true);
+    auto const endpoint = co_await socks::async_connect4(
+        ctx.stream,
+        target.host, socks_layer.port,
+        boost::asio::use_awaitable
+    );
+    set_hop(ctx, target.host);
+    co_return LayerInfo{
+        .type = "socks4",
+        .endpoint = endpoint_text(endpoint),
+        .target = target.resolved_text(socks_layer.port),
+    };
 }
 
 /// Ask the SOCKS5 proxy at the end of the stream for a tunnel to the layer's
-/// host and port. Returns the bound address the proxy reported.
-auto connect_layer(ConnectContext& ctx, SocksLayer& socks_layer) -> boost::asio::awaitable<LayerInfo>
+/// host and port. Returns the bound address the proxy reported, and the
+/// address the host was resolved to here, if it was.
+auto connect_layer(ConnectContext& ctx, Socks5Layer& socks_layer) -> boost::asio::awaitable<LayerInfo>
 {
+    auto const target = co_await proxy_target(ctx, socks_layer.host, socks_layer.port, socks_layer.resolve, false);
     auto const endpoint = co_await socks::async_connect(
         ctx.stream,
-        socks_host(socks_layer.host), socks_layer.port,
+        target.host, socks_layer.port,
         std::move(socks_layer.auth),
         boost::asio::use_awaitable
     );
-    co_return LayerInfo{.type = "socks5", .endpoint = endpoint_text(endpoint)};
+    set_hop(ctx, target.host);
+    co_return LayerInfo{
+        .type = "socks5",
+        .endpoint = endpoint_text(endpoint),
+        .target = target.resolved_text(socks_layer.port),
+    };
 }
 
 /// Ask the HTTP proxy at the end of the stream for a tunnel to the layer's
-/// host and port with CONNECT
+/// host and port with CONNECT. Returns the address the host was resolved
+/// to here, if it was.
 auto connect_layer(ConnectContext& ctx, HttpLayer& http_layer) -> boost::asio::awaitable<LayerInfo>
 {
+    auto const target = co_await proxy_target(ctx, http_layer.host, http_layer.port, http_layer.resolve, false);
+    auto const* const address = std::get_if<boost::asio::ip::address>(&target.host);
     co_await httpconnect::async_connect(
         ctx.stream,
-        http_layer.host, http_layer.port,
+        address ? address->to_string() : std::get<std::string>(target.host),
+        http_layer.port,
         std::move(http_layer.auth),
         boost::asio::use_awaitable
     );
-    co_return LayerInfo{.type = "http"};
+    set_hop(ctx, target.host);
+    co_return LayerInfo{.type = "http", .target = target.resolved_text(http_layer.port)};
 }
 
 /// Upgrade the stream to a WebSocket and handshake, offering the layer's
@@ -481,9 +672,14 @@ auto describe_layer(TlsLayer const& layer) -> std::string
     return name.empty() ? "TLS" : "TLS with " + name;
 }
 
-auto describe_layer(SocksLayer const& layer) -> std::string
+auto describe_layer(Socks4Layer const& layer) -> std::string
 {
-    return "SOCKS proxy to " + host_port(layer.host, layer.port);
+    return "SOCKS4 proxy to " + host_port(layer.host, layer.port);
+}
+
+auto describe_layer(Socks5Layer const& layer) -> std::string
+{
+    return "SOCKS5 proxy to " + host_port(layer.host, layer.port);
 }
 
 auto describe_layer(HttpLayer const& layer) -> std::string
@@ -512,9 +708,14 @@ auto describe_established(LayerInfo const&, TlsLayer const& layer) -> std::strin
     return describe_layer(layer) + " established";
 }
 
-auto describe_established(LayerInfo const&, SocksLayer const& layer) -> std::string
+auto describe_established(LayerInfo const&, Socks4Layer const& layer) -> std::string
 {
-    return "SOCKS proxy connected to " + host_port(layer.host, layer.port);
+    return "SOCKS4 proxy connected to " + host_port(layer.host, layer.port);
+}
+
+auto describe_established(LayerInfo const&, Socks5Layer const& layer) -> std::string
+{
+    return "SOCKS5 proxy connected to " + host_port(layer.host, layer.port);
 }
 
 auto describe_established(LayerInfo const&, HttpLayer const& layer) -> std::string
@@ -528,6 +729,45 @@ auto describe_established(LayerInfo const&, WebSocketLayer const& layer) -> std:
 }
 
 } // namespace
+
+auto proxy_address::pick(
+    std::span<boost::asio::ip::address const> const addresses,
+    std::optional<boost::asio::ip::tcp> const hop,
+    bool const ipv4_only
+) -> boost::asio::ip::address
+{
+    std::optional<boost::asio::ip::address> fallback;
+    for (auto const& address : addresses)
+    {
+        if (address.is_v6() && address.to_v6().scope_id() != 0)
+        {
+            continue;
+        }
+        if (ipv4_only && not address.is_v4())
+        {
+            continue;
+        }
+        auto const family = address.is_v4() ? boost::asio::ip::tcp::v4() : boost::asio::ip::tcp::v6();
+        if (not hop || family == *hop)
+        {
+            return address;
+        }
+        if (not fallback)
+        {
+            fallback = address;
+        }
+    }
+
+    if (fallback)
+    {
+        return *fallback;
+    }
+    if (ipv4_only)
+    {
+        throw boost::system::system_error{socks::make_error_code(socks::SocksErrc::NoIpv4Address)};
+    }
+    throw std::runtime_error{"no address the proxy can use"};
+}
 
 auto tls_names::verification(std::string const& host) -> std::string
 {

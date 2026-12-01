@@ -417,6 +417,40 @@ T.case('the websocket reaches the transport after the layers', function()
         'fields passed, last')
 end)
 
+T.case('proxy layers reach the transport with where to resolve', function()
+    local fake = boot {network('test', {layers = {
+        {type = 'socks4', host = 'a', port = 1, resolve = 'client'},
+        {type = 'socks5', host = 'b', port = 2},
+        {type = 'http', host = 'c', port = 3, resolve = 'proxy'},
+    }})}
+    T.eq(fake.last().layers, {
+        {type = 'socks4', host = 'a', port = 1, resolve = 'client'},
+        {type = 'socks5', host = 'b', port = 2},
+        {type = 'http', host = 'c', port = 3, resolve = 'proxy'},
+    }, 'socks4 without credentials, and resolve passed as given')
+end)
+
+T.case('a socks4 layer is described in the transport', function()
+    local fake = boot {network('test', {layers = {{type = 'socks4', host = 'p', port = 1080}}})}
+    local c = fake.last()
+    c:progress('done', 'TCP', {layer = 0, type = 'tcp', endpoint = '192.0.2.7:1080'})
+    c:progress('done', 'SOCKS4', {layer = 1, type = 'socks4', endpoint = '192.0.2.1:4321'})
+    c:con()
+    T.eq(rec().transport, 'tcp=192.0.2.7:1080 socks4=192.0.2.1:4321', 'described')
+end)
+
+T.case('a target resolved here follows its proxy in the transport', function()
+    local fake = boot {network('test', {layers = {{type = 'socks5', host = 'irc', port = 6697, resolve = 'client'},
+        {type = 'http', host = 'irc2', port = 6697, resolve = 'client'}}})}
+    local c = fake.last()
+    c:progress('done', 'TCP', {layer = 0, type = 'tcp', endpoint = '192.0.2.9:1080'})
+    c:progress('done', 'SOCKS5', {layer = 1, type = 'socks5', endpoint = '0.0.0.0:0', target = '192.0.2.7:6697'})
+    c:progress('done', 'HTTP', {layer = 2, type = 'http', target = '[2001:db8::7]:6697'})
+    c:con()
+    T.eq(rec().transport,
+        'tcp=192.0.2.9:1080 socks5=0.0.0.0:0 target=192.0.2.7:6697 http target=[2001:db8::7]:6697', 'described')
+end)
+
 T.case('lines from one read draw once', function()
     local fake = boot({network('test')}, {
         modules = {'hub.test.screen'},

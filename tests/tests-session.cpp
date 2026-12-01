@@ -501,8 +501,39 @@ end)
 )lua",
         [](Sock sock, auto) { read_then_refuse_socks(sock); },
         "start:connecting to 127.0.0.1:PORT,done:TCP connected to 127.0.0.1:PORT,"
-        "start:SOCKS proxy to irc.example:6667,"
-        "END:SOCKS proxy to irc.example:6667: server rejected authentication methods",
+        "start:SOCKS5 proxy to irc.example:6667,"
+        "END:SOCKS5 proxy to irc.example:6667: server rejected authentication methods",
+        any,
+    });
+
+    // The proxy grants only a request for an IPv4 address, so a name it
+    // was sent would fail; the target the client resolved reaches Lua
+    ok &= run({
+        "resolve = 'client' sends the proxy an address and reports it",
+        R"lua(
+conn = connect_raw('127.0.0.1', port,
+  {{type = 'socks5', host = 'localhost', port = 6667, resolve = 'client'}},
+  function(ev, a, b, info)
+    if ev == 'PROGRESS' then
+      if a == 'done' and info.type == 'socks5' then log('target:' .. tostring(info.target)) end
+    else log(ev) end
+  end)
+)lua",
+        [](Sock sock, auto) {
+            auto hello = std::make_shared<std::array<char, 3>>();
+            asio::async_read(*sock, asio::buffer(*hello), [sock, hello](boost::system::error_code, std::size_t) {
+                write_then(sock, std::string{"\x05\x00", 2}, [sock] {
+                    auto request = std::make_shared<std::array<unsigned char, 10>>();
+                    asio::async_read(*sock, asio::buffer(*request), [sock, request](boost::system::error_code, std::size_t) {
+                        auto const granted = (*request)[3] == 1; // ATYP: IPv4 address
+                        auto const reply = std::string{granted ? "\x05\x00" : "\x05\x01", 2}
+                            + std::string{"\x00\x01\x00\x00\x00\x00\x00\x00", 8};
+                        write_then(sock, reply, [sock] { sock->close(); });
+                    });
+                });
+            });
+        },
+        "target:127.0.0.1:6667,CON,END",
         any,
     });
 
@@ -666,6 +697,17 @@ end)
     ok &= check_accepted(args("{ {type = 'tls', verify = 'irc.example'} }", "0").c_str());
     ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
     ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, username = 'u', password = 'p'} }").c_str());
+    // SOCKS4 has no credentials, so they are refused rather than ignored
+    ok &= check_accepted(args("{ {type = 'socks4', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
+    ok &= check_arguments(args("{ {type = 'socks4', host = 'h', port = 1, username = 'u'} }").c_str(), "socks4 takes no 'username' or 'password'");
+    ok &= check_arguments(args("{ {type = 'socks4', host = 'h', port = 1, password = 'p'} }").c_str(), "socks4 takes no 'username' or 'password'");
+    ok &= check_arguments(args("{ {type = 'socks4', port = 1} }").c_str(), "'host' must be a string");
+    // Where a proxy's target is resolved
+    ok &= check_accepted(args("{ {type = 'socks4', host = 'h', port = 1, resolve = 'client'} }").c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, resolve = 'proxy'} }").c_str());
+    ok &= check_accepted(args("{ {type = 'http', host = 'h', port = 1, resolve = 'client'} }").c_str());
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 1, resolve = 'local'} }").c_str(), "'resolve' must be \"proxy\" or \"client\"");
+    ok &= check_arguments(args("{ {type = 'http', host = 'h', port = 1, resolve = true} }").c_str(), "'resolve' must be \"proxy\" or \"client\"");
     // WebSocket fields go into the HTTP request, so they can't break out of it
     ok &= check_accepted(args("{ {type = 'tls'}, {type = 'websocket'} }").c_str());
     ok &= check_accepted(args("{ {type = 'websocket', host = 'h:80', path = '/irc?x=1', origin = 'https://h'} }").c_str());

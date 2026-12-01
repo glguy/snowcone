@@ -45,6 +45,18 @@ std::string SocksErrCategory::message(int ev) const
         return "username too long";
     case SocksErrc::PasswordTooLong:
         return "password too long";
+    case SocksErrc::RequestRejected:
+        return "request rejected or failed";
+    case SocksErrc::IdentdUnreachable:
+        return "request rejected: the proxy could not reach identd on the client";
+    case SocksErrc::IdentdMismatch:
+        return "request rejected: identd reported a different user";
+    case SocksErrc::Ipv6NotSupported:
+        return "SOCKS4 cannot connect to an IPv6 address";
+    case SocksErrc::DomainContainsNul:
+        return "domain name contains a NUL byte";
+    case SocksErrc::NoIpv4Address:
+        return "no IPv4 address for SOCKS4";
     default:
         return "(unrecognized error)";
     }

@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,11 +59,31 @@ struct TlsLayer {
     std::vector<std::string> alpn;
 };
 
+/// Where a proxy layer's target hostname is resolved. IP literals are sent
+/// as addresses either way, and a scoped IPv6 literal (fe80::1%eth0) as a
+/// name, since its scope means something only on the proxy host.
+enum class Resolve {
+    /// Send the name for the proxy to resolve
+    Proxy,
+    /// Resolve the name here and send one address, preferring the family of
+    /// the address the proxy itself was reached at, when that is known
+    Client,
+};
+
+/// A SOCKS4 proxy tunnel to host:port, set up over the stream so far. A name
+/// sent to the proxy uses SOCKS4a.
+struct Socks4Layer {
+    std::string host;
+    std::uint16_t port;
+    Resolve resolve = Resolve::Proxy;
+};
+
 /// A SOCKS5 proxy tunnel to host:port, set up over the stream so far
-struct SocksLayer {
+struct Socks5Layer {
     std::string host;
     std::uint16_t port;
     proxy::Auth auth;
+    Resolve resolve = Resolve::Proxy;
 };
 
 /// An HTTP CONNECT proxy tunnel to host:port, set up over the stream so far
@@ -70,6 +91,7 @@ struct HttpLayer {
     std::string host;
     std::uint16_t port;
     proxy::Auth auth;
+    Resolve resolve = Resolve::Proxy;
 };
 
 struct WebSocketLayer {
@@ -95,7 +117,7 @@ struct LocalLayer {
     std::string path;
 };
 
-using AnyLayer = std::variant<TlsLayer, SocksLayer, HttpLayer, WebSocketLayer>;
+using AnyLayer = std::variant<TlsLayer, Socks4Layer, Socks5Layer, HttpLayer, WebSocketLayer>;
 
 struct Settings
 {
@@ -130,15 +152,42 @@ namespace tls_names {
     ) -> Names;
 }
 
+namespace proxy_address {
+    /**
+     * @brief The one address to send a proxy for a name resolved here.
+     *
+     * Scoped IPv6 addresses (fe80::1%en0) are skipped: their scope names an
+     * interface on this host, which means nothing on the proxy's. With
+     * ipv4_only (SOCKS4), so are IPv6 addresses. Of the rest, the first of
+     * the hop's family is picked, or else the first: a proxy reached over
+     * IPv6 is the more likely to reach IPv6 targets.
+     *
+     * @param addresses the resolver's answer, in its order
+     * @param hop the family the proxy was reached over, when known
+     * @throws boost::system::system_error NoIpv4Address when ipv4_only finds
+     * no IPv4 address
+     * @throws std::runtime_error when no address is left
+     */
+    auto pick(
+        std::span<boost::asio::ip::address const> addresses,
+        std::optional<boost::asio::ip::tcp> hop,
+        bool ipv4_only
+    ) -> boost::asio::ip::address;
+}
+
 /// What establishing a layer found out
 struct LayerInfo
 {
     /// 0 for the base, then the layers from 1
     std::size_t layer = 0;
-    /// tcp, local, tls, socks5, http or websocket
+    /// tcp, local, tls, socks4, socks5, http or websocket
     std::string_view type{};
-    /// tcp: the address connected to; socks5: the address the proxy reported
+    /// tcp: the address connected to; socks4, socks5: the address the proxy
+    /// reported
     std::string endpoint{};
+    /// socks4, socks5, http: the address and port sent to the proxy, when
+    /// the host's name was resolved here (Resolve::Client); else empty
+    std::string target{};
     /// tls: SHA-256 of the server's public key, in lowercase hex
     std::string key{};
     /// websocket: the subprotocol chosen, empty for none

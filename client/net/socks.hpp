@@ -18,8 +18,8 @@ using proxy::Auth;
 using proxy::NoCredential;
 using proxy::UsernamePasswordCredential;
 
-/// Errors of a SOCKS5 connect: the server's reply codes and the client's
-/// own protocol checks (SocksErrc)
+/// Errors of a SOCKS4 or SOCKS5 connect: the server's reply codes and the
+/// client's own protocol checks (SocksErrc)
 struct SocksErrCategory : boost::system::error_category
 {
     /// "socks"
@@ -33,7 +33,7 @@ extern SocksErrCategory const theSocksErrCategory;
 
 enum class SocksErrc : int
 {
-    // Errors from the server
+    // Errors from a SOCKS5 server
     Succeeded = 0,
     GeneralFailure = 1,
     NotAllowed = 2,
@@ -43,6 +43,10 @@ enum class SocksErrc : int
     TtlExpired = 6,
     CommandNotSupported = 7,
     AddressNotSupported = 8,
+    // Errors from a SOCKS4 server, its reply codes other than 90 (granted)
+    RequestRejected = 91,
+    IdentdUnreachable = 92,
+    IdentdMismatch = 93,
     // Errors from the client
     WrongVersion = 256,
     NoAcceptableMethods,
@@ -51,13 +55,27 @@ enum class SocksErrc : int
     DomainTooLong,
     UsernameTooLong,
     PasswordTooLong,
+    Ipv6NotSupported,
+    DomainContainsNul,
+    NoIpv4Address,
 };
 
 /// The error_code for a SocksErrc, in theSocksErrCategory
 auto make_error_code(SocksErrc) -> boost::system::error_code;
 
-/// Either a hostname or an address. Hostnames are resolved locally on the proxy server
+/// Either a hostname or an address. Hostnames are resolved by the proxy
+/// server
 using Host = std::variant<std::string, boost::asio::ip::address>;
+
+/// The protocol version spoken to the proxy
+enum class Version
+{
+    /// SOCKS4, with the SOCKS4a extension for hostnames; IPv4 only, and no
+    /// authentication
+    Socks4 = 4,
+    /// SOCKS5 (RFC 1928), with RFC 1929 username/password authentication
+    Socks5 = 5,
+};
 
 namespace detail {
     template <typename T>
@@ -76,6 +94,11 @@ namespace detail {
 
     uint8_t const socks_version_tag = 5;
     uint8_t const auth_version_tag = 1;
+
+    /// SOCKS4 replies carry version 0; some servers send 4 instead
+    uint8_t const socks4_reply_version = 0;
+    /// The SOCKS4 reply code for a granted request
+    uint8_t const socks4_granted = 90;
 
     enum class AuthMethod
     {
@@ -104,6 +127,9 @@ namespace detail {
     {
         /// @brief Socket to SOCKS server
         AsyncStream& socket_;
+
+        /// @brief Protocol version spoken to the server
+        Version const version_;
 
         /// @brief Target hostname
         Host const host_;
@@ -140,6 +166,10 @@ namespace detail {
         struct FinishIpv6
         {
             static const std::size_t READ = 18; // ipv6 + port = 18 bytes
+        };
+        struct Reply4Recvd
+        {
+            static const std::size_t READ = 8; // version, reply, port, ipv4
         };
 
         /// @brief State when the application needs to receive some bytes
@@ -269,10 +299,23 @@ namespace detail {
             );
         }
 
-        /// Check the lengths that must fit in a byte, then send hello
-        /// offering the one authentication method the credentials call for
+        /// Begin the version's exchange
         template <typename Self>
         auto step(Self& self, Start) -> void
+        {
+            switch (version_)
+            {
+            case Version::Socks4:
+                return start_socks4(self);
+            case Version::Socks5:
+                return start_socks5(self);
+            }
+        }
+
+        /// SOCKS5: check the lengths that must fit in a byte, then send hello
+        /// offering the one authentication method the credentials call for
+        template <typename Self>
+        auto start_socks5(Self& self) -> void
         {
             if (auto const* const host = std::get_if<std::string>(&host_))
             {
@@ -416,10 +459,14 @@ namespace detail {
             {
                 return failure(self, SocksErrc::WrongVersion);
             }
-            auto const reply = static_cast<SocksErrc>(buffer_[1]);
-            if (SocksErrc::Succeeded != reply)
+            // RFC 1928 assigns 1 to 8; anything else is reported as a general
+            // failure, rather than as a SOCKS4 code that shares its value
+            auto const reply = buffer_[1];
+            if (static_cast<uint8_t>(SocksErrc::Succeeded) != reply)
             {
-                return failure(self, reply);
+                return failure(self, reply <= static_cast<uint8_t>(SocksErrc::AddressNotSupported)
+                    ? static_cast<SocksErrc>(reply)
+                    : SocksErrc::GeneralFailure);
             }
 
             if (0 != buffer_[2]) {
@@ -457,6 +504,101 @@ namespace detail {
             std::memcpy(bytes.data(), &buffer_[0], 16);
             std::memcpy(port.data(), &buffer_[16], 2);
             self.complete({}, {boost::asio::ip::address_v6{bytes}, port});
+        }
+
+        /// @brief SOCKS4: send the CONNECT request, with an empty user ID. A
+        /// hostname is sent as SOCKS4a: the invalid address 0.0.0.1, then
+        /// the name after the user ID. An IPv4-mapped IPv6 address is sent
+        /// as the IPv4 address it holds.
+        template <typename Self>
+        auto start_socks4(Self& self) -> void
+        {
+            // +----+----+---------+---------+-----------+------------------+
+            // | VN | CD | DSTPORT |  DSTIP  | USERID\0  | (4a) HOSTNAME\0  |
+            // +----+----+---------+---------+-----------+------------------+
+            // | 1  | 1  |    2    |    4    | variable  |     variable     |
+            // +----+----+---------+---------+-----------+------------------+
+
+            auto const* const hostname = std::get_if<std::string>(&host_);
+            if (hostname && hostname->find('\0') != std::string::npos)
+            {
+                return failure(self, SocksErrc::DomainContainsNul);
+            }
+
+            buffer_ = {
+                static_cast<uint8_t>(Version::Socks4),
+                static_cast<uint8_t>(Command::Connect),
+            };
+            push_port();
+
+            if (hostname)
+            {
+                buffer_.insert(buffer_.end(), {0, 0, 0, 1});
+            }
+            else
+            {
+                auto const& address = std::get<boost::asio::ip::address>(host_);
+                boost::asio::ip::address_v4 v4;
+                if (address.is_v4())
+                {
+                    v4 = address.to_v4();
+                }
+                else if (address.to_v6().is_v4_mapped())
+                {
+                    v4 = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+                }
+                else
+                {
+                    return failure(self, SocksErrc::Ipv6NotSupported);
+                }
+                auto const bytes = v4.to_bytes();
+                buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
+            }
+
+            buffer_.push_back(0); // empty user ID
+
+            if (hostname)
+            {
+                buffer_.insert(buffer_.end(), hostname->begin(), hostname->end());
+                buffer_.push_back(0);
+            }
+
+            transact<Reply4Recvd>(self);
+        }
+
+        /// Check the SOCKS4 reply and return the address it carries
+        template <typename Self>
+        auto step(Self& self, Reply4Recvd) -> void
+        {
+            // +----+----+---------+---------+
+            // | VN | CD | DSTPORT |  DSTIP  |
+            // +----+----+---------+---------+
+            // | 1  | 1  |    2    |    4    |
+            // +----+----+---------+---------+
+
+            if (socks4_reply_version != buffer_[0] && static_cast<uint8_t>(Version::Socks4) != buffer_[0])
+            {
+                return failure(self, SocksErrc::WrongVersion);
+            }
+
+            switch (auto const reply = buffer_[1])
+            {
+            case socks4_granted:
+                break;
+            case static_cast<uint8_t>(SocksErrc::RequestRejected):
+            case static_cast<uint8_t>(SocksErrc::IdentdUnreachable):
+            case static_cast<uint8_t>(SocksErrc::IdentdMismatch):
+                return failure(self, static_cast<SocksErrc>(reply));
+            default:
+                // Not passed through: a code such as 0 would read as success
+                return failure(self, SocksErrc::RequestRejected);
+            }
+
+            boost::endian::big_uint16_t port;
+            boost::asio::ip::address_v4::bytes_type bytes;
+            std::memcpy(port.data(), &buffer_[2], 2);
+            std::memcpy(bytes.data(), &buffer_[4], 4);
+            self.complete({}, {boost::asio::ip::address_v4{bytes}, port});
         }
 
         /// The method the credentials call for: none, or username/password
@@ -498,7 +640,33 @@ auto async_connect(
     CompletionToken&& token
 )
 {
-    return boost::asio::async_compose<CompletionToken, Signature>(detail::SocksImplementation<AsyncStream>{socket, host, port, auth, {}}, token, socket);
+    return boost::asio::async_compose<CompletionToken, Signature>(
+        detail::SocksImplementation<AsyncStream>{socket, Version::Socks5, host, port, auth, {}}, token, socket);
+}
+
+/// @brief Asynchronous SOCKS4 connection request, SOCKS4a for a hostname,
+/// with an empty user ID
+/// @tparam AsyncStream Type of socket
+/// @tparam CompletionToken Token accepting: error_code, and the tcp::endpoint
+/// the proxy reported (often 0.0.0.0:0)
+/// @param socket Established connection to SOCKS4 server
+/// @param host Connection target host; an IPv6 address fails with
+/// Ipv6NotSupported, and a hostname holding a NUL with DomainContainsNul
+/// @param port Connection target port
+/// @param token Completion token
+/// @return Behavior determined by completion token type
+template <
+    typename AsyncStream,
+    boost::asio::completion_token_for<Signature> CompletionToken>
+auto async_connect4(
+    AsyncStream& socket,
+    Host const host,
+    uint16_t const port,
+    CompletionToken&& token
+)
+{
+    return boost::asio::async_compose<CompletionToken, Signature>(
+        detail::SocksImplementation<AsyncStream>{socket, Version::Socks4, host, port, NoCredential{}, {}}, token, socket);
 }
 
 } // namespace socks

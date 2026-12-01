@@ -131,16 +131,30 @@ local registration_schema <const> = table_({
     password     = password(line_string, 'The server password, sent with PASS before registration.'),
 }, 'What is sent before registering: a server password, and changes to the capabilities requested.')
 
-local layer_type_doc <const> = "Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`."
+local layer_type_doc <const> =
+    "Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`."
 local proxy_host_schema <const> = {type = 'string', pattern = '.', expected = 'a host name', required = true,
                                    doc = 'The host to reach through the proxy: a hostname or address.'}
 local proxy_port_schema <const> = required_port 'The port to reach through the proxy.'
 local proxy_username_doc <const> = 'The username to authenticate with.'
 local proxy_password_doc <const> = 'A secret: the password to authenticate with.'
+local proxy_resolve_schema <const> = {
+    type = 'string', values = {proxy = true, client = true}, default = 'proxy',
+    doc = "Where `host`'s name is resolved: `'proxy'` sends the name, `'client'` sends an address resolved here.",
+}
 
 -- RFC 1929: a username and password of 1 to 255 bytes; the native layer
 -- refuses longer ones, and a resolved secret is checked when connecting
 local non_empty <const> = {type = 'string', pattern = '.', expected = 'a non-empty string'}
+
+-- SOCKS4 sends an empty user ID and has no password
+local socks4_layer <const> = table_ {
+    type    = {type = 'string', pattern = '^socks4$', required = true, doc = layer_type_doc},
+    host    = proxy_host_schema,
+    port    = proxy_port_schema,
+    resolve = proxy_resolve_schema,
+}
+socks4_layer.label = 'socks4'
 
 local socks5_layer <const> = table_ {
     type     = {type = 'string', pattern = '^socks5$', required = true, doc = layer_type_doc},
@@ -148,6 +162,7 @@ local socks5_layer <const> = table_ {
     port     = proxy_port_schema,
     username = with(non_empty, {doc = proxy_username_doc}),
     password = password(non_empty, proxy_password_doc),
+    resolve  = proxy_resolve_schema,
 }
 socks5_layer.label = 'socks5'
 
@@ -158,6 +173,7 @@ local http_layer <const> = table_ {
     port     = proxy_port_schema,
     username = {type = 'string', pattern = '^[^:]*$', expected = 'no colon', doc = proxy_username_doc},
     password = password({type = 'string'}, proxy_password_doc),
+    resolve  = proxy_resolve_schema,
 }
 http_layer.label = 'http'
 
@@ -176,7 +192,7 @@ local tls_layer <const> = table_ {
 }
 tls_layer.label = 'tls'
 
-local layers_schema <const> = array({oneOf = {socks5_layer, http_layer, tls_layer}},
+local layers_schema <const> = array({oneOf = {socks4_layer, socks5_layer, http_layer, tls_layer}},
     'Layers wrap the socket in order.')
 
 -- IRC over a WebSocket, on top of every layer. Sent in the HTTP request

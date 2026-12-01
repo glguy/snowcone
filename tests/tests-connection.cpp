@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -178,7 +179,7 @@ auto connect_through_socks5_proxy(
             .port = acceptor.local_endpoint().port(),
         },
     };
-    settings.layers.emplace_back(SocksLayer{
+    settings.layers.emplace_back(Socks5Layer{
         .host = std::move(target),
         .port = 6667,
         .auth = proxy::NoCredential{},
@@ -452,6 +453,472 @@ TEST(Connection, Socks5SendsScopedIpv6LiteralAsDomainName)
     EXPECT_EQ(socks5_request_for("fe80::1%eth0"), expected);
 }
 
+// A SOCKS4 proxy that records the request (through the user ID, and the
+// SOCKS4a hostname when there is one) and replies with reply_code. When
+// that grants the request, it tunnels one PING/PONG exchange.
+auto socks4_proxy_server(tcp::acceptor& acceptor, std::uint8_t const reply_code = 90, std::uint8_t const version = 0)
+    -> asio::awaitable<std::vector<std::uint8_t>>
+{
+    tcp::socket socket{co_await asio::this_coro::executor};
+    co_await acceptor.async_accept(socket, asio::use_awaitable);
+
+    std::vector<std::uint8_t> request(8);
+    co_await asio::async_read(socket, asio::buffer(request), asio::use_awaitable);
+
+    // The user ID, then for 0.0.0.x (x nonzero) the hostname, each ending in NUL
+    auto const socks4a = request[4] == 0 && request[5] == 0 && request[6] == 0 && request[7] != 0;
+    for (auto strings = socks4a ? 2 : 1; strings > 0;)
+    {
+        std::uint8_t byte;
+        co_await asio::async_read(socket, asio::buffer(&byte, 1), asio::use_awaitable);
+        request.push_back(byte);
+        if (byte == 0)
+        {
+            --strings;
+        }
+    }
+
+    // Bound to 192.0.2.1:4321
+    std::array<std::uint8_t, 8> const reply{version, reply_code, 0x10, 0xe1, 192, 0, 2, 1};
+    co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
+
+    if (reply_code == 90 && (version == 0 || version == 4))
+    {
+        std::array<char, 4> payload{};
+        co_await asio::async_read(socket, asio::buffer(payload), asio::use_awaitable);
+        std::string const pong = "PONG";
+        co_await asio::async_write(socket, asio::buffer(pong), asio::use_awaitable);
+    }
+    co_return request;
+}
+
+// Run the proxy server and connect through settings to it, exchanging PING
+// for PONG. Returns what the server recorded.
+template <typename Request>
+auto proxy_exchange(
+    asio::io_context& io,
+    asio::awaitable<Request> server,
+    Settings settings,
+    connection::Progress progress = {}
+) -> Request
+{
+    auto conn = connection::create(io);
+    auto server_result = asio::co_spawn(io, std::move(server), asio::use_future);
+    auto client_result = asio::co_spawn(io, [&]() -> asio::awaitable<std::string> {
+        co_await conn->connect(std::move(settings), std::move(progress));
+        conn->write("PING");
+        std::string response(4, '\0');
+        co_await asio::async_read(conn->get_stream(), asio::buffer(response), asio::use_awaitable);
+        co_return response;
+    }, asio::use_future);
+    io.run();
+
+    EXPECT_EQ(client_result.get(), "PONG");
+    return server_result.get();
+}
+
+// Collects the target of each layer established
+auto collect_targets(std::vector<std::string>& targets) -> connection::Progress
+{
+    return [&targets](std::string const&, LayerInfo const* const info) {
+        if (info)
+        {
+            targets.push_back(info->target);
+        }
+    };
+}
+
+// Connect through settings, which must fail, and return the error's code
+// and text
+auto connect_failure(asio::io_context& io, Settings settings) -> std::pair<boost::system::error_code, std::string>
+{
+    auto conn = connection::create(io);
+    auto result = asio::co_spawn(io, conn->connect(std::move(settings)), asio::use_future);
+    io.run();
+    try
+    {
+        result.get();
+    }
+    catch (boost::system::system_error const& error)
+    {
+        return {error.code(), error.what()};
+    }
+    ADD_FAILURE() << "connect should fail";
+    return {};
+}
+
+auto socks4_request_for(std::string target, Resolve const resolve = Resolve::Proxy) -> std::vector<std::uint8_t>
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = std::move(target), .port = 6667, .resolve = resolve});
+    return proxy_exchange(io, socks4_proxy_server(acceptor), std::move(settings));
+}
+
+TEST(Connection, Socks4SendsIpv4LiteralAsAddress)
+{
+    std::vector<std::uint8_t> const expected{4, 1, 0x1a, 0x0b, 192, 0, 2, 7, 0};
+    EXPECT_EQ(socks4_request_for("192.0.2.7"), expected);
+}
+
+TEST(Connection, Socks4SendsHostnameWithSocks4a)
+{
+    std::vector<std::uint8_t> const expected{
+        4, 1, 0x1a, 0x0b, 0, 0, 0, 1, 0, 'i', 'r', 'c', '.', 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0,
+    };
+    EXPECT_EQ(socks4_request_for("irc.example"), expected);
+}
+
+TEST(Connection, Socks4ClientResolvesToIpv4)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = "localhost", .port = 6667, .resolve = Resolve::Client});
+
+    std::vector<std::string> targets;
+    std::vector<std::uint8_t> const expected{4, 1, 0x1a, 0x0b, 127, 0, 0, 1, 0};
+    EXPECT_EQ(proxy_exchange(io, socks4_proxy_server(acceptor), std::move(settings), collect_targets(targets)), expected);
+    EXPECT_EQ(targets, (std::vector<std::string>{"", "127.0.0.1:6667"}));
+}
+
+TEST(Connection, Socks4RefusesIpv6Literal)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = "2001:db8::1", .port = 6667});
+
+    tcp::socket socket{io};
+    acceptor.async_accept(socket, [](boost::system::error_code) {});
+    auto const [code, text] = connect_failure(io, std::move(settings));
+    EXPECT_EQ(code, socks::make_error_code(socks::SocksErrc::Ipv6NotSupported));
+    EXPECT_EQ(text, "SOCKS4 proxy to [2001:db8::1]:6667: SOCKS4 cannot connect to an IPv6 address");
+}
+
+TEST(Connection, Socks4ReportsRejection)
+{
+    // 0 isn't a SOCKS4 reply code, and must not be taken as success
+    for (std::uint8_t const code : {91, 92, 93, 0})
+    {
+        asio::io_context io;
+        auto acceptor = loopback_acceptor(io);
+        auto settings = settings_for(acceptor);
+        settings.layers.emplace_back(Socks4Layer{.host = "irc.example", .port = 6667});
+
+        asio::co_spawn(io, socks4_proxy_server(acceptor, code), asio::detached);
+        auto const expected = code == 0 ? socks::SocksErrc::RequestRejected : static_cast<socks::SocksErrc>(code);
+        EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(expected)) << int{code};
+    }
+}
+
+TEST(Connection, Socks5ClientResolvePrefersIpv4Hop)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{
+        .host = "localhost", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Client});
+
+    std::vector<std::string> targets;
+    std::vector<std::uint8_t> const expected{5, 1, 0, 1, 127, 0, 0, 1, 0x1a, 0x0b};
+    EXPECT_EQ(proxy_exchange(io, socks5_proxy_server(acceptor), std::move(settings), collect_targets(targets)), expected);
+    EXPECT_EQ(targets, (std::vector<std::string>{"", "127.0.0.1:6667"})) << "the resolved address is reported";
+}
+
+TEST(Connection, ProxyTargetIsReportedOnlyWhenResolvedHere)
+{
+    // A name the proxy resolves, an address given as such, and a scoped
+    // literal sent as a name: nothing was resolved here
+    for (auto const& [host, resolve] : std::vector<std::pair<std::string, Resolve>>{
+             {"localhost", Resolve::Proxy},
+             {"192.0.2.7", Resolve::Client},
+             {"fe80::1%eth0", Resolve::Client},
+         })
+    {
+        asio::io_context io;
+        auto acceptor = loopback_acceptor(io);
+        auto settings = settings_for(acceptor);
+        settings.layers.emplace_back(Socks5Layer{
+            .host = host, .port = 6667, .auth = proxy::NoCredential{}, .resolve = resolve});
+
+        std::vector<std::string> targets;
+        proxy_exchange(io, socks5_proxy_server(acceptor), std::move(settings), collect_targets(targets));
+        EXPECT_EQ(targets, (std::vector<std::string>{"", ""})) << host;
+    }
+}
+
+// An acceptor on ::1, when there is IPv6 loopback and localhost resolves
+// to ::1 as well as 127.0.0.1; else nullopt, with why set
+auto ipv6_loopback_acceptor(asio::io_context& io, std::string& why) -> std::optional<tcp::acceptor>
+{
+    boost::system::error_code ec;
+    tcp::resolver resolver{io};
+    auto const results = resolver.resolve("localhost", "6667", tcp::resolver::numeric_service, ec);
+    auto const has = [&](auto const& address) {
+        return std::ranges::any_of(results, [&](auto const& entry) { return entry.endpoint().address() == address; });
+    };
+    if (ec || not has(asio::ip::address{asio::ip::address_v6::loopback()}) || not has(asio::ip::address{asio::ip::address_v4::loopback()}))
+    {
+        why = "localhost doesn't resolve to both ::1 and 127.0.0.1";
+        return std::nullopt;
+    }
+    tcp::acceptor acceptor{io};
+    acceptor.open(tcp::v6(), ec);
+    if (not ec) acceptor.bind({asio::ip::address_v6::loopback(), 0}, ec);
+    if (not ec) acceptor.listen(asio::socket_base::max_listen_connections, ec);
+    if (ec)
+    {
+        why = "no IPv6 loopback: " + ec.message();
+        return std::nullopt;
+    }
+    return acceptor;
+}
+
+TEST(Connection, Socks5ClientResolvePrefersIpv6Hop)
+{
+    asio::io_context io;
+    std::string why;
+    auto maybe_acceptor = ipv6_loopback_acceptor(io, why);
+    if (not maybe_acceptor)
+    {
+        GTEST_SKIP() << why;
+    }
+    auto& acceptor = *maybe_acceptor;
+
+    auto settings = settings_for_host("::1", acceptor);
+    settings.layers.emplace_back(Socks5Layer{
+        .host = "localhost", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Client});
+
+    std::vector<std::string> targets;
+    std::vector<std::uint8_t> const expected{
+        5, 1, 0, 4,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+        0x1a, 0x0b,
+    };
+    EXPECT_EQ(proxy_exchange(io, socks5_proxy_server(acceptor), std::move(settings), collect_targets(targets)), expected);
+    EXPECT_EQ(targets, (std::vector<std::string>{"", "[::1]:6667"})) << "bracketed";
+}
+
+TEST(Connection, Socks4ClientResolveTakesIpv4OverAnIpv6Hop)
+{
+    asio::io_context io;
+    std::string why;
+    auto maybe_acceptor = ipv6_loopback_acceptor(io, why);
+    if (not maybe_acceptor)
+    {
+        GTEST_SKIP() << why;
+    }
+    auto& acceptor = *maybe_acceptor;
+
+    auto settings = settings_for_host("::1", acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = "localhost", .port = 6667, .resolve = Resolve::Client});
+
+    std::vector<std::uint8_t> const expected{4, 1, 0x1a, 0x0b, 127, 0, 0, 1, 0};
+    EXPECT_EQ(proxy_exchange(io, socks4_proxy_server(acceptor), std::move(settings)), expected);
+}
+
+TEST(Connection, Socks4SendsScopedIpv6LiteralWithSocks4a)
+{
+    std::vector<std::uint8_t> const expected{
+        4, 1, 0x1a, 0x0b, 0, 0, 0, 1, 0, 'f', 'e', '8', '0', ':', ':', '1', '%', 'e', 't', 'h', '0', 0,
+    };
+    EXPECT_EQ(socks4_request_for("fe80::1%eth0", Resolve::Client), expected);
+}
+
+TEST(Connection, Socks4SendsIpv4MappedAddressAsIpv4)
+{
+    std::vector<std::uint8_t> const expected{4, 1, 0x1a, 0x0b, 192, 0, 2, 7, 0};
+    EXPECT_EQ(socks4_request_for("::ffff:192.0.2.7"), expected);
+}
+
+TEST(Connection, Socks4AcceptsReplyVersionFour)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = "irc.example", .port = 6667});
+    proxy_exchange(io, socks4_proxy_server(acceptor, 90, 4), std::move(settings));
+}
+
+TEST(Connection, Socks4RefusesOtherReplyVersions)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks4Layer{.host = "irc.example", .port = 6667});
+
+    asio::co_spawn(io, socks4_proxy_server(acceptor, 90, 5), asio::detached);
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(socks::SocksErrc::WrongVersion));
+}
+
+TEST(Connection, Socks5ReportsUnassignedReplyAsGeneralFailure)
+{
+    // 91 is a SOCKS4 code, and unassigned in SOCKS5
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
+
+    asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        tcp::socket socket{io};
+        co_await acceptor.async_accept(socket, asio::use_awaitable);
+        std::array<std::uint8_t, 3> hello{};
+        co_await asio::async_read(socket, asio::buffer(hello), asio::use_awaitable);
+        std::array<std::uint8_t, 2> const method{5, 0};
+        co_await asio::async_write(socket, asio::buffer(method), asio::use_awaitable);
+        std::array<std::uint8_t, 18> request{};
+        co_await asio::async_read(socket, asio::buffer(request), asio::use_awaitable);
+        std::array<std::uint8_t, 10> const reply{5, 91, 0, 1, 0, 0, 0, 0, 0, 0};
+        co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
+    }, asio::detached);
+
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(socks::SocksErrc::GeneralFailure));
+}
+
+TEST(Connection, ClientLookupFailureNamesTheLayer)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{
+        .host = "name.invalid", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Client});
+
+    tcp::socket socket{io};
+    acceptor.async_accept(socket, [](boost::system::error_code) {});
+    auto const [code, text] = connect_failure(io, std::move(settings));
+    EXPECT_TRUE(code) << "fails";
+    EXPECT_TRUE(text.starts_with("SOCKS5 proxy to name.invalid:6667: ")) << text;
+}
+
+TEST(Connection, CloseDuringClientLookupAbortsBeforeTheProxyHearsAnything)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{
+        .host = "localhost", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Client});
+
+    // The proxy counts the bytes it receives before the client hangs up
+    std::size_t received = 0;
+    asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        tcp::socket socket{io};
+        co_await acceptor.async_accept(socket, asio::use_awaitable);
+        std::array<char, 64> buffer{};
+        auto const [error, n] = co_await socket.async_read_some(asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+        static_cast<void>(error);
+        received = n;
+    }, asio::detached);
+
+    // Posted from the TCP layer's report, the close runs once the lookup has
+    // started, whether or not it has answered yet
+    auto conn = connection::create(io);
+    auto result = asio::co_spawn(
+        io,
+        conn->connect(std::move(settings), [&io, conn](std::string const&, LayerInfo const* const info) {
+            if (info && info->type == "tcp")
+            {
+                asio::post(io, [conn] { conn->close(); });
+            }
+        }),
+        asio::use_future
+    );
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+
+    try
+    {
+        result.get();
+        FAIL() << "connect should fail after close";
+    }
+    catch (boost::system::system_error const& error)
+    {
+        EXPECT_EQ(error.code(), asio::error::operation_aborted);
+    }
+    EXPECT_EQ(received, 0u) << "nothing sent to the proxy";
+}
+
+using asio::ip::make_address;
+
+TEST(ProxyAddress, PicksTheFirstWithoutAHop)
+{
+    std::vector const addresses{make_address("2001:db8::1"), make_address("192.0.2.1")};
+    EXPECT_EQ(proxy_address::pick(addresses, std::nullopt, false), make_address("2001:db8::1"));
+}
+
+TEST(ProxyAddress, PrefersTheHopsFamily)
+{
+    std::vector const addresses{make_address("192.0.2.1"), make_address("2001:db8::1"), make_address("192.0.2.2")};
+    EXPECT_EQ(proxy_address::pick(addresses, tcp::v6(), false), make_address("2001:db8::1"));
+    EXPECT_EQ(proxy_address::pick(addresses, tcp::v4(), false), make_address("192.0.2.1"));
+}
+
+TEST(ProxyAddress, FallsBackToTheFirstOfTheOtherFamily)
+{
+    std::vector const addresses{make_address("192.0.2.1"), make_address("192.0.2.2")};
+    EXPECT_EQ(proxy_address::pick(addresses, tcp::v6(), false), make_address("192.0.2.1"));
+}
+
+TEST(ProxyAddress, Ipv4OnlyTakesIpv4OverAnIpv6Hop)
+{
+    std::vector const addresses{make_address("2001:db8::1"), make_address("192.0.2.1")};
+    EXPECT_EQ(proxy_address::pick(addresses, tcp::v6(), true), make_address("192.0.2.1"));
+}
+
+TEST(ProxyAddress, Ipv4OnlyWithNoneFails)
+{
+    std::vector const addresses{make_address("2001:db8::1")};
+    try
+    {
+        proxy_address::pick(addresses, std::nullopt, true);
+        FAIL() << "should fail";
+    }
+    catch (boost::system::system_error const& error)
+    {
+        EXPECT_EQ(error.code(), socks::make_error_code(socks::SocksErrc::NoIpv4Address));
+    }
+}
+
+TEST(ProxyAddress, SkipsScopedAddresses)
+{
+    std::vector const addresses{make_address("fe80::1%1"), make_address("2001:db8::1")};
+    EXPECT_EQ(proxy_address::pick(addresses, tcp::v6(), false), make_address("2001:db8::1"));
+
+    std::vector const only_scoped{make_address("fe80::1%1")};
+    EXPECT_THROW(proxy_address::pick(only_scoped, std::nullopt, false), std::runtime_error);
+}
+
+TEST(Connection, Socks5ProxyResolveSendsName)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{
+        .host = "localhost", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Proxy});
+
+    std::vector<std::uint8_t> const expected{
+        5, 1, 0, 3, 9, 'l', 'o', 'c', 'a', 'l', 'h', 'o', 's', 't', 0x1a, 0x0b,
+    };
+    EXPECT_EQ(proxy_exchange(io, socks5_proxy_server(acceptor), std::move(settings)), expected);
+}
+
+TEST(Connection, HttpConnectClientResolveSendsAddress)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(HttpLayer{
+        .host = "localhost", .port = 6667, .auth = proxy::NoCredential{}, .resolve = Resolve::Client});
+
+    std::vector<std::string> targets;
+    auto const request = proxy_exchange(
+        io, http_proxy_server(acceptor, "HTTP/1.1 200 Connection Established\r\n\r\n"), std::move(settings),
+        collect_targets(targets));
+    EXPECT_TRUE(request.starts_with("CONNECT 127.0.0.1:6667 HTTP/1.1\r\n")) << request;
+    EXPECT_EQ(targets, (std::vector<std::string>{"", "127.0.0.1:6667"}));
+}
+
 auto http_connect_request_for(std::string target) -> std::string
 {
     asio::io_context io;
@@ -704,7 +1171,7 @@ TEST(Errors, ProxyRefusalNamesTheProxyLayer)
     auto acceptor = loopback_acceptor(io);
     auto conn = connection::create(io);
     auto settings = settings_for(acceptor);
-    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, proxy::NoCredential{}});
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
 
     asio::co_spawn(io, [&]() -> asio::awaitable<void> {
         tcp::socket socket{io};
@@ -724,7 +1191,7 @@ TEST(Errors, ProxyRefusalNamesTheProxyLayer)
     catch (boost::system::system_error const& error)
     {
         EXPECT_EQ(error.code(), socks::make_error_code(socks::SocksErrc::NoAcceptableMethods));
-        EXPECT_STREQ(error.what(), "SOCKS proxy to irc.example:6667: server rejected authentication methods");
+        EXPECT_STREQ(error.what(), "SOCKS5 proxy to irc.example:6667: server rejected authentication methods");
     }
 }
 
@@ -1506,7 +1973,7 @@ TEST(Tls, ClosingOnceEstablishedSendsNothingToTheNextLayer)
 
     auto settings = settings_for(acceptor);
     settings.layers.emplace_back(TlsLayer{.verify = "irc.example", .sni = ""});
-    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
     auto result = asio::co_spawn(
         io,
         conn->connect(std::move(settings), [&](std::string const&, LayerInfo const* const info) {
