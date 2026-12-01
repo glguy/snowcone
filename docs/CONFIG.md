@@ -259,15 +259,19 @@ path = '/var/run/ircd.sock'
 
 #### `[[networks.layers]]`
 
-Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`. A proxy goes before the TLS layer that should travel through it:
+Layers wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks5'` or `'http'`. To use a proxy, `server` is the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
 
 ```toml
-[[networks.layers]]   # first: reach the proxy
-type = 'socks5'
+[networks.server]     # the socket goes to the proxy
 host = '127.0.0.1'
 port = 9050
 
-[[networks.layers]]   # then: TLS to the IRC server, through the proxy
+[[networks.layers]]   # first: a tunnel through the proxy to the IRC server
+type = 'socks5'
+host = 'irc.example.net'
+port = 6697
+
+[[networks.layers]]   # then: TLS to the IRC server, through the tunnel
 type = 'tls'
 ```
 
@@ -313,16 +317,16 @@ Notes:
 ```toml
 [[networks.layers]]
 type = 'socks5'
-host = '127.0.0.1'
-port = 1080
+host = 'irc.example.net'
+port = 6697
 username = 'proxyuser'
 password = 'proxypass'
 ```
 
 | Field | Meaning |
 |---|---|
-| `host` | Required. The proxy's hostname or address. |
-| `port` | Required. The proxy's port. |
+| `host` | Required. The host to reach through the proxy: a hostname or address. |
+| `port` | Required. The port to reach through the proxy. |
 | `username` | The username to authenticate with. |
 | `password` | A [secret](#secrets): the password to authenticate with. |
 
@@ -333,8 +337,8 @@ password = 'proxypass'
 ```toml
 [[networks.layers]]
 type = 'http'
-host = 'proxy.example.net'
-port = 8080
+host = 'irc.example.net'
+port = 6697
 ```
 
 This takes the same fields as SOCKS5. With `username` and `password`, the CONNECT request carries Basic authentication. Here the password may be empty, but the username can't contain `:`. For an HTTPS proxy, put a TLS layer (with `alpn = ['http/1.1']`) before this one.
