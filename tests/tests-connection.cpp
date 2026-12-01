@@ -181,7 +181,7 @@ auto connect_through_socks5_proxy(
     settings.layers.emplace_back(SocksLayer{
         .host = std::move(target),
         .port = 6667,
-        .auth = socks5::NoCredential{},
+        .auth = proxy::NoCredential{},
     });
     co_await conn->connect(std::move(settings));
     conn->write("PING");
@@ -256,7 +256,7 @@ auto connect_through_http_proxy_expecting_error(
     settings.layers.emplace_back(HttpLayer{
         .host = "irc.example",
         .port = 6667,
-        .auth = socks5::NoCredential{},
+        .auth = proxy::NoCredential{},
     });
 
     boost::system::error_code result;
@@ -287,7 +287,7 @@ auto connect_through_http_proxy(
     settings.layers.emplace_back(HttpLayer{
         .host = std::move(target),
         .port = 6667,
-        .auth = socks5::NoCredential{},
+        .auth = proxy::NoCredential{},
     });
     co_await conn->connect(std::move(settings));
     conn->write("PING");
@@ -644,7 +644,7 @@ TEST(Errors, DescribeLeavesOutInternals)
     EXPECT_EQ(describe_error(asio::error::eof), "connection closed");
     EXPECT_EQ(describe_error(asio::error::host_not_found), "host name not found");
     EXPECT_EQ(describe_error(asio::ssl::error::stream_truncated), "connection closed unexpectedly");
-    EXPECT_EQ(describe_error(socks5::make_error_code(socks5::SocksErrc::HostUnreachable)), "host unreachable");
+    EXPECT_EQ(describe_error(socks::make_error_code(socks::SocksErrc::HostUnreachable)), "host unreachable");
 
     static constexpr boost::source_location location = BOOST_CURRENT_LOCATION;
     boost::system::error_code const unknown{EACCES, boost::system::system_category(), &location};
@@ -694,7 +694,7 @@ TEST(Errors, StartTextNamesTheLayer)
     };
     EXPECT_EQ(over_tcp(TlsLayer{.verify = "", .sni = "name"}), "TLS with name");
     EXPECT_EQ(over_tcp(TlsLayer{}), "TLS");
-    EXPECT_EQ(over_tcp(HttpLayer{"::1", 80, socks5::UsernamePasswordCredential{"u", "secret"}}), "HTTP proxy to [::1]:80");
+    EXPECT_EQ(over_tcp(HttpLayer{"::1", 80, proxy::UsernamePasswordCredential{"u", "secret"}}), "HTTP proxy to [::1]:80");
     EXPECT_EQ(over_tcp(WebSocketLayer{.host = "h:443", .path = "/?token=secret"}), "WebSocket with h:443");
 }
 
@@ -704,7 +704,7 @@ TEST(Errors, ProxyRefusalNamesTheProxyLayer)
     auto acceptor = loopback_acceptor(io);
     auto conn = connection::create(io);
     auto settings = settings_for(acceptor);
-    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, socks5::NoCredential{}});
+    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, proxy::NoCredential{}});
 
     asio::co_spawn(io, [&]() -> asio::awaitable<void> {
         tcp::socket socket{io};
@@ -723,7 +723,7 @@ TEST(Errors, ProxyRefusalNamesTheProxyLayer)
     }
     catch (boost::system::system_error const& error)
     {
-        EXPECT_EQ(error.code(), socks5::make_error_code(socks5::SocksErrc::NoAcceptableMethods));
+        EXPECT_EQ(error.code(), socks::make_error_code(socks::SocksErrc::NoAcceptableMethods));
         EXPECT_STREQ(error.what(), "SOCKS proxy to irc.example:6667: server rejected authentication methods");
     }
 }
@@ -1506,7 +1506,7 @@ TEST(Tls, ClosingOnceEstablishedSendsNothingToTheNextLayer)
 
     auto settings = settings_for(acceptor);
     settings.layers.emplace_back(TlsLayer{.verify = "irc.example", .sni = ""});
-    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, socks5::UsernamePasswordCredential{"u", "secret"}});
+    settings.layers.emplace_back(SocksLayer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
     auto result = asio::co_spawn(
         io,
         conn->connect(std::move(settings), [&](std::string const&, LayerInfo const* const info) {

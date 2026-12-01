@@ -2,7 +2,7 @@
 
 namespace httpconnect {
 
-auto encode_basic_auth(socks5::UsernamePasswordCredential const& auth) -> std::string
+auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::string
 {
     std::string payload;
     payload.reserve(auth.username.size() + 1 + auth.password.size());

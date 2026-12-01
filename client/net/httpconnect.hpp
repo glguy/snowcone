@@ -15,7 +15,7 @@ namespace httpconnect {
 
 /// The Proxy-Authorization value for HTTP Basic authentication:
 /// "Basic " followed by base64 of "username:password"
-auto encode_basic_auth(socks5::UsernamePasswordCredential const& auth) -> std::string;
+auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::string;
 
 using Signature = void(boost::system::error_code);
 namespace http = boost::beast::http;
@@ -52,7 +52,7 @@ struct State
     std::string target;
     http::request<http::empty_body> req;
     std::string response_bytes;
-    socks5::Auth auth;
+    proxy::Auth auth;
 };
 
 /// The composed operation of async_connect: Start sends the CONNECT request,
@@ -107,7 +107,7 @@ struct HttpConnectImpl
         state_->req.set(http::field::host, state_->target);
         state_->req.set(http::field::user_agent, "snowcone");
 
-        if (auto * basic = std::get_if<socks5::UsernamePasswordCredential>(&state_->auth)) {
+        if (auto * basic = std::get_if<proxy::UsernamePasswordCredential>(&state_->auth)) {
             state_->req.set(http::field::proxy_authorization, encode_basic_auth(*basic));
         }
 
@@ -176,7 +176,7 @@ auto async_connect(
     AsyncStream& socket,
     std::string host,
     uint16_t const port,
-    socks5::Auth auth,
+    proxy::Auth auth,
     CompletionToken&& token
 )
 {

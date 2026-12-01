@@ -4,7 +4,7 @@
 #include "stream.hpp"
 #include "websocket.hpp"
 
-#include "socks5.hpp"
+#include "socks.hpp"
 
 #include <boost/asio.hpp>
 
@@ -62,14 +62,14 @@ struct TlsLayer {
 struct SocksLayer {
     std::string host;
     std::uint16_t port;
-    socks5::Auth auth;
+    proxy::Auth auth;
 };
 
 /// An HTTP CONNECT proxy tunnel to host:port, set up over the stream so far
 struct HttpLayer {
     std::string host;
     std::uint16_t port;
-    socks5::Auth auth;
+    proxy::Auth auth;
 };
 
 struct WebSocketLayer {

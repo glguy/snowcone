@@ -12,13 +12,17 @@
 
 #include "proxyauth.hpp"
 
-namespace socks5 {
+namespace socks {
+
+using proxy::Auth;
+using proxy::NoCredential;
+using proxy::UsernamePasswordCredential;
 
 /// Errors of a SOCKS5 connect: the server's reply codes and the client's
 /// own protocol checks (SocksErrc)
 struct SocksErrCategory : boost::system::error_category
 {
-    /// "socks5"
+    /// "socks"
     char const* name() const noexcept override;
     /// A description of the SocksErrc value; "(unrecognized error)" for any
     /// other value
@@ -497,4 +501,4 @@ auto async_connect(
     return boost::asio::async_compose<CompletionToken, Signature>(detail::SocksImplementation<AsyncStream>{socket, host, port, auth, {}}, token, socket);
 }
 
-} // namespace socks5
+} // namespace socks

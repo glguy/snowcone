@@ -3,7 +3,7 @@
 #include <string>
 #include <variant>
 
-namespace socks5 {
+namespace proxy {
 
 struct NoCredential
 {

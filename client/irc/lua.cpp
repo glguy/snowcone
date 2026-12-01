@@ -785,14 +785,14 @@ auto l_start_irc(lua_State* const L) -> int
 
             if (username && password)
             {
-                layer.auth = socks5::UsernamePasswordCredential{
+                layer.auth = proxy::UsernamePasswordCredential{
                     .username = std::string{*username},
                     .password = std::string{*password},
                 };
             }
             else
             {
-                layer.auth = socks5::NoCredential{};
+                layer.auth = proxy::NoCredential{};
             }
 
             lua_pop(L, 2);
@@ -820,14 +820,14 @@ auto l_start_irc(lua_State* const L) -> int
 
             if (username && password)
             {
-                layer.auth = socks5::UsernamePasswordCredential{
+                layer.auth = proxy::UsernamePasswordCredential{
                     .username = std::string{*username},
                     .password = std::string{*password},
                 };
             }
             else
             {
-                layer.auth = socks5::NoCredential{};
+                layer.auth = proxy::NoCredential{};
             }
 
             lua_pop(L, 2);

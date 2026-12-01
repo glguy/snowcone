@@ -1,12 +1,12 @@
-#include "socks5.hpp"
+#include "socks.hpp"
 
-namespace socks5 {
+namespace socks {
 
 SocksErrCategory const theSocksErrCategory;
 
 char const* SocksErrCategory::name() const noexcept
 {
-    return "socks5";
+    return "socks";
 }
 
 std::string SocksErrCategory::message(int ev) const
@@ -55,5 +55,5 @@ auto make_error_code(SocksErrc const err) -> boost::system::error_code
     return boost::system::error_code{int(err), theSocksErrCategory};
 }
 
-} // namespace socks5
+} // namespace socks
 

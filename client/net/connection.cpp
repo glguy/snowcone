@@ -3,7 +3,7 @@
 #include "cloexec.hpp"
 #include "errors.hpp"
 #include "httpconnect.hpp"
-#include "socks5.hpp"
+#include "socks.hpp"
 #include "websocket.hpp"
 
 #include <boost/beast/http/field.hpp>
@@ -326,7 +326,7 @@ auto connect_layer(ConnectContext& ctx, TlsLayer& tls_layer) -> boost::asio::awa
 }
 
 /// IP literals are sent to the proxy as addresses rather than as domain names
-auto socks_host(std::string const& host) -> socks5::Host
+auto socks_host(std::string const& host) -> socks::Host
 {
     // A scope (fe80::1%eth0) names an interface on the proxy host. SOCKS5
     // addresses can't carry one, so let the proxy resolve it as a name.
@@ -348,7 +348,7 @@ auto socks_host(std::string const& host) -> socks5::Host
 /// host and port. Returns the bound address the proxy reported.
 auto connect_layer(ConnectContext& ctx, SocksLayer& socks_layer) -> boost::asio::awaitable<LayerInfo>
 {
-    auto const endpoint = co_await socks5::async_connect(
+    auto const endpoint = co_await socks::async_connect(
         ctx.stream,
         socks_host(socks_layer.host), socks_layer.port,
         std::move(socks_layer.auth),
