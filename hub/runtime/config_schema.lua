@@ -18,6 +18,13 @@ local function with(schema, extra)
     return copy
 end
 
+-- The set of a list's names, for a string schema's `values`
+local function set_of(list)
+    local set = {}
+    for _, name in ipairs(list) do set[name] = true end
+    return set
+end
+
 local function table_(fields, doc)
     return {type = 'table', fields = fields, doc = doc}
 end
@@ -221,10 +228,8 @@ local websocket_schema <const> = table_({
               doc = 'The path to request.'},
     origin = {type = 'string', pattern = '^[^%c ]+$', expected = 'no spaces or control characters',
               doc = 'The `Origin` header.'},
-    subprotocols = array({oneOf = {
-        {type = 'string', pattern = '^binary%.ircv3%.net$', label = 'binary'},
-        {type = 'string', pattern = '^text%.ircv3%.net$', label = 'text'},
-    }}, 'The IRCv3 subprotocols to offer, in order of preference'),
+    subprotocols = array({type = 'string', values = {['binary.ircv3.net'] = true, ['text.ircv3.net'] = true}},
+        'The IRCv3 subprotocols to offer, in order of preference'),
 }, 'With this table, IRC is carried over a WebSocket, as the IRCv3 WebSocket specification describes.')
 
 local credentials_doc <const> = 'A list of named credentials.'
@@ -254,11 +259,18 @@ local oper_schema <const> = table_ {
     }}, credentials_doc),
 }
 
+--- The SASL mechanisms hub/net/sasl speaks, which a test keeps in step
+M.sasl_mechanisms = {
+    'PLAIN', 'EXTERNAL', 'SCRAM-SHA-1', 'SCRAM-SHA-256', 'SCRAM-SHA-512',
+    'ECDSA-NIST256P-CHALLENGE', 'ECDH-X25519-CHALLENGE', 'ANONYMOUS', 'AUTHCOOKIE',
+}
+
 local sasl_schema <const> = table_ {
     automatic = array({type = 'string'}, '`automatic` lists credential names to use at registration.'),
     credentials = array(table_ {
         name      = {type = 'string', doc = 'The name used in `automatic` and `/sasl`.'},
-        mechanism = {type = 'string', required = true, doc = 'The SASL mechanism, from the list below.'},
+        mechanism = {type = 'string', required = true, values = set_of(M.sasl_mechanisms),
+                     doc = 'The SASL mechanism, from the list below.'},
         username  = {type = 'string', doc = 'The authentication identity.'},
         password  = password({type = 'string'}, 'A secret: the password, or the passphrase of `key`.'),
         key       = private_key 'The private key for the challenge mechanisms.',
@@ -329,7 +341,7 @@ local rate_limit_schema <const> = table_ {
                 doc = 'Seconds to earn back one line of the burst, above 0.'},
 }
 
---- The features a network may enable; config.lua checks names against it.
+--- The features a network may enable
 M.features = {'snotice', 'oper', 'admin', 'topology', 'chat'}
 
 --- The features each feature needs on the same network; config.lua
@@ -343,9 +355,11 @@ M.feature_requires = {
     topology = {'snotice'},
 }
 
---- The server software a network may run; config.lua checks `ircd`
---- against it.
+--- The server software a network may run
 M.ircds = {'solanum', 'oftc-hybrid'}
+
+--- The notification backends, each a module hub.features.notify.<name>
+M.notification_backends = {'bell', 'mac', 'iterm2'}
 
 --- One entry of [[networks]].
 M.network = table_ {
@@ -353,8 +367,9 @@ M.network = table_ {
                     expected = 'letters, digits, _ and -',
                     doc = "The network's name in the status bar, in `/net <id>` and in `@id` "
                         .. 'before a command, so keep it short.'},
-    ircd         = {type = 'string', default = 'solanum', doc = 'The server software the network runs'},
-    features     = array({type = 'string'}, 'Which features run on this network.'),
+    ircd         = {type = 'string', values = set_of(M.ircds), default = 'solanum',
+                    doc = 'The server software the network runs'},
+    features     = array({type = 'string', values = set_of(M.features)}, 'Which features run on this network.'),
     autoconnect  = {type = 'boolean', default = true,
                     doc = 'Connect at startup, and after a reload that adds the network.'},
     reconnect    = table_ {
@@ -436,8 +451,8 @@ M.file = table_ {
         custom    = {type = 'table', doc = 'Per-plugin settings.'},
     }, 'Plugins to load, and their settings.'),
     notifications = table_({
-        backend = {type = 'string', required = true, pattern = '^%w+$',
-                   expected = 'a backend name: bell, mac or iterm2', doc = 'How to notify'},
+        backend = {type = 'string', required = true, values = set_of(M.notification_backends),
+                   doc = 'How to notify'},
     }, "Notifications are sent for mentions while the terminal doesn't have focus."),
     mention = mention_schema,
     spell = table_({

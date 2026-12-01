@@ -246,7 +246,7 @@ T.case('an invalid configuration on reload leaves the old one active', function(
 
     ok, err = T.reload {config = {networks = {network('x', {features = {'nope'}})}}}
     T.eq(ok, false, 'unknown feature')
-    T.ok(err:find('unknown feature nope', 1, true), err)
+    T.ok(err:find('networks.x.features.1 must be one of admin, chat, oper, snotice, topology, not nope', 1, true), err)
 
     ok, err = T.reload {config = {networks = {network('x', {features = {'oper', 'chat'}})}}}
     T.eq(ok, false, 'a feature without one it requires')
@@ -283,7 +283,31 @@ T.case('an invalid configuration on reload leaves the old one active', function(
     T.ok(err:find('ui.profile must be one of all, chat, dashboard, not dashbaord', 1, true), err)
     ok, err = T.reload {config = {notifications = {backend = 'growl'}}}
     T.eq(ok, false, 'an unknown notification backend')
-    T.ok(err:find('notifications.backend: unknown backend growl (known: bell, iterm2, mac)', 1, true), err)
+    T.ok(err:find('notifications.backend must be one of bell, iterm2, mac, not growl', 1, true), err)
+end)
+
+T.case('the SASL mechanisms configuration takes are the ones hub speaks', function()
+    T.boot()
+    local cschema = T.require 'hub.runtime.config_schema'
+    local source = assert(require 'pl.file'.read(T.here .. '/../../hub/net/sasl/init.lua'))
+    local spoken = {}
+    for name in source:gmatch "mechanism == '([^']+)'" do table.insert(spoken, name) end
+    table.sort(spoken)
+    local allowed = {table.unpack(cschema.sasl_mechanisms)}
+    table.sort(allowed)
+    T.eq(allowed, spoken, 'the same mechanisms')
+
+    local ok, err = T.reload {config = {networks = {network('x', {sasl = {credentials = {{mechanism = 'PLAN'}}}})}}}
+    T.eq(ok, false, 'a misspelled mechanism')
+    T.ok(err:find('networks.x.sasl.credentials.1.mechanism must be one of', 1, true), err)
+end)
+
+T.case('each notification backend configuration takes has its module', function()
+    T.boot()
+    local cschema = T.require 'hub.runtime.config_schema'
+    for _, name in ipairs(cschema.notification_backends) do
+        T.ok(require 'pl.path'.isfile(T.here .. '/../../hub/features/notify/' .. name .. '.lua'), name)
+    end
 end)
 
 T.case('the profiles configuration takes are the view rotations', function()

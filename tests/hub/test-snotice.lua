@@ -733,7 +733,7 @@ T.case('an unknown ircd is refused', function()
         identity = {nick = 'me'},
     }}}})
     T.eq(ok, false, 'refused')
-    T.ok(tostring(err):find('networks.test.ircd: unknown ircd unreal', 1, true), tostring(err))
+    T.ok(tostring(err):find('networks.test.ircd must be one of oftc-hybrid, solanum, not unreal', 1, true), tostring(err))
 end)
 
 T.case('a server notice is marked on a network without snotice, before anything sees it', function()

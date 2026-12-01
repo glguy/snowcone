@@ -500,7 +500,7 @@ mechanism = 'EXTERNAL'
 | Field | Meaning |
 |---|---|
 | `name` | The name used in `automatic` and `/sasl`. Defaults to `mechanism`. |
-| `mechanism` | Required. The SASL mechanism, from the list below. The load doesn't check it: a mechanism not listed, or a field it needs that is missing, fails when the credential is used. |
+| `mechanism` | Required. The SASL mechanism, from the list below. A field it needs that is missing fails when the credential is used. |
 | `username` | The authentication identity. |
 | `password` | A [secret](#secrets): the password, or the passphrase of `key`. |
 | `key` | The [private key](#private-keys) for the challenge mechanisms. |
