@@ -83,7 +83,7 @@ local function render_network(ctx, win, rec, now)
 
     label(win, 'socket')
     local socket = cfg.socket
-    win:waddstr(socket.type == 'unix' and scrub(socket.path) or scrub(socket.host) .. ':' .. socket.port, '\n')
+    win:waddstr(socket.path and scrub(socket.path) or scrub(socket.host) .. ':' .. socket.port, '\n')
 
     label(win, 'state')
     local color = phase_color[rec.phase] or draw.yellow

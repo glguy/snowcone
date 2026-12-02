@@ -68,7 +68,7 @@ local order = {'boom', 'good', 'broken', 'tabular', 'clash', 'missing'}
 local function config()
     return {
         plugins = {directory = dir, modules = order},
-        networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}},
+        networks = {{id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
     }
 end
 
@@ -314,7 +314,7 @@ return function(api) HUB.test_open = api.open_detail end
     local ok, err = pcall(function()
         T.boot {strict = false, ui = true, transport = FakeTransport.new(), config = {
             plugins = plugins,
-            networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}},
+            networks = {{id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
         }}
         local open, control = HUB.test_open, T.require 'hub.ui.control'
         local draw = HUB.current.routes['ui.draw']

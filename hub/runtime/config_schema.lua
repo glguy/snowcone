@@ -122,11 +122,9 @@ local identity_fields <const> = {
 }
 
 -- The socket a connection starts with: TCP to a host and port, or a local
--- (UNIX domain) socket at a path
-local socket_type_doc <const> = "The socket's `type` says what it is: `'tcp'` or `'unix'`."
+-- (UNIX domain) socket at a path, each told by its fields
 
 local tcp_socket <const> = table_ {
-    type = {type = 'string', pattern = '^tcp$', required = true, doc = socket_type_doc},
     host = {type = 'string', pattern = '.', expected = 'a host name', required = true,
             doc = 'The hostname or address to connect to.'},
     port = required_port 'The TCP port.',
@@ -134,7 +132,6 @@ local tcp_socket <const> = table_ {
 tcp_socket.label = 'tcp'
 
 local unix_socket <const> = table_ {
-    type = {type = 'string', pattern = '^unix$', required = true, doc = socket_type_doc},
     path = {type = 'string', pattern = '.', expected = 'a path', required = true,
             doc = 'The path of the UNIX domain socket.'},
 }

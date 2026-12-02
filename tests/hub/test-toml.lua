@@ -30,7 +30,6 @@ username = 'u'
 
 [[networks]]
 id = 'libera'
-socket.type = 'tcp'
 socket.host = 'irc.libera.chat'
 socket.port = 0x1A0B
 identity = {nick = 'me', bot = false}

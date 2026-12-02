@@ -372,8 +372,13 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             ctx.add_chip(win, 'add', function()
                 if stage(config_edit.add_table, path) then vs.open[path] = true end
             end)
+        elseif s.oneOf then
+            -- which of its forms it is, as a socket's
+            draw.blue(win)
+            win:waddstr(chosen.label or '?')
+            draw.normal(win)
         end
-        unset_chip(v ~= nil)
+        unset_chip(v ~= nil and not s.oneOf)
         win:waddstr '\n'
         doc_line(ctx, win, s, indent)
         if open and type(v) == 'table' then

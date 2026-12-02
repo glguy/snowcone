@@ -297,7 +297,7 @@ end
 
 --- Stage a setting, not set now, as the form named `label` of those it
 --- can take, to be filled in: a table form with the fields that say
---- which form it is set (a socket's type), and the rest to fill in, the
+--- which form it is set, as a layer's type, and the rest to fill in, the
 --- form kept with it until they show it; text needs its text, and goes
 --- through set.
 ---@param path string

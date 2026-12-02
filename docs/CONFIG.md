@@ -70,7 +70,6 @@ servers_file = 'servers.toml'
 snomask = '+BFZbcklnsx'
 
 [networks.socket]
-type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 
@@ -119,7 +118,6 @@ ircd = 'oftc-hybrid'
 features = {snotice = false, oper = false, admin = false, topology = false}
 
 [networks.socket]
-type = 'tcp'
 host = 'irc.oftc.net'
 port = 6697
 
@@ -252,11 +250,10 @@ A connection is a `socket`, then any `layers` in order, then IRC, carried over a
 
 Where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server.
 
-The socket's `type` says what it is: `'tcp'` or `'unix'`. It is required, like a layer's.
+Its fields say which it is: `host` and `port` for TCP, `path` for a UNIX domain socket.
 
 ```toml
 [networks.socket]
-type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 ```
@@ -268,7 +265,6 @@ port = 6697
 
 ```toml
 [networks.socket]
-type = 'unix'
 path = '/var/run/ircd.sock'
 ```
 
@@ -284,7 +280,6 @@ Layers wrap the socket in order. The first layer runs over the socket, and each 
 
 ```toml
 [networks.socket]     # connect to the proxy
-type = 'tcp'
 host = '127.0.0.1'
 port = 9050
 
@@ -399,7 +394,6 @@ With this table, IRC is carried over a WebSocket, as the IRCv3 WebSocket specifi
 
 ```toml
 [networks.socket]
-type = 'tcp'
 host = 'irc.example.net'
 port = 443
 
@@ -453,7 +447,6 @@ What is sent before registering: a server password, and changes to the capabilit
 
 ```toml
 [networks.socket]
-type = 'tcp'
 host = 'bouncer.example.net'
 port = 6697
 
@@ -783,7 +776,7 @@ Some commands change the configuration file and then reload it: `/savewatches`, 
 - A setting with a few choices shows them, and a click on one stages it.
 - `edit` puts `/set` with the current value in the input line, to change and run. A list of values, such as `mention.patterns`, has a row for each, and its `+add` puts `/set` of one more in the input line.
 - A secret shows its [form](#secrets). One that isn't set has a `+` chip for each form. Text is edited like any value. A form that is a table shows its own settings, such as a command's `arguments` and `multiline`. For another form, remove the secret with `x` and add it again.
-- A `socket` that isn't set has `+tcp` and `+unix`, each adding that kind with its `type` set, open to be filled in. For the other kind, remove it with `x` and add it again.
+- A `socket` that isn't set has `+tcp` and `+unix`, each adding that kind, open to be filled in. For the other kind, remove it with `x` and add it again.
 - `x` stages removing a setting or list entry, and `↑` and `↓` move an entry a place, as to put a proxy layer before the TLS layer that goes through it. A `+` chip adds an entry of each kind the list takes, open to be filled in.
 - `diff` shows the lines of the file the changes alter. `?` shows what each setting is for.
 

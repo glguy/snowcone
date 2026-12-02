@@ -15,7 +15,7 @@ local function boot(features, labeled, ircd)
     T.boot {transport = fake, config = {networks = {{
         id = 'test',
         ircd = ircd,
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         servers_file = path.abspath(here .. '/fixtures/servers.toml'),
         features = T.features(features),
@@ -38,7 +38,7 @@ T.case('/oper logs in with a named credential, or the automatic ones', function(
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {admin = false, topology = false, chat = false},
         oper = {credentials = {
@@ -70,7 +70,7 @@ T.case('a credential that fails goes on to the next, and to MODE', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         oper = {automatic = {'a', 'b'}, credentials = {
             {name = 'a', mechanism = 'password', username = 'first', password = {file = '/nonexistent/oper.pass'}},
@@ -93,7 +93,7 @@ T.case('/oper works on a network without the oper feature', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {snotice = false, oper = false, admin = false, topology = false},
         oper = {credentials = {{mechanism = 'password', username = 'o', password = 'p'}}},
@@ -1231,7 +1231,7 @@ T.case('Tab offers the servers MAP showed only while the topology feature runs',
     T.eq(T.complete_args('lusers ', 'n'), {'new.example'}, "MAP's")
     T.ok(T.reload {config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         servers_file = path.abspath(here .. '/fixtures/servers.toml'),
         features = {topology = false, chat = false},

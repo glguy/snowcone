@@ -292,7 +292,7 @@ T.case('each pin is checked against its own TLS layer', function()
 end)
 
 T.case('server.path connects to a local socket', function()
-    local fake = boot {network('test', {socket = {type = 'unix', path = '/run/ircd.sock'}})}
+    local fake = boot {network('test', {socket = {path = '/run/ircd.sock'}})}
     local c = fake.last()
     T.eq({c.host, c.port}, {'/run/ircd.sock', 0}, 'the native call takes the path with port 0')
 end)
@@ -511,7 +511,7 @@ T.case('reload applies configuration changes per network', function()
     local before = #fake.conns
 
     local changed = network('a', {
-        socket = {type = 'tcp', host = 'a.test', port = 7000},
+        socket = {host = 'a.test', port = 7000},
         reconnect = {min_delay = 2, max_delay = 3},
         features = {snotice = false, oper = false, admin = false, topology = false},
     })

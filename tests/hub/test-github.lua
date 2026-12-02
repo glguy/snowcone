@@ -71,7 +71,7 @@ local function boot(projects)
     local fake = FakeTransport.new()
     local ok, err = pcall(T.boot, {ui = true, transport = fake, config = {
         plugins = {directory = dir, modules = {'github'}, custom = {github = {network = 'libera'}}},
-        networks = {{id = 'libera', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}, features = {snotice = false, oper = false, admin = false, topology = false, chat = false}}},
+        networks = {{id = 'libera', socket = {host = 'h', port = 1}, identity = {nick = 'me'}, features = {snotice = false, oper = false, admin = false, topology = false, chat = false}}},
     }})
     snowcone.start_httpd = real
     if not ok then error(err, 0) end

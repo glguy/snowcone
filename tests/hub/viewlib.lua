@@ -16,7 +16,7 @@ return function(T, here)
         T.boot {ui = true, transport = fake, config = {networks = {{
             id = 'test',
             ircd = ircd,
-            socket = {type = 'tcp', host = 'test.example', port = 6667},
+            socket = {host = 'test.example', port = 6667},
             identity = {nick = 'me'},
             servers_file = path.abspath(here .. '/fixtures/servers.toml'),
             buffers = buffers,

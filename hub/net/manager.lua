@@ -416,7 +416,7 @@ local function connect_body(t, attempt)
     -- the native connect takes a local socket as its path and port 0
     local socket = cfg.socket
     local host, port = socket.host, socket.port
-    if socket.type == 'unix' then host, port = socket.path, 0 end
+    if socket.path then host, port = socket.path, 0 end
 
     local cb = dispatch.trampoline('net.on_event', id, attempt)
     local called, conn = pcall(transport_connect, host, port, layers, cb)

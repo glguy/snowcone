@@ -14,7 +14,7 @@ dofile(here .. '/fake_ncurses.lua').install()
 
 local function boot(extra, global, overrides)
     local fake = FakeTransport.new()
-    local net = {id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667}, identity = {nick = 'me'}}
+    local net = {id = 'test', socket = {host = 'test.example', port = 6667}, identity = {nick = 'me'}}
     for k, v in pairs(extra or {}) do net[k] = v end
     local config = {networks = {net}}
     for k, v in pairs(global or {}) do config[k] = v end
@@ -496,7 +496,7 @@ T.case("a buffer's own mention patterns and activity = false change how its mess
 
     -- a reload applies to later messages
     buffers[4] = {name = '#silent', mention = {patterns = {''}}}
-    T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'}, buffers = buffers}}}}, 'reloaded')
     c:recv ':alice!a@h PRIVMSG #silent :now'
     T.eq(counts '#silent', {1, true}, 'the new settings')
@@ -552,7 +552,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
         table.insert(hide, 1, {nick = 'ci', regex = '(?i)^build \\d+ passed$'})
     end
     T.boot {transport = fake, config = {mention = {patterns = {'me'}}, networks = {
-        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}, hide = hide}}}}
+        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}, hide = hide}}}}
     local chat = T.require 'hub.features.chat'
     local c = fake.last()
     c:con()
@@ -628,7 +628,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
     T.eq(#hidden '#audit', 2, 'from history too')
 
     -- a reload applies to later messages only
-    T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
         identity = {nick = 'me'}}}}}, 'reloaded without rules')
     c:recv ':OperServ!s@services PRIVMSG #audit :KLINE:EXPIRE: *@192.0.2.10'
     T.eq(#hidden '#audit', 2, 'kept, and the new one shown')
@@ -645,7 +645,7 @@ end)
 
 T.case('discard rules keep messages out of buffers, history and replies', function()
     local fake = FakeTransport.new()
-    T.boot {transport = fake, config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},
+    T.boot {transport = fake, config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
         identity = {nick = 'me'}, hide = {
             {nick = 'spambot', action = 'discard'},
             {buffer = '#c', pattern = '^!', action = 'discard'},
@@ -828,7 +828,7 @@ end)
 -- Boot as boot does, with message-tags and more ISUPPORT tokens
 local function boot_tags(isupport, extra)
     local fake = FakeTransport.new()
-    local net = {id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667}, identity = {nick = 'me'}}
+    local net = {id = 'test', socket = {host = 'test.example', port = 6667}, identity = {nick = 'me'}}
     for k, v in pairs(extra or {}) do net[k] = v end
     T.boot {transport = fake, config = {networks = {net}}}
     local c = fake.last()
@@ -1010,7 +1010,7 @@ end)
 local function boot_echo()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {
-        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}}}}
+        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}}}}
     local c = fake.last()
     c:con()
     c:recv ':srv CAP * LS :batch echo-message labeled-response message-tags'
@@ -1431,7 +1431,7 @@ end)
 T.case('history and MONITOR after registration', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {
-        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}}}}
+        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}}}}
     local chat = T.require 'hub.features.chat'
     chat.open('test', '#c')
     chat.open('test', 'Bob')

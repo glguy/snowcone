@@ -16,7 +16,7 @@ local function boot(extra)
     local fake = FakeTransport.new()
     local net = {
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         servers_file = require 'pl.path'.abspath(here .. '/fixtures/servers.toml'),
     }
@@ -60,7 +60,7 @@ T.case('a reload makes the address ranges match the servers file', function()
     assert(require 'pl.file'.write(filename,
         "[net_tracks]\ndocs = ['192.0.2.0/24', '198.51.100.0/24']\nnew = ['203.0.113.0/24']\n"))
     T.ok(T.reload {config = {networks = {{
-        id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
+        id = 'test', socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'}, servers_file = filename,
     }}}}, 'reload')
     S = snotice()
@@ -78,7 +78,7 @@ T.case('a servers file that cannot be read fails the reload', function()
     local file = require 'pl.path'.abspath(here .. '/fixtures/servers.toml')
     for _, bad in ipairs {file .. '.missing', here .. '/test-topology.lua'} do
         local ok, err = T.reload {config = {networks = {{
-            id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
+            id = 'test', socket = {host = 'test.example', port = 6667},
             identity = {nick = 'me'}, servers_file = bad,
         }}}}
         T.ok(not ok and tostring(err):find('networks.test.servers_file', 1, true), tostring(err))
@@ -97,7 +97,7 @@ T.case('a servers file is checked against its schema', function()
         local filename = dir .. '/servers.toml'
         assert(require 'pl.file'.write(filename, text))
         return T.reload {config = {networks = {{
-            id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
+            id = 'test', socket = {host = 'test.example', port = 6667},
             identity = {nick = 'me'}, servers_file = filename,
         }}}}
     end

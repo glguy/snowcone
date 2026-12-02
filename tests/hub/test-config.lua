@@ -32,7 +32,7 @@ end
 local network_toml <const> = [==[
 [[networks]]
 id = 'test'
-socket = {type = 'tcp', host = 'test.example', port = 6667}
+socket = {host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 ]==]
 
@@ -70,7 +70,7 @@ end)
 T.case('networks are checked as a whole: ids, reconnect delays, rate limits', function()
     local config = config_module()
     local function net(extra)
-        local n = {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}
+        local n = {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}
         for k, v in pairs(extra or {}) do n[k] = v end
         return n
     end
@@ -131,7 +131,7 @@ T.case('network defaults', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
         id = 'example',
-        socket = {type = 'tcp', host = 'irc.example.test', port = 6697},
+        socket = {host = 'irc.example.test', port = 6697},
         identity = {nick = 'n'},
         layers = {{type = 'tls'}},
     }}}}
@@ -143,7 +143,7 @@ T.case('network defaults', function()
     T.eq(fake.last().layers[1].type, 'tls', 'layers')
 
     local ok, err = pcall(check, {networks = {{
-        socket = {type = 'tcp', host = 'irc.example.test', port = 6697},
+        socket = {host = 'irc.example.test', port = 6697},
         identity = {nick = 'n'},
     }}})
     T.eq(ok, false, 'id is required')
@@ -392,7 +392,7 @@ end)
 T.case('a failed choice names each alternative by its label', function()
     T.boot()
     local ok, err = T.reload {config = {networks = {{
-        id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'},
+        id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'},
         layers = {{type = 'tls', pin = 'nothex'}},
     }}}}
     T.eq(ok, false, 'a bad pin')
@@ -402,8 +402,8 @@ end)
 T.case('a schema error names a network by its id', function()
     T.boot()
     local ok, err = T.reload {config = {networks = {
-        {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}},
-        {id = 'y', socket = {type = 'tcp', host = 'h', port = 0}, identity = {nick = 'n'}},
+        {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}},
+        {id = 'y', socket = {host = 'h', port = 0}, identity = {nick = 'n'}},
     }}}
     T.eq(ok, false, 'port 0')
     T.ok(err:find('networks.y.socket.port', 1, true), err)
@@ -425,13 +425,13 @@ end)
 
 T.case('the schema accepts network settings in every form, and refuses what would break a line', function()
     T.boot()
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}}}),
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}}}),
         'baseline accepted')
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'unix', path = '/p'}, identity = {nick = 'n'}}}}),
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {path = '/p'}, identity = {nick = 'n'}}}}),
         'a local socket accepted')
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'},
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'},
         rate_limit = {burst = 5, interval = 0.5}}}}), 'a rate limit accepted')
-    local ok, err = pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1},
+    local ok, err = pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1},
         identity = {nick = 'n'}, layers = {{type = 'http', host = 'p', port = 8080, username = 'a:b'}}}}})
     T.ok(not ok and err:find('expected no colon', 1, true), 'the reason is given: ' .. tostring(err))
     for _, good in ipairs {
@@ -457,7 +457,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
             {mechanism = 'challenge', username = 'o', key = {store = 'pkcs11:x'}, password = 'pw'},
         }}},
     } do
-        local net = {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}
+        local net = {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}
         for k, v in pairs(good) do net[k] = v end
         T.ok(pcall(check, {networks = {net}}), 'accepted: ' .. require 'pl.pretty'.write(good, ''))
     end
@@ -476,7 +476,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {oper = {automatic = true}},
         {challenge = {username = 'o', key = 'k'}},
         {identity = {nick = 'n', gecos = 'g'}},
-        {socket = {type = 'tcp', host = 'h', port = 1, fingerprint = 'x'}},
+        {socket = {host = 'h', port = 1, fingerprint = 'x'}},
         {layers = {{type = 'tls', use_store = true}}},
         {layers = {{type = 'tls', client_key = {store = ''}}}},
         {registration = {password = {store = 'pkcs11:x'}}},
@@ -484,16 +484,13 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {sasl = {automatic = {'PLAIN'}, credentials = {{name = 'main', mechanism = 'PLAIN'}}}},
         {oper = {automatic = {'missing'}, credentials = {{mechanism = 'password', username = 'o', password = 'x'}}}},
         {socket = {}},
-        {socket = {type = 'tcp', host = 'h'}},
-        {socket = {type = 'tcp', host = 'h', port = 0}},
-        {socket = {type = 'unix', path = '/p', host = 'h'}},
-        {socket = {type = 'unix', path = '/p', port = 1}},
-        {socket = {host = 'h', port = 1}},
-        {socket = {type = 'udp', host = 'h', port = 1}},
-        {socket = {type = 'unix'}},
-        {socket = {type = 'unix', path = ''}},
-        {socket = {type = 'tcp', path = '/p'}},
-        {socket = {type = 'tcp', host = '', port = 1}},
+        {socket = {host = 'h'}},
+        {socket = {host = 'h', port = 0}},
+        {socket = {path = '/p', host = 'h'}},
+        {socket = {path = '/p', port = 1}},
+        {socket = {type = 'tcp', host = 'h', port = 1}},
+        {socket = {path = ''}},
+        {socket = {host = '', port = 1}},
         {layers = {{type = 'socks5', host = '', port = 1080}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, username = 'u'}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, password = 'p'}}},
@@ -526,7 +523,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {snomask = ':+s'},
         {oper = {credentials = {{mechanism = 'password', username = ':o', password = 'x'}}}},
     } do
-        local net = {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}
+        local net = {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}
         for k, v in pairs(bad) do net[k] = v end
         T.ok(not pcall(check, {networks = {net}}), 'rejected: ' .. require 'pl.pretty'.write(bad, ''))
     end
@@ -750,12 +747,13 @@ password = 'hunter2'
     T.raises('has no form text to add', edit.add_form, 'networks.test.oper.credentials.1.password', 'text')
     T.raises('has only one form', edit.add_form, 'networks.test.quit_message', 'text')
     edit.discard()
-    -- a socket in another form: its type set, the rest to fill in
+    -- a socket in another form, to fill in
     edit.unset('networks.test.socket')
     edit.add_form('networks.test.socket', 'unix')
-    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'a socket to fill in')
+    T.eq(edit.view().preview.networks[1].socket, {}, 'a socket to fill in')
+    T.raises('no setting', edit.set, 'networks.test.socket.host', 'h')
     edit.set('networks.test.socket.path', '/tmp/irc.sock')
-    T.eq(edit.view().preview.networks[1].socket, {type = 'unix', path = '/tmp/irc.sock'}, 'filled in')
+    T.eq(edit.view().preview.networks[1].socket, {path = '/tmp/irc.sock'}, 'filled in')
     edit.discard()
     -- a table added empty, its required settings to be filled in
     edit.unset('networks.test.identity')

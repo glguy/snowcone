@@ -75,7 +75,6 @@ reconnect = { min_delay = 1, max_delay = 300 }
 rate_limit = { burst = 5, interval = 2 }  # optional; unlimited without it
 snomask = '+BFZbcklnsx'               # set after opering
 [networks.socket]
-type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 [[networks.layers]]
@@ -97,7 +96,6 @@ beep = true
 id = 'oftc'
 features = {snotice = false, oper = false, admin = false, topology = false}
 [networks.socket]
-type = 'tcp'
 host = 'irc.oftc.net'
 port = 6697
 [[networks.layers]]

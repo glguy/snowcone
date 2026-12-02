@@ -165,7 +165,7 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -351,7 +351,7 @@ local function boot_tags(caps)
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -1729,7 +1729,7 @@ local function boot_labeled()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        socket = {type = 'tcp', host = 'test.example', port = 6667},
+        socket = {host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -2608,7 +2608,7 @@ profile = 'chat'
 
 [[networks]]
 id = 'test'
-socket = {type = 'tcp', host = 'test.example', port = 6667}
+socket = {host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 autoconnect = false
 registration.password = 'hunter2'
@@ -2788,9 +2788,9 @@ T.case('a required table not set reads so, and a socket is added as one of its k
     T.ok(text:find('identity required [add]', 1, true), 'identity: ' .. text)
     T.ok(text:find('socket required [+tcp] [+unix]\n', 1, true), 'socket: ' .. text)
     click_detail '[+unix]'
-    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'its type set')
+    T.eq(edit.view().preview.networks[1].socket, {}, 'added')
     text = detail_text()
-    T.ok(text:find('type "unix"\n', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
+    T.ok(text:find('socket unix [x]', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
 end)
 
 T.case('a list not set reads so, and open entries keep their place as others go', function()
