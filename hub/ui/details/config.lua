@@ -14,13 +14,11 @@
 --   true or false, or one of a few words   the choices, the one in effect lit
 --   anything else                          [edit]: /set KEY.PATH=value in
 --                                          the input line, to change and run
---   a secret                               not set, a +form for each form;
---                                          set, its form: text with [edit],
+--   a secret, or several forms that are    not set, a +form for each form;
+--   tables, as a socket                    set, its form: text with [edit],
 --                                          a table form with its own
 --                                          settings under it. Another form
 --                                          is x, then +form.
---   several forms that are tables          not set, a +form for each; set,
---                                          its form's settings, and x
 --   a field only one value fits            its value, as a layer's type:
 --                                          another kind is another entry
 --   a list of values                       each on its row, with [edit],
@@ -208,6 +206,18 @@ local function takes_text(s)
     return false
 end
 
+-- The forms a setting is added in, chosen by a +form chip: a secret's,
+-- or those of a setting with a table among its forms, as a socket; nil
+-- for one whose value is typed, as a buffer's label
+local function form_choices(s)
+    local forms, table_form = {}, false
+    for _, alternative in ipairs(s.oneOf or {}) do
+        if alternative.label then forms[#forms + 1] = alternative end
+        if alternative.fields then table_form = true end
+    end
+    if s.secret or table_form then return forms end
+end
+
 -- A setting's name at its indent, in yellow when changed, cyan when set
 -- and muted when not; one that folds what is under it has its ▸ or ▾ in
 -- the two columns before the name
@@ -270,39 +280,45 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         end
     end
 
+    -- not set, with forms to choose from, as a secret or a socket: a +form
+    -- for each, its form chosen as it is added; another form is x, then
+    -- add. A table form is added open, to fill in; text goes through /set.
+    local forms = v == nil and form_choices(s)
+    if forms then
+        if required then
+            draw.red(win)
+            win:waddstr 'required '
+            draw.normal(win)
+        end
+        for j, form in ipairs(forms) do
+            if j > 1 then gap(ctx, win) end
+            ctx.add_chip(win, '+' .. form.label, function()
+                if not form.fields then
+                    prefill(path, takes_text(form) and "''" or '')
+                elseif stage(config_edit.add_form, path, form.label) then
+                    vs.open[path] = true
+                end
+            end, 'accent')
+        end
+        win:waddstr '\n'
+        doc_line(ctx, win, s, indent)
+        return
+    end
+
     if s.secret then
         local form = config_edit.choose(s, v)
-        if v == nil then
-            -- its form chosen as it is added; another form is x, then add
-            if required then
-                draw.red(win)
-                win:waddstr 'required '
-                draw.normal(win)
-            end
-            for j, label in ipairs(config_edit.forms(s)) do
-                if j > 1 then gap(ctx, win) end
-                ctx.add_chip(win, '+' .. label, function()
-                    if label == 'text' then
-                        prefill(path, "''")
-                    else
-                        stage(config_edit.add_form, path, label)
-                    end
-                end, 'accent')
-            end
-        else
-            draw.blue(win)
-            win:waddstr(form.label or '?')
+        draw.blue(win)
+        win:waddstr(form.label or '?')
+        draw.normal(win)
+        if type(v) == 'string' then
+            win:waddstr ' '
+            draw.green(win)
+            win:waddstr(scrub(cut(literal(v), value_cells)))
             draw.normal(win)
-            if type(v) == 'string' then
-                win:waddstr ' '
-                draw.green(win)
-                win:waddstr(scrub(cut(literal(v), value_cells)))
-                draw.normal(win)
-                win:waddstr ' '
-                ctx.add_chip(win, 'edit', function() prefill(path, literal(v)) end)
-            end
-            unset_chip()
+            win:waddstr ' '
+            ctx.add_chip(win, 'edit', function() prefill(path, literal(v)) end)
         end
+        unset_chip()
         win:waddstr '\n'
         doc_line(ctx, win, s, indent)
         -- a form that is a table shows its own settings
@@ -310,31 +326,6 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
         end
         return
-    end
-
-    -- not set, with forms that are tables, as a socket: a +form for each,
-    -- the one chosen added open, to fill in
-    if v == nil and s.oneOf then
-        local labels = {}
-        for _, alternative in ipairs(s.oneOf) do
-            if alternative.fields and alternative.label then labels[#labels + 1] = alternative.label end
-        end
-        if #labels > 0 then
-            if required then
-                draw.red(win)
-                win:waddstr 'required '
-                draw.normal(win)
-            end
-            for j, label in ipairs(labels) do
-                if j > 1 then gap(ctx, win) end
-                ctx.add_chip(win, '+' .. label, function()
-                    if stage(config_edit.add_form, path, label) then vs.open[path] = true end
-                end, 'accent')
-            end
-            win:waddstr '\n'
-            doc_line(ctx, win, s, indent)
-            return
-        end
     end
 
     -- a choice only when every value it can take is one of them: of a

@@ -268,18 +268,6 @@ function M.unset(path)
     add {op = 'unset', path = path}
 end
 
---- The forms a setting with several, as a secret or a socket has, can
---- be given in, by label; {} for a setting without forms.
----@param s table
----@return string[]
-function M.forms(s)
-    local labels = {}
-    for _, alternative in ipairs(s.oneOf or {}) do
-        if alternative.label then table.insert(labels, alternative.label) end
-    end
-    return labels
-end
-
 -- A new table of the form s: its required fields that only one value
 -- fits, such as a layer's type, set to it, and the keys to write first
 local function form_entry(s)
