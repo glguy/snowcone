@@ -2,7 +2,13 @@
 
 namespace socks {
 
-SocksErrCategory const theSocksErrCategory;
+namespace {
+
+struct SocksErrCategory final : boost::system::error_category
+{
+    char const* name() const noexcept override;
+    std::string message(int) const override;
+};
 
 char const* SocksErrCategory::name() const noexcept
 {
@@ -62,9 +68,17 @@ std::string SocksErrCategory::message(int ev) const
     }
 }
 
-auto make_error_code(SocksErrc const err) -> boost::system::error_code
+} // namespace
+
+auto socks_category() noexcept -> boost::system::error_category const&
 {
-    return boost::system::error_code{int(err), theSocksErrCategory};
+    static SocksErrCategory const category;
+    return category;
+}
+
+auto make_error_code(SocksErrc const err) noexcept -> boost::system::error_code
+{
+    return boost::system::error_code{static_cast<int>(err), socks_category()};
 }
 
 } // namespace socks

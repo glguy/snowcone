@@ -595,7 +595,7 @@ TEST(Connection, Socks4RefusesIpv6Literal)
     tcp::socket socket{io};
     acceptor.async_accept(socket, [](boost::system::error_code) {});
     auto const [code, text] = connect_failure(io, std::move(settings));
-    EXPECT_EQ(code, socks::make_error_code(socks::SocksErrc::Ipv6NotSupported));
+    EXPECT_EQ(code, socks::SocksErrc::Ipv6NotSupported);
     EXPECT_EQ(text, "SOCKS4 proxy to [2001:db8::1]:6667: SOCKS4 cannot connect to an IPv6 address");
 }
 
@@ -611,7 +611,7 @@ TEST(Connection, Socks4ReportsRejection)
 
         asio::co_spawn(io, socks4_proxy_server(acceptor, code), asio::detached);
         auto const expected = code == 0 ? socks::SocksErrc::RequestRejected : static_cast<socks::SocksErrc>(code);
-        EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(expected)) << int{code};
+        EXPECT_EQ(connect_failure(io, std::move(settings)).first, expected) << int{code};
     }
 }
 
@@ -752,7 +752,7 @@ TEST(Connection, Socks4RefusesOtherReplyVersions)
     settings.layers.emplace_back(Socks4Layer{.host = "irc.example", .port = 6667});
 
     asio::co_spawn(io, socks4_proxy_server(acceptor, 90, 5), asio::detached);
-    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(socks::SocksErrc::WrongVersion));
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::WrongVersion);
 }
 
 TEST(Connection, Socks5ReportsUnassignedReplyAsGeneralFailure)
@@ -776,7 +776,7 @@ TEST(Connection, Socks5ReportsUnassignedReplyAsGeneralFailure)
         co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
     }, asio::detached);
 
-    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::make_error_code(socks::SocksErrc::GeneralFailure));
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::GeneralFailure);
 }
 
 TEST(Connection, ClientLookupFailureNamesTheLayer)
@@ -878,7 +878,7 @@ TEST(ProxyAddress, Ipv4OnlyWithNoneFails)
     }
     catch (boost::system::system_error const& error)
     {
-        EXPECT_EQ(error.code(), socks::make_error_code(socks::SocksErrc::NoIpv4Address));
+        EXPECT_EQ(error.code(), socks::SocksErrc::NoIpv4Address);
     }
 }
 
@@ -1168,7 +1168,7 @@ TEST(Errors, DescribeLeavesOutInternals)
     EXPECT_EQ(describe_error(asio::error::eof), "connection closed");
     EXPECT_EQ(describe_error(asio::error::host_not_found), "host name not found");
     EXPECT_EQ(describe_error(asio::ssl::error::stream_truncated), "connection closed unexpectedly");
-    EXPECT_EQ(describe_error(socks::make_error_code(socks::SocksErrc::HostUnreachable)), "host unreachable");
+    EXPECT_EQ(describe_error(socks::SocksErrc::HostUnreachable), "host unreachable");
 
     static constexpr boost::source_location location = BOOST_CURRENT_LOCATION;
     boost::system::error_code const unknown{EACCES, boost::system::system_category(), &location};
@@ -1247,7 +1247,7 @@ TEST(Errors, ProxyRefusalNamesTheProxyLayer)
     }
     catch (boost::system::system_error const& error)
     {
-        EXPECT_EQ(error.code(), socks::make_error_code(socks::SocksErrc::NoAcceptableMethods));
+        EXPECT_EQ(error.code(), socks::SocksErrc::NoAcceptableMethods);
         EXPECT_STREQ(error.what(), "SOCKS5 proxy to irc.example:6667: server rejected authentication methods");
     }
 }
@@ -2388,6 +2388,34 @@ TEST(HappyEyeballs, ConcurrentConnectsAndCancellationsComplete)
             EXPECT_TRUE(c->socket.is_open());
         }
     }
+}
+
+// A read in flight keeps its stream alive when the Stream handle moves on
+// to a new one (F-026): the old socket still completes the read
+TEST(Stream, ReadSurvivesReset)
+{
+    asio::io_context io;
+    Stream stream{io};
+    asio::local::stream_protocol::socket peer{io};
+    asio::local::connect_pair(stream.reset_local(), peer);
+
+    std::array<char, 8> buffer{};
+    std::optional<std::pair<boost::system::error_code, std::size_t>> result;
+    stream.async_read_some(asio::buffer(buffer), [&](boost::system::error_code const ec, std::size_t const n) {
+        result.emplace(ec, n);
+    });
+
+    // Replaces the handle's impl; only the pending read still holds the old one
+    static_cast<void>(stream.reset_ip());
+    io.poll();
+    ASSERT_FALSE(result);
+
+    asio::write(peer, asio::buffer("hi", 2));
+    io.run();
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(result->first);
+    EXPECT_EQ(result->second, 2u);
+    EXPECT_EQ((std::string_view{buffer.data(), 2}), "hi");
 }
 
 } // namespace

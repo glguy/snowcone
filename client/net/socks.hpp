@@ -23,18 +23,8 @@ using proxy::NoCredential;
 using proxy::UsernamePasswordCredential;
 
 /// Errors of a SOCKS4 or SOCKS5 connect: the server's reply codes and the
-/// client's own protocol checks (SocksErrc)
-struct SocksErrCategory : boost::system::error_category
-{
-    /// "socks"
-    char const* name() const noexcept override;
-    /// A description of the SocksErrc value; "(unrecognized error)" for any
-    /// other value
-    std::string message(int) const override;
-};
-
-extern SocksErrCategory const theSocksErrCategory;
-
+/// client's own protocol checks. Converts implicitly to error_code, in
+/// socks_category().
 enum class SocksErrc : int
 {
     // Errors from a SOCKS5 server
@@ -64,8 +54,22 @@ enum class SocksErrc : int
     NoIpv4Address,
 };
 
-/// The error_code for a SocksErrc, in theSocksErrCategory
-auto make_error_code(SocksErrc) -> boost::system::error_code;
+/// The category of SocksErrc: named "socks", with a description of each
+/// value and "(unrecognized error)" for any other
+auto socks_category() noexcept -> boost::system::error_category const&;
+
+/// The error_code for a SocksErrc, in socks_category(); found by ADL for the
+/// implicit conversion
+auto make_error_code(SocksErrc) noexcept -> boost::system::error_code;
+
+} // namespace socks
+
+template <>
+struct boost::system::is_error_code_enum<socks::SocksErrc> : std::true_type
+{
+};
+
+namespace socks {
 
 /// Either a hostname or an address. Hostnames are resolved by the proxy
 /// server
@@ -247,7 +251,7 @@ namespace detail {
         /// @param err error code to return to the caller
         static auto failure(auto& self, SocksErrc const err) -> void
         {
-            self.complete(make_error_code(err), {});
+            self.complete(err, {});
         }
 
         /// @brief Append thing to the buffer after a one-byte length; the

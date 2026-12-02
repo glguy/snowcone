@@ -187,7 +187,7 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
 auto run_session(
     lua_State* const L,
     int const irc_cb,
-    std::shared_ptr<connection> const irc,
+    std::shared_ptr<connection> irc,
     Settings settings
 ) -> boost::asio::awaitable<void>
 {
@@ -294,7 +294,7 @@ auto run_session(
 auto session_thread(
     lua_State* const L,
     int const irc_cb,
-    std::shared_ptr<connection> const irc,
+    std::shared_ptr<connection> irc,
     Settings settings
 ) -> boost::asio::awaitable<void>
 {

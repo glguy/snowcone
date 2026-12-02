@@ -105,13 +105,22 @@ public:
     {
         return boost::asio::async_initiate<Token, StreamBase::Sig>(
             [](
-                boost::asio::any_completion_handler<StreamBase::Sig>&& handler,
+                auto handler,
                 std::shared_ptr<StreamBase> ptr,
                 std::vector<boost::asio::mutable_buffer> buffers
             ) {
-                ptr->async_read_some(
-                    std::move(buffers),
-                    std::move(handler)
+                // The handler holds ptr, so the impl outlives the operation
+                // even if this Stream is reset or upgraded meanwhile.
+                // consign makes a token, and initiating with it yields the
+                // handler, keeping the original's associated executor,
+                // allocator and cancellation slot.
+                auto& impl = *ptr;
+                auto token = boost::asio::consign(std::move(handler), std::move(ptr));
+                boost::asio::async_initiate<decltype(token), StreamBase::Sig>(
+                    [&impl, &buffers](auto consigned) {
+                        impl.async_read_some(std::move(buffers), std::move(consigned));
+                    },
+                    token
                 );
             },
             token,
@@ -136,13 +145,22 @@ public:
     {
         return boost::asio::async_initiate<Token, StreamBase::Sig>(
             [](
-                boost::asio::any_completion_handler<StreamBase::Sig>&& handler,
+                auto handler,
                 std::shared_ptr<StreamBase> ptr,
                 std::vector<boost::asio::const_buffer> buffers
             ) {
-                ptr->async_write_some(
-                    std::move(buffers),
-                    std::move(handler)
+                // The handler holds ptr, so the impl outlives the operation
+                // even if this Stream is reset or upgraded meanwhile.
+                // consign makes a token, and initiating with it yields the
+                // handler, keeping the original's associated executor,
+                // allocator and cancellation slot.
+                auto& impl = *ptr;
+                auto token = boost::asio::consign(std::move(handler), std::move(ptr));
+                boost::asio::async_initiate<decltype(token), StreamBase::Sig>(
+                    [&impl, &buffers](auto consigned) {
+                        impl.async_write_some(std::move(buffers), std::move(consigned));
+                    },
+                    token
                 );
             },
             token,

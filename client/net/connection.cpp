@@ -554,7 +554,7 @@ auto connect_layer(ConnectContext& ctx, HttpLayer& http_layer) -> boost::asio::a
         ctx.stream,
         address ? address->to_string() : std::get<std::string>(target.host),
         http_layer.port,
-        std::move(http_layer.auth),
+        http_layer.auth,
         boost::asio::use_awaitable
     );
     set_hop(ctx, target.host);
@@ -764,7 +764,7 @@ auto proxy_address::pick(
     }
     if (ipv4_only)
     {
-        throw boost::system::system_error{socks::make_error_code(socks::SocksErrc::NoIpv4Address)};
+        throw boost::system::system_error{socks::SocksErrc::NoIpv4Address};
     }
     throw std::runtime_error{"no address the proxy can use"};
 }

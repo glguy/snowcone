@@ -1,5 +1,7 @@
 #include "httpconnect.hpp"
 
+#include <base64.hpp>
+
 namespace httpconnect {
 
 auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::string
@@ -20,11 +22,27 @@ auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::st
     return value;
 }
 
+auto make_request(std::string_view const target, proxy::Auth const& auth) -> http::request<http::empty_body>
+{
+    http::request<http::empty_body> req;
+    req.version(11);
+    req.method(http::verb::connect);
+    req.target(target);
+    req.set(http::field::host, target);
+    req.set(http::field::user_agent, "snowcone");
+
+    if (auto const* const basic = std::get_if<proxy::UsernamePasswordCredential>(&auth))
+    {
+        req.set(http::field::proxy_authorization, encode_basic_auth(*basic));
+    }
+    return req;
+}
+
 }
 
 namespace httpconnect {
 
-auto detail::authority(std::string_view const host, uint16_t const port) -> std::string
+auto detail::authority(std::string_view const host, std::uint16_t const port) -> std::string
 {
     std::string result;
 
@@ -52,22 +70,33 @@ auto detail::authority(std::string_view const host, uint16_t const port) -> std:
     return result;
 }
 
-HttpErrCategory const theHttpErrCategory;
+namespace {
 
-char const* HttpErrCategory::name() const noexcept
+struct HttpErrCategory final : boost::system::error_category
 {
-    return "httpconnect";
-}
+    char const* name() const noexcept override
+    {
+        return "httpconnect";
+    }
 
-std::string HttpErrCategory::message(int ev) const
+    std::string message(int const ev) const override
+    {
+        return "HTTP " + std::to_string(ev);
+    }
+};
+
+} // namespace
+
+auto http_category() noexcept -> boost::system::error_category const&
 {
-    return std::string{"HTTP "} + std::to_string(ev);
+    static HttpErrCategory const category;
+    return category;
 }
 
 namespace detail {
-    auto make_http_error(int status) -> boost::system::error_code
+    auto make_http_error(int const status) -> boost::system::error_code
     {
-        return boost::system::error_code{status, theHttpErrCategory};
+        return boost::system::error_code{status, http_category()};
     }
 }
 

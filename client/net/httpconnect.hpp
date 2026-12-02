@@ -1,13 +1,16 @@
+#pragma once
+
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
-#include <boost/beast/version.hpp>
 
 #include <boost/asio.hpp>
 
-#include <base64.hpp>
-
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <variant>
 
 #include "proxyauth.hpp"
 
@@ -20,24 +23,17 @@ auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::st
 using Signature = void(boost::system::error_code);
 namespace http = boost::beast::http;
 
-/// Errors whose value is the HTTP status of a refused CONNECT
-struct HttpErrCategory : boost::system::error_category
-{
-    /// "httpconnect"
-    char const* name() const noexcept override;
-    /// "HTTP " and the status code
-    std::string message(int) const override;
-};
-
-extern HttpErrCategory const theHttpErrCategory;
+/// The category of errors whose value is the HTTP status of a refused
+/// CONNECT: named "httpconnect", with the message "HTTP " and the status
+auto http_category() noexcept -> boost::system::error_category const&;
 
 namespace detail {
-    /// The error_code for an HTTP status, in theHttpErrCategory
+    /// The error_code for an HTTP status, in http_category()
     auto make_http_error(int status) -> boost::system::error_code;
 
     /// host:port in authority-form; IPv6 literals are bracketed, and a zone
     /// separator is percent-encoded as RFC 6874 requires
-    auto authority(std::string_view host, uint16_t port) -> std::string;
+    auto authority(std::string_view host, std::uint16_t port) -> std::string;
 }
 
 /// Largest CONNECT response header block accepted (Beast's default header limit)
@@ -48,12 +44,13 @@ constexpr std::size_t max_response_size = 8 * 1024;
 // progress refers to req, and the read in progress to response_bytes.
 struct State
 {
-    /// @brief Target authority, host:port
-    std::string target;
     http::request<http::empty_body> req;
     std::string response_bytes;
-    proxy::Auth auth;
 };
+
+/// The CONNECT request for target (host:port), with Proxy-Authorization
+/// when there are credentials
+auto make_request(std::string_view target, proxy::Auth const& auth) -> http::request<http::empty_body>;
 
 /// The composed operation of async_connect: Start sends the CONNECT request,
 /// ReqSent reads the response header, RspRecv checks its status
@@ -77,11 +74,11 @@ struct HttpConnectImpl
     };
 
     /// Complete with the error if the last write or read failed, else run
-    /// the step for state
-    template <typename Self, typename State = Start>
+    /// the step for step_tag
+    template <typename Self, typename Step = Start>
     auto operator()(
         Self& self,
-        State state = {},
+        Step const step_tag = {},
         boost::system::error_code const error = {},
         std::size_t = 0
     ) -> void
@@ -92,25 +89,14 @@ struct HttpConnectImpl
         }
         else
         {
-            step(self, state);
+            step(self, step_tag);
         }
     }
 
-    /// Send the CONNECT request, with Proxy-Authorization when there are
-    /// credentials
+    /// Send the CONNECT request
     template <typename Self>
     auto step(Self& self, Start) -> void
     {
-        state_->req.version(11);
-        state_->req.method(http::verb::connect);
-        state_->req.target(state_->target);
-        state_->req.set(http::field::host, state_->target);
-        state_->req.set(http::field::user_agent, "snowcone");
-
-        if (auto * basic = std::get_if<proxy::UsernamePasswordCredential>(&state_->auth)) {
-            state_->req.set(http::field::proxy_authorization, encode_basic_auth(*basic));
-        }
-
         auto& req = state_->req; // ensure we dereference this before moving it
         http::async_write(stream_, req, boost::asio::prepend(std::move(self), ReqSent{}));
     }
@@ -129,7 +115,7 @@ struct HttpConnectImpl
             boost::asio::dynamic_buffer(bytes, max_response_size),
             [&bytes](
                 boost::system::error_code const& ec,
-                std::size_t bytes_transfered
+                std::size_t
             ) -> std::size_t {
                 return ec || bytes.ends_with("\r\n\r\n") ? 0 : 1;
             },
@@ -158,7 +144,7 @@ struct HttpConnectImpl
             }
         }
 
-        return self.complete(ec);
+        self.complete(ec);
     }
 };
 
@@ -174,15 +160,14 @@ template <
     boost::asio::completion_token_for<Signature> CompletionToken>
 auto async_connect(
     AsyncStream& socket,
-    std::string host,
-    uint16_t const port,
-    proxy::Auth auth,
+    std::string_view const host,
+    std::uint16_t const port,
+    proxy::Auth const& auth,
     CompletionToken&& token
 )
 {
     auto state = std::make_unique<State>();
-    state->target = detail::authority(host, port);
-    state->auth = std::move(auth);
+    state->req = make_request(detail::authority(host, port), auth);
     return boost::asio::async_compose<CompletionToken, Signature>(HttpConnectImpl<AsyncStream>{socket, std::move(state)}, token, socket);
 }
 
