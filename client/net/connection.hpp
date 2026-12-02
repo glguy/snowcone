@@ -1,6 +1,5 @@
 #pragma once
 
-#include "happy_eyeballs.hpp"
 #include "stream.hpp"
 #include "websocket.hpp"
 
@@ -203,9 +202,12 @@ public:
 
 private:
     Stream stream_;
-    happy_eyeballs::CancellationSource connect_cancellation_;
+    /// Emitted (terminal) by the first close(); bound to the coroutine that
+    /// establishes the layers, so it aborts whatever that is waiting on
+    boost::asio::cancellation_signal cancel_;
     bool closed_ = false;
     bool connected_ = false;
+    bool connect_called_ = false;
 
     /// @brief The bytes held for async_write
     std::vector<char> sending_;
@@ -257,7 +259,8 @@ public:
      * @brief Abruptly close the connection.
      *
      * Safe to call more than once. Never invokes callbacks into Lua; pending
-     * operations complete later via the io_context.
+     * operations complete later via the io_context. Must be called on the
+     * io_context's thread.
      */
     auto close() -> void;
 
@@ -280,11 +283,17 @@ public:
      * @throws connection_error when a layer fails with an error code, else
      * std::runtime_error; either way what() starts by naming the layer. If
      * the connection is or becomes closed, throws boost::system::system_error
-     * with operation_aborted instead.
+     * with operation_aborted instead, as it does when the awaiting
+     * coroutine is cancelled (any type) while it runs. Call at most once:
+     * a second call throws std::logic_error.
      */
     auto connect(Settings settings, Progress progress = {}) -> boost::asio::awaitable<void>;
 
 private:
+    /// Establish each layer in turn, reporting progress (connect's work, run
+    /// in its own coroutine bound to cancel_)
+    auto establish(Settings settings, Progress progress) -> boost::asio::awaitable<void>;
+
     /// Move the queued bytes into sending_ and write them; on success, any
     /// bytes queued meanwhile are written next
     auto write_actual() -> void;

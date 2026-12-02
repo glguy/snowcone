@@ -92,14 +92,17 @@ auto is_stop(boost::system::error_code const& ec) -> bool
 } // namespace
 
 App::App(char const* const filename)
+    // Only this thread runs the io_context (concurrency hint 1); every
+    // handler that touches Lua or ncurses relies on that. Other threads may
+    // still post to it, as the resolver's do.
 #ifdef SNOWCONE_RESOLVER_CONFIG
     // getaddrinfo blocks, so with the default single resolver thread every
     // lookup in the process queues behind the slowest one. In particular the
     // A and AAAA queries for happy eyeballs would never run in parallel.
     // Older Boost has one resolver thread that can't be configured.
-    : io_context{boost::asio::config_from_string{"resolver.threads=4"}}
+    : io_context{boost::asio::config_from_string{"scheduler.concurrency_hint=1\nresolver.threads=4"}}
 #else
-    : io_context{}
+    : io_context{1}
 #endif
     , stdin_poll{io_context}
     , signals{io_context}

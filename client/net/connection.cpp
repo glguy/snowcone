@@ -2,6 +2,7 @@
 
 #include "cloexec.hpp"
 #include "errors.hpp"
+#include "happy_eyeballs.hpp"
 #include "httpconnect.hpp"
 #include "socks.hpp"
 #include "websocket.hpp"
@@ -54,8 +55,11 @@ auto connection::write_actual() -> void
 
 auto connection::close() -> void
 {
-    closed_ = true;
-    connect_cancellation_.emit(boost::asio::cancellation_type::all);
+    if (std::exchange(closed_, true))
+    {
+        return;
+    }
+    cancel_.emit(boost::asio::cancellation_type::terminal);
     stream_.close();
 }
 
@@ -181,9 +185,6 @@ struct ConnectContext
     /// The stream that each layer replaces or wraps
     Stream& stream;
 
-    /// Aborts the TCP connection attempts when the connection is closed
-    happy_eyeballs::CancellationSource& close_cancellation;
-
     /// The address family of the host the next layer talks to, when known:
     /// the TCP peer, or the address the last proxy was asked to connect to.
     /// Unknown over a local socket or after a proxy was sent a name.
@@ -198,8 +199,7 @@ auto connect_layer(ConnectContext& ctx, IpLayer& layer) -> boost::asio::awaitabl
     auto const endpoint = co_await happy_eyeballs::async_connect(
         socket,
         layer.host,
-        std::to_string(layer.port),
-        ctx.close_cancellation
+        std::to_string(layer.port)
     );
 
     // The socket was opened close-on-exec by happy_eyeballs.
@@ -347,14 +347,13 @@ struct PendingLookup
     boost::asio::ip::tcp::resolver resolver;
     boost::asio::any_completion_handler<ResolveSignature> handler;
 
-    /// Complete the lookup, unless it already has been. Runs on the
-    /// resolver's executor.
+    /// Complete the lookup, unless it already has been. The handler is
+    /// posted, never run inline: a cancel arrives from inside close().
     auto finish(boost::system::error_code const error, boost::asio::ip::tcp::resolver::results_type results) -> void
     {
         if (handler)
         {
-            auto completion = std::exchange(handler, nullptr);
-            std::move(completion)(error, std::move(results));
+            boost::asio::post(resolver.get_executor(), boost::asio::append(std::exchange(handler, nullptr), error, std::move(results)));
         }
     }
 };
@@ -364,8 +363,8 @@ struct PendingLookup
  * (proxy_address::pick).
  *
  * Every family is asked for, whatever this host is configured for, since
- * the proxy makes the connection. Closing the connection ends the lookup at
- * once, even while getaddrinfo still runs.
+ * the proxy makes the connection. Cancelling the coroutine (closing the
+ * connection) ends the lookup at once, even while getaddrinfo still runs.
  *
  * @param ipv4_only Consider only IPv4 addresses (SOCKS4)
  * @throws boost::system::system_error for a failed lookup, operation_aborted
@@ -381,39 +380,29 @@ auto resolve_target(
 {
     using boost::asio::ip::tcp;
 
-    auto const executor = co_await boost::asio::this_coro::executor;
-    auto const lookup = std::make_shared<PendingLookup>(executor);
-
-    // close() may run on any thread: post the cancel to the lookup's
-    // executor. Weak, so a cancel still queued keeps nothing alive. (Plain
-    // captures: GCC 11 miscompiles init-captures in coroutines.)
-    auto const weak = std::weak_ptr<PendingLookup>{lookup};
-    auto const canceled = ctx.close_cancellation.assign(
-        [weak, executor](boost::asio::cancellation_type) {
-            boost::asio::post(executor, [weak] {
-                if (auto const pending = weak.lock())
-                {
-                    pending->resolver.cancel();
-                    pending->finish(boost::asio::error::operation_aborted, {});
-                }
-            });
-        });
-    struct Clear
-    {
-        happy_eyeballs::CancellationSource& source;
-        ~Clear() { source.clear(); }
-    } const clear{ctx.close_cancellation};
-    if (canceled != boost::asio::cancellation_type::none)
-    {
-        throw boost::system::system_error{boost::asio::error::operation_aborted};
-    }
-
+    auto const lookup = std::make_shared<PendingLookup>(co_await boost::asio::this_coro::executor);
     auto const service = std::to_string(port);
+
     // lookup, host and service are captured by reference: the initiation
-    // runs synchronously inside co_await, while this frame is alive
+    // runs synchronously inside co_await, while this frame is alive. (Plain
+    // captures: GCC 11 miscompiles init-captures in coroutines.)
     auto const results = co_await boost::asio::async_initiate<decltype(boost::asio::use_awaitable), ResolveSignature>(
         [&lookup, &host, &service](auto handler) {
+            auto slot = boost::asio::get_associated_cancellation_slot(handler);
             lookup->handler = std::move(handler);
+            if (slot.is_connected())
+            {
+                // Weak, so the slot never extends the lookup's life;
+                // use_awaitable clears it when the lookup completes
+                std::weak_ptr<PendingLookup> const weak{lookup};
+                slot.assign([weak](boost::asio::cancellation_type const type) {
+                    if (auto const pending = weak.lock(); pending && type != boost::asio::cancellation_type::none)
+                    {
+                        pending->resolver.cancel();
+                        pending->finish(boost::asio::error::operation_aborted, {});
+                    }
+                });
+            }
             lookup->resolver.async_resolve(
                 host, service, tcp::resolver::numeric_service,
                 [lookup](boost::system::error_code const error, tcp::resolver::results_type results) {
@@ -424,7 +413,7 @@ auto resolve_target(
     );
 
     // An answer that was already queued when the connection closed
-    if (ctx.close_cancellation.canceled())
+    if ((co_await boost::asio::this_coro::cancellation_state).cancelled() != boost::asio::cancellation_type::none)
     {
         throw boost::system::system_error{boost::asio::error::operation_aborted};
     }
@@ -812,11 +801,67 @@ auto connection::connect(
     Progress progress
 ) -> boost::asio::awaitable<void>
 {
+    // A second call would replace the first's handler in cancel_'s slot,
+    // freeing the cancellation state that coroutine still uses
+    if (std::exchange(connect_called_, true))
+    {
+        throw std::logic_error{"connect called twice"};
+    }
     if (closed_)
     {
         throw boost::system::system_error{boost::asio::error::operation_aborted};
     }
 
+    // The layers run in their own coroutine, bound to cancel_, so close()
+    // cancels it however the caller was spawned; the caller's own
+    // cancellation is forwarded to cancel_ as well, as terminal, since that
+    // coroutine lets only terminal through. Once cancelled, its next
+    // co_await throws operation_aborted. settings and progress are moved
+    // from during the initiation, which runs inside this co_await. (Plain
+    // captures: GCC 11 miscompiles init-captures in coroutines.)
+    auto const executor = co_await boost::asio::this_coro::executor;
+    auto const weak = weak_from_this();
+    co_await boost::asio::async_initiate<decltype(boost::asio::use_awaitable), void(std::exception_ptr)>(
+        [this, weak, &executor, &settings, &progress](auto handler) {
+            auto caller = boost::asio::get_associated_cancellation_slot(handler);
+            if (caller.is_connected())
+            {
+                // Weak, so the caller's slot never keeps the connection
+                // alive; use_awaitable clears it when the layers finish
+                caller.assign([weak](boost::asio::cancellation_type const type) {
+                    if (auto const self = weak.lock(); self && type != boost::asio::cancellation_type::none)
+                    {
+                        self->cancel_.emit(boost::asio::cancellation_type::terminal);
+                    }
+                });
+            }
+            boost::asio::co_spawn(
+                executor,
+                establish(std::move(settings), std::move(progress)),
+                boost::asio::bind_cancellation_slot(cancel_.slot(), std::move(handler))
+            );
+        },
+        boost::asio::use_awaitable
+    );
+
+    // close() may have come after the last layer, before this resumed
+    if (closed_)
+    {
+        throw boost::system::system_error{boost::asio::error::operation_aborted};
+    }
+
+    connected_ = true;
+    if (not send_.empty())
+    {
+        write_actual();
+    }
+}
+
+auto connection::establish(
+    Settings settings,
+    Progress progress
+) -> boost::asio::awaitable<void>
+{
     // close() can arrive while the coroutine is suspended, including in the
     // window after a layer's last operation completed but before this
     // coroutine resumed (e.g. a winning TCP attempt that was already posted).
@@ -829,7 +874,7 @@ auto connection::connect(
         }
     };
 
-    ConnectContext ctx{stream_, connect_cancellation_};
+    ConnectContext ctx{stream_};
     // Tell progress, if any, then stop if it closed the connection
     auto const report = [&](std::string const& text, LayerInfo const* const established) {
         if (progress)
@@ -870,11 +915,5 @@ auto connection::connect(
     for (auto& layer : settings.layers)
     {
         co_await std::visit(connect_one, layer);
-    }
-
-    connected_ = true;
-    if (not send_.empty())
-    {
-        write_actual();
     }
 }

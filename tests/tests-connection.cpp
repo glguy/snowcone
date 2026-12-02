@@ -2,6 +2,7 @@
 
 #include "cloexec.hpp"
 #include "errors.hpp"
+#include "happy_eyeballs.hpp"
 #include "httpconnect.hpp"
 #include "socks.hpp"
 
@@ -32,7 +33,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1082,6 +1082,63 @@ TEST(Connection, ClosingBeforeConnectAbortsConnect)
     }
 }
 
+// A caller that accepts total cancellation can abort a connect mid-handshake
+// with it, not only with terminal
+TEST(Connection, TotalCancellationDuringHandshakeAbortsConnect)
+{
+    asio::io_context io;
+    // Never accepts: the kernel completes the TCP connect, and the "proxy"
+    // never answers the CONNECT request
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(HttpLayer{.host = "irc.example", .port = 6667, .auth = proxy::NoCredential{}});
+    auto conn = connection::create(io);
+    asio::cancellation_signal cancellation;
+
+    auto const progress = [&io, &cancellation](std::string const&, LayerInfo const* const info) {
+        if (info && info->type == "tcp")
+        {
+            // Runs once the HTTP layer is waiting on the proxy
+            asio::post(io, [&cancellation] { cancellation.emit(asio::cancellation_type::total); });
+        }
+    };
+    auto const run = [](std::shared_ptr<connection> conn, Settings settings, connection::Progress progress) -> asio::awaitable<void> {
+        co_await asio::this_coro::reset_cancellation_state(asio::enable_total_cancellation());
+        co_await conn->connect(std::move(settings), std::move(progress));
+    };
+    auto result = asio::co_spawn(
+        io,
+        run(conn, std::move(settings), progress),
+        asio::bind_cancellation_slot(cancellation.slot(), asio::use_future)
+    );
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+
+    try
+    {
+        result.get();
+        FAIL() << "connect should fail after cancellation";
+    }
+    catch (boost::system::system_error const& error)
+    {
+        EXPECT_EQ(error.code(), asio::error::operation_aborted);
+    }
+}
+
+TEST(Connection, SecondConnectThrows)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto conn = connection::create(io);
+
+    auto first = asio::co_spawn(io, conn->connect(settings_for(acceptor)), asio::use_future);
+    auto second = asio::co_spawn(io, conn->connect(settings_for(acceptor)), asio::use_future);
+    io.run();
+
+    static_cast<void>(first.get());
+    EXPECT_THROW(second.get(), std::logic_error);
+}
+
 TEST(Connection, CancelingConnectBeforeItStartsAbortsConnect)
 {
     asio::io_context io;
@@ -1757,15 +1814,13 @@ TEST(WebSocket, RefusalReportsHttpStatus)
 auto happy_connect(
     tcp::socket& socket,
     std::string host,
-    unsigned short const port,
-    happy_eyeballs::CancellationSource& source
+    unsigned short const port
 ) -> asio::awaitable<tcp::endpoint>
 {
     co_return co_await happy_eyeballs::async_connect(
         socket,
         std::move(host),
-        std::to_string(port),
-        source
+        std::to_string(port)
     );
 }
 
@@ -2135,11 +2190,10 @@ TEST(HappyEyeballs, ConnectedSocketIsCloseOnExec)
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
 
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port(), source),
+        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port()),
         asio::use_future
     );
     io.run();
@@ -2187,11 +2241,10 @@ TEST(HappyEyeballs, MovesWinningSocketIntoCallersSocket)
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
 
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port(), source),
+        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port()),
         asio::use_future
     );
     io.run();
@@ -2222,10 +2275,9 @@ TEST(HappyEyeballs, ConnectsToIpv6LiteralDespiteIpv4ResolveFailure)
     }
 
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "::1", acceptor.local_endpoint().port(), source),
+        happy_connect(socket, "::1", acceptor.local_endpoint().port()),
         asio::use_future
     );
     io.run();
@@ -2243,10 +2295,9 @@ TEST(HappyEyeballs, ReportsConnectionRefusedOverResolveErrors)
     acceptor.close();
 
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "localhost", port, source),
+        happy_connect(socket, "localhost", port),
         asio::use_future
     );
     io.run();
@@ -2259,10 +2310,9 @@ TEST(HappyEyeballs, ReportsHostNotFoundForUnresolvableName)
 {
     asio::io_context io;
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "no-such-host.invalid", 6667, source),
+        happy_connect(socket, "no-such-host.invalid", 6667),
         asio::use_future
     );
     io.run();
@@ -2277,11 +2327,10 @@ TEST(HappyEyeballs, RejectsAlreadyOpenSocket)
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
     tcp::socket socket{io, tcp::v4()};
-    happy_eyeballs::CancellationSource source;
 
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port(), source),
+        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port()),
         asio::use_future
     );
     io.run();
@@ -2294,12 +2343,11 @@ TEST(HappyEyeballs, CoroutineCancellationBeforeStartAborts)
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
     tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
     asio::cancellation_signal cancellation;
 
     auto result = asio::co_spawn(
         io,
-        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port(), source),
+        happy_connect(socket, "127.0.0.1", acceptor.local_endpoint().port()),
         asio::bind_cancellation_slot(cancellation.slot(), asio::use_future)
     );
     cancellation.emit(asio::cancellation_type::all);
@@ -2309,85 +2357,49 @@ TEST(HappyEyeballs, CoroutineCancellationBeforeStartAborts)
     EXPECT_FALSE(socket.is_open());
 }
 
-TEST(HappyEyeballs, CanceledSourceStaysCanceled)
+// A cancellation through the coroutine's own slot may land at any point:
+// before resolution, during the attempts or after completion. The connect
+// then either succeeds with an open socket or aborts with it closed.
+TEST(HappyEyeballs, CancelAtAnyPointCompletesCleanly)
 {
-    asio::io_context io;
-    auto acceptor = loopback_acceptor(io);
-    auto const port = acceptor.local_endpoint().port();
-    tcp::socket socket{io};
-    happy_eyeballs::CancellationSource source;
-    source.emit(asio::cancellation_type::terminal);
-
-    auto aborted = asio::co_spawn(io, happy_connect(socket, "127.0.0.1", port, source), asio::use_future);
-    io.run();
-    EXPECT_EQ(result_code(aborted), asio::error::operation_aborted);
-
-    // A later, weaker cancellation must not downgrade the sticky state.
-    source.emit(asio::cancellation_type::partial);
-    io.restart();
-    auto still_aborted = asio::co_spawn(io, happy_connect(socket, "127.0.0.1", port, source), asio::use_future);
-    io.run();
-    EXPECT_EQ(result_code(still_aborted), asio::error::operation_aborted);
-}
-
-// Intended to be run under ThreadSanitizer: cancellations race with
-// resolution, connection attempts and completion across several threads.
-TEST(HappyEyeballs, ConcurrentConnectsAndCancellationsComplete)
-{
-    struct Case
+    bool saw_abort = false;
+    bool saw_success = false;
+    for (int steps = 0; steps < 40; ++steps)
     {
-        tcp::socket socket;
-        happy_eyeballs::CancellationSource source;
-        std::future<tcp::endpoint> result;
+        asio::io_context io;
+        auto acceptor = loopback_acceptor(io);
+        tcp::socket socket{io};
+        asio::cancellation_signal cancellation;
 
-        explicit Case(asio::io_context& io)
-            : socket{io}
-        {
-        }
-    };
-
-    constexpr std::size_t count = 64;
-    asio::io_context io;
-    auto acceptor = loopback_acceptor(io);
-    auto const port = acceptor.local_endpoint().port();
-
-    std::vector<std::unique_ptr<Case>> cases;
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        auto& c = cases.emplace_back(std::make_unique<Case>(io));
-        c->result = asio::co_spawn(
+        auto result = asio::co_spawn(
             io,
-            happy_connect(c->socket, i % 2 == 0 ? "127.0.0.1" : "localhost", port, c->source),
-            asio::use_future
+            happy_connect(socket, "localhost", acceptor.local_endpoint().port()),
+            asio::bind_cancellation_slot(cancellation.slot(), asio::use_future)
         );
-    }
 
-    {
-        std::vector<std::jthread> threads;
-        for (int i = 0; i < 4; ++i)
+        // Let exactly `steps` handlers run, then cancel between two handlers
+        for (int i = 0; i < steps && io.run_one() != 0; ++i)
         {
-            threads.emplace_back([&io] { io.run(); });
         }
+        cancellation.emit(asio::cancellation_type::terminal);
+        io.restart();
+        io.run();
 
-        for (std::size_t i = 0; i < count; i += 2)
-        {
-            cases[i]->source.emit(asio::cancellation_type::all);
-        }
-    }
-
-    for (auto const& c : cases)
-    {
-        auto const code = result_code(c->result);
+        auto const code = result_code(result);
         if (code)
         {
-            EXPECT_EQ(code, asio::error::operation_aborted);
-            EXPECT_FALSE(c->socket.is_open());
+            EXPECT_EQ(code, asio::error::operation_aborted) << "after " << steps << " handlers";
+            EXPECT_FALSE(socket.is_open()) << "after " << steps << " handlers";
+            saw_abort = true;
         }
         else
         {
-            EXPECT_TRUE(c->socket.is_open());
+            EXPECT_TRUE(socket.is_open()) << "after " << steps << " handlers";
+            saw_success = true;
         }
     }
+    EXPECT_TRUE(saw_abort);
+    EXPECT_TRUE(saw_success);
 }
 
 // A read in flight keeps its stream alive when the Stream handle moves on

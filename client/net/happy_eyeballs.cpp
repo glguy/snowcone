@@ -2,8 +2,6 @@
 
 #include "cloexec.hpp"
 
-#include <boost/asio/bind_executor.hpp>
-#include <boost/asio/dispatch.hpp>
 #include <boost/asio/post.hpp>
 
 #include <algorithm>
@@ -40,34 +38,19 @@ auto is_local_unreachable(boost::system::error_code const& error) -> bool
            error == asio::error::address_family_not_supported;
 }
 
-// Cancel op on its strand. A cancellation handler may run on any thread, so
-// it must not hold a strong reference itself: if that were the last one, the
-// operation would be destroyed there, under the source's mutex.
-template <typename Op>
-auto post_cancel(asio::strand<asio::any_io_executor> const& strand, std::weak_ptr<Op> weak) -> void
-{
-    asio::post(strand, [weak = std::move(weak)] {
-        if (auto const self = weak.lock())
-        {
-            self->cancel();
-        }
-    });
-}
-
 /// The state of one happy_eyeballs::async_connect (RFC 8305), owned by its
-/// pending operations. Everything but start() runs on strand_.
+/// pending operations. Everything runs on the socket's executor, on the one
+/// thread that runs the io_context.
 template <typename Handler>
 struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>>
 {
     tcp::socket& socket_;
-    asio::strand<asio::any_io_executor> strand_;
     tcp::resolver ipv4_resolver_;
     tcp::resolver ipv6_resolver_;
     asio::steady_timer timer_;
     asio::steady_timer resolution_timer_;
     Handler handler_;
     asio::cancellation_slot associated_cancellation_;
-    happy_eyeballs::CancellationSource& close_cancellation_;
     std::string host_;
     std::string service_;
     std::deque<tcp::endpoint> ipv4_endpoints_;
@@ -94,66 +77,37 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
         tcp::socket& socket,
         Handler handler,
         asio::cancellation_slot associated_cancellation,
-        happy_eyeballs::CancellationSource& close_cancellation,
         std::string host,
         std::string service
     )
         : socket_{socket}
-        , strand_{asio::make_strand(socket.get_executor())}
-        , ipv4_resolver_{strand_}
-        , ipv6_resolver_{strand_}
-        , timer_{strand_}
-        , resolution_timer_{strand_}
+        , ipv4_resolver_{socket.get_executor()}
+        , ipv6_resolver_{socket.get_executor()}
+        , timer_{socket.get_executor()}
+        , resolution_timer_{socket.get_executor()}
         , handler_{std::move(handler)}
         , associated_cancellation_{associated_cancellation}
-        , close_cancellation_{close_cancellation}
         , host_{std::move(host)}
         , service_{std::move(service)}
     {
     }
 
-    /// Hook up the caller's cancellation slot, then continue on the strand.
-    /// Must be called on the caller's executor, owned by a shared_ptr.
+    /// Hook up the caller's cancellation slot, then start the AAAA and A
+    /// queries. Must be called owned by a shared_ptr.
     auto start() -> void
     {
-        std::weak_ptr<ConnectOperation> weak = this->shared_from_this();
-
-        // The coroutine's slot is owned by the caller's executor, so it is
-        // assigned here (still on that executor) rather than on our strand.
-        // The handler only posts to the strand.
+        // Weak, so an operation that has finished isn't kept alive by a slot
+        // the caller hasn't reused yet. The handler runs from the emit, so
+        // cancel() must not clear the slot; the posted completion does.
         if (associated_cancellation_.is_connected())
         {
-            associated_cancellation_.assign([weak, strand = strand_](asio::cancellation_type const type) {
-                if (type != asio::cancellation_type::none)
+            std::weak_ptr<ConnectOperation> weak = this->shared_from_this();
+            associated_cancellation_.assign([weak](asio::cancellation_type const type) {
+                if (auto const self = weak.lock(); self && type != asio::cancellation_type::none)
                 {
-                    post_cancel(strand, weak);
+                    self->cancel();
                 }
             });
-        }
-
-        auto self = this->shared_from_this();
-        asio::dispatch(strand_, [self] {
-            self->start_on_strand();
-        });
-    }
-
-    /// Hook up close_cancellation, finishing at once if it already fired,
-    /// then start the AAAA and A queries
-    auto start_on_strand() -> void
-    {
-        std::weak_ptr<ConnectOperation> weak = this->shared_from_this();
-        auto const close_canceled = close_cancellation_.assign([weak, strand = strand_](asio::cancellation_type const type) {
-            if (type != asio::cancellation_type::none)
-            {
-                post_cancel(strand, weak);
-            }
-        });
-
-        // assign() does not replay an earlier cancellation; act on it here.
-        if (close_canceled != asio::cancellation_type::none)
-        {
-            cancel();
-            return;
         }
 
         // RFC 8305: send the AAAA query first.
@@ -162,17 +116,17 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
             tcp::v6(),
             host_,
             service_,
-            asio::bind_executor(strand_, [self](boost::system::error_code const error, tcp::resolver::results_type results) {
+            [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
                 self->resolved(true, error, results);
-            })
+            }
         );
         ipv4_resolver_.async_resolve(
             tcp::v4(),
             host_,
             service_,
-            asio::bind_executor(strand_, [self](boost::system::error_code const error, tcp::resolver::results_type results) {
+            [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
                 self->resolved(false, error, results);
-            })
+            }
         );
     }
 
@@ -314,7 +268,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
         if (open_error)
         {
             // Report through the normal completion path, but not re-entrantly.
-            asio::post(strand_, [self, attempt, endpoint = *endpoint, open_error] {
+            asio::post(socket_.get_executor(), [self, attempt, endpoint = *endpoint, open_error] {
                 self->attempt_finished(attempt, endpoint, open_error);
             });
         }
@@ -322,9 +276,9 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
         {
             attempt->async_connect(
                 *endpoint,
-                asio::bind_executor(strand_, [self, attempt, endpoint = *endpoint](boost::system::error_code const error) {
+                [self, attempt, endpoint = *endpoint](boost::system::error_code const error) {
                     self->attempt_finished(attempt, endpoint, error);
-                })
+                }
             );
         }
 
@@ -494,12 +448,11 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
             }
         }
 
-        close_cancellation_.clear();
-
-        // Everything that touches caller-owned state (their socket, their
-        // cancellation slot) happens inside the posted completion, on the
-        // handler's executor, immediately before the handler resumes.
-        auto executor = asio::get_associated_executor(handler_, strand_);
+        // Caller-owned state (their socket, their cancellation slot) is
+        // touched only in the posted completion, just before the handler
+        // resumes: never inline, since finish() may run inside the slot's
+        // own handler, which must not clear it.
+        auto executor = asio::get_associated_executor(handler_, socket_.get_executor());
         asio::post(
             executor,
             [handler = std::move(handler_),
@@ -524,8 +477,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
 auto happy_eyeballs::async_connect(
     boost::asio::ip::tcp::socket& socket,
     std::string host,
-    std::string service,
-    CancellationSource& close_cancellation
+    std::string service
 ) -> boost::asio::awaitable<boost::asio::ip::tcp::endpoint>
 {
     using Signature = void(boost::system::error_code, boost::asio::ip::tcp::endpoint);
@@ -552,14 +504,13 @@ auto happy_eyeballs::async_connect(
         // host and service are captured by reference: the initiation runs
         // synchronously inside co_await, while this coroutine frame is alive.
         // (Moving them via init-captures miscompiles on GCC 11.)
-        [&socket, &close_cancellation, &host, &service](auto handler) mutable {
+        [&socket, &host, &service](auto handler) mutable {
             using Handler = decltype(handler);
             auto const associated_cancellation = boost::asio::get_associated_cancellation_slot(handler);
             auto operation = std::make_shared<ConnectOperation<Handler>>(
                 socket,
                 std::move(handler),
                 associated_cancellation,
-                close_cancellation,
                 host,
                 service
             );

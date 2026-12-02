@@ -11,9 +11,7 @@ extern "C" {
 #include <lua.h>
 }
 
-#include <boost/asio/dispatch.hpp>
 #include <boost/asio/steady_timer.hpp>
-#include <boost/asio/strand.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <boost/beast/version.hpp>
@@ -270,14 +268,10 @@ public:
     {
     }
 
-    /// Start reading the first request, on the session's strand
+    /// Start reading the first request
     auto run() -> void
     {
-        // We need to be executing within a strand to perform async operations
-        // on the I/O objects in this session. Although not strictly necessary
-        // for single-threaded contexts, this example code is written to be
-        // thread-safe by default.
-        net::dispatch(stream_.get_executor(), beast::bind_front_handler(&Session::do_read, shared_from_this()));
+        do_read();
     }
 
     /// Abandon the connection, including any request or response in flight.
@@ -436,7 +430,7 @@ class Listener : public std::enable_shared_from_this<Listener>
         net::steady_timer retry; // backoff after an accept error
 
         /// An unopened acceptor and its retry timer, both on executor
-        explicit Acceptor(net::strand<net::io_context::executor_type> const& executor)
+        explicit Acceptor(net::io_context::executor_type const& executor)
             : acceptor{executor}
             , retry{executor}
         {
@@ -487,7 +481,7 @@ public:
         for (auto&& result : results)
         {
             auto const endpoint = result.endpoint();
-            auto& entry = acceptors_.emplace_back(net::make_strand(ioc_));
+            auto& entry = acceptors_.emplace_back(ioc_.get_executor());
             auto& acceptor = entry.acceptor;
             acceptor.open(endpoint.protocol(), ec);
             if (ec)
@@ -563,9 +557,7 @@ private:
     /// Accept the next connection on entry
     auto do_accept(Acceptor& entry) -> void
     {
-        // The new connection gets its own strand
         entry.acceptor.async_accept(
-            net::make_strand(ioc_),
             beast::bind_front_handler(&Listener::on_accept, shared_from_this(), std::ref(entry))
         );
     }
