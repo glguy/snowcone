@@ -2,6 +2,8 @@
 
 #include "cloexec.hpp"
 #include "errors.hpp"
+#include "httpconnect.hpp"
+#include "socks.hpp"
 
 #include <gtest/gtest.h>
 
@@ -1104,6 +1106,61 @@ TEST(Connection, CancelingConnectBeforeItStartsAbortsConnect)
     {
         EXPECT_EQ(error.code(), asio::error::operation_aborted);
     }
+}
+
+/// Run a proxy handshake against a server that reads the client's first
+/// message and never replies, emitting cancellation on the handshake's slot
+/// once that message has arrived. Returns the error the handshake completed
+/// with, or nullopt if it didn't complete.
+template <typename Start>
+auto handshake_error_after_cancel(std::size_t const first_message_size, Start start)
+    -> std::optional<boost::system::error_code>
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    tcp::socket client{io};
+    client.connect(acceptor.local_endpoint());
+    auto server = acceptor.accept();
+
+    asio::cancellation_signal cancellation;
+    std::optional<boost::system::error_code> result;
+    start(client, asio::bind_cancellation_slot(
+        cancellation.slot(),
+        [&result](boost::system::error_code const& error, auto&&...) { result = error; }
+    ));
+
+    std::vector<std::uint8_t> request(first_message_size);
+    asio::async_read(server, asio::buffer(request),
+        [&cancellation](boost::system::error_code const&, std::size_t) {
+            cancellation.emit(asio::cancellation_type::terminal);
+        });
+
+    io.run_for(std::chrono::seconds{5});
+    return result;
+}
+
+TEST(Socks, CancelingSocks5HandshakeAbortsIt)
+{
+    auto const error = handshake_error_after_cancel(3, [](tcp::socket& socket, auto token) {
+        socks::async_connect(socket, std::string{"irc.example"}, 6667, proxy::NoCredential{}, std::move(token));
+    });
+    EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
+}
+
+TEST(Socks, CancelingSocks4HandshakeAbortsIt)
+{
+    auto const error = handshake_error_after_cancel(9, [](tcp::socket& socket, auto token) {
+        socks::async_connect4(socket, asio::ip::make_address("192.0.2.7"), 6667, std::move(token));
+    });
+    EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
+}
+
+TEST(HttpConnect, CancelingHandshakeAbortsIt)
+{
+    auto const error = handshake_error_after_cancel(4, [](tcp::socket& socket, auto token) {
+        httpconnect::async_connect(socket, "irc.example", 6667, proxy::NoCredential{}, std::move(token));
+    });
+    EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
 }
 
 TEST(Errors, DescribeLeavesOutInternals)

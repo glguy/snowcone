@@ -112,7 +112,7 @@ struct HttpConnectImpl
         }
 
         auto& req = state_->req; // ensure we dereference this before moving it
-        http::async_write(stream_, req, std::bind_front(std::move(self), ReqSent{}));
+        http::async_write(stream_, req, boost::asio::prepend(std::move(self), ReqSent{}));
     }
 
     /// Read the response one byte at a time through its blank line, so no
@@ -133,7 +133,7 @@ struct HttpConnectImpl
             ) -> std::size_t {
                 return ec || bytes.ends_with("\r\n\r\n") ? 0 : 1;
             },
-            std::bind_front(std::move(self), RspRecv{})
+            boost::asio::prepend(std::move(self), RspRecv{})
         );
     }
 

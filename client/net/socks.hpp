@@ -3,12 +3,16 @@
 #include <boost/asio.hpp>
 #include <boost/endian.hpp>
 
+#include <algorithm>
+#include <concepts>
 #include <cstdint>
-#include <cstring>
-#include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "proxyauth.hpp"
 
@@ -68,7 +72,7 @@ auto make_error_code(SocksErrc) -> boost::system::error_code;
 using Host = std::variant<std::string, boost::asio::ip::address>;
 
 /// The protocol version spoken to the proxy
-enum class Version
+enum class Version : std::uint8_t
 {
     /// SOCKS4, with the SOCKS4a extension for hostnames; IPv4 only, and no
     /// authentication
@@ -92,15 +96,27 @@ namespace detail {
     template <class... Ts>
     overloaded(Ts...) -> overloaded<Ts...>;
 
-    uint8_t const socks_version_tag = 5;
-    uint8_t const auth_version_tag = 1;
+    /// The wire byte of an enumeration whose values are single bytes
+    template <typename E>
+    requires std::same_as<std::underlying_type_t<E>, std::uint8_t>
+    constexpr auto to_byte(E const e) -> std::uint8_t
+    {
+        return static_cast<std::uint8_t>(e);
+    }
 
-    /// SOCKS4 replies carry version 0; some servers send 4 instead
-    uint8_t const socks4_reply_version = 0;
+    /// The version byte of SOCKS5 requests and replies
+    inline constexpr std::uint8_t socks5_version = to_byte(Version::Socks5);
+    /// The version byte of SOCKS5 username/password authentication (RFC 1929)
+    inline constexpr std::uint8_t socks5_auth_version = 1;
+
+    /// The version byte of SOCKS4 requests
+    inline constexpr std::uint8_t socks4_version = to_byte(Version::Socks4);
+    /// SOCKS4 replies carry version 0; some servers send socks4_version instead
+    inline constexpr std::uint8_t socks4_reply_version = 0;
     /// The SOCKS4 reply code for a granted request
-    uint8_t const socks4_granted = 90;
+    inline constexpr std::uint8_t socks4_granted = 90;
 
-    enum class AuthMethod
+    enum class AuthMethod : std::uint8_t
     {
         NoAuth = 0,
         Gssapi = 1,
@@ -108,14 +124,14 @@ namespace detail {
         NoAcceptableMethods = 255,
     };
 
-    enum class Command
+    enum class Command : std::uint8_t
     {
         Connect = 1,
         Bind = 2,
         UdpAssociate = 3,
     };
 
-    enum class AddressType
+    enum class AddressType : std::uint8_t
     {
         IPv4 = 1,
         DomainName = 3,
@@ -128,17 +144,20 @@ namespace detail {
         /// @brief Socket to SOCKS server
         AsyncStream& socket_;
 
+        // Not const: the operation is moved at every step, and const members
+        // would be copied instead
+
         /// @brief Protocol version spoken to the server
-        Version const version_;
+        Version version_;
 
         /// @brief Target hostname
-        Host const host_;
+        Host host_;
 
         /// @brief Target port number
-        boost::endian::big_uint16_t const port_;
+        boost::endian::big_uint16_t port_;
 
         /// @brief SOCKS server authentication parameters
-        Auth const auth_;
+        Auth auth_;
 
         /// buffer used to back async read/write operations
         std::vector<uint8_t> buffer_;
@@ -149,27 +168,27 @@ namespace detail {
         };
         struct HelloRecvd
         {
-            static const std::size_t READ = 2; // version, method
+            static constexpr std::size_t READ = 2; // version, method
         };
         struct AuthRecvd
         {
-            static const std::size_t READ = 2; // subversion, status
+            static constexpr std::size_t READ = 2; // subversion, status
         };
         struct ReplyRecvd
         {
-            static const std::size_t READ = 4; // version, reply, reserved, address-tag
+            static constexpr std::size_t READ = 4; // version, reply, reserved, address-tag
         };
         struct FinishIpv4
         {
-            static const std::size_t READ = 6; // ipv4 + port = 6 bytes
+            static constexpr std::size_t READ = 6; // ipv4 + port = 6 bytes
         };
         struct FinishIpv6
         {
-            static const std::size_t READ = 18; // ipv6 + port = 18 bytes
+            static constexpr std::size_t READ = 18; // ipv6 + port = 18 bytes
         };
         struct Reply4Recvd
         {
-            static const std::size_t READ = 8; // version, reply, port, ipv4
+            static constexpr std::size_t READ = 8; // version, reply, port, ipv4
         };
 
         /// @brief State when the application needs to receive some bytes
@@ -219,7 +238,7 @@ namespace detail {
             boost::asio::async_write(
                 socket_,
                 buffer,
-                std::bind_front(std::move(self), Sent<Next>{})
+                boost::asio::prepend(std::move(self), Sent<Next>{})
             );
         }
 
@@ -233,15 +252,10 @@ namespace detail {
 
         /// @brief Append thing to the buffer after a one-byte length; the
         /// caller ensures it is under 256 bytes
-        inline auto push_size_prefixed(std::ranges::sized_range auto const& thing) -> void
-        requires true
+        auto push_size_prefixed(std::string_view const thing) -> void
         {
-            using std::ranges::size;
-            using std::ranges::begin;
-            using std::ranges::end;
-
-            buffer_.push_back(size(thing));
-            buffer_.insert(end(buffer_), begin(thing), end(thing));
+            buffer_.push_back(static_cast<std::uint8_t>(thing.size()));
+            buffer_.insert(buffer_.end(), thing.begin(), thing.end());
         }
 
         /// @brief Encode the target host (address type and address) at the
@@ -252,7 +266,7 @@ namespace detail {
         {
             std::visit(overloaded {
                 [this](std::string const& hostname) {
-                    buffer_.push_back(static_cast<uint8_t>(AddressType::DomainName));
+                    buffer_.push_back(to_byte(AddressType::DomainName));
                     push_size_prefixed(hostname);
                 },
                 // Addresses are fixed-length, so they have no length prefix
@@ -260,13 +274,13 @@ namespace detail {
                     if (address.is_v4())
                     {
                         auto const bytes = address.to_v4().to_bytes();
-                        buffer_.push_back(static_cast<uint8_t>(AddressType::IPv4));
+                        buffer_.push_back(to_byte(AddressType::IPv4));
                         buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
                     }
                     else if (address.is_v6())
                     {
                         auto const bytes = address.to_v6().to_bytes();
-                        buffer_.push_back(static_cast<uint8_t>(AddressType::IPv6));
+                        buffer_.push_back(to_byte(AddressType::IPv6));
                         buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
                     }
                     else
@@ -295,7 +309,7 @@ namespace detail {
             boost::asio::async_read(
                 socket_,
                 buffer,
-                std::bind_front(std::move(self), Next{})
+                boost::asio::prepend(std::move(self), Next{})
             );
         }
 
@@ -342,7 +356,7 @@ namespace detail {
             // | 1  |    1     | 1 to 255 |
             // +----+----------+----------+
 
-            buffer_ = {socks_version_tag, 1 /* number of methods */, static_cast<uint8_t>(method_wanted())};
+            buffer_ = {socks5_version, 1 /* number of methods */, to_byte(method_wanted())};
             transact<HelloRecvd>(self);
         }
 
@@ -357,7 +371,7 @@ namespace detail {
             // | 1  |   1    |
             // +----+--------+
 
-            if (socks_version_tag != buffer_[0])
+            if (socks5_version != buffer_[0])
             {
                 return failure(self, SocksErrc::WrongVersion);
             }
@@ -392,7 +406,7 @@ namespace detail {
             // +----+------+----------+------+----------+
 
             buffer_ = {
-                auth_version_tag,
+                socks5_auth_version,
             };
             auto const& [username, password] = std::get<UsernamePasswordCredential>(auth_);
             push_size_prefixed(username);
@@ -410,7 +424,7 @@ namespace detail {
             // | 1  |   1    |
             // +----+--------+
 
-            if (auth_version_tag != buffer_[0])
+            if (socks5_auth_version != buffer_[0])
             {
                 return failure(self, SocksErrc::WrongVersion);
             }
@@ -435,8 +449,8 @@ namespace detail {
             // +----+-----+-------+------+----------+----------+
 
             buffer_ = {
-                socks_version_tag,
-                static_cast<uint8_t>(Command::Connect),
+                socks5_version,
+                to_byte(Command::Connect),
                 0 /* reserved */,
             };
             push_host();
@@ -455,7 +469,7 @@ namespace detail {
             // | 1  |  1  | X'00' |  1   | Variable |    2     |
             // +----+-----+-------+------+----------+----------+
 
-            if (socks_version_tag != buffer_[0])
+            if (socks5_version != buffer_[0])
             {
                 return failure(self, SocksErrc::WrongVersion);
             }
@@ -489,9 +503,8 @@ namespace detail {
         void step(Self& self, FinishIpv4)
         {
             boost::asio::ip::address_v4::bytes_type bytes;
-            boost::endian::big_uint16_t port;
-            std::memcpy(bytes.data(), &buffer_[0], 4);
-            std::memcpy(port.data(), &buffer_[4], 2);
+            std::copy_n(buffer_.begin(), bytes.size(), bytes.begin());
+            auto const port = boost::endian::load_big_u16(&buffer_[4]);
             self.complete({}, {boost::asio::ip::address_v4{bytes}, port});
         }
 
@@ -500,9 +513,8 @@ namespace detail {
         void step(Self& self, FinishIpv6)
         {
             boost::asio::ip::address_v6::bytes_type bytes;
-            boost::endian::big_uint16_t port;
-            std::memcpy(bytes.data(), &buffer_[0], 16);
-            std::memcpy(port.data(), &buffer_[16], 2);
+            std::copy_n(buffer_.begin(), bytes.size(), bytes.begin());
+            auto const port = boost::endian::load_big_u16(&buffer_[16]);
             self.complete({}, {boost::asio::ip::address_v6{bytes}, port});
         }
 
@@ -526,8 +538,8 @@ namespace detail {
             }
 
             buffer_ = {
-                static_cast<uint8_t>(Version::Socks4),
-                static_cast<uint8_t>(Command::Connect),
+                socks4_version,
+                to_byte(Command::Connect),
             };
             push_port();
 
@@ -576,7 +588,7 @@ namespace detail {
             // | 1  | 1  |    2    |    4    |
             // +----+----+---------+---------+
 
-            if (socks4_reply_version != buffer_[0] && static_cast<uint8_t>(Version::Socks4) != buffer_[0])
+            if (socks4_reply_version != buffer_[0] && socks4_version != buffer_[0])
             {
                 return failure(self, SocksErrc::WrongVersion);
             }
@@ -594,10 +606,9 @@ namespace detail {
                 return failure(self, SocksErrc::RequestRejected);
             }
 
-            boost::endian::big_uint16_t port;
+            auto const port = boost::endian::load_big_u16(&buffer_[2]);
             boost::asio::ip::address_v4::bytes_type bytes;
-            std::memcpy(port.data(), &buffer_[2], 2);
-            std::memcpy(bytes.data(), &buffer_[4], 4);
+            std::copy_n(buffer_.begin() + 4, bytes.size(), bytes.begin());
             self.complete({}, {boost::asio::ip::address_v4{bytes}, port});
         }
 
@@ -634,14 +645,14 @@ template <
     boost::asio::completion_token_for<Signature> CompletionToken>
 auto async_connect(
     AsyncStream& socket,
-    Host const host,
+    Host host,
     uint16_t const port,
-    Auth const auth,
+    Auth auth,
     CompletionToken&& token
 )
 {
     return boost::asio::async_compose<CompletionToken, Signature>(
-        detail::SocksImplementation<AsyncStream>{socket, Version::Socks5, host, port, auth, {}}, token, socket);
+        detail::SocksImplementation<AsyncStream>{socket, Version::Socks5, std::move(host), port, std::move(auth), {}}, token, socket);
 }
 
 /// @brief Asynchronous SOCKS4 connection request, SOCKS4a for a hostname,
@@ -660,13 +671,13 @@ template <
     boost::asio::completion_token_for<Signature> CompletionToken>
 auto async_connect4(
     AsyncStream& socket,
-    Host const host,
+    Host host,
     uint16_t const port,
     CompletionToken&& token
 )
 {
     return boost::asio::async_compose<CompletionToken, Signature>(
-        detail::SocksImplementation<AsyncStream>{socket, Version::Socks4, host, port, NoCredential{}, {}}, token, socket);
+        detail::SocksImplementation<AsyncStream>{socket, Version::Socks4, std::move(host), port, NoCredential{}, {}}, token, socket);
 }
 
 } // namespace socks
