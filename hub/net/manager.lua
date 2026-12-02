@@ -750,7 +750,8 @@ function M.check_liveness(now)
                         rec.lag_token = nil
                     end
                     if not rec.lag_token
-                    and (silent >= M.ping_after or now - (rec.lag_sent or 0) >= M.lag_every) then
+                    and (silent >= M.ping_after or not rec.lag_sent
+                        or now - rec.lag_sent >= M.lag_every) then
                         lag_ping(id, rec, now)
                     end
                 end

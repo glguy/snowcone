@@ -796,6 +796,38 @@ auto tls_names::resolve(
     };
 }
 
+namespace {
+
+/**
+ * @brief Runs body, then lets co_spawn complete even though it was cancelled.
+ *
+ * After the spawned coroutine finishes, co_spawn co_awaits once more to post
+ * its completion. Asio in Boost 1.83 (Debian and Ubuntu's) checks for
+ * cancellation there, so a cancelled coroutine that never suspended throws
+ * operation_aborted out of the io_context instead of completing its handler.
+ * Turning the check off after body, which shares the setting with co_spawn's
+ * own frame, keeps the completion; later Boost turns it off itself.
+ */
+auto completing_when_cancelled(boost::asio::awaitable<void> body) -> boost::asio::awaitable<void>
+{
+    std::exception_ptr failure;
+    try
+    {
+        co_await std::move(body);
+    }
+    catch (...)
+    {
+        failure = std::current_exception();
+    }
+    co_await boost::asio::this_coro::throw_if_cancelled(false);
+    if (failure)
+    {
+        std::rethrow_exception(failure);
+    }
+}
+
+} // namespace
+
 auto connection::connect(
     Settings settings,
     Progress progress
@@ -837,7 +869,7 @@ auto connection::connect(
             }
             boost::asio::co_spawn(
                 executor,
-                establish(std::move(settings), std::move(progress)),
+                completing_when_cancelled(establish(std::move(settings), std::move(progress))),
                 boost::asio::bind_cancellation_slot(cancel_.slot(), std::move(handler))
             );
         },
