@@ -22,13 +22,19 @@ local function click_status(text)
 end
 
 -- Click the detail pane, as drawn now, on the first `label` in it, `past`
--- columns into it (none when not given)
+-- columns into it (none when not given); scrolled to it when it is
+-- below the pane
 local function click_detail(label, past)
     local y = 0
     for row in detail_text():gmatch '[^\n]*' do
         local x = row:find(label, 1, true)
         if x then
-            HUB.current.routes['ui.entry']('on_mouse', y, utf8.len(row, 1, x) - 1 + (past or 0), false)
+            local vs = HUB.state.ui.detail
+            if y - vs.scroll > vs.page then
+                vs.scroll = y
+                HUB.current.routes['ui.draw']()
+            end
+            HUB.current.routes['ui.entry']('on_mouse', y - vs.scroll, utf8.len(row, 1, x) - 1 + (past or 0), false)
             return
         end
         y = y + 1
@@ -2703,8 +2709,10 @@ T.case("a secret's form is chosen as it is added, and a table form shows its set
     text = detail_text()
     T.ok(text:find('password [+text] [+command] [+prompt] [+file]', 1, true), 'its forms to add: ' .. text)
     click_detail '[+file]'
-    T.eq(edit.view().preview.networks[1].registration.password, {file = ''}, 'a file to fill in')
-    T.ok(detail_text():find('password file [x]', 1, true), detail_text())
+    T.eq(edit.view().preview.networks[1].registration.password, {}, 'a file to fill in')
+    text = detail_text()
+    T.ok(text:find('password file [x]', 1, true), text)
+    T.ok(text:find('file required [edit]', 1, true), 'what it needs, in red: ' .. text)
 end)
 
 T.case('a list entry moves with its arrows, the ends disabled', function()
@@ -2764,7 +2772,25 @@ T.case('a required setting with several forms can be removed, to add another', f
     click_detail('key file [x]', utf8.len 'key file [')
     T.ok(detail_text():find('key required [+text]', 1, true), 'required, its forms to add: ' .. detail_text())
     click_detail '[+store]'
-    T.eq(edit.view().preview.networks[1].oper.credentials[1].key, {store = ''}, 'another form')
+    T.eq(edit.view().preview.networks[1].oper.credentials[1].key, {}, 'another form')
+    T.ok(detail_text():find('store required [edit]', 1, true), detail_text())
+end)
+
+T.case('a required table not set reads so, and a socket is added as one of its kinds', function()
+    config_pane((config_toml:gsub("profile = 'chat'\n", "profile = 'chat'\ntheme = 'classic'\n")))
+    local vs = T.require 'hub.ui.control'.detail()
+    local edit = T.require 'hub.runtime.config_edit'
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    edit.unset 'networks.test.identity'
+    edit.unset 'networks.test.socket'
+    local text = detail_text()
+    T.ok(text:find('identity required [add]', 1, true), 'identity: ' .. text)
+    T.ok(text:find('socket required [+tcp] [+unix]\n', 1, true), 'socket: ' .. text)
+    click_detail '[+unix]'
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'its type set')
+    text = detail_text()
+    T.ok(text:find('type "unix"\n', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
 end)
 
 T.case('a list not set reads so, and open entries keep their place as others go', function()

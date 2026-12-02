@@ -45,6 +45,8 @@ local M = {}
 ---@field to integer|nil for move, its number after
 ---@field record boolean|nil for set, the value is a new TOML table, which
 --- written empty would read as a list
+---@field form string|nil for set, the label of the form the new table is,
+--- which an empty one can't show
 
 function M.init_state(S)
     S.config_edit = S.config_edit or {changes = {}, version = 0}
@@ -119,14 +121,25 @@ local function fits(alternative, value)
     return true
 end
 
---- Of a oneOf's alternatives, the one value takes, or else the table it
---- is on its way to being, as a list entry just added is; the oneOf
---- itself when value is nil or fits none. Any other schema is itself.
+-- The form each table add_form staged was added as, by the table replay
+-- made of it: until filled in, it may not show which it is
+local added_as <const> = setmetatable({}, {__mode = 'k'})
+
+--- Of a oneOf's alternatives, the one value was added as, or the one it
+--- takes, or else the table it is on its way to being, as a list entry
+--- just added is; the oneOf itself when value is nil or fits none. Any
+--- other schema is itself.
 ---@param s table
 ---@param value any
 ---@return table
 function M.choose(s, value)
     if not s.oneOf or value == nil then return s end
+    local label = type(value) == 'table' and added_as[value]
+    if label then
+        for _, alternative in ipairs(s.oneOf) do
+            if alternative.label == label then return alternative end
+        end
+    end
     for _, alternative in ipairs(s.oneOf) do
         if pcall(schema.check, alternative, value) then return alternative end
     end
@@ -284,9 +297,9 @@ end
 
 --- Stage a setting, not set now, as the form named `label` of those it
 --- can take, to be filled in: a table form with the fields that say
---- which form it is (a socket's type), or when none do, the ones it
---- can't be without, empty, so the form shows; text needs its text, and
---- goes through set.
+--- which form it is set (a socket's type), and the rest to fill in, the
+--- form kept with it until they show it; text needs its text, and goes
+--- through set.
 ---@param path string
 ---@param label string
 function M.add_form(path, label)
@@ -305,12 +318,7 @@ function M.add_form(path, label)
         error(string.format('%s has no form %s to add', path, label), 0)
     end
     local entry, order = form_entry(form)
-    if next(entry) == nil then
-        for name, field in pairs(form.fields) do
-            if field.required then entry[name] = '' end
-        end
-    end
-    add {op = 'set', path = path, value = entry, record = true, order = order}
+    add {op = 'set', path = path, value = entry, record = true, order = order, form = label}
 end
 
 --- Stage a table of settings, not set now, empty, to be filled in: what
@@ -463,6 +471,7 @@ function M.replay(raw)
             local value = tablex.deepcopy(change.value)
             toml_layout.keep_comments(parent, key)
             parent[key] = change.record and toml_layout.table(value, change.order or {}) or value
+            if change.form then added_as[value] = change.form end
         elseif change.op == 'move' then
             local parent, key = config.walk(raw, keys, path, false)
             local list = parent and parent[key]

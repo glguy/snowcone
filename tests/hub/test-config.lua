@@ -741,7 +741,10 @@ password = 'hunter2'
     -- to be given again, in another form, before saving
     edit.unset('networks.test.oper.credentials.1.password')
     edit.add_form('networks.test.oper.credentials.1.password', 'file')
-    T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {file = ''}, 'a form to fill in')
+    T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {}, 'a form to fill in')
+    T.raises('no setting', edit.set, 'networks.test.oper.credentials.1.password.command', 'pass')
+    edit.set('networks.test.oper.credentials.1.password.file', '/run/pass')
+    T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {file = '/run/pass'}, 'filled in')
     T.raises('is set: remove it first', edit.add_form, 'networks.test.oper.credentials.1.password', 'command')
     edit.unset('networks.test.oper.credentials.1.password')
     T.raises('has no form text to add', edit.add_form, 'networks.test.oper.credentials.1.password', 'text')

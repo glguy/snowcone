@@ -361,7 +361,13 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
 
     if chosen.type == 'table' and chosen.fields then
         if v == nil then
-            muted(win, '- ')
+            if required then
+                draw.red(win)
+                win:waddstr 'required '
+                draw.normal(win)
+            else
+                muted(win, '- ')
+            end
             -- open, as it is there to fill in
             ctx.add_chip(win, 'add', function()
                 if stage(config_edit.add_table, path) then vs.open[path] = true end
