@@ -19,6 +19,8 @@
 --                                          a table form with its own
 --                                          settings under it. Another form
 --                                          is x, then +form.
+--   several forms that are tables          not set, a +form for each; set,
+--                                          its form's settings, and x
 --   a field only one value fits            its value, as a layer's type:
 --                                          another kind is another entry
 --   a list of values                       each on its row, with [edit],
@@ -308,6 +310,31 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
         end
         return
+    end
+
+    -- not set, with forms that are tables, as a socket: a +form for each,
+    -- the one chosen added open, to fill in
+    if v == nil and s.oneOf then
+        local labels = {}
+        for _, alternative in ipairs(s.oneOf) do
+            if alternative.fields and alternative.label then labels[#labels + 1] = alternative.label end
+        end
+        if #labels > 0 then
+            if required then
+                draw.red(win)
+                win:waddstr 'required '
+                draw.normal(win)
+            end
+            for j, label in ipairs(labels) do
+                if j > 1 then gap(ctx, win) end
+                ctx.add_chip(win, '+' .. label, function()
+                    if stage(config_edit.add_form, path, label) then vs.open[path] = true end
+                end, 'accent')
+            end
+            win:waddstr '\n'
+            doc_line(ctx, win, s, indent)
+            return
+        end
     end
 
     -- a choice only when every value it can take is one of them: of a

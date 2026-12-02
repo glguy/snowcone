@@ -39,7 +39,8 @@ local M = {}
 ---@field op 'set'|'unset'|'append'|'move'
 ---@field path string KEY.PATH
 ---@field value any for set, the value; for append, the new entry
----@field order string[]|nil for append, the keys the entry writes first
+---@field order string[]|nil for append, and set of a form added, the keys
+--- the new table writes first
 ---@field from integer|nil for move, the entry's number in the list at path
 ---@field to integer|nil for move, its number after
 ---@field record boolean|nil for set, the value is a new TOML table, which
@@ -254,8 +255,8 @@ function M.unset(path)
     add {op = 'unset', path = path}
 end
 
---- The forms a setting with several, as a secret has, can be given in,
---- by label; {} for a setting without forms.
+--- The forms a setting with several, as a secret or a socket has, can
+--- be given in, by label; {} for a setting without forms.
 ---@param s table
 ---@return string[]
 function M.forms(s)
@@ -266,32 +267,50 @@ function M.forms(s)
     return labels
 end
 
+-- A new table of the form s: its required fields that only one value
+-- fits, such as a layer's type, set to it, and the keys to write first
+local function form_entry(s)
+    local entry, order = {}, {}
+    for name, field in pairs(s.fields or {}) do
+        local only = only_value(field)
+        if field.required and only then
+            entry[name] = only
+            table.insert(order, name)
+        end
+    end
+    table.sort(order)
+    return entry, order
+end
+
 --- Stage a setting, not set now, as the form named `label` of those it
---- can take, to be filled in: a table form with the one field it can't
---- be without, empty, so the form shows; text needs its text, and goes
---- through set.
+--- can take, to be filled in: a table form with the fields that say
+--- which form it is (a socket's type), or when none do, the ones it
+--- can't be without, empty, so the form shows; text needs its text, and
+--- goes through set.
 ---@param path string
 ---@param label string
 function M.add_form(path, label)
     local s = schema_at(path, true)
-    if not s.secret then
-        error(path .. ' is not a secret', 0)
+    if not s.oneOf then
+        error(path .. ' has only one form', 0)
     end
     if select(2, M.at(M.view().preview, config.path_keys(path, path))) ~= nil then
         error(path .. ' is set: remove it first', 0)
     end
     local form
-    for _, alternative in ipairs(s.oneOf or {}) do
+    for _, alternative in ipairs(s.oneOf) do
         if alternative.label == label then form = alternative end
     end
     if not (form and form.fields) then
         error(string.format('%s has no form %s to add', path, label), 0)
     end
-    local entry = {}
-    for name, field in pairs(form.fields) do
-        if field.required then entry[name] = '' end
+    local entry, order = form_entry(form)
+    if next(entry) == nil then
+        for name, field in pairs(form.fields) do
+            if field.required then entry[name] = '' end
+        end
     end
-    add {op = 'set', path = path, value = entry}
+    add {op = 'set', path = path, value = entry, record = true, order = order}
 end
 
 --- Stage a table of settings, not set now, empty, to be filled in: what
@@ -323,23 +342,13 @@ function M.addable(s)
     return labels
 end
 
--- A new entry of the alternative with this label: its fields that only
--- one value fits, such as a layer's type, set to it
+-- A new entry of the alternative with this label
 local function new_entry(elements, label)
     local s = elements
     for _, alternative in ipairs(elements.oneOf or {}) do
         if alternative.label == label then s = alternative end
     end
-    local entry, order = {}, {}
-    for name, field in pairs(s.fields or {}) do
-        local only = only_value(field)
-        if field.required and only then
-            entry[name] = only
-            table.insert(order, name)
-        end
-    end
-    table.sort(order)
-    return entry, order
+    return form_entry(s)
 end
 
 --- Stage a new entry at the end of the list of tables at path, of the
@@ -453,7 +462,7 @@ function M.replay(raw)
             ---@cast parent -nil made when missing
             local value = tablex.deepcopy(change.value)
             toml_layout.keep_comments(parent, key)
-            parent[key] = change.record and toml_layout.table(value, {}) or value
+            parent[key] = change.record and toml_layout.table(value, change.order or {}) or value
         elseif change.op == 'move' then
             local parent, key = config.walk(raw, keys, path, false)
             local list = parent and parent[key]

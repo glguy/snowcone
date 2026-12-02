@@ -783,6 +783,7 @@ Some commands change the configuration file and then reload it: `/savewatches`, 
 - A setting with a few choices shows them, and a click on one stages it.
 - `edit` puts `/set` with the current value in the input line, to change and run. A list of values, such as `mention.patterns`, has a row for each, and its `+add` puts `/set` of one more in the input line.
 - A secret shows its [form](#secrets). One that isn't set has a `+` chip for each form. Text is edited like any value. A form that is a table shows its own settings, such as a command's `arguments` and `multiline`. For another form, remove the secret with `x` and add it again.
+- A `socket` that isn't set has `+tcp` and `+unix`, each adding that kind with its `type` set, open to be filled in. For the other kind, remove it with `x` and add it again.
 - `x` stages removing a setting or list entry, and `↑` and `↓` move an entry a place, as to put a proxy layer before the TLS layer that goes through it. A `+` chip adds an entry of each kind the list takes, open to be filled in.
 - `diff` shows the lines of the file the changes alter. `?` shows what each setting is for.
 

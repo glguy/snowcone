@@ -745,7 +745,14 @@ password = 'hunter2'
     T.raises('is set: remove it first', edit.add_form, 'networks.test.oper.credentials.1.password', 'command')
     edit.unset('networks.test.oper.credentials.1.password')
     T.raises('has no form text to add', edit.add_form, 'networks.test.oper.credentials.1.password', 'text')
-    T.raises('is not a secret', edit.add_form, 'networks.test.layers.1', 'tls')
+    T.raises('has only one form', edit.add_form, 'networks.test.quit_message', 'text')
+    edit.discard()
+    -- a socket in another form: its type set, the rest to fill in
+    edit.unset('networks.test.socket')
+    edit.add_form('networks.test.socket', 'unix')
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'a socket to fill in')
+    edit.set('networks.test.socket.path', '/tmp/irc.sock')
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix', path = '/tmp/irc.sock'}, 'filled in')
     edit.discard()
     -- a table added empty, its required settings to be filled in
     edit.unset('networks.test.identity')
