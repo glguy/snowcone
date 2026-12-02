@@ -9,7 +9,6 @@
 
 #include <cstddef>
 #include <string>
-#include <vector>
 
 // Beast finds how to close a WebSocket's next layer by argument-dependent
 // lookup. Stream's teardown is an abrupt close, like connection::close.
@@ -85,7 +84,7 @@ public:
     /// Copy buffered message bytes into buffers, first reading a message
     /// when none are buffered. Never completes inline.
     auto async_read_some(
-        std::vector<boost::asio::mutable_buffer> buffers,
+        StreamBase::MutableBuffers buffers,
         boost::asio::any_completion_handler<StreamBase::Sig> handler
     ) -> void;
 
@@ -93,7 +92,7 @@ public:
     /// message, completing with the bytes accepted once they are sent or with
     /// the first send error. Never completes inline.
     auto async_write_some(
-        std::vector<boost::asio::const_buffer> buffers,
+        StreamBase::ConstBuffers buffers,
         boost::asio::any_completion_handler<StreamBase::Sig> handler
     ) -> void;
 

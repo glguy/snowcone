@@ -40,7 +40,7 @@ struct StreamImpl final : public StreamBase
 
     /// Forward to impl.async_read_some
     auto async_read_some(
-        std::vector<boost::asio::mutable_buffer> buffers,
+        StreamBase::MutableBuffers buffers,
         boost::asio::any_completion_handler<StreamBase::Sig> handler
     ) -> void override
     {
@@ -49,7 +49,7 @@ struct StreamImpl final : public StreamBase
 
     /// Forward to impl.async_write_some
     auto async_write_some(
-        std::vector<boost::asio::const_buffer> buffers,
+        StreamBase::ConstBuffers buffers,
         boost::asio::any_completion_handler<StreamBase::Sig> handler
     ) -> void override
     {

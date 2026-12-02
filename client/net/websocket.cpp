@@ -68,7 +68,7 @@ LineStream::LineStream(Stream next)
 struct LineStream::ReadOp
 {
     LineStream& stream;
-    std::vector<boost::asio::mutable_buffer> buffers;
+    StreamBase::MutableBuffers buffers;
     enum class Step { Start, Received, Ready } step = Step::Start;
 
     /// Run the next step, on initiation and as each read completes
@@ -117,7 +117,7 @@ struct LineStream::ReadOp
 struct LineStream::WriteOp
 {
     LineStream& stream;
-    std::vector<boost::asio::const_buffer> buffers;
+    StreamBase::ConstBuffers buffers;
     std::size_t accepted = 0;
     /// Bytes of out_ that the message in flight takes up, with its line ending
     std::size_t in_flight = 0;
@@ -195,7 +195,7 @@ struct LineStream::WriteOp
 };
 
 auto LineStream::async_read_some(
-    std::vector<boost::asio::mutable_buffer> buffers,
+    StreamBase::MutableBuffers buffers,
     boost::asio::any_completion_handler<StreamBase::Sig> handler
 ) -> void
 {
@@ -205,7 +205,7 @@ auto LineStream::async_read_some(
 }
 
 auto LineStream::async_write_some(
-    std::vector<boost::asio::const_buffer> buffers,
+    StreamBase::ConstBuffers buffers,
     boost::asio::any_completion_handler<StreamBase::Sig> handler
 ) -> void
 {

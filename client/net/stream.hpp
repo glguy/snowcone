@@ -2,11 +2,11 @@
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
+#include <boost/container/small_vector.hpp>
 
 #include <cstddef>
 #include <memory>
 #include <string>
-#include <vector>
 
 namespace websocket { class LineStream; }
 
@@ -15,11 +15,18 @@ class StreamBase
 {
 public:
     using Sig = void(boost::system::error_code, std::size_t);
+
+    /// Erased buffer sequences. Inline room for a few buffers saves an
+    /// allocation per operation: Beast writes a WebSocket frame's header
+    /// and payload as separate buffers, and most reads use one.
+    using MutableBuffers = boost::container::small_vector<boost::asio::mutable_buffer, 4>;
+    using ConstBuffers = boost::container::small_vector<boost::asio::const_buffer, 4>;
+
     virtual ~StreamBase() = default;
     /// Read some bytes into buffers, completing with the count read
-    virtual auto async_read_some(std::vector<boost::asio::mutable_buffer> buffers, boost::asio::any_completion_handler<Sig> handler) -> void = 0;
+    virtual auto async_read_some(MutableBuffers buffers, boost::asio::any_completion_handler<Sig> handler) -> void = 0;
     /// Write some bytes from buffers, completing with the count accepted
-    virtual auto async_write_some(std::vector<boost::asio::const_buffer> buffers, boost::asio::any_completion_handler<Sig> handler) -> void = 0;
+    virtual auto async_write_some(ConstBuffers buffers, boost::asio::any_completion_handler<Sig> handler) -> void = 0;
     /// Close abruptly, without any protocol shutdown; pending operations
     /// complete with an error
     virtual auto close() -> void = 0;
@@ -107,7 +114,7 @@ public:
             [](
                 auto handler,
                 std::shared_ptr<StreamBase> ptr,
-                std::vector<boost::asio::mutable_buffer> buffers
+                StreamBase::MutableBuffers buffers
             ) {
                 // The handler holds ptr, so the impl outlives the operation
                 // even if this Stream is reset or upgraded meanwhile.
@@ -125,10 +132,10 @@ public:
             },
             token,
             this->self,
-            std::vector<boost::asio::mutable_buffer>{
+            StreamBase::MutableBuffers(
                 boost::asio::buffer_sequence_begin(buffers),
                 boost::asio::buffer_sequence_end(buffers)
-            }
+            )
         );
     }
 
@@ -147,7 +154,7 @@ public:
             [](
                 auto handler,
                 std::shared_ptr<StreamBase> ptr,
-                std::vector<boost::asio::const_buffer> buffers
+                StreamBase::ConstBuffers buffers
             ) {
                 // The handler holds ptr, so the impl outlives the operation
                 // even if this Stream is reset or upgraded meanwhile.
@@ -165,10 +172,10 @@ public:
             },
             token,
             this->self,
-            std::vector<boost::asio::const_buffer>{
+            StreamBase::ConstBuffers(
                 boost::asio::buffer_sequence_begin(buffers),
                 boost::asio::buffer_sequence_end(buffers)
-            }
+            )
         );
     }
 
