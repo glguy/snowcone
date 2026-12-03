@@ -260,16 +260,16 @@ T.case('on OFTC hybrid, TESTMASK counts and TESTLINE finds K-Lines', function()
     T.eq(oper.freeze_account('test'), nil, 'no account to freeze')
 
     oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.20'})
-    T.eq(c:take(), {'@label=sc2 TESTLINE ~u@192.0.2.20'}, 'TESTLINE, not TESTKLINE')
-    c:recv '@label=sc2 :srv BATCH +b labeled-response'
-    c:recv '@batch=b :srv 725 me D 0 192.0.2.20 :dlined | '
-    c:recv '@batch=b :srv 725 me k 60 *@192.0.2.20 :reason | why'
-    c:recv '@batch=b :srv 725 me I 0 *@* :users | '
-    c:recv ':srv BATCH -b'
+    T.eq(c:take(), {'TESTLINE ~u@192.0.2.20', 'ISON me'}, 'TESTLINE, not TESTKLINE, fenced')
+    c:recv ':srv 725 me D 0 192.0.2.20 :dlined | '
+    c:recv ':srv 725 me k 60 *@192.0.2.20 :reason | why'
+    c:recv ':srv 725 me I 0 *@* :users | '
+    c:recv ':srv 303 me :me'
     T.eq(oper.get('test').staged.mask, '*@192.0.2.20', 'the K-Line after a D-Line')
 
     oper.stage_unkline('test', '*@192.0.2.22')
-    c:recv '@label=sc3 :srv 725 me I 0 *@* :users | '
+    c:recv ':srv 725 me I 0 *@* :users | '
+    c:recv ':srv 303 me :me'
     T.eq(oper.get('test').staged, nil, 'only an auth block matches')
     T.eq(T.log_lines 'unkline', {'no K-Line matches *@192.0.2.22'}, 'said so')
 
@@ -280,13 +280,15 @@ T.case('on OFTC hybrid, TESTMASK counts and TESTLINE finds K-Lines', function()
     T.eq(T.log_lines 'oper', {'OFTC hybrid has no MASKTRACE'}, 'said so')
 end)
 
-T.case('on OFTC hybrid, unlabeled TESTLINE ends at the auth block', function()
+T.case('on OFTC hybrid, an unkline lookup reads every match up to its fence', function()
     local c, oper = boot(nil, false, 'oftc-hybrid')
     oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.30'})
-    T.eq(c:take(), {'TESTLINE ~u@192.0.2.30'}, 'TESTLINE')
+    T.eq(c:take(), {'TESTLINE ~u@192.0.2.30', 'ISON me'}, 'TESTLINE, fenced')
     c:recv ':srv 725 me D 0 192.0.2.30 :dlined | '
     c:recv ':srv 725 me I 0 *@* :users | '
-    T.eq(oper.get('test').staged, nil, 'no K-Line, at once')
+    T.ok(oper.get('test').staged, 'still looking')
+    c:recv ':srv 303 me :me'
+    T.eq(oper.get('test').staged, nil, 'no K-Line')
     T.eq(T.log_lines 'unkline', {'no K-Line found for ~u@192.0.2.30'}, 'said so')
     T.eq(next(HUB.tasks), nil, 'finished')
 
@@ -294,9 +296,17 @@ T.case('on OFTC hybrid, unlabeled TESTLINE ends at the auth block', function()
     oper.stage_unkline('test', '*@192.0.2.31')
     c:take()
     c:recv ':srv 725 me D 0 192.0.2.31 :dlined | '
-    T.ok(oper.get('test').staged, 'still checking')
     c:recv ':srv 725 me I 0 *@* :users | '
+    T.ok(oper.get('test').staged, 'still checking')
+    c:recv ':srv 303 me :me'
     T.eq(oper.get('test').staged, nil, 'no K-Line matches')
+
+    oper.stage_unkline('test', '*@192.0.2.32')
+    c:take()
+    c:recv ':srv 726 me *@192.0.2.32 :No matches'
+    c:recv ':srv 303 me :me'
+    T.eq(oper.get('test').staged, nil, 'nothing matches')
+    T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
 T.case('on OFTC hybrid, kline looks up with WHOIS', function()
@@ -1245,6 +1255,249 @@ T.case('on OFTC hybrid, Tab offers only what hybrid takes', function()
     T.eq(T.complete_args('serverrehash ', ''), {'DNS', 'FDLIMIT', 'MOTD', 'OMOTD'}, "hybrid's options, no servers")
     T.eq(T.complete_args('serverrehash MOTD ', ''), {}, 'and no server after one')
     T.eq(T.complete_args('serverdie ', ''), {}, 'DIE and RESTART stop only ours')
+end)
+
+
+T.case('/testline shows its matches as a listing', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false)
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    local function last(category) local l = T.log_lines(category) return l[#l] end
+
+    -- throttles come before the ban that ends it
+    T.command 'testline ~u@192.0.2.40'
+    T.eq(c:take(), {'TESTLINE ~u@192.0.2.40'}, 'sent')
+    c:recv ':srv 725 me ! 5 192.0.2.40 :Throttled'
+    c:recv ':srv 725 me k 60 *@192.0.2.40 :spam|by alice'
+    T.eq({events[1].listing.kind, #events[1].listing.messages}, {'testline', 2}, 'the throttle and the K-Line')
+
+    -- the auth block when no ban matches
+    T.command 'testline ~u@192.0.2.41'
+    c:take()
+    c:recv ':srv 215 me I users * *@* 0 users :'
+    T.eq({events[2].listing.command, #events[2].listing.messages}, {'TESTLINE ~u@192.0.2.41', 1}, 'the auth block')
+
+    T.command 'testline #nothing'
+    c:take()
+    c:recv ':srv 726 me #nothing :No matches'
+    T.eq(last 'testline', 'TESTLINE #nothing: No matches', 'nothing matches')
+
+    T.command 'testline ~u@192.0.2.42'
+    c:take()
+    c:recv ':srv 723 me testline :Insufficient oper privs'
+    T.eq(last 'testline', 'TESTLINE ~u@192.0.2.42: Insufficient oper privs', 'refused')
+    T.eq(#events, 2, 'no listing for those')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('on OFTC hybrid, /testline is fenced by an ISON', function()
+    for _, labeled in ipairs {false, true} do
+        local c = boot({'chat', 'snotice', 'oper'}, labeled, 'oftc-hybrid')
+        local events = {}
+        T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+
+        T.command 'testline ~u@192.0.2.50'
+        T.command 'testline ~u@192.0.2.51'
+        T.eq(c:take(), {'TESTLINE ~u@192.0.2.50', 'ISON me', 'TESTLINE ~u@192.0.2.51', 'ISON me'}, 'unlabeled, fenced')
+        -- a K-Line comes twice, with no auth block after
+        c:recv ':srv 725 me D 0 192.0.2.50 :dlined | '
+        c:recv ':srv 725 me k 60 *@192.0.2.50 :reason | why'
+        c:recv ':srv 725 me k 60 *@192.0.2.50 :reason | why'
+        T.eq(#events, 0, 'waits for the fence')
+        c:recv ':srv 303 me :me'
+        T.eq({events[1].listing.command, #events[1].listing.messages}, {'TESTLINE ~u@192.0.2.50', 3}, 'every match')
+        c:recv ':srv 725 me I 0 *@* :users | '
+        c:recv ':srv 303 me :me'
+        T.eq({events[2].listing.command, #events[2].listing.messages}, {'TESTLINE ~u@192.0.2.51', 1}, 'the second')
+        T.eq(next(HUB.tasks), nil, 'finished')
+    end
+end)
+
+T.case('/testkline shows the ban that matches as a listing', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false)
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    local function last(category) local l = T.log_lines(category) return l[#l] end
+
+    -- throttles come before the ban that ends it
+    T.command 'testkline ~u@192.0.2.40'
+    T.eq(c:take(), {'TESTKLINE ~u@192.0.2.40'}, 'sent')
+    c:recv ':srv 725 me ! 5 192.0.2.40 :Throttled'
+    c:recv ':srv 725 me d 60 192.0.2.40 :spam|by alice'
+    T.eq({events[1].listing.kind, #events[1].listing.messages}, {'testkline', 2}, 'the throttle and the D-Line')
+
+    -- queued with TESTLINE, whose replies it shares
+    T.command 'testline ~u@192.0.2.41'
+    T.command 'testkline ~u@192.0.2.41'
+    T.eq(c:take(), {'TESTLINE ~u@192.0.2.41', 'TESTKLINE ~u@192.0.2.41'}, 'both sent')
+    c:recv ':srv 215 me I users * *@* 0 users :'
+    c:recv ':srv 726 me ~u@192.0.2.41 :No matches'
+    T.eq({events[2].listing.command, #events[2].listing.messages}, {'TESTLINE ~u@192.0.2.41', 1}, "TESTLINE's")
+    T.eq(last 'testkline', 'TESTKLINE ~u@192.0.2.41: No matches', "TESTKLINE's")
+
+    T.command 'testkline ~u@192.0.2.42'
+    c:take()
+    c:recv ':srv 723 me testline :Insufficient oper privs'
+    T.eq(last 'testkline', 'TESTKLINE ~u@192.0.2.42: Insufficient oper privs', 'refused')
+    T.eq(#events, 2, 'no listing for those')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('on OFTC hybrid, /testkline says there is none', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false, 'oftc-hybrid')
+    T.command 'testkline ~u@192.0.2.50'
+    T.eq(c:take(), {}, 'nothing sent')
+    T.ok(T.log_lines 'error'[1]:find 'OFTC hybrid has no TESTKLINE', 'and says why')
+end)
+
+T.case('/testgecos shows the X-Line that matches as a listing', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false)
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    local function last(category) local l = T.log_lines(category) return l[#l] end
+
+    T.command 'testgecos bad bot'
+    T.eq(c:take(), {'TESTGECOS :bad bot'}, 'sent, spaces and all')
+    c:recv ':srv 725 me X 0 bad* :spambot'
+    T.eq({events[1].listing.kind, #events[1].listing.messages}, {'testgecos', 1}, 'the X-Line')
+
+    T.command 'testgecos fine'
+    c:take()
+    c:recv ':srv 726 me fine :No matches'
+    T.eq(last 'testgecos', 'TESTGECOS fine: No matches', 'nothing matches')
+
+    T.command 'testgecos other'
+    c:take()
+    c:recv ':srv 723 me testline :Insufficient oper privs'
+    T.eq(last 'testgecos', 'TESTGECOS other: Insufficient oper privs', 'refused')
+    T.eq(#events, 1, 'no listing for those')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('on OFTC hybrid, /testgecos is fenced like /testline', function()
+    local c = boot({'chat', 'snotice', 'oper'}, true, 'oftc-hybrid')
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+
+    T.command 'testline ~u@192.0.2.60'
+    T.command 'testgecos bad*'
+    T.eq(c:take(), {'TESTLINE ~u@192.0.2.60', 'ISON me', 'TESTGECOS bad*', 'ISON me'}, 'unlabeled, fenced')
+    c:recv ':srv 725 me I 0 *@* :users | '
+    c:recv ':srv 303 me :me'
+    c:recv ':srv 725 me X 0 bad* :spambot | '
+    c:recv ':srv 303 me :me'
+    T.eq({events[1].listing.command, #events[1].listing.messages}, {'TESTLINE ~u@192.0.2.60', 1}, "TESTLINE's")
+    T.eq({events[2].listing.command, #events[2].listing.messages}, {'TESTGECOS bad*', 1}, "TESTGECOS's")
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('on OFTC hybrid, no matches waits for its fence', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false, 'oftc-hybrid')
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    local function last(category) local l = T.log_lines(category) return l[#l] end
+
+    T.command 'testline ~u@192.0.2.1'
+    T.command 'testgecos nobody'
+    T.command 'testline ~u@192.0.2.2'
+    c:take()
+    c:recv ':srv 726 me ~u@192.0.2.1 :No matches'
+    c:recv ':srv 303 me :me'
+    T.eq(last 'testline', 'TESTLINE ~u@192.0.2.1: No matches', 'the first')
+    c:recv ':srv 726 me nobody :No matches'
+    c:recv ':srv 303 me :me'
+    T.eq(last 'testgecos', 'TESTGECOS nobody: No matches', 'the second')
+    c:recv ':srv 725 me K 0 *@192.0.2.2 :reason | '
+    c:recv ':srv 303 me :me'
+    T.eq({events[1].listing.command, #events[1].listing.messages}, {'TESTLINE ~u@192.0.2.2', 1}, 'the third, its own')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('/testline and /testkline refuse a mask Solanum only notices', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false)
+    for _, bad in ipairs {'~u@', 'nick!', 'n!u@'} do
+        T.command('testline ' .. bad)
+        T.command('testkline ' .. bad)
+    end
+    T.eq(c:take(), {}, 'nothing sent')
+    local errors = T.log_lines 'error'
+    T.eq(#errors, 6, 'each refused')
+    local i = 0
+    for _, bad in ipairs {'~u@', 'nick!', 'n!u@'} do
+        for _, command in ipairs {'TESTLINE', 'TESTKLINE'} do
+            i = i + 1
+            T.ok(errors[i]:find('not a mask ' .. command .. ' takes: ' .. bad, 1, true), errors[i])
+        end
+    end
+    T.command 'testline #chan'
+    T.command 'testkline 192.0.2.1'
+    T.command 'testline nick!@192.0.2.1'
+    T.eq(c:take(), {'TESTLINE #chan', 'TESTKLINE 192.0.2.1', 'TESTLINE nick!@192.0.2.1'}, 'these are sent')
+end)
+
+T.case('unkline lookups queue with /testline', function()
+    for _, hybrid in ipairs {false, true} do
+        local c, oper = boot({'chat', 'snotice', 'oper'}, false, hybrid and 'oftc-hybrid' or nil)
+        local events = {}
+        T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+        local fence = hybrid and {':srv 303 me :me'} or {}
+
+        oper.stage_unkline('test', '*@192.0.2.9')
+        T.command 'testline ~u@192.0.2.4'
+        c:take()
+        c:recv ':srv 725 me K 0 *@192.0.2.9 :reason | '
+        for _, l in ipairs(fence) do c:recv(l) end
+        T.eq(oper.get('test').staged.mask, '*@192.0.2.9', 'the lookup has its K-Line')
+        T.eq(#events, 0, 'not the listing')
+        c:recv(hybrid and ':srv 725 me I 0 *@* :users | ' or ':srv 215 me I users * *@* 0 users :')
+        for _, l in ipairs(fence) do c:recv(l) end
+        T.eq({events[1].listing.command, #events[1].listing.messages}, {'TESTLINE ~u@192.0.2.4', 1}, 'its own')
+        T.eq(next(HUB.tasks), nil, 'finished')
+    end
+end)
+
+T.case('on OFTC hybrid, /testline sends masks with empty parts', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false, 'oftc-hybrid')
+    T.command 'testline ~u@'
+    T.command 'testline nick!'
+    T.eq(c:take(), {'TESTLINE ~u@', 'ISON me', 'TESTLINE nick!', 'ISON me'}, 'hybrid takes an empty part as *')
+end)
+
+T.case('with labels, each of /testline, /testkline and /testgecos reads its own reply', function()
+    local c = boot({'chat', 'snotice', 'oper'}, true)
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    local function last(category) local l = T.log_lines(category) return l[#l] end
+
+    T.command 'testline ~u@192.0.2.70'
+    T.command 'testkline ~u@192.0.2.71'
+    T.command 'testgecos bad*'
+    T.command 'testkline ~u@192.0.2.72'
+    T.command 'testline ~u@192.0.2.73'
+    T.eq(c:take(), {'@label=sc1 TESTLINE ~u@192.0.2.70', '@label=sc2 TESTKLINE ~u@192.0.2.71',
+        '@label=sc3 TESTGECOS bad*', '@label=sc4 TESTKLINE ~u@192.0.2.72', '@label=sc5 TESTLINE ~u@192.0.2.73'},
+        'labeled, nothing fenced')
+
+    -- answered out of order: the label says whose
+    c:recv '@label=sc2 :srv BATCH +b labeled-response'
+    c:recv '@batch=b :srv 725 me ! 5 192.0.2.71 :Throttled'
+    c:recv '@batch=b :srv 725 me k 60 *@192.0.2.71 :spam|by alice'
+    c:recv ':srv BATCH -b'
+    c:recv '@label=sc1 :srv 215 me I users * *@* 0 users :'
+    c:recv '@label=sc3 :srv 725 me X 0 bad* :spambot'
+    local shown = {}
+    for _, ev in ipairs(events) do
+        table.insert(shown, {ev.listing.kind, ev.listing.command, #ev.listing.messages})
+    end
+    T.eq(shown, {{'testkline', 'TESTKLINE ~u@192.0.2.71', 2}, {'testline', 'TESTLINE ~u@192.0.2.70', 1},
+        {'testgecos', 'TESTGECOS bad*', 1}}, 'the throttle and K-Line, the auth block, the X-Line')
+
+    c:recv '@label=sc4 :srv 726 me ~u@192.0.2.72 :No matches'
+    T.eq(last 'testkline', 'TESTKLINE ~u@192.0.2.72: No matches', 'nothing matches')
+    c:recv '@label=sc5 :srv 723 me testline :Insufficient oper privs'
+    T.eq(last 'testline', 'TESTLINE ~u@192.0.2.73: Insufficient oper privs', 'refused')
+    T.eq(#events, 3, 'no table for those')
+    T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
 T.run()

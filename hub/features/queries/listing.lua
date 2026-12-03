@@ -16,6 +16,10 @@
 --   M.admin(t, target)            ADMIN
 --   M.time(t, target)             TIME
 --   M.privs(t, nick)              PRIVS
+--   M.testline(t, mask)           TESTLINE
+--   M.testkline(t, mask)          TESTKLINE
+--   M.testgecos(t, realname)      TESTGECOS
+--   M.test_quietly(t, cmd, mask)  TESTLINE or TESTKLINE, not shown
 --   M.scan(t, args)               SCAN UMODES
 --   M.list(t, filter)             LIST
 --
@@ -36,7 +40,10 @@
 -- (hub.ListingAbout). The rows before an end that isn't a listing's own
 -- belong to another, and are dropped, unless they are told apart by what
 -- they name. A listing may go without a label on a network that has them,
--- for a reply the server labels wrongly.
+-- for a reply the server labels wrongly. This is best effort, for
+-- commands typed one after another: a reply to some other command that
+-- looks like a listing's end, arriving while the listing waits, can still
+-- be taken for its own.
 
 local bus       <const> = require 'hub.runtime.bus'
 local common    <const> = require 'hub.features.common'
@@ -111,6 +118,12 @@ local NH        <const> = require 'hub.lib.numerics_hybrid'
 ---@field unended boolean|nil a labeled reply may have no end: an ACK
 --- shows an empty listing
 ---@field unlabeled boolean|nil sent without a label
+---@field fenced boolean|nil sent without a label and followed by an ISON,
+--- whose reply ends it, for a command whose replies have no end of their
+--- own. ISON, not PING: a bouncer answers PING itself, ahead of the
+--- server's replies, but passes ISON on. Its `ends` only fail it, once
+--- the ISON's reply comes: the ISON's reply would be left behind for the
+--- next listing if one ended it.
 ---@field timeout_ms integer|nil
 ---@field silence string|nil what the log says on no reply
 ---@field relabel table<string, string>|nil
@@ -218,25 +231,18 @@ local function model(net)
     return HUB.state.nets[net] and HUB.state.nets[net].irc
 end
 
+--- Gather a listing's replies, without showing them: the listing, or nil
+--- and why not, with the reply that said so when one did.
 ---@param t hub.Task
 ---@param spec hub.ListingSpec
-local function gather(t, spec)
+---@return hub.Listing|nil
+---@return string|nil why
+---@return hub.Message|nil
+local function collect(t, spec)
     local command = spec.shown or table.concat(spec.args, ' ')
     ---@type hub.Listing
     local l = {kind = spec.kind, command = command, messages = {}, errors = {}, relabel = spec.relabel,
         lines = spec.lines, sort = spec.sort, at = os.time(), task = t.id}
-
-    local function fail(fmt, ...)
-        t:log(spec.kind, fmt, ...)
-    end
-
-    local function finish()
-        local count = #l.messages
-        l.at = os.time()
-        log.add_detail(t.net, spec.kind, {kind = 'listing', data = l}, '%s: %d %s%s', command, count,
-            count == 1 and 'reply' or 'replies', #l.errors > 0 and ', refused' or '')
-        bus.emit('query.listing', {net = t.net, listing = l})
-    end
 
     local first = spec.args[1]
     -- a network without a connection fails with a message from the send
@@ -260,17 +266,29 @@ local function gather(t, spec)
         set[n] = type(test) == 'function' and test or tests[test]
     end
 
+    -- the reply to the ISON after the command, which comes after every
+    -- reply to it, is its only end; what the command's own ends say waits
+    -- for it
+    local ends, deferred = spec.ends, nil
+    local unlabeled = spec.unlabeled or spec.fenced
+    if spec.fenced then
+        ends, deferred = {[N.RPL_ISON] = true}, spec.ends
+    end
+    ---@type hub.Message|nil
+    local failed
+
     -- only the ends of its own queue: another queue's end says nothing of
     -- whose the rows before it are
     local commands = {}
     for set in pairs {[spec.rows] = true, [spec.ends] = true, [fatal] = true, [noted] = true} do
         for k in pairs(set) do commands[k] = true end
     end
+    if spec.fenced then commands[N.RPL_ISON] = true end
     -- a labeled reply with nothing in it
     if spec.unended then commands.ACK = true end
 
     -- with labels every end in the reply is ours
-    local queued = irc ~= nil and (spec.unlabeled or not irc_model.has_labels(irc))
+    local queued = irc ~= nil and (unlabeled or not irc_model.has_labels(irc))
     local about = spec.about
     if queued then
         table.insert(queue(t.net, spec.key), {id = t.id, field = about and about.field, name = about and about.name})
@@ -286,35 +304,41 @@ local function gather(t, spec)
         return folded(irc, msg[about.field]) == about.name
     end
 
-    -- One reply: true once the listing is done, shown or failed
+    -- One reply: the listing once it is done, or false, why and the reply
+    -- that failed it; nil to go on
+    ---@return hub.Listing|false|nil
+    ---@return string|nil
+    ---@return hub.Message|nil
     local function step(msg)
         local n = msg.command
-        local ending = spec.ends[n]
+        local ending = ends[n]
         if type(ending) == 'function' then ending = ending(msg) end
-        if ending then
+        local later = deferred and deferred[n]
+        if later then
+            if type(later) == 'function' then later = later(msg) end
+            if later == 'fails' then failed = msg end
+        elseif ending then
             local own = mine(msg)
-            if own and ending == 'fails' then
+            if own and failed then
+                return false, failed[#failed] or 'nothing', failed
+            elseif own and ending == 'fails' then
                 -- "<client> :MOTD File is missing", "<client> <topic> :Help not found"
-                fail('%s: %s', command, msg[#msg] or 'nothing')
-                return true
+                return false, msg[#msg] or 'nothing', msg
             elseif own then
                 if ending == 'row' and kept(msg) then table.insert(l.messages, msg) end
-                finish()
-                return true
+                return l
             elseif queued and not (about and about.rows) then
                 -- another listing's: what came before it was its own
-                l.messages, l.errors = {}, {}
+                l.messages, l.errors, failed = {}, {}, nil
             end
         elseif fatal[n] and fatal[n](msg[2]) then
             if queued then leave(t.net, spec.key, t.id) end
             -- "<client> <name> :<why>", or "<client> :<why>"
-            fail('%s: %s', command, msg[#msg] or 'refused')
-            return true
+            return false, msg[#msg] or 'refused', msg
         elseif noted[n] then
             if noted[n](msg[2]) then table.insert(l.errors, msg) end
         elseif n == 'ACK' then
-            finish()
-            return true
+            return l
         elseif kept(msg) then
             table.insert(l.messages, msg)
         end
@@ -322,17 +346,39 @@ local function gather(t, spec)
 
     local timeout_ms = spec.timeout_ms or 120000
     local replies
-    if spec.unlabeled then
+    if unlabeled then
         t:send(first, table.unpack(spec.args, 2))
+        if spec.fenced then t:send('ISON', irc and irc.nick or '*') end
         replies = function() return t:wait_irc(commands, timeout_ms) end
     else
         replies = t:request(commands, timeout_ms, first, table.unpack(spec.args, 2))
     end
     for msg in replies do
-        if step(msg) then return end
+        local done, why, said = step(msg)
+        if done then
+            l.at = os.time()
+            return done
+        elseif done == false then
+            return nil, why, said
+        end
     end
     if queued then leave(t.net, spec.key, t.id) end
-    fail('%s: %s', command, spec.silence or 'no reply')
+    return nil, spec.silence or 'no reply'
+end
+
+--- Gather a listing and show it, or log why not.
+---@param t hub.Task
+---@param spec hub.ListingSpec
+local function gather(t, spec)
+    local l, why = collect(t, spec)
+    if not l then
+        t:log(spec.kind, '%s: %s', spec.shown or table.concat(spec.args, ' '), why)
+        return
+    end
+    local count = #l.messages
+    log.add_detail(t.net, spec.kind, {kind = 'listing', data = l}, '%s: %d %s%s', l.command, count,
+        count == 1 and 'reply' or 'replies', #l.errors > 0 and ', refused' or '')
+    bus.emit('query.listing', {net = t.net, listing = l})
 end
 
 -- Another server answers later than ours, so its replies are told by
@@ -566,6 +612,103 @@ function M.privs(t, nick)
         key = 'privs', about = about, oper = true, errors = privs_without_end, unended = true,
         timeout_ms = 30000, silence = 'no reply, as the server gives when there are no privileges',
         lines = {under = N.RPL_PRIVS, column = 'privilege', strip = '^%* ', words = true}})
+end
+
+-- TESTLINE, TESTKLINE and TESTGECOS answer with the same replies, so they
+-- share a queue, and on OFTC hybrid are all fenced: a TESTLINE there
+-- gives every match and nothing marks its last, and another of the queue
+-- ahead of its fence would take its replies.
+--
+-- Solanum's TESTLINE gives one answer: the ban that matches (K-Line,
+-- D-Line or RESV), else the auth block (STATS I's reply), else no
+-- matches; throttles (!) may come first. OFTC hybrid's gives every match,
+-- D-Lines, K-Lines, the auth block as a TESTLINE of type I, then RESVs,
+-- and no matches only for none. TESTKLINE (Solanum only) gives the D-Line
+-- or K-Line that matches, after any throttles, else no matches; TESTGECOS
+-- the X-Line, else no matches. Solanum refuses each without the testline
+-- privilege, with no end after.
+local testline_rows <const> = {[N.RPL_TESTLINE] = true, [N.RPL_STATSILINE] = true}
+local function testline_row(msg) return msg[2] ~= '!' and 'row' or nil end
+local testline_ends <const> = {
+    [N.RPL_TESTLINE] = testline_row,
+    [N.RPL_STATSILINE] = 'row',
+    [N.RPL_NOTESTLINE] = 'fails',
+}
+local testkline_rows <const> = {[N.RPL_TESTLINE] = true}
+local testkline_ends <const> = {[N.RPL_TESTLINE] = testline_row, [N.RPL_NOTESTLINE] = 'fails'}
+local hybrid_testline_ends <const> = {[NH.RPL_NOTESTLINE] = 'fails'}
+
+---@param t hub.Task
+---@param command 'TESTLINE'|'TESTKLINE'|'TESTGECOS'
+---@param arg string
+---@return hub.ListingSpec
+local function testline_spec(t, command, arg)
+    local hybrid = ircd.hybrid(t.net)
+    local rows, ends = testkline_rows, testkline_ends
+    if hybrid then
+        rows, ends = testkline_rows, hybrid_testline_ends
+    elseif command == 'TESTLINE' then
+        rows, ends = testline_rows, testline_ends
+    end
+    return {kind = command:lower(), args = {command, arg}, target = arg, rows = rows, ends = ends,
+        key = 'testline', fenced = hybrid, oper = true, errors = privs_without_end}
+end
+
+--- TESTLINE a [nick!]user@host, address or channel: the bans and auth
+--- block that match it.
+---@param t hub.Task
+---@param mask string
+function M.testline(t, mask)
+    gather(t, testline_spec(t, 'TESTLINE', mask))
+end
+
+--- TESTKLINE a [nick!]user@host or address: the D-Line or K-Line that
+--- matches it. Solanum only.
+---@param t hub.Task
+---@param mask string
+function M.testkline(t, mask)
+    gather(t, testline_spec(t, 'TESTKLINE', mask))
+end
+
+--- TESTGECOS a realname: the X-Line that matches it.
+---@param t hub.Task
+---@param realname string
+function M.testgecos(t, realname)
+    gather(t, testline_spec(t, 'TESTGECOS', realname))
+end
+
+--- TESTLINE or TESTKLINE a mask without showing the replies, queued with
+--- the listings that share them: the TESTLINE replies, or nil and why
+--- not, with the reply that said so when one did (NOTESTLINE for no
+--- matches).
+---@param t hub.Task
+---@param command 'TESTLINE'|'TESTKLINE'
+---@param mask string
+---@return hub.Message[]|nil
+---@return string|nil why
+---@return hub.Message|nil
+function M.test_quietly(t, command, mask)
+    local spec = testline_spec(t, command, mask)
+    -- staging waits on it, with an unkline that can't be sent meanwhile
+    spec.timeout_ms = 30000
+    local l, why, said = collect(t, spec)
+    return l and l.messages, why, said
+end
+
+--- Whether a mask is one TESTLINE (with `channels`) or TESTKLINE takes: a
+--- host after the first @, and something after the first !, unless it is
+--- a channel. Solanum answers another with only a notice; OFTC hybrid
+--- takes any, an empty part as *.
+---@param net string
+---@param mask string
+---@param channels boolean|nil
+---@return boolean
+function M.testline_mask(net, mask, channels)
+    if ircd.hybrid(net) then return true end
+    local irc = model(net)
+    if channels and irc and irc_model.is_channel_name(irc, mask) then return true end
+    local rest = mask:match '^[^!]*!(.*)$' or mask
+    return rest ~= '' and rest:match '^[^@]*@(.*)$' ~= ''
 end
 
 local scan_rows <const> = {[N.RPL_SCANUMODES] = true, [N.RPL_SCANMATCHED] = true}

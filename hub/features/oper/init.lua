@@ -222,6 +222,29 @@ function M.entry_to_kline(net, entry)
     M.prepare_kline(net, entry.nick, entry.user, entry.host, entry.ip)
 end
 
+-- TESTLINE or TESTKLINE a mask, queued with /testline and the rest, which
+-- share their replies: the replies, or nil and the reply that said there
+-- were none. Other failures are logged.
+local function test_quietly(t, command, mask)
+    local ok, replies, why, said = pcall(listing.test_quietly, t, command, mask)
+    if not ok then
+        t:log('oper', '%s', replies)
+    elseif not replies and not (said and said.command == N.RPL_NOTESTLINE) then
+        t:log('unkline', '%s %s: %s', command, mask, why)
+    end
+    return ok and replies or nil, said
+end
+
+-- A K-Line among the replies: "<client> <type> <duration> <mask> :<reason>",
+-- type k (temporary) or K
+local function kline_of(replies)
+    for _, msg in ipairs(replies) do
+        if msg.command == N.RPL_TESTLINE and (msg[2] == 'k' or msg[2] == 'K') then
+            return msg[4]
+        end
+    end
+end
+
 --- Stage removing the K-Line that hit a user; TESTKLINE (TESTLINE on
 --- OFTC hybrid) finds its mask.
 function M.entry_to_unkline(net, entry)
@@ -233,32 +256,22 @@ function M.entry_to_unkline(net, entry)
     local staged = {action = 'unkline', nick = entry.nick}
     stage(net, staged)
     task.spawn('unkline lookup', {net = net, owner = M.name}, function(t)
-        -- unless replaced meanwhile
-        local function drop(fmt)
-            if M.get(t.net).staged == staged then
-                M.get(t.net).staged = nil
-                if fmt then t:log('unkline', fmt, probe) end
-            end
-        end
-
         local command = ircd.hybrid(t.net) and 'TESTLINE' or 'TESTKLINE'
-        local replies = try_request(t, {N.RPL_NOTESTLINE, N.RPL_TESTLINE}, command, probe)
-        if not replies then return drop() end -- try_request logged why
-        for msg in replies do
-            if M.get(t.net).staged ~= staged then return end
-            -- "<client> <type> <duration> <mask> :<reason>", type k (temporary)
-            -- or K; ! lines about throttling come first. Hybrid's TESTLINE
-            -- also sends D-Lines before and the auth block (I) after.
-            if msg.command == N.RPL_NOTESTLINE and msg[2] == probe then
-                return drop('no K-Line matches %s')
-            elseif msg.command == N.RPL_TESTLINE and msg[2] == 'I' then
-                return drop('no K-Line found for %s')
-            elseif msg.command == N.RPL_TESTLINE and (msg[2] == 'k' or msg[2] == 'K') then
-                staged.mask = msg[4]
-                return
-            end
+        local replies, said = test_quietly(t, command, probe)
+        -- unless replaced meanwhile
+        if M.get(t.net).staged ~= staged then return end
+        -- throttles (!), D-Lines and the auth block are not K-Lines
+        local mask = replies and kline_of(replies)
+        if mask then
+            staged.mask = mask
+            return
         end
-        drop('no K-Line found for %s')
+        M.get(t.net).staged = nil
+        if said and said.command == N.RPL_NOTESTLINE then
+            t:log('unkline', 'no K-Line matches %s', probe)
+        elseif replies then
+            t:log('unkline', 'no K-Line found for %s', probe)
+        end
     end)
 end
 
@@ -268,25 +281,19 @@ function M.stage_unkline(net, mask)
     local staged = {action = 'unkline', mask = mask}
     stage(net, staged)
     task.spawn('unkline check', {net = net, owner = M.name}, function(t)
-        local replies = try_request(t, {N.RPL_NOTESTLINE, N.RPL_STATSILINE, N.RPL_TESTLINE},
-            'TESTLINE', mask)
-        if not replies then return end
-        for msg in replies do
-            -- Solanum answers with the auth block when no K-Line matches, and
-            -- with NOTESTLINE only when nothing does; hybrid sends the auth
-            -- block as a TESTLINE of type I, after any K-Line. D-Lines,
-            -- RESVs and throttles (!) may come first.
-            if msg.command == N.RPL_NOTESTLINE and msg[2] == mask
-            or msg.command == N.RPL_STATSILINE
-            or msg.command == N.RPL_TESTLINE and msg[2] == 'I' then
-                t:log('unkline', 'no K-Line matches %s', mask)
-                if M.get(t.net).staged == staged then
-                    M.get(t.net).staged = nil
-                end
-                return
-            elseif msg.command == N.RPL_TESTLINE and (msg[2] == 'k' or msg[2] == 'K') then
-                return
-            end
+        local replies, said = test_quietly(t, 'TESTLINE', mask)
+        if M.get(t.net).staged ~= staged or replies and kline_of(replies) then return end
+        -- Solanum answers with the auth block when no K-Line matches, and
+        -- with NOTESTLINE only when nothing does; hybrid sends the auth
+        -- block as a TESTLINE of type I. A D-Line or RESV may hide a
+        -- K-Line, so that leaves it staged.
+        local auth = false
+        for _, msg in ipairs(replies or {}) do
+            auth = auth or msg.command == N.RPL_STATSILINE or msg[2] == 'I'
+        end
+        if auth or said and said.command == N.RPL_NOTESTLINE then
+            t:log('unkline', 'no K-Line matches %s', mask)
+            M.get(t.net).staged = nil
         end
     end)
 end
@@ -483,9 +490,21 @@ M.commands = {
         end
         settings.tag = nil
     end),
-    oper_command('testline', '$g', 'mask', 'TESTLINE a mask', function(ctx, mask)
-        send.send(ctx.net, 'TESTLINE', mask)
+    oper_command('testline', '$g', 'mask', 'TESTLINE a mask: the bans and auth block it matches, shown as a table',
+    function(ctx, mask)
+        if not listing.testline_mask(ctx.net, mask, true) then error('not a mask TESTLINE takes: ' .. mask, 0) end
+        task.spawn('testline', {net = ctx.net, owner = M.name}, listing.testline, mask)
     end, common.default_first()),
+    oper_command('testkline', '$g', 'mask', 'TESTKLINE a mask: the D-Line or K-Line it matches, shown as a table',
+    function(ctx, mask)
+        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no TESTKLINE', 0) end
+        if not listing.testline_mask(ctx.net, mask) then error('not a mask TESTKLINE takes: ' .. mask, 0) end
+        task.spawn('testkline', {net = ctx.net, owner = M.name}, listing.testkline, mask)
+    end, common.default_first()),
+    oper_command('testgecos', '$r', 'realname', 'TESTGECOS a realname: the X-Line it matches, shown as a table',
+    function(ctx, realname)
+        task.spawn('testgecos', {net = ctx.net, owner = M.name}, listing.testgecos, realname)
+    end),
     oper_command('kill', '$a $T', 'nick [reason]', 'KILL a nick off the network', function(ctx, nick, reason)
         if reason ~= '' then
             send.send(ctx.net, 'KILL', nick, reason)
