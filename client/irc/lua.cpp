@@ -164,7 +164,8 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
     field("type", info.type);
     field("endpoint", info.endpoint);
     field("target", info.target);
-    field("key", info.key);
+    field("server_cert", info.server_cert);
+    field("client_cert", info.client_cert);
     field("subprotocol", info.subprotocol);
 }
 
@@ -721,7 +722,9 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
  *     reported
  *   - socks4, socks5, http: `target`, the address and port sent to the proxy,
  *     only when `resolve` is "client" and `host` was a name resolved here
- *   - tls: `key`, the SHA-256 of the server's public key in lowercase hex
+ *   - tls: `server_cert`, the certificate the server presented, and
+ *     `client_cert`, the layer's client certificate when it has one, both
+ *     DER encoded
  *   - websocket: `subprotocol`, absent when the server chose none
  *   Closing the connection in a "done" callback keeps the next layer from
  *   sending anything.

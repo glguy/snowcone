@@ -115,6 +115,15 @@ Read a certificate from PEM format.
 */
 
 /***
+Read a certificate from DER format.
+
+@function read_x509_der
+@tparam string DER DER encoded certificate, and nothing after it
+@treturn x509 parsed certificate
+@raise openssl error on failure, or when bytes follow the certificate
+*/
+
+/***
 Types for use with read_raw
 
 @table types
@@ -207,6 +216,7 @@ extern "C" auto luaopen_myopenssl(lua_State* const L) -> int
         {"bignum", myopenssl::l_bignum},
         {"new_x509", myopenssl::l_new_x509},
         {"read_x509", myopenssl::l_read_x509},
+        {"read_x509_der", myopenssl::l_read_x509_der},
         {"pkey_from_store", myopenssl::l_pkey_from_store},
         {"rand", l_rand},
         {"xor", l_xor},

@@ -1,5 +1,6 @@
 /***
-X.509 certificate object, from myopenssl.new_x509 or read_x509
+X.509 certificate object, from myopenssl.new_x509, read_x509 or
+read_x509_der
 
 Setters modify the certificate in place and return nothing. Closing (or
 collecting) a certificate frees it, and later use raises "x509 already
@@ -380,6 +381,53 @@ namespace {
              return 1;
          }},
         /***
+        Encode the certificate in DER format
+        @function x509:to_der
+        @treturn string DER bytes
+        @raise openssl error on failure
+        */
+        {"to_der", [](auto const L) {
+             auto const x509 = check_x509(L, 1);
+             auto const len = i2d_X509(x509, nullptr);
+             if (len <= 0)
+             {
+                 openssl_failure(L, "i2d_X509");
+             }
+             luaL_Buffer B;
+             auto out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, len));
+             if (len != i2d_X509(x509, &out))
+             {
+                 openssl_failure(L, "i2d_X509");
+             }
+             luaL_pushresultsize(&B, len);
+             return 1;
+         }},
+        /***
+        Describe the certificate in text, as `openssl x509 -text` does, with
+        names on one line and their non-ASCII characters escaped
+        @function x509:to_text
+        @treturn string text, a line per field
+        @raise openssl error on failure
+        */
+        {"to_text", [](auto const L) {
+             auto const x509 = check_x509(L, 1);
+             auto& bio = Bio::push(L);
+             bio = BIO_new(BIO_s_mem());
+             if (nullptr == bio)
+             {
+                 openssl_failure(L, "BIO_new");
+             }
+             if (1 != X509_print_ex(bio, x509, XN_FLAG_ONELINE, X509_FLAG_COMPAT))
+             {
+                 openssl_failure(L, "X509_print_ex");
+             }
+             char* data;
+             auto const len = BIO_get_mem_data(bio, &data);
+             lua_pushlstring(L, data, len);
+             Bio::reset(bio);
+             return 1;
+         }},
+        /***
         Set the serial number
         @function x509:set_serialNumber
         @tparam integer number
@@ -717,6 +765,26 @@ auto l_read_x509(lua_State* const L) -> int
     }
 
     lua_pop(L, 1); // the empty BIO box
+    return 1;
+}
+
+auto l_read_x509_der(lua_State* const L) -> int
+{
+    std::size_t der_len;
+    auto const der = luaL_checklstring(L, 1, &der_len);
+    luaL_argcheck(L, der_len <= LONG_MAX, 1, "too long");
+
+    auto& x509 = push_x509(L);
+    auto in = reinterpret_cast<unsigned char const*>(der);
+    x509 = d2i_X509(nullptr, &in, static_cast<long>(der_len));
+    if (nullptr == x509)
+    {
+        openssl_failure(L, "d2i_X509");
+    }
+    if (in != reinterpret_cast<unsigned char const*>(der) + der_len)
+    {
+        return luaL_argerror(L, 1, "trailing bytes after the certificate");
+    }
     return 1;
 }
 

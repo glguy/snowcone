@@ -1947,23 +1947,14 @@ auto tls_fixture() -> TlsFixture&
     return fixture;
 }
 
-/// Hex SHA-256 of the DER SubjectPublicKeyInfo of key
-auto spki_sha256(EVP_PKEY* const key) -> std::string
+/// The certificate DER encoded
+auto der_of(X509* const cert) -> std::string
 {
     unsigned char* der = nullptr;
-    auto const len = i2d_PUBKEY(key, &der);
-    unsigned char md[EVP_MAX_MD_SIZE];
-    unsigned int md_len = 0;
-    EVP_Digest(der, len, md, &md_len, EVP_sha256(), nullptr);
+    auto const len = i2d_X509(cert, &der);
+    std::string result(reinterpret_cast<char const*>(der), static_cast<std::size_t>(len));
     OPENSSL_free(der);
-    std::string hex;
-    for (unsigned i = 0; i < md_len; ++i)
-    {
-        char buf[3];
-        std::snprintf(buf, sizeof buf, "%02x", md[i]);
-        hex += buf;
-    }
-    return hex;
+    return result;
 }
 
 struct TlsOutcome
@@ -2044,12 +2035,26 @@ TEST(Tls, VerifiesHostname)
     EXPECT_EQ(outcome.server_sni, "irc.example");
 }
 
-TEST(Tls, FingerprintIsSha256OfSubjectPublicKeyInfo)
+TEST(Tls, ReportsTheServerCertificateInDer)
 {
     auto const outcome = tls_connect({.verify = "irc.example", .sni = ""});
     EXPECT_EQ(outcome.info.layer, 1u);
     EXPECT_EQ(outcome.info.type, "tls");
-    EXPECT_EQ(outcome.info.key, spki_sha256(tls_fixture().server_key.get()));
+    EXPECT_EQ(outcome.info.server_cert, der_of(tls_fixture().server.get()));
+    EXPECT_EQ(outcome.info.client_cert, "");
+}
+
+TEST(Tls, ReportsTheClientCertificateInDer)
+{
+    auto const key = make_key();
+    auto const cert = make_cert(key.get(), "snowcone client", nullptr, nullptr, nullptr);
+    auto const outcome = tls_connect({
+        .client_cert = decltype(TlsLayer::client_cert){cert.get()},
+        .client_key = decltype(TlsLayer::client_key){key.get()},
+        .verify = "irc.example",
+    });
+    EXPECT_FALSE(outcome.client.starts_with("error")) << outcome.client;
+    EXPECT_EQ(outcome.info.client_cert, der_of(cert.get()));
 }
 
 TEST(Tls, FailureWithoutACodeNamesTheLayer)

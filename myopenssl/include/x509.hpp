@@ -11,6 +11,8 @@ namespace myopenssl {
 auto l_new_x509(lua_State*) -> int;
 /// Lua myopenssl.read_x509: see the LDoc in myopenssl.cpp.
 auto l_read_x509(lua_State*) -> int;
+/// Lua myopenssl.read_x509_der: see the LDoc in myopenssl.cpp.
+auto l_read_x509_der(lua_State*) -> int;
 /// The open certificate at arg, or raise an argument error. Borrowed: the
 /// userdata keeps ownership, so up-ref it to keep it past the userdata's
 /// lifetime.

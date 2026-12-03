@@ -86,7 +86,8 @@ snowcone = {}
 ---@field type 'tcp'|'local'|'tls'|'socks4'|'socks5'|'http'|'websocket'
 ---@field endpoint string|nil tcp: address connected to; socks4, socks5: as the proxy reported
 ---@field target string|nil socks4, socks5, http: the address sent, when resolve = 'client' resolved a name
----@field key string|nil tls: SHA-256 of the server's public key, lowercase hex
+---@field server_cert string|nil tls: the server's certificate, DER encoded
+---@field client_cert string|nil tls: the layer's client certificate, DER encoded
 ---@field subprotocol string|nil websocket: nil when the server chose none
 
 --- Callback events: ('PROGRESS', 'start', text) and ('PROGRESS', 'done',
@@ -342,9 +343,15 @@ function ncurses.flash() end
 ---@class myopenssl.Digest
 local Digest = {}
 
+--- `length` gives an XOF's output length in bytes, and only an XOF's.
 ---@param data string
+---@param length integer|nil
 ---@return string
-function Digest:digest(data) end
+function Digest:digest(data, length) end
+
+--- Whether this is an extendable-output function, such as SHAKE
+---@return boolean
+function Digest:xof() end
 
 ---@param data string
 ---@param key string
@@ -436,6 +443,10 @@ function Pkey:to_private_pem(cipher, password) end
 ---@return string
 function Pkey:to_public_pem() end
 
+--- The public key as a DER SubjectPublicKeyInfo
+---@return string
+function Pkey:to_public_der() end
+
 ---@param key string
 ---@param value any
 function Pkey:set_param(key, value) end
@@ -462,6 +473,13 @@ function X509:fingerprint(digest) end
 
 ---@return string pem
 function X509:export() end
+
+---@return string der
+function X509:to_der() end
+
+--- As `openssl x509 -text` prints it
+---@return string
+function X509:to_text() end
 
 ---@param serial integer
 function X509:set_serialNumber(serial) end
@@ -533,6 +551,11 @@ function myopenssl.new_x509() end
 ---@param password string|nil
 ---@return myopenssl.X509
 function myopenssl.read_x509(pem, password) end
+
+--- Raises when bytes follow the certificate.
+---@param der string
+---@return myopenssl.X509
+function myopenssl.read_x509_der(der) end
 
 ---@param n integer 0 to 2^31 - 1
 ---@param private boolean|nil use OpenSSL's generator for private keys

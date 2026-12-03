@@ -160,4 +160,47 @@ do
     assert(not again:find '\n', again)
 end
 
+-- DER round trips, text, and the SubjectPublicKeyInfo of a certificate's key
+do
+    local key = myopenssl.gen_pkey 'ED25519'
+    local x = myopenssl.new_x509()
+    x:set_version(myopenssl.X509_VERSION_3)
+    x:set_serialNumber(7)
+    x:set_subjectName {{'CN', 'der test'}}
+    x:set_issuerName {{'CN', 'der test'}}
+    x:set_notBefore '20000101000000Z'
+    x:set_notAfter '20300101000000Z'
+    x:set_pubkey(key)
+    x:sign(key)
+
+    local der = x:to_der()
+    local copy = myopenssl.read_x509_der(der)
+    assert(copy:to_der() == der)
+    assert(copy:export() == x:export())
+    assert(copy:get_subjectName()[1][2] == 'der test')
+    fails('trailing bytes', myopenssl.read_x509_der, der .. '\0')
+    fails('d2i_X509', myopenssl.read_x509_der, 'not DER')
+
+    local text = copy:to_text()
+    assert(text:find('CN = der test', 1, true), text)
+    assert(text:find('ED25519', 1, true), text)
+
+    -- 12 bytes of ED25519 SPKI header, then the raw key
+    local spki = copy:get_pubkey():to_public_der()
+    assert(#spki == 44 and spki:sub(13) == key:export().pub)
+    assert(spki == key:to_public_der())
+end
+
+-- An XOF digests to any length; other digests refuse one
+do
+    local shake = myopenssl.get_digest 'shake256'
+    assert(shake:xof() and not sha256:xof())
+    -- SHAKE256("") from FIPS 202's test vectors
+    assert(shake:digest('', 8) == '\x46\xb9\xdd\x2b\x0b\xa8\x8d\x13')
+    assert(#shake:digest('abc', 100) == 100)
+    assert(shake:digest('abc', 100):sub(1, 32) == shake:digest('abc', 32))
+    fails('not an XOF', sha256.digest, sha256, 'abc', 32)
+    fails('out of range', shake.digest, shake, 'abc', 0)
+end
+
 print 'ok'

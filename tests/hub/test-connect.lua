@@ -36,7 +36,7 @@ T.case('progress is logged, and the current step kept until connected', function
     c:progress('done', 'TCP connected to 192.0.2.1:6697', {layer = 0, type = 'tcp', endpoint = '192.0.2.1:6697'})
     c:progress('start', 'TLS with irc 100%')
     T.eq(rec().step, 'TLS with irc 100%', 'next step')
-    c:progress('done', 'TLS with irc 100% established', {layer = 1, type = 'tls', key = 'ab'})
+    c:progress('done', 'TLS with irc 100% established', {layer = 1, type = 'tls', server_cert = FakeTransport.cert()})
     local found = {}
     for _, line in ipairs(T.log_lines 'irc') do
         if line:find('established', 1, true) or line:find('connected to', 1, true) then
@@ -47,7 +47,7 @@ T.case('progress is logged, and the current step kept until connected', function
     c:con()
     T.eq(rec().step, nil, 'cleared once connected')
     T.eq(T.log_lines('irc')[#T.log_lines 'irc'], 'TLS with irc 100% established', 'the last step ends the log')
-    T.eq(rec().transport, 'tcp=192.0.2.1:6697 tls=ab', 'described')
+    T.eq(rec().transport, 'tcp=192.0.2.1:6697 tls', 'described')
 
     c:finish 'gone'
     fire_reconnect 'test'
@@ -189,13 +189,12 @@ T.case('a socks5 password that resolves empty stops the connect', function()
     T.ok(table.concat(T.log_lines 'irc', '\n'):find('socks5 password must not be empty', 1, true), 'reason logged')
 end)
 
-local pin_a <const> = string.rep('a', 64)
-
-local pin_b <const> = string.rep('b', 64)
+local cert_a <const>, pin_a <const> = FakeTransport.cert()
+local cert_b <const>, pin_b <const> = FakeTransport.cert()
 
 T.case('a TLS key that fails its pin is not retried', function()
     local fake = boot {network('test', {layers = {{type = 'tls', pin = pin_a}}})}
-    fake.last():con {{type = 'tls', key = pin_b}}
+    fake.last():con {{type = 'tls', server_cert = cert_b}}
     T.eq(rec().phase, 'idle', 'dropped')
     T.eq(rec().target, 'idle', 'target dropped to idle')
     T.ok(not rec().reconnect_timer, 'no retry')
@@ -210,7 +209,7 @@ T.case('a failed pin closes as soon as its layer is established', function()
     local c = fake.last()
     c:progress('done', 'connected', {layer = 0, type = 'tcp', endpoint = '192.0.2.1:443'})
     T.ok(not c.closed, 'still connecting')
-    c:progress('done', 'TLS', {layer = 1, type = 'tls', key = pin_b})
+    c:progress('done', 'TLS', {layer = 1, type = 'tls', server_cert = cert_b})
     T.ok(c.closed, 'closed before the next layer')
     T.eq(rec().target, 'idle', 'not retried')
 end)
@@ -225,7 +224,7 @@ T.case('a pin whose layer was never reported fails at CON', function()
 
     -- nor does an earlier attempt's key count for a later one
     fake = boot {network('test', {layers = {{type = 'tls', pin = pin_a}}})}
-    fake.last():con {{type = 'tls', key = pin_a}}
+    fake.last():con {{type = 'tls', server_cert = cert_a}}
     T.eq(rec().phase, 'registering', 'matched')
     fake.last():finish 'gone'
     fire_reconnect 'test'
@@ -244,12 +243,12 @@ T.case('a reload while connecting keeps the pins the attempt began with', functi
 
     local fake = boot {network('test', {layers = {tls_a, socks}})}
     change {socks}
-    fake.last():progress('done', 'TLS', {layer = 1, type = 'tls', key = pin_b})
+    fake.last():progress('done', 'TLS', {layer = 1, type = 'tls', server_cert = cert_b})
     T.ok(fake.last().closed, 'a dropped pin still counts')
 
     fake = boot {network('test', {layers = {tls_a}})}
     change {{type = 'tls', pin = pin_b}}
-    fake.last():con {{type = 'tls', key = pin_a}}
+    fake.last():con {{type = 'tls', server_cert = cert_a}}
     T.eq(rec().phase, 'registering', 'a new pin waits for the next connection')
 end)
 
@@ -282,13 +281,44 @@ T.case('each pin is checked against its own TLS layer', function()
         {type = 'tls', pin = string.upper(pin_b)},
     }
     local fake = boot {network('test', {layers = layers})}
-    fake.last():con {{type = 'tls', key = pin_a}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', key = pin_b}}
+    fake.last():con {{type = 'tls', server_cert = cert_a}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', server_cert = cert_b}}
     T.eq(rec().phase, 'registering', 'both pins match, in any case')
 
     fake = boot {network('test', {layers = layers})}
-    fake.last():con {{type = 'tls', key = pin_b}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', key = pin_a}}
+    fake.last():con {{type = 'tls', server_cert = cert_b}, {type = 'socks5', endpoint = 'p:1080'}, {type = 'tls', server_cert = cert_a}}
     T.eq(T.log_lines('irc')[#T.log_lines 'irc'], 'disconnected: layers[1]: TLS key ' .. pin_b .. ' does not match pin',
         'the keys in the wrong order fail')
+end)
+
+T.case('a pin names its digest', function()
+    local cert, pin = FakeTransport.cert(nil, 'sha512')
+    local fake = boot {network('test', {layers = {{type = 'tls', pin = pin:upper()}}})}
+    fake.last():con {{type = 'tls', server_cert = cert}}
+    T.eq(rec().phase, 'registering', 'a SHA-512 pin matches')
+
+    fake = boot {network('test', {layers = {{type = 'tls', pin = 'SHA512:' .. pin:match ':(.*)'}}})}
+    fake.last():con {{type = 'tls', server_cert = cert}}
+    T.eq(rec().phase, 'registering', 'the digest name in any case')
+
+    local sha256_cert, sha256_pin = FakeTransport.cert()
+    fake = boot {network('test', {layers = {{type = 'tls', pin = 'sha2-256:' .. sha256_pin:match ':(.*)'}}})}
+    fake.last():con {{type = 'tls', server_cert = sha256_cert}}
+    T.eq(rec().phase, 'registering', 'by another name OpenSSL knows')
+
+    -- an XOF's length is the pin's
+    for _, bytes in ipairs {16, 48} do
+        local shake_cert, shake_pin = FakeTransport.cert(nil, 'shake256', bytes)
+        fake = boot {network('test', {layers = {{type = 'tls', pin = shake_pin}}})}
+        fake.last():con {{type = 'tls', server_cert = shake_cert}}
+        T.eq(rec().phase, 'registering', 'shake256 in ' .. bytes .. ' bytes')
+    end
+
+    fake = boot {network('test', {layers = {{type = 'tls', pin = pin}}})}
+    local other = FakeTransport.cert()
+    fake.last():con {{type = 'tls', server_cert = other}}
+    local line = T.log_lines('irc')[#T.log_lines 'irc']
+    T.ok(line:find '^disconnected: layers%[1%]: TLS key sha512:%x+ does not match pin$', line)
+    T.eq(#line:match 'sha512:(%x+)', 128, 'the key in the pin digest')
 end)
 
 T.case('server.path connects to a local socket', function()

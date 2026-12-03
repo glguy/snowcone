@@ -27,6 +27,7 @@ extern "C" {
 #include <openssl/rsa.h>
 #include <openssl/store.h>
 #include <openssl/ui.h>
+#include <openssl/x509.h>
 
 #include <climits>
 #include <cstddef>
@@ -551,6 +552,29 @@ namespace {
              auto const len = BIO_get_mem_data(bio, &data);
              lua_pushlstring(L, data, len);
              Bio::reset(bio);
+             return 1;
+         }},
+
+        /***
+        Encode the public key in DER format, as a SubjectPublicKeyInfo
+        @function pkey:to_public_der
+        @treturn string DER bytes
+        @raise openssl error on failure
+        */
+        {"to_public_der", [](auto const L) {
+             auto const pkey = check_pkey(L, 1);
+             auto const len = i2d_PUBKEY(pkey, nullptr);
+             if (len <= 0)
+             {
+                 openssl_failure(L, "i2d_PUBKEY");
+             }
+             luaL_Buffer B;
+             auto out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, len));
+             if (len != i2d_PUBKEY(pkey, &out))
+             {
+                 openssl_failure(L, "i2d_PUBKEY");
+             }
+             luaL_pushresultsize(&B, len);
              return 1;
          }},
 

@@ -1584,8 +1584,9 @@ T.case('each event a detail kind names opens it, once, after a reload too', func
     T.ok(T.reload(), 'reloaded')
     local bus = T.require 'hub.runtime.bus'
     local control = T.require 'hub.ui.control'
-    local reply, whois, whowas, value = {}, {}, {}, {}
+    local reply, whois, whowas, value, certs = {}, {}, {}, {}, {}
     for _, case in ipairs {
+        {'net.certs', {net = 'test', certs = certs}, 'certs', 'test', certs},
         {'quote.sent', {net = 'test', reply = reply}, 'reply', 'test', reply},
         {'query.whois', {net = 'test', whois = whois}, 'whois', 'test', whois},
         {'query.whowas', {net = 'test', whowas = whowas}, 'whowas', 'test', whowas},
@@ -1722,6 +1723,77 @@ T.case('/eval shows its values in the detail pane, tables as a tree', function()
     cmdline.execute 'eval error "boom"'
     T.eq(control.detail(), nil, 'no pane for an error')
     T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case("/certs shows each TLS layer's certificates, with the key a pin names", function()
+    local server_der, server_pin = FakeTransport.cert 'irc.example'
+    local client_der, client_pin = FakeTransport.cert 'me'
+    local proxy_der, proxy_sha512 = FakeTransport.cert('proxy.example', 'sha512')
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test',
+        socket = {host = 'proxy.example', port = 443},
+        layers = {
+            {type = 'tls', pin = proxy_sha512},
+            {type = 'http', host = 'irc.example', port = 6697},
+            {type = 'tls', pin = server_pin:upper()},
+        },
+        identity = {nick = 'me'},
+    }}}}
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+
+    cmdline.execute 'certs'
+    T.eq(control.detail(), nil, 'nothing to show before a TLS layer')
+    T.ok(table.concat(T.log_lines 'error', '\n'):find('no TLS layer established', 1, true), 'said so')
+
+    fake.last():con {
+        {type = 'tls', server_cert = proxy_der},
+        {type = 'http'},
+        {type = 'tls', server_cert = server_der, client_cert = client_der},
+    }
+    cmdline.execute 'certs'
+    T.eq(T.log_lines('certs'), {'certificates of 2 TLS layers'}, 'one summary line')
+    local detail = control.detail()
+    T.eq(detail.kind, 'certs', 'shown')
+
+    HUB.current.routes['ui.draw']()
+    local rows = rows_of(detail_pad())
+    local text = table.concat(rows, '\n', 0, #rows)
+    local function at(needle)
+        return T.ok(text:find(needle, 1, true), needle .. ' in\n' .. text)
+    end
+    local proxy, server, client = at 'layers[1] server', at 'layers[3] server', at 'layers[3] client'
+    T.ok(proxy < server and server < client, 'in layer order, the server first')
+    T.ok(not text:find('layers[1] client', 1, true), 'no client certificate')
+    -- sha256 always, then the digest the pin names
+    local pin_lib = T.require 'hub.lib.pin'
+    at('key: ' .. pin_lib.of(pin_lib.spki(proxy_der), 'sha256') .. '\n')
+    T.ok(text:gsub('\n', ''):find(': ' .. proxy_sha512 .. '  pinned', 1, true), 'pinned, wrapped or not')
+    at('key: ' .. server_pin .. '  pinned')
+    at('key: ' .. client_pin .. '\n')
+    at 'CN = proxy.example'
+    at 'CN = me'
+    at 'read while registering'
+
+    -- after a pin fails, the certificate that failed it
+    local wrong = FakeTransport.cert 'impostor.example'
+    fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test',
+        socket = {host = 'irc.example', port = 6697},
+        layers = {{type = 'tls', pin = server_pin}},
+        identity = {nick = 'me'},
+    }}}}
+    fake.last():con {{type = 'tls', server_cert = wrong}}
+    T.eq(HUB.state.nets.test.phase, 'idle', 'given up')
+    cmdline.execute 'certs'
+    HUB.current.routes['ui.draw']()
+    rows = rows_of(detail_pad())
+    text = table.concat(rows, '\n', 0, #rows)
+    at 'read while idle'
+    at 'CN = impostor.example'
+    at 'does not match pin'
 end)
 
 -- Boot with labeled-response, which needs batch

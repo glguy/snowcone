@@ -187,8 +187,11 @@ struct LayerInfo
     /// socks4, socks5, http: the address and port sent to the proxy, when
     /// the host's name was resolved here (Resolve::Client); else empty
     std::string target{};
-    /// tls: SHA-256 of the server's public key, in lowercase hex
-    std::string key{};
+    /// tls: the certificate the server presented, DER encoded
+    std::string server_cert{};
+    /// tls: the client certificate the layer offers, DER encoded; empty
+    /// when it has none
+    std::string client_cert{};
     /// websocket: the subprotocol chosen, empty for none
     std::string subprotocol{};
 };

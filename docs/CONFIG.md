@@ -272,7 +272,7 @@ path = '/var/run/ircd.sock'
 |---|---|
 | `path` | Required. The path of the UNIX domain socket. |
 
-`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls=3f…`. Each TLS layer adds `tls=` and the key its server presented (see `pin` below), and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see [`resolve`](#resolving-a-proxy-layers-host)).
+`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls`. Each TLS layer adds `tls`, and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see [`resolve`](#resolving-a-proxy-layers-host)).
 
 #### `[[networks.layers]]`
 
@@ -311,7 +311,9 @@ verify_host = 'irc.example.net'
 | `verify_host` | The name the server's certificate must match; see below. |
 | `sni_host` | The server name sent in the handshake; see below. |
 | `alpn` | Protocol names to offer with ALPN, in order. |
-| `pin` | The server's key, as the SHA-256 of its public key; see below. |
+| `pin` | The server's key, as a digest of its public key: `sha256:HEX`; see below. |
+
+`/certs` shows, in the detail pane, the certificates of each TLS layer the current or last connection attempt established: the server's, and the layer's client certificate when it has one, whether or not the server asked for it. Each comes with pins of its public key, `sha256:` and, when the layer's `pin` names another digest, that one too, and OpenSSL's description of it.
 
 Notes:
 
@@ -323,10 +325,10 @@ Notes:
 - Over `socket.path`, with no proxy layer before the TLS layer, there is no host to default to. `verify_host` is then required (a hostname, or `''`), and connecting without it fails.
 - `sni_host` defaults to `verify_host` when that is set and non-empty, and otherwise to the same host. Set both only when they must differ. IP addresses are never sent as a server name, and `sni_host = ''` sends none.
 - `alpn`: each name is 1 to 255 bytes, for example `alpn = ['irc']`. By default no ALPN is sent, because some servers and proxies refuse a handshake that offers only protocols they don't speak. Set it for a front end that routes by ALPN. Use `['http/1.1']` on a TLS layer that wraps an HTTPS proxy.
-- `pin` is 64 hex digits, in either case: the SHA-256 of the server's DER-encoded public key (SubjectPublicKeyInfo). If the server presents a different key, the connection is dropped, before anything is sent over that layer, with a message naming the layer, and not retried: the network stays idle until you fix the configuration and `/connect`. The pin is checked as well as `verify_host`, not instead of it. The value is the same as the layer's `tls=` in `/session`, and as:
+- `pin` is a digest's name, a colon, and the digest of the server's DER-encoded public key (SubjectPublicKeyInfo) in hex, in either case: `sha256:9f86…`. Any digest OpenSSL knows will do, such as `sha256`, `sha512` or `sha3-256`. A SHAKE digest (`shake128`, `shake256`) can be any length, so its length is the pin's: whole bytes, an even number of hex digits. A name OpenSSL doesn't know, or a digest of the wrong length, is a configuration error. If the server presents a different key, the connection is dropped, before anything is sent over that layer, with a message naming the layer, and not retried: the network stays idle until you fix the configuration and `/connect`. The pin is checked as well as `verify_host`, not instead of it. `/certs` shows the `sha256:` pin of the layer's server key, and the pin in the digest and length `pin` names when that is another. The hex is also what this prints first:
 
   ```sh
-  openssl s_client -connect irc.example.net:6697 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | sha256sum
+  openssl s_client -connect irc.example.net:6697 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -r
   ```
 
 ##### SOCKS4 layer

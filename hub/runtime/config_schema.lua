@@ -206,9 +206,9 @@ local tls_layer <const> = table_ {
     verify_host     = {type = 'string', doc = "The name the server's certificate must match"},
     sni_host        = {type = 'string', doc = 'The server name sent in the handshake'},
     alpn            = array({type = 'string'}, 'Protocol names to offer with ALPN, in order.'),
-    pin             = {type = 'string', pattern = '^' .. string.rep('%x', 64) .. '$',
-                       expected = 'a SHA-256 in 64 hex digits',
-                       doc = "The server's key, as the SHA-256 of its public key"},
+    pin             = {type = 'string', pattern = '^[%w%-]+:%x+$',
+                       expected = 'a digest name, a colon and hex digits, as sha256:HEX',
+                       doc = "The server's key, as a digest of its public key: `sha256:HEX`"},
 }
 tls_layer.label = 'tls'
 

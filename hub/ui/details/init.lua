@@ -40,6 +40,7 @@ local M = {}
 M.kinds = {}
 for _, m in ipairs {
     require 'hub.ui.details.accept',
+    require 'hub.ui.details.certs',
     require 'hub.ui.details.channel',
     require 'hub.ui.details.config',
     require 'hub.ui.details.error',

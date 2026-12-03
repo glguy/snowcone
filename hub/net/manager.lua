@@ -39,6 +39,7 @@ local intent       <const> = require 'hub.net.intent'
 local irc_model    <const> = require 'hub.net.irc'
 local log          <const> = require 'hub.runtime.log'
 local OrderedMap   <const> = require 'hub.lib.OrderedMap'
+local pin_lib      <const> = require 'hub.lib.pin'
 local pace         <const> = require 'hub.runtime.pace'
 local registration <const> = require 'hub.net.registration'
 local resources    <const> = require 'hub.runtime.resources'
@@ -74,8 +75,8 @@ local M = {}
 ---@field lag_sent number|nil when lag_token was sent
 ---@field irc hub.Irc|nil protocol model (net/irc.lua), nil when idle
 ---@field established table<integer, snowcone.LayerInfo> of the current attempt, by layer
----@field pins table<integer, string> lowercase hex keys the current attempt's
---- TLS layers must present, by layer
+---@field pins table<integer, string> the keys the current attempt's TLS
+--- layers must present, by layer: pins in lower case, NAME:HEX (lib/pin.lua)
 ---@field transport string|nil description of the current connection's layers
 ---@field step string|nil what a connecting network is doing now
 ---@field registered_at number|nil clock when registration finished
@@ -390,7 +391,8 @@ local function connect_body(t, attempt)
     local pins = {}
     for i, layer in ipairs(cfg.layers) do
         if layer.type == 'tls' and layer.pin then
-            pins[i] = layer.pin:lower()
+            local name, value = pin_lib.parse(layer.pin)
+            pins[i] = name .. ':' .. value
         end
     end
     rec.pins = pins
@@ -538,23 +540,24 @@ end
 
 local events = {}
 
--- Give up if layer i has a pin that the key it got doesn't match; no key
--- counts as a mismatch. Returns true when it gave up.
+-- Give up if layer i has a pin that the key it got doesn't match; no
+-- certificate counts as a mismatch. Returns true when it gave up.
 local function check_pin(rec, i)
     local pin = rec.pins[i]
     if not pin then return false end
     local info = rec.established[i]
-    if info and info.key == pin then return false end
+    local key = info and info.server_cert and pin_lib.like(pin_lib.spki(info.server_cert), pin)
+    if key == pin then return false end
     -- like any configuration problem, retrying won't fix it
     M.give_up(rec.id, string.format('layers[%d]: TLS key %s does not match pin',
-        i, info and info.key or '(unknown)'))
+        i, key or '(unknown)'))
     return true
 end
 
 local transport_text <const> = {
     tcp = function(info) return 'tcp=' .. info.endpoint end,
     ['local'] = function() return 'local' end,
-    tls = function(info) return 'tls=' .. info.key end,
+    tls = function() return 'tls' end,
     socks4 = function(info) return 'socks4=' .. info.endpoint end,
     socks5 = function(info) return 'socks5=' .. info.endpoint end,
     http = function() return 'http' end,

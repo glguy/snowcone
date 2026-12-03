@@ -4,12 +4,37 @@
 --   T.boot {transport = fake, config = ...}
 --   local c = fake.last()
 --   c:con()                          -- connection established
---   c:con {{type = 'tls', key = k}}  -- after these layers, from 1
+--   c:con {{type = 'tls', server_cert = der}}  -- after these layers, from 1
 --   c:recv ':srv 001 me :Welcome'    -- a line from the server
 --   c:take()                         -- lines sent since the last take
 --   c:finish('reset')                -- connection ended
 
 local M = {}
+
+--- A new self-signed certificate, DER encoded, and the pin of its key:
+--- the digest's name and the digest of its SubjectPublicKeyInfo, in
+--- lowercase hex.
+---@param cn string|nil subject common name
+---@param digest string|nil digest name; sha256 when not given
+---@param bytes integer|nil output length, for an XOF
+---@return string der
+---@return string pin
+function M.cert(cn, digest, bytes)
+    local key <close> = myopenssl.gen_pkey 'ED25519'
+    local x509 <close> = myopenssl.new_x509()
+    local name = {{'CN', cn or 'irc.example'}}
+    x509:set_version(myopenssl.X509_VERSION_3)
+    x509:set_serialNumber(1)
+    x509:set_subjectName(name)
+    x509:set_issuerName(name)
+    x509:set_notBefore '20000101000000Z'
+    x509:set_notAfter '20700101000000Z'
+    x509:set_pubkey(key)
+    x509:sign(key)
+    digest = digest or 'sha256'
+    local value = myopenssl.get_digest(digest):digest(key:to_public_der(), bytes)
+    return x509:to_der(), digest .. ':' .. value:gsub('.', function(c) return string.format('%02x', c:byte()) end)
+end
 
 function M.new()
     local fake = {conns = {}}

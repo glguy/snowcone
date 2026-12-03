@@ -15,6 +15,7 @@ local app     <const> = require 'pl.app'
 local file    <const> = require 'pl.file'
 local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
+local pin     <const> = require 'hub.lib.pin'
 local schema  <const> = require 'hub.lib.schema'
 local cschema <const> = require 'hub.runtime.config_schema'
 local timer   <const> = require 'hub.runtime.timer'
@@ -243,6 +244,14 @@ local function normalize_network(net)
         error(string.format('networks.%s.rate_limit: interval must be above 0', net.id), 0)
     end
     net.layers = net.layers or {}
+    for i, layer in ipairs(net.layers) do
+        if layer.type == 'tls' and layer.pin then
+            local ok, err = pcall(pin.parse, layer.pin)
+            if not ok then
+                error(string.format('networks.%s.layers[%d].pin: %s', net.id, i, err), 0)
+            end
+        end
+    end
     net.registration = net.registration or {}
     -- the servers file's contents, or these defaults without one
     net.servers = {servers = {}, regions = {}, kline_reasons = {}, kline_tags = {}}

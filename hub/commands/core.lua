@@ -6,6 +6,7 @@
 
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local bus      <const> = require 'hub.runtime.bus'
+local certs    <const> = require 'hub.net.certs'
 local common   <const> = require 'hub.features.common'
 local config   <const> = require 'hub.runtime.config'
 local dispatch <const> = require 'hub.runtime.dispatch'
@@ -284,6 +285,21 @@ M.commands = {
             end
         end,
         complete = credential_names 'sasl',
+    },
+    {
+        name = 'certs',
+        spec = '',
+        group = 'connection',
+        scope = 'net',
+        help = "Show the certificates of the connection's TLS layers in the detail pane",
+        fn = function(ctx)
+            local report = certs.report(HUB.state.nets[ctx.net])
+            local n = #report.layers
+            if n == 0 then error('no TLS layer established', 0) end
+            log.add_detail(ctx.net, 'certs', {kind = 'certs', data = report},
+                'certificates of %d TLS layer%s', n, n == 1 and '' or 's')
+            bus.emit('net.certs', {net = ctx.net, certs = report})
+        end,
     },
     {
         name = 'dump',

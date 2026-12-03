@@ -102,44 +102,25 @@ auto endpoint_text(boost::asio::ip::tcp::endpoint const& endpoint) -> std::strin
     return os.str();
 }
 
-/**
- * @brief The SHA-256 digest, in lowercase hex, of the peer's DER SubjectPublicKeyInfo
- *
- * This matches common pinning tools, for example
- * `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | sha256sum`.
- */
-auto peer_fingerprint(SSL const* const ssl) -> std::string
+/// The certificate DER encoded, or empty for none
+auto der_encode(X509 const* const cert) -> std::string
 {
-    auto const cert = SSL_get0_peer_certificate(ssl);
     if (not cert)
     {
-        // Only possible for anonymous ciphers, which aren't enabled
-        throw std::runtime_error{"server sent no certificate"};
+        return {};
     }
-
-    unsigned char* der = nullptr;
-    auto const der_len = i2d_PUBKEY(X509_get0_pubkey(cert), &der);
-    if (der_len <= 0)
+    auto const len = i2d_X509(cert, nullptr);
+    if (len <= 0)
     {
-        openssl_error("i2d_PUBKEY");
+        openssl_error("i2d_X509");
     }
-    std::unique_ptr<unsigned char, decltype([](unsigned char* p) { OPENSSL_free(p); })> const der_owner{der};
-
-    unsigned char md[EVP_MAX_MD_SIZE];
-    unsigned int md_len = 0;
-    if (1 != EVP_Digest(der, der_len, md, &md_len, EVP_sha256(), nullptr))
+    std::string der(static_cast<std::size_t>(len), '\0');
+    auto out = reinterpret_cast<unsigned char*>(der.data());
+    if (len != i2d_X509(cert, &out))
     {
-        openssl_error("EVP_Digest");
+        openssl_error("i2d_X509");
     }
-
-    auto constexpr digits = "0123456789abcdef";
-    std::string result;
-    for (unsigned i = 0; i < md_len; i++)
-    {
-        result += digits[md[i] >> 4];
-        result += digits[md[i] & 0xf];
-    }
-    return result;
+    return der;
 }
 
 /**
@@ -232,8 +213,9 @@ auto connect_layer(ConnectContext& ctx, LocalLayer& layer) -> boost::asio::await
 /// Wrap the stream in TLS 1.2 or later and handshake: with the client
 /// certificate and ALPN when given, verifying the server against `verify`
 /// unless it is empty, and sending `sni` when it is a hostname. A failed
-/// verification is reported by its reason. Returns the server key's
-/// fingerprint.
+/// verification is reported by its reason. Returns the server's
+/// certificate and the layer's client certificate, if it has one, whether
+/// or not the server asked for it.
 auto connect_layer(ConnectContext& ctx, TlsLayer& tls_layer) -> boost::asio::awaitable<LayerInfo>
 {
     auto& stream = ctx.stream;
@@ -329,7 +311,19 @@ auto connect_layer(ConnectContext& ctx, TlsLayer& tls_layer) -> boost::asio::awa
         throw boost::system::system_error{handshake_error};
     }
 
-    co_return LayerInfo{.type = "tls", .key = peer_fingerprint(tls.native_handle())};
+    auto const ssl = tls.native_handle();
+    // Only anonymous ciphers, which aren't enabled, go without a server
+    // certificate
+    auto const server_cert = SSL_get0_peer_certificate(ssl);
+    if (not server_cert)
+    {
+        throw std::runtime_error{"server sent no certificate"};
+    }
+    co_return LayerInfo{
+        .type = "tls",
+        .server_cert = der_encode(server_cert),
+        .client_cert = der_encode(SSL_get_certificate(ssl)),
+    };
 }
 
 using ResolveSignature = void(boost::system::error_code, boost::asio::ip::tcp::resolver::results_type);
