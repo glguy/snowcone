@@ -34,7 +34,7 @@ extern "C" {
 Get a digest object by name
 
 @function get_digest
-@tparam string name OpenSSL digest name, such as "sha256"
+@tparam string name OpenSSL digest name, such as "sha256" or "SHA2-256"
 @treturn digest digest
 @raise "unknown digest 'name'" when OpenSSL has no such digest
 */

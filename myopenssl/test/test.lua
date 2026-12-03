@@ -191,6 +191,11 @@ do
     assert(spki == key:to_public_der())
 end
 
+-- Every name OpenSSL's providers know for a digest finds it
+for _, name in ipairs {'SHA256', 'SHA2-256', 'SHA-256', 'sha2-256'} do
+    assert(myopenssl.get_digest(name):digest 'abc' == sha256:digest 'abc', name)
+end
+
 -- An XOF digests to any length; other digests refuse one
 do
     local shake = myopenssl.get_digest 'shake256'

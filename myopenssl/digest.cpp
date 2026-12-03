@@ -13,6 +13,7 @@ extern "C" {
 #include <lua.h>
 }
 
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 
@@ -207,22 +208,34 @@ namespace {
         {}
     };
 
-    /// Push a userdata for digest, a static EVP_MD that needs no freeing,
-    /// so the metatable has no __gc.
-    static auto push_digest(lua_State* const L, EVP_MD const* const digest) -> void
+    /// __gc: free the fetched digest. Registered without the dispatch
+    /// boundary, so it leaves the OpenSSL error queue alone.
+    auto l_gc(lua_State* const L) -> int
     {
-        // Allocate userdata
-        auto const digestPtr = static_cast<EVP_MD const**>(lua_newuserdatauv(L, sizeof digest, 0));
-        *digestPtr = digest;
+        auto const digestPtr = static_cast<EVP_MD**>(luaL_checkudata(L, 1, digest_name));
+        EVP_MD_free(*digestPtr);
+        *digestPtr = nullptr;
+        return 0;
+    }
 
-        // Configure userdata's metatable
+    /// Push an empty digest userdata and return its slot. A digest stored
+    /// there is owned by the userdata and freed by its __gc, so store a
+    /// fetched one there before anything else can raise.
+    auto push_digest(lua_State* const L) -> EVP_MD*&
+    {
+        auto& digest = *static_cast<EVP_MD**>(lua_newuserdatauv(L, sizeof(EVP_MD*), 0));
+        digest = nullptr;
+
         if (luaL_newmetatable(L, digest_name))
         {
+            lua_pushcfunction(L, l_gc);
+            lua_setfield(L, -2, "__gc");
             luaL_newlibtable(L, DigestMethods);
             setfuncs(L, DigestMethods);
             lua_setfield(L, -2, "__index");
         }
         lua_setmetatable(L, -2);
+        return digest;
     }
 
 } // namespace
@@ -232,14 +245,16 @@ auto l_get_digest(lua_State* const L) -> int
     // Process arguments
     auto const name = luaL_checkstring(L, 1);
 
-    // Lookup digest
-    auto const digest = EVP_get_digestbyname(name);
+    // Fetched rather than looked up with EVP_get_digestbyname, which in
+    // some OpenSSL 3.0 releases (3.0.13, in Ubuntu 24.04) knows only the
+    // legacy names: sha256, not SHA2-256 or SHA-256
+    auto& digest = push_digest(L);
+    digest = EVP_MD_fetch(nullptr, name, nullptr);
     if (digest == nullptr)
     {
+        ERR_clear_error(); // the reason is that it has no such digest
         return luaL_error(L, "unknown digest '%s'", name);
     }
-
-    push_digest(L, digest);
 
     return 1;
 }
