@@ -134,13 +134,16 @@ end
 ---@param target string|nil
 ---@param text string
 function M.compose(net, target, text)
-    local C = store.get(net)
+    local writing = target and text ~= ''
+    -- writing nothing makes no state: this runs for every network
+    local C = writing and store.get(net) or common.get_state(store.name, net)
+    if not C then return end
     local entry = C.composing
-    if entry and not (target and text ~= '' and store.fold(net, entry.target) == store.fold(net, target)) then
+    if entry and not (writing and store.fold(net, entry.target) == store.fold(net, target)) then
         if entry.state then tell(net, entry.target, 'done') end
         C.composing, entry = nil, nil
     end
-    if not target or text == '' then return end
+    if not writing then return end
 
     local now = clock.now()
     if not entry then

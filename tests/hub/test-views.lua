@@ -1553,6 +1553,9 @@ T.case('/client counts the stores and what their entries hold', function()
     T.command 'shelve'
     c:finish()
     T.require 'hub.ui.control'.set_view 'client'
+    -- typing and the clock report what we write to every network
+    type_text '/client'
+    T.require 'hub.runtime.bus'.emit('clock.tick', {now = T.require 'hub.runtime.clock'.now()})
     HUB.current.routes['ui.draw']()
     text = table.concat(rows_of(document_pad()), '\n', 0, document_pad().y)
     T.ok(text:find('status log', 1, true), 'the client row stays')
