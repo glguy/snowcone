@@ -119,7 +119,8 @@ function execute.password()
 end
 
 -- Channel names, and nicks in the talk target when it is a channel, or
--- the talk target itself when it is a nick
+-- the talk target itself when it is a nick, and the names the current
+-- view offers (its names())
 local function names_like(seed)
     local net = control.current_net()
     local rec = net and HUB.state.nets[net]
@@ -141,6 +142,19 @@ local function names_like(seed)
         end
     elseif target and starts(target) then
         table.insert(t, target)
+    end
+    -- and the nicks the view shows, once each
+    local view = control.current_view()
+    if view and view.names then
+        local seen = {}
+        for _, name in ipairs(t) do seen[chat.fold(net, name)] = true end
+        for _, name in ipairs(view.names()) do
+            local folded = chat.fold(net, name)
+            if not seen[folded] and starts(name) then
+                seen[folded] = true
+                table.insert(t, name)
+            end
+        end
     end
     return t
 end

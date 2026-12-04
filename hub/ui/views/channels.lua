@@ -6,10 +6,15 @@ local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
 local stores    <const> = require 'hub.features.snotice.stores'
+local talk      <const> = require 'hub.ui.talk'
 
 local CREATE, FLOODER, SPAMBOT <const> = stores.CREATE, stores.FLOODER, stores.SPAMBOT
 
-local function draw_entry(win, entry)
+-- The nicks of the rows drawn last, for Tab to offer
+local shown = {}
+
+-- each shown channel clicks for its pane, as /chaninfo shows it
+local function draw_entry(ctx, win, entry)
     draw.green(win)
     win:waddstr(string.format(' %-16.16s', scrub(entry.nick)))
 
@@ -34,7 +39,8 @@ local function draw_entry(win, entry)
     for i = skipped + 1, n do
         local flag = flags[i]
         draw.cyan(win)
-        win:waddstr(' ' .. scrub(channels[i]))
+        win:waddstr ' '
+        talk.draw_name(ctx, win, ctx.net, channels[i])
         if flag & CREATE ~= 0 then draw.yellow(win) win:waddstr '*' end
         if flag & FLOODER ~= 0 then draw.red(win) win:waddstr '†' end
         if flag & SPAMBOT ~= 0 then draw.white(win) win:waddstr '◆' end
@@ -47,7 +53,10 @@ return {
     scope = 'net',
     feature = 'snotice',
 
+    names = function() return shown end,
+
     render = function(ctx, win)
+        shown = {}
         local S = dashboard.stores(ctx, win)
         if not S then return end
 
@@ -75,7 +84,11 @@ return {
                 return false
             end
         end
-        draw.draw_rotation(win, ctx.vs, 1, math.max(1, ctx.rows - 1), S.new_channels, show, draw_entry)
+        draw.draw_rotation(win, ctx.vs, 1, math.max(1, ctx.rows - 1), S.new_channels, show,
+            function(w, entry)
+                table.insert(shown, entry.nick)
+                draw_entry(ctx, w, entry)
+            end)
     end,
 
     status = function(ctx, win)
