@@ -22,6 +22,7 @@
 --                       first), and back to the previous one
 --   Meta-P              the formatting palette
 --   Page Up/Down, arrows  scroll; Left and Right a wide view or detail
+--   Home, End           scroll to the top or oldest, the bottom or newest
 --   Ctrl-L              redraw, a rolling log laid out afresh
 --   Ctrl-C, Ctrl-Z      quit, suspend
 --
@@ -296,6 +297,18 @@ M.input = {
     [-ncurses.KEY_BTAB     ] = function() do_tab(-1) end,
 }
 
+-- What the scrolling keys move, the detail pane when `detail` and it is
+-- open, else the view; and whether that is a document
+---@param detail boolean
+---@return hub.ViewState vs
+---@return boolean document
+local function scroll_target(detail)
+    local vs = detail and control.detail() --[[@as hub.ViewState|nil]]
+    if vs then return vs, true end
+    local view = control.current_view()
+    return control.view_state(view.id), view.document and true or false
+end
+
 --- Scroll by pages and lines toward older entries of a rolling log, or
 --- toward the top of a document: the detail pane when `detail` and it is
 --- open, else the view. draw.draw_rotation and pads.set_paging
@@ -304,13 +317,7 @@ M.input = {
 ---@param pages integer
 ---@param lines integer
 function M.scroll(detail, pages, lines)
-    local vs = detail and control.detail() --[[@as hub.ViewState|nil]]
-    local document = true
-    if not vs then
-        local view = control.current_view()
-        vs = control.view_state(view.id)
-        document = view.document
-    end
+    local vs, document = scroll_target(detail)
     if vs.page then
         -- a document's scroll counts rows down from its top
         local sign = document and -1 or 1
@@ -319,9 +326,26 @@ function M.scroll(detail, pages, lines)
     end
 end
 
+--- Scroll all the way to the oldest entries of a rolling log or the top
+--- of a document when `top`, else to the newest entries or the bottom.
+---@param detail boolean
+---@param top boolean
+function M.scroll_to_end(detail, top)
+    local vs, document = scroll_target(detail)
+    if vs.page then
+        -- a rolling log's limit is its oldest entries, a document's its
+        -- bottom
+        vs.scroll = top ~= document and vs.max_scroll or 0
+    end
+end
+
 -- The scrolling keys go to the detail pane while it is open
 local function scroll(pages, lines)
     return function() M.scroll(true, pages, lines) end
+end
+
+local function scroll_to_end(top)
+    return function() M.scroll_to_end(true, top) end
 end
 
 -- Scroll sideways by most of a screen. The detail pane, while it is open,
@@ -377,6 +401,8 @@ M.global = {
     [-ncurses.KEY_NPAGE] = scroll(-1, 0),
     [-ncurses.KEY_UP] = scroll(0, 1),
     [-ncurses.KEY_DOWN] = scroll(0, -1),
+    [-ncurses.KEY_HOME] = scroll_to_end(true),
+    [-ncurses.KEY_END] = scroll_to_end(false),
 
     [-ncurses.KEY_RESUME] = function() tty.set_focus(true) end,
     [-ncurses.KEY_EXIT] = function() tty.set_focus(false) end,

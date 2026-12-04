@@ -390,6 +390,10 @@ T.case('the paging keys scroll any rolling view within its log', function()
     T.eq(vs.scroll, size - 38, 'a line')
     for _ = 1, 5 do key(-ncurses.KEY_NPAGE) end
     T.eq(vs.scroll, 0, 'back to the newest')
+    key(-ncurses.KEY_HOME)
+    T.eq(vs.scroll, size - 37, 'Home goes to the oldest')
+    key(-ncurses.KEY_END)
+    T.eq(vs.scroll, 0, 'End to the newest')
 end)
 
 -- What a rotating log of {text} entries shows, newest first, drawn into
@@ -695,6 +699,10 @@ T.case('a document view grows to its whole length and pages down from the top', 
     T.eq(pad.top, vs.scroll, 'shown from that row')
     for _ = 1, 50 do key(-ncurses.KEY_NPAGE) end
     T.eq(vs.scroll, vs.max_scroll, 'stops at the end')
+    key(-ncurses.KEY_HOME)
+    T.eq(vs.scroll, 0, 'Home goes to the top')
+    key(-ncurses.KEY_END)
+    T.eq(vs.scroll, vs.max_scroll, 'End to the bottom')
     key(-ncurses.KEY_UP)
     T.eq(vs.scroll, vs.max_scroll - 1, 'up a line')
     key(0x1b)
