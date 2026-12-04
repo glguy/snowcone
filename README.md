@@ -135,8 +135,9 @@ Some things to know:
   configuration file, which later reloads keep reading.
 - Page Up/Down, the arrows, and Home/End (all the way) scroll every
   list the same way; scrolling back pins it. Esc clears a view's scroll
-  and filter. Ctrl-L redraws and lays the list out afresh from the top, newest at the bottom, so new
-  lines finish the screen and then start again from the top.
+  and filter. Ctrl-L redraws and lays the list out afresh from the top,
+  newest at the bottom, so new lines finish the screen and then start
+  again from the top.
 - Ctrl-N/Ctrl-P and the function keys move through the views of
   `[ui] profile`; the function keys renumber when the current network
   changes, since views of features it lacks are left out. A network's

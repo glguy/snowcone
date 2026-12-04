@@ -703,6 +703,13 @@ T.case('the detail pane sits above the view, scrolls, and closes', function()
     entry('on_wheel', 25, 10, -1)
     T.eq(detail.scroll, 16, 'the view takes the wheel below the pane')
 
+    -- Home and End go all the way, in the pane
+    key(-ncurses.KEY_END)
+    T.eq(detail.scroll, detail.max_scroll, 'End to the bottom')
+    key(-ncurses.KEY_HOME)
+    T.eq(detail.scroll, 0, 'Home to the top')
+    T.eq(control.view_state 'status'.scroll, 0, 'the view stays')
+
     -- the rule's [CLOSE] is clickable on the row below the pane
     entry('on_mouse', 18, 2, false)
     T.eq(control.detail(), nil, 'closed by click')
