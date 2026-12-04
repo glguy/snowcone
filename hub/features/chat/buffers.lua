@@ -60,7 +60,10 @@ end
 --- Put a message in a buffer. It is keyed by its msgid; ours, until its
 --- echo brings one, by itself. Others are reached only by iteration. The hide rules classify
 --- it first (chat/hide.lua), since the map asks the view's predicate
---- whether it is shown as it goes in.
+--- whether it is shown as it goes in, and the buffer keeps where the
+--- newest hidden one is, how many were hidden since the newest shown
+--- one, and how many were shown since, for the view's divider to tell
+--- without searching.
 ---@param net string
 ---@param buffer hub.ChatBuffer
 ---@param msg hub.Message
@@ -70,6 +73,21 @@ function M.insert(net, buffer, msg)
     local key = M.msgid(msg)
     if key == nil and msg.receipt == 'awaiting' then key = msg end
     OrderedMap.insert(buffer.messages, key, msg)
+    if hide.hidden(buffer, msg) then
+        buffer.newest_hidden = OrderedMap.last(buffer.messages)
+        buffer.hidden_run = (buffer.hidden_run or 0) + 1
+        buffer.shown_since_hidden = 0
+    else
+        buffer.hidden_run = 0
+        buffer.shown_since_hidden = (buffer.shown_since_hidden or 0) + 1
+    end
+end
+
+--- Empty a buffer's messages, to put them in again in order.
+---@param buffer hub.ChatBuffer
+function M.clear(buffer)
+    OrderedMap.reset(buffer.messages)
+    buffer.newest_hidden, buffer.hidden_run, buffer.shown_since_hidden = nil, nil, nil
 end
 
 --- The message with a msgid in a buffer, while the buffer holds it.

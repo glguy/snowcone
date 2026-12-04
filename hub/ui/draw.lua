@@ -343,7 +343,9 @@ end
 ---@param data hub.OrderedMap entries with time and timestamp
 ---@param show_entry (fun(entry: table): boolean)|nil selects entries
 ---@param draw_entry fun(win: ncurses.Window, entry: table) draws after the time
-function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry)
+---@param draw_divider fun(win: ncurses.Window)|nil draws over the divider's
+--- ruler, from after the time as draw_entry does, in the ruler's color
+function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, draw_divider)
     -- one row is the divider; a page keeps one entry in view
     vs.page = math.max(1, rows - 2)
     local window, matching = rotating_window(vs, data, rows, show_entry)
@@ -361,6 +363,10 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry)
             win:waddstr(last_time)
             if theme.modern() then M.muted(win) end
             win:waddstr(vs.scroll == 0 and divider_string or scrolled_divider_string)
+            if draw_divider then
+                win:wmove(y, #last_time)
+                draw_divider(win)
+            end
         elseif entry then
             M.normal(win)
             local time = entry.time

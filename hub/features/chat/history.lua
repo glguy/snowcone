@@ -117,7 +117,7 @@ function M.merge(net, buffer, messages, since, irc)
             table.insert(older, msg)
         end
     end
-    OrderedMap.reset(buffer.messages)
+    buffers.clear(buffer)
     for _, list in ipairs {older, newer} do
         for _, msg in ipairs(list) do
             buffers.insert(net, buffer, msg)

@@ -1171,12 +1171,54 @@ T.case('CLEAR FILTER keeps its place in the action bar, disabled with no filter'
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+-- Whether a row of the main view, not its divider, has `text`
 local function on_main(text)
     for _, row in pairs(main_rows()) do
-        if row:find(text, 1, true) then return true end
+        if not row:find('····', 1, true) and row:find(text, 1, true) then return true end
     end
     return false
 end
+
+-- The divider's row of the main view
+local function divider_row()
+    for _, row in pairs(main_rows()) do
+        if row:find('····', 1, true) then return row end
+    end
+end
+
+T.case('the divider cuts a long hidden message short, by characters', function()
+    local c = boot()
+    local talk = T.require 'hub.ui.talk'
+    local control = T.require 'hub.ui.control'
+    c:recv ':me!u@h JOIN #a'
+    c:recv ':alice!a@h JOIN #a'
+    c:recv(':alice!a@h QUIT :' .. string.rep('é', 300))
+    talk.set_target('test', '#a')
+    control.set_view 'buffer'
+    local row = divider_row()
+    T.ok(row:find('alice quit ' .. string.rep('é', 100) .. '… +1 ··', 1, true),
+        'cut at 100 characters')
+end)
+
+T.case('the divider tells a hidden message while it would be on screen were it shown', function()
+    local c = boot()
+    local talk = T.require 'hub.ui.talk'
+    local control = T.require 'hub.ui.control'
+    c:recv ':me!u@h JOIN #a'
+    c:recv ':alice!a@h JOIN #a'
+    talk.set_target('test', '#a')
+    control.set_view 'buffer'
+    T.ok(on_main 'join u@h' and divider_row():find('alice join', 1, true), 'told')
+    -- our join, just before it, scrolls off as more are shown
+    local lines = 0
+    repeat
+        lines = lines + 1
+        c:recv(':bob!b@h PRIVMSG #a :line ' .. lines)
+        local told = divider_row():find('alice join', 1, true) ~= nil
+        T.eq(told, on_main 'join u@h', 'told while the shown message before it is on screen')
+    until not told or lines > 100
+    T.ok(lines > 1 and lines <= 100, 'gone after a screenful')
+end)
 
 T.case('hide rules leave messages out of the buffer view until Meta-H shows them there', function()
     local c = boot({}, {
@@ -1203,9 +1245,12 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
     T.ok(not on_main 'alice', 'a join, by the built-in rule')
     T.ok(on_main 'join', 'our own join is shown')
     T.ok(not status_bar():find('show', 1, true), 'no mode while hiding')
+    T.ok(divider_row():find('^%d%d:%d%d:%d%d··········· alice join ··'),
+        'the divider tells the newest hidden, aligned as shown messages are')
 
     key(-string.byte 'h')
     T.ok(on_main '192.0.2.1' and on_main 'alice', 'Meta-H shows them')
+    T.ok(not divider_row():find('alice', 1, true), 'and the divider no longer tells it')
     T.ok(status_bar():find('show', 1, true), 'the mode reads show')
 
     -- each buffer keeps its own
@@ -1224,6 +1269,8 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
     c:recv ':bob!b@h JOIN #audit'
     c:recv ':OperServ!s@services PRIVMSG #audit :KLINE:EXPIRE: *@192.0.2.4'
     T.eq(buffer.messages.ticker, ticker, 'hidden messages leave it')
+    T.ok(divider_row():find('OperServ KLINE:EXPIRE: *@192.0.2.4 +2 ', 1, true),
+        'the divider counts the others hidden since the newest shown')
     c:recv ':bob!b@h PRIVMSG #audit :hello'
     T.eq(buffer.messages.ticker, ticker + 1, 'a shown one moves it')
 

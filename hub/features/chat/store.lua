@@ -43,6 +43,12 @@ end
 --- the first to count as activity or a mention since it was last seen
 ---@field typing table<string, hub.ChatTyping>|nil by folded nick; nil
 --- while nobody is typing there (chat/typing.lua)
+---@field newest_hidden integer|nil the number in messages of the newest
+--- hidden message, which may have left the map since
+---@field hidden_run integer|nil how many messages in a row were hidden
+--- since the newest shown one
+---@field shown_since_hidden integer|nil how many shown messages came
+--- after the newest hidden one
 ---@field hide table<hub.Message, hub.HideDecision|false>|nil how each
 --- message was classified (chat/hide.lua), weak-keyed; nil until one is
 
