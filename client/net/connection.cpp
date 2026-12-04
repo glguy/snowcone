@@ -13,6 +13,7 @@
 #include <boost/beast/websocket/stream_base.hpp>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -137,17 +138,35 @@ auto cipher_name(SSL_CIPHER const* const cipher) -> std::string
     return SSL_CIPHER_get_name(cipher);
 }
 
-/// The group the handshake's key exchange used, or empty when it used none
-/// (TLS 1.2's RSA key transport)
+/// The group the handshake's key exchange used. TLS 1.2's finite-field DHE
+/// names none, as the server sends its own parameters, so then the group
+/// OpenSSL recognizes them as (ffdhe2048), or else the server's key share's
+/// type and size (DH 2048). Empty when the key exchange had no key share
+/// (TLS 1.2's RSA key transport).
 auto group_name(SSL* const ssl) -> std::string
 {
-    auto const id = SSL_get_negotiated_group(ssl);
-    if (id == 0)
+    if (auto const id = SSL_get_negotiated_group(ssl); id != NID_undef)
+    {
+        auto const name = SSL_group_to_name(ssl, id);
+        return name ? name : std::string{};
+    }
+    EVP_PKEY* raw = nullptr;
+    if (not SSL_get_peer_tmp_key(ssl, &raw) || not raw)
     {
         return {};
     }
-    auto const name = SSL_group_to_name(ssl, id);
-    return name ? name : std::string{};
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> const key{raw, EVP_PKEY_free};
+    std::array<char, 64> group{};
+    if (EVP_PKEY_get_group_name(key.get(), group.data(), group.size(), nullptr))
+    {
+        return group.data();
+    }
+    auto const type = EVP_PKEY_get0_type_name(key.get());
+    if (not type)
+    {
+        return {};
+    }
+    return std::string{type} + " " + std::to_string(EVP_PKEY_get_bits(key.get()));
 }
 
 /// The signature scheme the peer signed the handshake with, by its IANA

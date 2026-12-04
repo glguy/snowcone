@@ -44,7 +44,9 @@ end
 ---@class hub.CertsHandshake
 ---@field version string|nil TLSv1.3
 ---@field cipher string|nil TLS_AES_256_GCM_SHA384
----@field group string|nil the session key's key exchange: X25519MLKEM768
+---@field group string|nil the session key's key exchange: X25519MLKEM768,
+--- or for TLS 1.2's finite-field DHE ffdhe2048, or DH 2048 for a prime
+--- of the server's own
 ---@field server_signature string|nil how the server proved its key:
 --- ecdsa_secp256r1_sha256
 ---@field client_signature string|nil how this side proved the client

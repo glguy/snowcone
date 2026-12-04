@@ -1970,9 +1970,17 @@ struct TlsOutcome
     std::string client_signature; // as the server saw it
 };
 
-/// Serve one TLS handshake with cert and key, asking for a client
-/// certificate (and taking any) when ask_client, then connect to it with tls
-auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, bool const ask_client = false) -> TlsOutcome
+using ConfigureServer = std::function<void(SSL_CTX*)>;
+
+/// Ask for a client certificate, and take any
+auto ask_client_cert(SSL_CTX* const ctx) -> void
+{
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, [](int, X509_STORE_CTX*) { return 1; });
+}
+
+/// Serve one TLS handshake with cert and key, configured further by
+/// configure, then connect to it with tls
+auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, ConfigureServer const& configure = {}) -> TlsOutcome
 {
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
@@ -1981,9 +1989,9 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, bool const
     asio::ssl::context server_ctx{asio::ssl::context::tls_server};
     SSL_CTX_use_certificate(server_ctx.native_handle(), cert);
     SSL_CTX_use_PrivateKey(server_ctx.native_handle(), key);
-    if (ask_client)
+    if (configure)
     {
-        SSL_CTX_set_verify(server_ctx.native_handle(), SSL_VERIFY_PEER, [](int, X509_STORE_CTX*) { return 1; });
+        configure(server_ctx.native_handle());
     }
 
     TlsOutcome outcome;
@@ -2011,7 +2019,10 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, bool const
         {
             outcome.server_version = SSL_get_version(ssl);
             outcome.server_cipher = SSL_CIPHER_standard_name(SSL_get_current_cipher(ssl));
-            outcome.server_group = SSL_group_to_name(ssl, SSL_get_negotiated_group(ssl));
+            if (auto const id = SSL_get_negotiated_group(ssl))
+            {
+                outcome.server_group = SSL_group_to_name(ssl, id);
+            }
 #ifdef SSL_get0_signature_name
             char const* signature = nullptr;
             if (SSL_get0_signature_name(ssl, &signature) && signature)
@@ -2051,10 +2062,23 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, bool const
     return outcome;
 }
 
-auto tls_connect(TlsLayer tls, bool const ask_client = false) -> TlsOutcome
+auto tls_connect(TlsLayer tls, ConfigureServer const& configure = {}) -> TlsOutcome
 {
     auto& f = tls_fixture();
-    return tls_connect(f.server.get(), f.server_key.get(), std::move(tls), ask_client);
+    return tls_connect(f.server.get(), f.server_key.get(), std::move(tls), configure);
+}
+
+/// A TLS 1.2 server with an RSA key, offering only cipher
+auto tls12_rsa_connect(char const* const cipher) -> TlsOutcome
+{
+    auto& f = tls_fixture();
+    static PkeyPtr const key{EVP_RSA_gen(2048), EVP_PKEY_free};
+    static X509Ptr const cert = make_cert(key.get(), "irc.example", "DNS:irc.example", f.ca.get(), f.ca_key.get());
+    return tls_connect(cert.get(), key.get(), {.verify = "irc.example", .sni = ""}, [cipher](SSL_CTX* const ctx) {
+        SSL_CTX_set_max_proto_version(ctx, TLS1_2_VERSION);
+        SSL_CTX_set_cipher_list(ctx, cipher);
+        SSL_CTX_set_dh_auto(ctx, 1);
+    });
 }
 
 TEST(Tls, VerifiesHostname)
@@ -2093,6 +2117,25 @@ TEST(Tls, ReportsTheNegotiatedAlgorithms)
     EXPECT_EQ(outcome.info.client_signature, "") << "no client certificate";
 }
 
+TEST(Tls, ReportsTheServersKeyShareForFiniteFieldDhe)
+{
+    auto const outcome = tls12_rsa_connect("DHE-RSA-AES128-GCM-SHA256");
+    ASSERT_EQ(outcome.client, "connected");
+    EXPECT_EQ(outcome.info.tls_version, "TLSv1.2");
+    EXPECT_EQ(outcome.info.cipher, "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256");
+    // the client is sent only the prime, but it's a well-known one
+    EXPECT_EQ(outcome.info.group, "ffdhe2048");
+}
+
+TEST(Tls, ReportsNoGroupOrSignatureForRsaKeyTransport)
+{
+    auto const outcome = tls12_rsa_connect("AES128-GCM-SHA256");
+    ASSERT_EQ(outcome.client, "connected");
+    EXPECT_EQ(outcome.info.cipher, "TLS_RSA_WITH_AES_128_GCM_SHA256");
+    EXPECT_EQ(outcome.info.group, "");
+    EXPECT_EQ(outcome.info.server_signature, "");
+}
+
 TEST(Tls, ReportsTheClientCertificateInDer)
 {
     auto const key = make_key();
@@ -2115,7 +2158,7 @@ TEST(Tls, ReportsTheClientSignatureWhenAsked)
         .client_cert = decltype(TlsLayer::client_cert){cert.get()},
         .client_key = decltype(TlsLayer::client_key){key.get()},
         .verify = "irc.example",
-    }, true);
+    }, ask_client_cert);
     ASSERT_EQ(outcome.client, "connected");
 #ifdef SSL_get0_signature_name
     // the key is P-256

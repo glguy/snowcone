@@ -198,10 +198,14 @@ struct LayerInfo
     /// (TLS_AES_256_GCM_SHA384)
     std::string cipher{};
     /// tls: the group the session key was agreed with (X25519MLKEM768,
-    /// secp256r1); empty when the key exchange used none
+    /// secp256r1); TLS 1.2's finite-field DHE names none, so the group its
+    /// prime is known as (ffdhe2048), or else the type and size of the
+    /// server's key share (DH 2048); empty for TLS 1.2's RSA key transport
     std::string group{};
     /// tls: the scheme the server signed the handshake with, by its IANA
-    /// name (ecdsa_secp256r1_sha256); empty before OpenSSL 3.5
+    /// name (ecdsa_secp256r1_sha256); empty for TLS 1.2's RSA key
+    /// transport, and before OpenSSL 3.5. In TLS 1.2 an ecdsa name fixes
+    /// only the hash: the curve is the certificate key's.
     std::string server_signature{};
     /// tls: the scheme this side signed the handshake with, proving the
     /// client certificate; empty when the server didn't ask for one, and

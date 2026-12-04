@@ -90,8 +90,8 @@ snowcone = {}
 ---@field client_cert string|nil tls: the layer's client certificate, DER encoded
 ---@field tls_version string|nil tls: the protocol version, as OpenSSL names it (TLSv1.3)
 ---@field cipher string|nil tls: the cipher suite's IANA name (TLS_AES_256_GCM_SHA384)
----@field group string|nil tls: the key exchange's group (X25519MLKEM768); nil for none
----@field server_signature string|nil tls: the server's signature scheme (ecdsa_secp256r1_sha256); nil before OpenSSL 3.5
+---@field group string|nil tls: the key exchange's group (X25519MLKEM768), for TLS 1.2 DHE the group its prime is known as (ffdhe2048), else its type and size (DH 2048); nil for RSA key transport
+---@field server_signature string|nil tls: the server's signature scheme (ecdsa_secp256r1_sha256); nil for RSA key transport, and before OpenSSL 3.5
 ---@field client_signature string|nil tls: this side's, proving client_cert; nil when the server didn't ask, and before OpenSSL 3.5
 ---@field subprotocol string|nil websocket: nil when the server chose none
 
