@@ -148,7 +148,8 @@ end
 -- last one went, and (through net.discarded) every feature's state. For
 -- an idle network that is shelved or removed. The attempt count stays,
 -- as stale timers are told apart by it.
-local function discard(rec)
+---@param removed boolean|nil the record goes next
+local function discard(rec, removed)
     OrderedMap.reset(rec.console)
     rec.intent = intent.new()
     rec.backoff = rec.cfg.reconnect.min_delay
@@ -156,11 +157,11 @@ local function discard(rec)
     rec.lag = nil
     rec.liveness = nil
     rec.reconnect_at = nil
-    bus.emit('net.discarded', {net = rec.id})
+    bus.emit('net.discarded', {net = rec.id, removed = removed or nil})
 end
 
 local function remove_record(id)
-    discard(nets()[id])
+    discard(nets()[id], true)
     nets()[id] = nil
     bus.emit('net.removed', {net = id})
 end

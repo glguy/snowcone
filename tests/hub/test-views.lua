@@ -1548,6 +1548,20 @@ T.case('/client counts the stores and what their entries hold', function()
     T.ok(text:find('ban nicks', 1, true), 'ban nicks counted')
     T.ok(text:find('awaiting replies', 1, true), 'chat replies counted')
     T.eq(T.log_lines 'error', {}, 'drawn')
+
+    -- a shelved network holds only what it started with, and isn't listed
+    T.command 'shelve'
+    c:finish()
+    T.require 'hub.ui.control'.set_view 'client'
+    HUB.current.routes['ui.draw']()
+    text = table.concat(rows_of(document_pad()), '\n', 0, document_pad().y)
+    T.ok(text:find('status log', 1, true), 'the client row stays')
+    T.ok(not text:find('\n  test ', 1, true), 'no rows for the shelved network')
+
+    T.command "addwatch 'by hand'"
+    HUB.current.routes['ui.draw']()
+    text = table.concat(rows_of(document_pad()), '\n', 0, document_pad().y)
+    T.ok(text:find('\n  test ', 1, true), 'until it holds more than at startup')
 end)
 
 T.case('clicks follow a view scrolled sideways', function()

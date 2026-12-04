@@ -268,6 +268,26 @@ T.case('watches from configuration', function()
 
     T.ok(T.reload {config = config {}}, 'reload')
     T.eq(#stores().watches, 1, 'only the manual one is left')
+
+    -- shelved, it starts again as at startup
+    T.ok(T.reload {config = config {{pattern = 'evil'}}}, 'reload')
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    T.eq(OrderedMap.size(stores().users), 1, 'a notice kept before')
+    T.command 'shelve'
+    c:finish()
+    T.eq(OrderedMap.size(stores().users), 0, 'no notices kept')
+    local after = stores().watches
+    T.eq({#after, after[1].pattern, after[1].hits}, {1, 'evil', 0},
+        'the configured watch, and not the manual one')
+end)
+
+T.case('a removed network leaves no stores behind', function()
+    local c = boot {'snotice'}
+    notice(c, 'a.example', 'Client connecting: n (u@h) [192.0.2.5] {users} <*> [g]')
+    T.ok(T.reload {config = {networks = {}}}, 'reload')
+    c:finish()
+    T.eq(HUB.state.nets.test, nil, 'removed')
+    T.eq(T.require 'hub.features.common'.get_state('snotice', 'test'), nil, 'and its stores')
 end)
 
 T.case('network trackers count connections by range', function()

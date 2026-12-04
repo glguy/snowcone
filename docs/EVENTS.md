@@ -16,7 +16,7 @@ carry `net`, the network id.
 | `net.registered` | `{net, nick}` end of MOTD after welcome | net/registration |
 | `net.closed` | `{net, reason, kind}` an attempt ended: `reason` is the text logged, `kind` one of `local` (we ended it), `config` (stays down), `banned` (465; retries after `reconnect.max_delay`), `timeout`, `stream` (also a refused connection), `server` (the server's ERROR) | net/manager |
 | `net.shelved` | `{net}` /shelve set a network aside; it is disconnecting, and out of the status bar until connected | net/manager |
-| `net.discarded` | `{net}` a network's state is gone: shelved and now idle, or about to be removed. Its console and intent are already reset; drop its feature state and anything kept for its buffers | net/manager |
+| `net.discarded` | `{net, removed?}` a network's state is gone: shelved and now idle, or about to be removed (`removed`). Its console and intent are already reset; drop its feature state and anything kept for its buffers. A feature whose `activate` makes per-network state from configuration makes it again unless `removed`, as snotice does with its watches and servers | net/manager |
 | `net.removed` | `{net}` a network left the configuration and its record is gone, after `net.discarded` | net/manager |
 | `irc.message` | `{net, msg}` every inbound message after the model update, except replayed history (chathistory batches) | net/manager |
 | `irc.sent` | `{net, msg}` outbound, secrets masked, once per line when it is sent or queued; `msg.delivery` is `{state = 'queued'}` for a queued line, later `'sent'` (with `delay`, seconds) or `'dropped'`, and absent for a line written at once | net/send |

@@ -161,6 +161,9 @@ function M.check_config(cfg)
     end
 end
 
+-- Below, with the configuration's watches
+local apply_config
+
 function M.subscribe(sub)
     sub.on('irc.message', on_message)
     sub.on('topology.map', function(ev)
@@ -175,56 +178,62 @@ function M.subscribe(sub)
         end
     end)
     sub.on('clock.tick', stores.tick)
-    sub.on('net.discarded', function(ev) common.drop_state(M.name, ev.net) end)
+    -- a shelved network starts again as at startup
+    sub.on('net.discarded', function(ev)
+        common.drop_state(M.name, ev.net)
+        if not ev.removed and common.enabled(ev.net, M.name) then apply_config(ev.net) end
+    end)
 end
 
 -- Watches from configuration ========================================
 
---- Make each network's configured watches current: configured ones are
---- replaced (keeping hit counts by pattern), /addwatch ones stay.
-function M.apply_watches()
-    for _, id in ipairs(manager.ids()) do
-        if common.enabled(id, M.name) then
-            local S = stores.get(id)
-            local hits = {}
-            local kept = {}
-            for _, watch in ipairs(S.watches) do
-                if watch.from_config then
-                    hits[watch.pattern] = watch.hits
-                else
-                    table.insert(kept, watch)
-                end
-            end
-            local configured = {}
-            for i, w in ipairs(HUB.state.nets[id].cfg.watches or {}) do
-                if matching.compile(w.pattern) then
-                    table.insert(configured, {
-                        pattern = w.pattern,
-                        color = w.color,
-                        beep = w.beep,
-                        flash = w.flash,
-                        active = w.active ~= false,
-                        hits = hits[w.pattern] or 0,
-                        from_config = true,
-                        config_index = i,
-                        loaded = {pattern = w.pattern, color = w.color, beep = w.beep,
-                                  flash = w.flash, active = w.active ~= false},
-                    })
-                else
-                    log.add_net(id, 'config', 'bad watch pattern: %s', w.pattern)
-                end
-            end
-            table.move(kept, 1, #kept, #configured + 1, configured)
-            S.watches = configured
+-- Make a network's configured watches current: configured ones are
+-- replaced (keeping hit counts by pattern), /addwatch ones stay.
+local function apply_watches(id)
+    local S = stores.get(id)
+    local hits = {}
+    local kept = {}
+    for _, watch in ipairs(S.watches) do
+        if watch.from_config then
+            hits[watch.pattern] = watch.hits
+        else
+            table.insert(kept, watch)
         end
     end
+    local configured = {}
+    for i, w in ipairs(HUB.state.nets[id].cfg.watches or {}) do
+        if matching.compile(w.pattern) then
+            table.insert(configured, {
+                pattern = w.pattern,
+                color = w.color,
+                beep = w.beep,
+                flash = w.flash,
+                active = w.active ~= false,
+                hits = hits[w.pattern] or 0,
+                from_config = true,
+                config_index = i,
+                loaded = {pattern = w.pattern, color = w.color, beep = w.beep,
+                          flash = w.flash, active = w.active ~= false},
+            })
+        else
+            log.add_net(id, 'config', 'bad watch pattern: %s', w.pattern)
+        end
+    end
+    table.move(kept, 1, #kept, #configured + 1, configured)
+    S.watches = configured
+end
+
+-- What a network's stores start with: the servers file's servers and
+-- ranges, and the configured watches
+function apply_config(id)
+    apply_servers(id)
+    apply_watches(id)
 end
 
 function M.activate()
     for _, id in ipairs(manager.ids()) do
-        if common.enabled(id, M.name) then apply_servers(id) end
+        if common.enabled(id, M.name) then apply_config(id) end
     end
-    M.apply_watches()
 end
 
 -- Commands ============================================================

@@ -65,6 +65,24 @@ local function top(counts, limit)
     return table.concat(parts, ', ')
 end
 
+-- Whether a network holds more than startup made for it: an empty
+-- console and notice stores with only the configured watches. A shelved,
+-- idle network holds no more until /addwatch@ or /talk@ adds something.
+local function beyond_startup(id, rec)
+    if rec.irc or OrderedMap.size(rec.console) > 0 then return true end
+    if common.get_state('topology', id) or common.get_state('chat', id) then return true end
+    local sn = common.get_state('snotice', id)
+    if sn then
+        for _, om in ipairs {sn.users, sn.exits, sn.klines, sn.new_channels} do
+            if OrderedMap.size(om) > 0 then return true end
+        end
+        for _, watch in ipairs(sn.watches) do
+            if not watch.from_config then return true end
+        end
+    end
+    return false
+end
+
 -- One row per network and store family: {net, store, key, value, ...}
 local function store_rows()
     local rows = {}
@@ -78,10 +96,11 @@ local function store_rows()
 
     for _, id in ipairs(control.net_ids()) do
         local rec = S.nets[id]
-        -- a shelved network's console is empty once it is idle
-        if not (rec.shelved and rec.phase == 'idle') then
-            row(id, 'console', 'ring', ring(rec.console))
+        -- a shelved network shown only while it holds something
+        if rec.shelved and rec.phase == 'idle' and not beyond_startup(id, rec) then
+            goto continue
         end
+        row(id, 'console', 'ring', ring(rec.console))
 
         if rec.irc then
             row(id, 'irc', 'users', count(rec.irc.users), 'channels', count(rec.irc.channels),
@@ -116,6 +135,7 @@ local function store_rows()
             row(id, 'chat', 'buffers', count(chat.buffers), 'messages', messages,
                 'awaiting replies', pending, 'closing', count(chat.closing))
         end
+        ::continue::
     end
     return rows
 end
