@@ -2123,8 +2123,9 @@ TEST(Tls, ReportsTheServersKeyShareForFiniteFieldDhe)
     ASSERT_EQ(outcome.client, "connected");
     EXPECT_EQ(outcome.info.tls_version, "TLSv1.2");
     EXPECT_EQ(outcome.info.cipher, "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256");
-    // the client is sent only the prime, but it's a well-known one
-    EXPECT_EQ(outcome.info.group, "ffdhe2048");
+    // the client is sent only the prime, but it's a well-known one: which
+    // depends on the server's OpenSSL (RFC 7919's in 4.1, RFC 3526's in 3.5)
+    EXPECT_TRUE(outcome.info.group == "ffdhe2048" || outcome.info.group == "modp_2048") << outcome.info.group;
 }
 
 TEST(Tls, ReportsNoGroupOrSignatureForRsaKeyTransport)
