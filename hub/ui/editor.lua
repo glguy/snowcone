@@ -2,6 +2,11 @@
 --
 -- The editor is a plain record in HUB.state.ui.input, so the line being
 -- typed and the history survive a reload.
+--
+-- The text can hold line breaks: lines waiting to be sent, one per
+-- Enter, first line first (M.next_line). The cursor's line is the one
+-- drawn as it will be seen; before_cursor and at_cursor are its two
+-- sides.
 
 local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local tablex        <const> = require 'pl.tablex'
@@ -15,6 +20,8 @@ local undo_limit    <const> = 100
 local kill_limit    <const> = 60
 
 local render
+
+local newline <const> = 0x0a
 
 -- The code points of text; a byte that isn't valid UTF-8 becomes U+FFFD
 local function codepoints(text)
@@ -43,8 +50,12 @@ function M.new()
     --- with the line.
     ---@field undo hub.OrderedMap {buffer, cursor} before each change
     ---@field kills hub.OrderedMap killed text, as code points
-    ---@field before_cursor string rendered text, for the status bar
-    ---@field at_cursor string
+    ---@field lines_before string rendered text of the lines before the
+    --- cursor's, each with its line break, for the status bar
+    ---@field before_cursor string the cursor's line, up to the cursor
+    ---@field at_cursor string the cursor's line, from the cursor
+    ---@field lines_after string the lines after the cursor's, each after
+    --- its line break
     ---@field at integer|nil the number of the history line shown, while recalling
     ---@field state 'insert'|'erase'|'kill'|'tab'|'spell'|'yank'|nil the last
     --- change: typing, deleting a character, ...; nil for an edit
@@ -52,8 +63,9 @@ function M.new()
     --- when it is spell: strings from mklist, turned into code point arrays
     --- in place
     ---@field tabix integer|nil the completion shown
-    ---@field yanked {at: integer, n: integer, k: integer}|nil the text the last
-    --- yank put in, and its number in kills, when state is yank
+    ---@field yanked {at: integer, n: integer, k: integer, one_line: boolean|nil}|nil
+    --- the text the last yank put in, its number in kills, and whether its
+    --- line breaks went in as spaces, when state is yank
     local self = {}
     self.buffer = {}
     self.history = OrderedMap.new(history_limit)
@@ -100,10 +112,44 @@ function M.move(self, x, state)
     render(self)
 end
 
+-- Where the cursor's line starts and ends: the index of its first code
+-- point, and of the line break after it, or one past the end
+---@param self hub.Editor
+local function line_bounds(self)
+    local b, lo, hi = self.buffer, self.cursor, self.cursor
+    while 1 < lo and b[lo - 1] ~= newline do lo = lo - 1 end
+    while hi <= #b and b[hi] ~= newline do hi = hi + 1 end
+    return lo, hi
+end
+
+-- Where C-a goes, and C-u kills back to: the start of the cursor's
+-- line, or of the line before when already there
+---@param self hub.Editor
+local function line_beg(self)
+    local b, lo = self.buffer, self.cursor
+    if 1 < lo and b[lo - 1] == newline then lo = lo - 1 end
+    while 1 < lo and b[lo - 1] ~= newline do lo = lo - 1 end
+    return lo
+end
+
+-- Where C-e goes, and C-k kills up to: the end of the cursor's line, or
+-- of the line after when already there
+---@param self hub.Editor
+local function line_end(self)
+    local b, hi = self.buffer, self.cursor
+    if b[hi] == newline then hi = hi + 1 end
+    while hi <= #b and b[hi] ~= newline do hi = hi + 1 end
+    return hi
+end
+
 ---@param self hub.Editor
 function render(self)
-    self.before_cursor = utf8.char(table.unpack(self.buffer, 1, self.cursor - 1))
-    self.at_cursor = utf8.char(table.unpack(self.buffer, self.cursor))
+    local b = self.buffer
+    local lo, hi = line_bounds(self)
+    self.lines_before = utf8.char(table.unpack(b, 1, lo - 1))
+    self.before_cursor = utf8.char(table.unpack(b, lo, self.cursor - 1))
+    self.at_cursor = utf8.char(table.unpack(b, self.cursor, hi - 1))
+    self.lines_after = utf8.char(table.unpack(b, hi))
 end
 
 ---@param self hub.Editor
@@ -132,14 +178,50 @@ local function same_line(a, b)
     return true
 end
 
+-- The index of the first line break, or one past the end
+local function first_break(buffer)
+    return tablex.find(buffer, newline) or #buffer + 1
+end
+
+--- The first line, which Enter sends.
 ---@param self hub.Editor
-function M.confirm(self)
-    local history = self.history
-    local newest = OrderedMap.get(history, OrderedMap.last(history))
-    if not (newest and same_line(newest, self.buffer)) then
-        OrderedMap.insert(history, nil, self.buffer)
+---@return string
+function M.first_line(self)
+    return utf8.char(table.unpack(self.buffer, 1, first_break(self.buffer) - 1))
+end
+
+--- How many lines wait after the first, not counting empty ones.
+---@param self hub.Editor
+---@return integer
+function M.waiting(self)
+    local b, n = self.buffer, 0
+    for i, c in ipairs(b) do
+        if c == newline and b[i + 1] and b[i + 1] ~= newline then n = n + 1 end
     end
+    return n
+end
+
+--- Take the first line out, into history when `remember`, as the line
+--- entered, and the empty lines after it: the rest stays, with a fresh
+--- undo, the cursor at the end of the new first line.
+---@param self hub.Editor
+---@param remember boolean
+function M.next_line(self, remember)
+    local b = self.buffer
+    local n = first_break(b)
+    if remember then
+        local line = table.move(b, 1, n - 1, 1, {})
+        local history = self.history
+        local newest = OrderedMap.get(history, OrderedMap.last(history))
+        if not (newest and same_line(newest, line)) then
+            OrderedMap.insert(history, nil, line)
+        end
+    end
+    while b[n + 1] == newline do n = n + 1 end
+    local rest = table.move(b, n + 1, #b, 1, {})
     M.reset(self)
+    self.buffer = rest
+    M.move(self, first_break(rest))
 end
 
 -- Show line k: a line from history, or last(history) + 1 for the line being
@@ -155,7 +237,7 @@ local function go_to(self, k)
     self.buffer = self.edits[k] or tablex.copy(line or {})
     self.at = line and k or nil
     OrderedMap.reset(self.undo)
-    M.move_to_end(self)
+    M.move(self, first_break(self.buffer))
 end
 
 ---@param self hub.Editor
@@ -235,12 +317,12 @@ end
 
 ---@param self hub.Editor
 function M.kill_to_beg(self)
-    kill(self, 1, self.cursor - 1, true)
+    kill(self, line_beg(self), self.cursor - 1, true)
 end
 
 ---@param self hub.Editor
 function M.kill_to_end(self)
-    kill(self, self.cursor, #self.buffer, false)
+    kill(self, self.cursor, line_end(self) - 1, false)
 end
 
 -- Words end at spaces rather than punctuation, as readline's C-w
@@ -289,6 +371,17 @@ function M.insert(self, text, replace)
     M.move(self, at + #codes)
 end
 
+--- Insert text as M.insert does, leaving the cursor at the end of its
+--- first line, the one that goes first.
+---@param self hub.Editor
+---@param text string
+function M.insert_lines(self, text)
+    local at = self.cursor
+    M.insert(self, text)
+    local n = tablex.find(self.buffer, newline, at)
+    if n and n < self.cursor then M.move(self, n) end
+end
+
 ---@param self hub.Editor
 function M.swap(self)
     local n = #self.buffer
@@ -327,8 +420,8 @@ local hexdigits = {
 }
 
 -- Look for sequences of 'x' and then hex digits just before the cursor.
--- Line breaks are allowed: the editor also takes Lua code (/eval). NUL is
--- not, since text goes through C strings.
+-- A line break is allowed, and separates lines as Meta-Enter does. NUL
+-- is not, since text goes through C strings.
 ---@param self hub.Editor
 function M.hexinput(self)
     local b = self.buffer
@@ -383,12 +476,12 @@ end
 
 ---@param self hub.Editor
 function M.move_to_beg(self)
-    M.move(self, 1)
+    M.move(self, line_beg(self))
 end
 
 ---@param self hub.Editor
 function M.move_to_end(self)
-    M.move(self, #self.buffer + 1)
+    M.move(self, line_end(self))
 end
 
 ---@param self hub.Editor
@@ -522,19 +615,26 @@ end
 
 -- Insert kill k at the cursor, remembering where for paste_older
 ---@param self hub.Editor
-local function yank(self, k)
+-- Insert kill k at the cursor; with one_line, its line breaks as spaces
+local function yank(self, k, one_line)
     local t = OrderedMap.get(self.kills, k)
+    if one_line then
+        t = tablex.map(function(c) return c == newline and 0x20 or c end, t)
+    end
     local at = self.cursor
     tablex.insertvalues(self.buffer, at, t)
-    self.yanked = {at = at, n = #t, k = k}
+    self.yanked = {at = at, n = #t, k = k, one_line = one_line}
     M.move(self, at + #t, 'yank')
 end
 
+--- Insert the newest kill; with one_line, for a line that can't break,
+--- its line breaks as spaces.
 ---@param self hub.Editor
-function M.paste(self)
+---@param one_line boolean|nil
+function M.paste(self, one_line)
     if OrderedMap.size(self.kills) > 0 then
         save(self)
-        yank(self, OrderedMap.last(self.kills))
+        yank(self, OrderedMap.last(self.kills), one_line)
     end
 end
 
@@ -551,7 +651,7 @@ function M.paste_older(self)
     self.cursor = y.at
     local k = y.k - 1
     if k < OrderedMap.first(kills) then k = OrderedMap.last(kills) end
-    yank(self, k)
+    yank(self, k, y.one_line)
 end
 
 -- Put candidate tabix of tablist in place of buffer[i..cursor-1], the
@@ -579,12 +679,16 @@ function M.tab(self, dir, mklist)
         self.tabix = (tabix + dir - 1) % #tablist + 1
         i = cur - #tablist[tabix]
     else
-        -- the spaceless run before the cursor: empty just after a space
+        -- the spaceless run before the cursor: empty just after a space;
+        -- what comes before it on the cursor's line is the prefix
+        local b = self.buffer
         i = cur
-        while 1 < i and self.buffer[i - 1] ~= 32 do
+        while 1 < i and b[i - 1] ~= 32 and b[i - 1] ~= newline do
             i = i - 1
         end
-        local prefix = utf8.char(table.unpack(self.buffer, 1, i - 1))
+        local lo = i
+        while 1 < lo and b[lo - 1] ~= newline do lo = lo - 1 end
+        local prefix = utf8.char(table.unpack(b, lo, i - 1))
         local seed = utf8.char(table.unpack(self.buffer, i, cur - 1))
         -- kept only when there are candidates: a cycle of spellings
         -- shares these fields, and may be the one going on
@@ -601,7 +705,7 @@ function M.tab(self, dir, mklist)
     show_candidate(self, i, 'tab')
 end
 
--- Replace a word of the line with each of a list of spellings in turn,
+-- Replace a word of the cursor's line with each of a list of spellings in turn,
 -- and then the word as it was; the cursor goes after it. A run of
 -- replacements undoes at once, back to where the cursor was.
 -- pick(line, at) chooses the word given the line and the cursor's byte
@@ -620,12 +724,14 @@ function M.replace_word(self, dir, pick)
         self.tabix = (tabix + dir - 1) % #tablist + 1
         i = self.cursor - #tablist[tabix]
     else
-        local line = M.content(self)
+        -- the cursor's line, which starts at code point start
+        local line = self.before_cursor .. self.at_cursor
+        local start = self.cursor - utf8.len(self.before_cursor)
         local lo, hi, list = pick(line, #self.before_cursor + 1)
         if not (lo and hi and list and list[1]) then return end
         -- byte offsets to code point indexes
-        local first = utf8.len(line, 1, lo - 1) + 1
-        local last = utf8.len(line, 1, hi)
+        local first = start + utf8.len(line, 1, lo - 1)
+        local last = start + utf8.len(line, 1, hi) - 1
         local spellings = {}
         for ix, str in ipairs(list) do
             spellings[ix] = codepoints(str)

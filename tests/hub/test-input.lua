@@ -8,6 +8,7 @@ local T = dofile(here .. '/lib.lua')
 local V = dofile(here .. '/viewlib.lua')(T, here)
 local FakeTransport, fake_ncurses, ncurses, boot = V.FakeTransport, V.fake_ncurses, V.ncurses, V.boot
 local key, type_text, status_bar, detail_text = V.key, V.type_text, V.status_bar, V.detail_text
+local function ctrl(x) return 0x1f & string.byte(x) end
 
 T.case('the input line shows the cursor past 1024 cells', function()
     boot()
@@ -336,6 +337,25 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
     T.eq(talk.statusmsg 'test', nil, 'for that line only')
     T.ok(not status_bar():find('@#chan', 1, true), 'and the name is plain again')
 
+    -- lines waiting keep the settings until the last goes
+    key(string.byte '@')
+    key(string.byte 't')
+    HUB.current.routes['ui.entry']('on_paste', 'one\ntwo')
+    key(13)
+    T.eq(c:take(), {'PRIVMSG @#chan one'}, 'the first line behind the prefix')
+    T.eq(talk.statusmsg 'test', '@', 'kept while a line waits')
+    key(13)
+    T.eq(c:take(), {'PRIVMSG @#chan two'}, 'and the last')
+    T.eq(talk.statusmsg 'test', nil, 'then cleared')
+
+    -- Enter ending the mode clears them, whether or not a line went
+    key(string.byte '@')
+    key(string.byte 't')
+    for _ = 1, 3 do key(-13) end
+    key(13)
+    T.eq({c:take(), HUB.state.ui.input.mode, talk.statusmsg 'test'}, {{}, nil, nil},
+        'nothing sent, the mode over and the prefix gone')
+
     key(string.byte '@')
     key(string.byte '+')
     T.eq(talk.statusmsg 'test', '@', 'a prefix the server lacks is refused')
@@ -426,32 +446,181 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
     T.eq(talk.settings 'test', {}, 'Esc clears them')
 end)
 
-T.case('pastes go to the editor up to a newline; an oversized one is reported', function()
+T.case('pastes keep their lines where the text takes them; an oversized one is reported', function()
     boot()
     local control = T.require 'hub.ui.control'
     local editor = T.require 'hub.ui.editor'
-    key(string.byte '/')
+    local ed = control.editor()
+
+    -- a filter takes one line
+    key(ctrl 'S')
     HUB.current.routes['ui.entry']('on_paste', 'say hi\nsecond line')
-    T.eq(editor.content(control.editor()), 'say hi', 'pasted up to the newline')
+    T.eq(editor.content(ed), 'say hi', 'pasted up to the newline')
     T.eq(T.log_lines 'error', {'paste cut at its first line break'}, 'and says so')
     HUB.current.routes['ui.entry']('on_paste', ' more\r\n')
-    T.eq(editor.content(control.editor()), 'say hi more', 'a closing line break is no cut')
+    T.eq(editor.content(ed), 'say hi more', 'a closing line break is no cut')
     T.eq(#T.log_lines 'error', 1, 'so not reported')
     HUB.current.routes['ui.entry']('on_paste', nil, 70000)
     T.eq(T.log_lines('error')[2], 'paste: a paste of 70000 bytes was discarded (limit 64 KiB)', 'reported')
-    T.eq(editor.content(control.editor()), 'say hi more', 'editor unchanged')
+    T.eq(editor.content(ed), 'say hi more', 'editor unchanged')
+    key(0x1b)
+    editor.reset(ed)
 
-    editor.reset(control.editor())
+    -- a command line takes several
+    key(string.byte '/')
+    type_text 'x'
+    key(-ncurses.KEY_LEFT)
+    HUB.current.routes['ui.entry']('on_paste', '\none\r\n \t\r\n\r\rtwo\rth\0ree\n')
+    T.eq(editor.content(ed), 'one\ntwo\nthreex', 'line breaks kept, blank lines, NULs and the last break dropped')
+    T.eq(ed.before_cursor, 'one', 'the cursor at the end of the first line')
+    T.eq(editor.waiting(ed), 2, 'two lines wait')
+
+    -- a blank line waiting is skipped: not run, not remembered
+    editor.reset(ed)
+    HUB.current.routes['ui.entry']('on_paste', '\r\n \n')
+    T.eq(editor.content(ed), '', 'a paste of nothing but breaks puts nothing in')
+    type_text '  '
+    key(-13)
+    type_text 'nick other'
+    key(13)
+    T.eq(HUB.state.ui.input.mode, 'command', 'a blank line skipped, the mode kept')
+    T.eq(editor.content(ed), 'nick other', 'the next line up')
+    key(-ncurses.KEY_UP)
+    T.eq(editor.content(ed), 'nick other', 'nothing went into history')
+    key(0x1b)
+
+    -- a filter takes no line breaks, from Meta-Enter or a yank
+    key(ctrl 'S')
+    key(-13)
+    T.eq(editor.content(ed), '', 'Meta-Enter does nothing in a filter')
+    key(0x1b)
+    key(string.byte '/')
+    HUB.current.routes['ui.entry']('on_paste', 'a\nb')
+    key(ctrl 'A')
+    key(ctrl 'E')
+    key(ctrl 'K')
+    key(0x1b)
+    editor.reset(ed)
+    key(ctrl 'S')
+    key(ctrl 'Y')
+    T.eq(editor.content(ed), ' b', 'a yank into a filter breaks no line')
+    key(0x1b)
+    key(string.byte '/')
+
+    editor.reset(ed)
     HUB.current.routes['ui.entry']('on_paste', 'a\xffb\xe2\x82')
-    T.eq(editor.content(control.editor()), 'a\u{FFFD}b\u{FFFD}\u{FFFD}', 'invalid UTF-8 replaced')
+    T.eq(editor.content(ed), 'a\u{FFFD}b\u{FFFD}\u{FFFD}', 'invalid UTF-8 replaced')
 
-    editor.reset(control.editor())
+    editor.reset(ed)
     local start = os.clock()
     HUB.current.routes['ui.entry']('on_paste', string.rep('é', 16000))
-    T.eq(editor.size(control.editor()), 16000, 'a big paste whole')
+    T.eq(editor.size(ed), 16000, 'a big paste whole')
     T.ok(os.clock() - start < 2, 'and quickly: ' .. (os.clock() - start))
-    editor.undo(control.editor())
-    T.eq(editor.content(control.editor()), '', 'undone at once')
+    editor.undo(ed)
+    T.eq(editor.content(ed), '', 'undone at once')
+end)
+
+T.case('several lines go one per Enter', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local ed = control.editor()
+    c:recv ':me!u@h JOIN #chan'
+    key(string.byte '/')
+    type_text 'talk #chan'
+    key(13)
+    c:take()
+
+    key(string.byte 't')
+    HUB.current.routes['ui.entry']('on_paste', 'first\nsecond\nthird')
+    T.ok(status_bar():find('talk +2', 1, true), 'the lines waiting counted')
+    key(13)
+    T.eq(c:take(), {'PRIVMSG #chan first'}, 'Enter sends the first line')
+    T.eq(HUB.state.ui.input.mode, 'talk', 'and stays in talk mode')
+    T.eq({ed.lines_before, ed.before_cursor, ed.lines_after}, {'', 'second', '\nthird'},
+        'the cursor at the end of the next')
+
+    -- Meta-Enter breaks a line
+    type_text ' half'
+    key(-13)
+    type_text 'way'
+    T.eq(editor.content(ed), 'second half\nway\nthird', 'a line broken')
+
+    -- the cursor's line drawn as it will be seen, the rest as typed
+    HUB.current.routes['ui.draw']()
+    local row
+    for _, win in ipairs(fake_ncurses.windows) do
+        if win.kind == 'newpad' and win.h == 1 then row = fake_ncurses.row(win, 0) end
+    end
+    T.ok(row and row:find('second half␤way␤third', 1, true), 'each line break a ␤: ' .. tostring(row))
+
+    -- C-a and C-e: the cursor's line, then the next one over
+    key(ctrl 'A')
+    T.eq({ed.before_cursor, ed.at_cursor}, {'', 'way'}, 'C-a to the start of the line')
+    key(ctrl 'A')
+    T.eq({ed.before_cursor, ed.at_cursor}, {'', 'second half'}, 'and again to the line before')
+    key(ctrl 'E')
+    T.eq({ed.before_cursor, ed.at_cursor}, {'second half', ''}, 'C-e to the end of the line')
+    key(ctrl 'E')
+    T.eq({ed.before_cursor, ed.at_cursor}, {'way', ''}, 'and again to the line after')
+    key(ctrl 'E')
+    key(ctrl 'E')
+    T.eq({ed.before_cursor, ed.at_cursor}, {'third', ''}, 'no further than the end')
+
+    -- C-u and C-k kill what C-a and C-e move over
+    key(ctrl 'U')
+    T.eq(editor.content(ed), 'second half\nway\n', 'C-u to the start of the line')
+    key(ctrl 'U')
+    T.eq(editor.content(ed), 'second half\n', 'and again the line before')
+    key(ctrl 'Y')
+    T.eq(editor.content(ed), 'second half\nway\nthird', 'yanked back as one')
+    key(ctrl 'A')
+    key(ctrl 'A')
+    key(ctrl 'K')
+    T.eq(editor.content(ed), 'second half\n\nthird', 'C-k to the end of the line')
+    key(ctrl 'K')
+    T.eq(editor.content(ed), 'second half\n', 'and again the line after')
+    key(ctrl 'Y')
+    T.eq(editor.content(ed), 'second half\nway\nthird', 'yanked back as one')
+
+    key(13)
+    key(13)
+    T.eq(c:take(), {'PRIVMSG #chan :second half', 'PRIVMSG #chan way'}, 'each line by its own Enter')
+    key(13)
+    T.eq(c:take(), {'PRIVMSG #chan third'}, 'the last')
+    T.eq(HUB.state.ui.input.mode, nil, 'which ends talk mode')
+
+    -- each line went into history on its own
+    key(string.byte 't')
+    key(-ncurses.KEY_UP)
+    T.eq(editor.content(ed), 'third', 'history holds lines')
+    key(0x1b)
+    editor.reset(ed)
+
+    -- empty lines never go out: a trailing one ends the mode with the line
+    -- before it, and ones between are skipped with the line before them
+    key(string.byte 't')
+    type_text 'last'
+    key(-13)
+    T.ok(not status_bar():find('+', 1, true), 'an empty line is not counted')
+    key(13)
+    T.eq({c:take(), HUB.state.ui.input.mode}, {{'PRIVMSG #chan last'}, nil}, 'sent, and talk mode over')
+    key(string.byte 't')
+    type_text 'a'
+    key(-13)
+    key(-13)
+    type_text 'b'
+    T.ok(status_bar():find('talk +1', 1, true), 'one line waits')
+    key(13)
+    T.eq({c:take(), editor.content(ed)}, {{'PRIVMSG #chan a'}, 'b'}, 'the empty line went with the one before')
+    key(ctrl 'A')
+    key(-13)
+    key(ctrl 'A')
+    key(13)
+    T.eq({c:take(), editor.content(ed), HUB.state.ui.input.mode}, {{}, 'b', 'talk'},
+        'Enter on an empty line drops it, sending nothing')
+    key(13)
+    T.eq(c:take(), {'PRIVMSG #chan b'}, 'then the next')
 end)
 
 T.case('the line being typed shows its formatting, codes and all', function()

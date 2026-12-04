@@ -59,7 +59,7 @@ end
 -- with room to spare: no byte draws as more than two cells
 local function fit_textbox()
     local ed = control.editor()
-    local needed = (#ed.before_cursor + #ed.at_cursor) * 4 + 16
+    local needed = #editor.content(ed) * 4 + 16
     if needed > layout.textbox_width then
         local width = math.max(needed, layout.textbox_width * 2)
         replace('textbox_pad', ncurses.newpad, 1, width)
@@ -260,14 +260,26 @@ function entry.on_keyboard(key)
     compose()
 end
 
--- A paste over the native limit arrives as nil and its size
+-- A paste over the native limit arrives as nil and its size. Where the
+-- text takes several lines its lines go in, blank ones (spaces at most)
+-- dropped, the cursor at the end of the first; elsewhere only the first
+-- line does.
 function entry.on_paste(paste, size)
     if paste == nil then
         log.error('paste', string.format('a paste of %s bytes was discarded (limit 64 KiB)', size))
         dispatch.dirty()
         return
     end
-    if HUB.state.ui.input.mode then
+    local mode = HUB.state.ui.input.mode
+    if keymap.takes_lines[mode] then
+        -- a line can't hold a NUL
+        local lines = {}
+        for line in (paste:gsub('%z', ''):gsub('\r\n?', '\n') .. '\n'):gmatch '(.-)\n' do
+            if line:find '%S' then table.insert(lines, line) end
+        end
+        editor.insert_lines(control.editor(), table.concat(lines, '\n'))
+        dispatch.dirty()
+    elseif mode then
         -- a line can't hold a line break or NUL: the first line goes in
         local first, rest = paste:match '^([^%z\r\n]*)(.*)$'
         if rest:find '[^%z\r\n]' then

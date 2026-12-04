@@ -4,6 +4,9 @@
 --
 -- M.input, while an input mode is active: editing, history, completion
 -- and spelling suggestions, and Enter, which acts as the mode says.
+-- Commands and talking take several lines (M.takes_lines): Meta-Enter
+-- breaks the line, and Enter acts on the first line, leaving the rest,
+-- and the mode, for the next Enter.
 --
 -- M.global:
 --
@@ -43,20 +46,29 @@ local ctrl <const>, meta <const> = keys.ctrl, keys.meta
 
 local M = {}
 
+--- The input modes whose text can hold several lines
+M.takes_lines = {command = true}
+for mode in pairs(talk.modes) do M.takes_lines[mode] = true end
+
+-- Take the first line out of the editor, ending the input mode when
+-- nothing is left; the line goes into history when `remember`. Returns
+-- whether it was the last.
+local function next_line(ed, remember)
+    editor.next_line(ed, remember)
+    local last = editor.is_empty(ed)
+    if last then control.set_input_mode() end
+    return last
+end
+
 -- Enter in each input mode
 local execute = {}
 
 function execute.command()
     local ed = control.editor()
-    local text = editor.content(ed)
-    control.set_input_mode()
-
-    if text:match '^%s*$' then
-        editor.reset(ed)
-        return
-    end
-    editor.confirm(ed)
-    cmdline.execute(text)
+    local text = editor.first_line(ed)
+    local blank = text:match '^%s*$' ~= nil
+    next_line(ed, not blank)
+    if not blank then cmdline.execute(text) end
 end
 
 function execute.filter()
@@ -66,13 +78,13 @@ function execute.filter()
     control.set_input_mode()
 end
 
--- Send the line to the shown buffer with say(net, target, text, tags), as
--- its talk settings have it (ui/talk.lua), which then clear. A line others
--- would get only part of, or with a tag the server refuses, stays to be
--- changed.
+-- Send the first line to the shown buffer with say(net, target, text,
+-- tags), as its talk settings have it (ui/talk.lua), which clear when the
+-- last line ends the mode, sent or not. A line others would get only
+-- part of, or with a tag the server refuses, stays to be changed.
 local function talk_with(say)
     local ed = control.editor()
-    local text = editor.content(ed)
+    local text = editor.first_line(ed)
     local net = control.current_net()
     local target, tags
     if net then target, tags = talk.destination(net) end
@@ -91,18 +103,14 @@ local function talk_with(say)
             end
         end
     end
-    control.set_input_mode()
-    if text == '' then
-        editor.reset(ed)
-        return
-    end
-    editor.confirm(ed)
+    local last = next_line(ed, text ~= '')
+    if last and net then talk.clear_settings(net) end
+    if text == '' then return end
     if not target then
         log.add('error', 'no buffer to talk in')
         return
     end
     ---@cast net -nil there is a target only with a network
-    talk.clear_settings(net)
     local ok, err = pcall(say, net, target, text, tags)
     if not ok then
         log.add('error', '%s', err)
@@ -236,6 +244,11 @@ M.input = {
         local f = execute[HUB.state.ui.input.mode]
         if f then f() end
     end,
+    [-ctrl 'M'             ] = function() -- Meta-Enter
+        if M.takes_lines[HUB.state.ui.input.mode] then
+            editor.insert(control.editor(), '\n')
+        end
+    end,
     [ctrl 'U'              ] = with_editor(editor.kill_to_beg),
     [ctrl 'K'              ] = with_editor(editor.kill_to_end),
     [ctrl 'A'              ] = with_editor(editor.move_to_beg),
@@ -246,7 +259,9 @@ M.input = {
     [-ctrl 'H'             ] = with_editor(editor.kill_prev_word),
     [ctrl 'B'              ] = with_editor(editor.move_left),
     [ctrl 'F'              ] = with_editor(editor.move_right),
-    [ctrl 'Y'              ] = with_editor(editor.paste),
+    [ctrl 'Y'              ] = function()
+        editor.paste(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
+    end,
     [meta 'y'              ] = with_editor(editor.paste_older),
     [ctrl '_'              ] = with_editor(editor.undo), -- also C-/
     [ctrl 'T'              ] = with_editor(editor.swap),

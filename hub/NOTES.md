@@ -63,9 +63,10 @@ what someone might otherwise undo, not the history of what changed.
   the terminal back into curses mode. A ^C while a child has the terminal
   is the child's. There is no fallback in C++: exiting cleanly is Lua's
   job, and a broken client is killed from outside.
-- **Pastes** go into the editor up to the first newline. One over the
-  native 64 KiB limit is reported as an error; it was most likely a
-  mistake.
+- **Pastes** keep their lines in talk and command modes, blank lines
+  dropped, each line sent by its own Enter; elsewhere they go in up to
+  the first newline. One over the native 64 KiB limit is reported as an
+  error; it was most likely a mistake.
 - **`scrub` replaces C1 controls too** (U+0080 to U+009F), which some
   terminals obey. It matters where text leaves curses: the iTerm2 OSC 9
   notification and the stderr fallback of `dispatch.report`.
@@ -321,7 +322,9 @@ what someone might otherwise undo, not the history of what changed.
   parser. A plugin command without a usage gets one from its spec.
 - **The status view cuts lines at 400 bytes,** so a long line can't wrap
   past the pad onto the rows below.
-- **The editor** accepts line breaks, since it also takes Lua for `/eval`.
+- **The editor's line breaks separate lines** sent one per Enter, in
+  commands too, so a command can't span lines: `/eval` takes one line of
+  Lua.
 - **Formatting is typed as IRC codes,** not a markup of our own: the line
   holds what is sent, so history, undo and `/quote` need no translation,
   and nothing a user types literally (`*`, `_`) changes meaning. The input

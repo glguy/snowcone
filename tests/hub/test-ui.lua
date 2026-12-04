@@ -387,17 +387,17 @@ T.case('editor: line breaks, hex input and history', function()
     T.eq(editor.content(ed), 'x10000000000000041', 'too large, however many digits')
 
     typed '/join #ab'
-    editor.confirm(ed)
+    editor.next_line(ed, true)
     typed '/join #ba'
-    editor.confirm(ed)
+    editor.next_line(ed, true)
     T.eq(T.require 'hub.lib.OrderedMap'.size(ed.history), 2, 'an anagram of the last line is still new')
     typed '/join #ba'
-    editor.confirm(ed)
+    editor.next_line(ed, true)
     T.eq(T.require 'hub.lib.OrderedMap'.size(ed.history), 2, 'a repeat is not')
 
     for i = 1, 1005 do
         typed(tostring(i))
-        editor.confirm(ed)
+        editor.next_line(ed, true)
     end
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     T.eq(OrderedMap.size(ed.history), 1000, 'history is bounded')
@@ -425,7 +425,7 @@ T.case('editor: recalling lines leaves history as it was', function()
     end
     for _, line in ipairs {'one', 'two', 'three'} do
         typed(line)
-        editor.confirm(ed)
+        editor.next_line(ed, true)
     end
 
     editor.older_history(ed)
@@ -454,11 +454,28 @@ T.case('editor: recalling lines leaves history as it was', function()
     T.eq(history(), {'one', 'two', 'three'}, 'history unchanged')
 
     editor.older_history(ed)
-    editor.confirm(ed)
+    editor.next_line(ed, true)
     T.eq(history(), {'one', 'two', 'three', 'changed'}, 'entering an edit adds a line')
     editor.older_history(ed)
     editor.older_history(ed)
     T.eq(content(), 'three', 'edits forgotten once a line is entered')
+end)
+
+T.case('editor: a word is replaced in the cursor\'s line', function()
+    boot {}
+    local editor = T.require 'hub.ui.editor'
+    local ed = editor.new()
+    editor.insert(ed, 'thé brwon fox\nthé quick dog')
+    local seen
+    editor.replace_word(ed, 1, function(line, at)
+        seen = {line, at}
+        return 6, 10, {'quack'}
+    end)
+    T.eq(seen, {'thé quick dog', 15}, 'pick sees the cursor\'s line and the cursor in it')
+    T.eq(editor.content(ed), 'thé brwon fox\nthé quack dog', 'the word replaced there')
+    T.eq(ed.before_cursor, 'thé quack', 'the cursor after it')
+    editor.replace_word(ed, 1, function() end)
+    T.eq(editor.content(ed), 'thé brwon fox\nthé quick dog', 'and then as it was')
 end)
 
 T.case('editor: history ends', function()
@@ -628,7 +645,7 @@ T.case('editor: transposing words, case and the ends of history', function()
 
     for _, line in ipairs {'first', 'second', 'third'} do
         typed(line)
-        editor.confirm(ed)
+        editor.next_line(ed, true)
     end
     typed 'draft'
     editor.oldest_history(ed)

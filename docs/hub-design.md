@@ -621,9 +621,20 @@ The input modes are command, filter (live, per view or for the detail
 pane), talk, and password. A prompt from a task has its own editor, so a
 half-typed command survives and secrets stay out of history.
 
+Talk and command modes take several lines, from a paste or Meta-Enter:
+Enter sends the first, and the rest wait, counted beside the mode, which
+stays on until none are left. Empty lines are never sent, and a paste
+drops blank ones. Only the cursor's line is drawn with its formatting;
+the others show as typed, each line break a reversed `␤`. C-a and C-e
+move within the cursor's line and then on to the next one over; C-u and
+C-k kill what they move over. Talk settings (a STATUSMSG prefix, a
+whisper, a reply) last until the last line goes. A yank into a filter or
+password line turns line breaks into spaces.
+
 A line in talk mode that is too long for the server to relay whole shows a
-`|` where it would be cut, and the bytes it is over beside the mode. Enter
-leaves it in the input line, unsent: nothing splits a line. The limit
+`|` where it would be cut, and beside the mode the bytes the first line,
+the one Enter sends, is over. Enter leaves it in the input line, unsent:
+nothing splits a line. The limit
 counts what the server adds, `:nick!user@host`: our user@host as a message
 of ours last showed it, or the longest allowed until one has.
 

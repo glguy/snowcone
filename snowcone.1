@@ -156,6 +156,15 @@ A chat line too long for the server to relay whole shows a red | where it
 would be cut, and beside the mode the bytes it is over, as talk -37.
 Enter won't send it until it is shortened.
 .PP
+A chat line or command can hold several lines: pasted lines stay
+separate, blank ones dropped, and Meta-Enter breaks the line. Each Enter
+sends the first line and leaves the rest, counted beside the mode, as
+talk +2; an empty line is dropped, never sent. Only the
+cursor's line shows its formatting; a reversed \[u2424] stands for each line
+break. C-a and C-e go to the start and end of the cursor's line, and from
+there to the line before or after; C-u and C-k kill what they would move
+over.
+.PP
 With [spell] configured, misspelled words in a chat line are underlined
 in red, and Meta-$ replaces the misspelled word at or before the cursor
 with each suggestion in turn; C-_ undoes it. /spell_add word accepts a word.

@@ -3,11 +3,14 @@
 -- is staged on the current network; click it for the next view.
 --
 -- In an input mode, then the mode, with the STATUSMSG prefix talking goes
--- out with and by how much a line is too long to send, and the input box:
--- a filter's pattern green when it compiles, a command line colored as it
--- parses with placeholders for the arguments not yet typed (ui/cmdline.lua),
--- and other lines formatted as they will be seen, misspellings marked. A
--- password prompt shows only its label and a spinner.
+-- out with, by how much the first line is too long to send, and +n for n
+-- lines waiting after it; and the input box: a filter's pattern green
+-- when it compiles, a command line colored as it parses with placeholders
+-- for the arguments not yet typed (ui/cmdline.lua), and other lines
+-- formatted as they will be seen, misspellings marked. Of several lines,
+-- only the cursor's is drawn so; the rest are their text as typed, each
+-- line break a reversed ␤. A password prompt shows only its label and a
+-- spinner.
 --
 -- Otherwise, then the networks (click one to choose it), each marked !
 -- for a mention waiting or + for other unseen chat, and then, while we
@@ -261,6 +264,24 @@ local function misspelled(net, ed)
     return spell.misspelled_ranges(ed.before_cursor .. ed.at_cursor, talk.names_here(net), typing)
 end
 
+-- Lines away from the cursor: their text as typed, each line break
+-- reversed
+local function draw_plain(win, text, color)
+    if text == '' then return end
+    local _, back = draw.base(win)
+    draw.normal(win)
+    ncurses.colorset(color, back, win)
+    for line, nl in text:gmatch '([^\n]*)(\n?)' do
+        win:waddstr(scrub(line))
+        if nl ~= '' then
+            draw.reversevideo(win)
+            win:waddstr(scrub(nl))
+            draw.reversevideo_(win)
+        end
+    end
+    draw.normal(win)
+end
+
 -- The bar between a command's arguments
 local argument_bar <const> = '│'
 
@@ -369,11 +390,16 @@ function M.draw(win, textbox, layout, view, ctx)
         ncurses.colorset(ncurses.COLOR_WHITE, input_mode_color, win)
         local net = talk.modes[mode] and control.current_net()
         local settings = net and talk.settings_text(net)
+        -- the cut in the cursor's line, the count for the first, which
+        -- Enter sends
         local cut, over
         if net then
-            cut, over = talk.overflow(net, mode, ed.before_cursor .. ed.at_cursor)
+            cut = talk.overflow(net, mode, ed.before_cursor .. ed.at_cursor)
+            over = select(2, talk.overflow(net, mode, editor.first_line(ed)))
         end
-        win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '')
+        local waiting = editor.waiting(ed)
+        win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '',
+            waiting > 0 and '+' .. waiting .. ' ' or '')
         transition(win, input_mode_color, nil)
 
         if mode == 'password' then
@@ -389,6 +415,7 @@ function M.draw(win, textbox, layout, view, ctx)
 
         local _, x0 = ncurses.getyx(win)
         textbox:wmove(0, 0)
+        draw_plain(textbox, ed.lines_before, input_mode_color)
         local x1
         if mode == 'filter' then
             -- a pattern, in green when it compiles
@@ -408,6 +435,7 @@ function M.draw(win, textbox, layout, view, ctx)
                 {mark = #ed.before_cursor, color = input_mode_color, cut = cut,
                  bad = net and misspelled(net, ed)})
         end
+        draw_plain(textbox, ed.lines_after, input_mode_color)
         textbox:wmove(0, x1)
         ncurses.cursset(1)
 
