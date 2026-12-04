@@ -88,6 +88,11 @@ snowcone = {}
 ---@field target string|nil socks4, socks5, http: the address sent, when resolve = 'client' resolved a name
 ---@field server_cert string|nil tls: the server's certificate, DER encoded
 ---@field client_cert string|nil tls: the layer's client certificate, DER encoded
+---@field tls_version string|nil tls: the protocol version, as OpenSSL names it (TLSv1.3)
+---@field cipher string|nil tls: the cipher suite's IANA name (TLS_AES_256_GCM_SHA384)
+---@field group string|nil tls: the key exchange's group (X25519MLKEM768); nil for none
+---@field server_signature string|nil tls: the server's signature scheme (ecdsa_secp256r1_sha256); nil before OpenSSL 3.5
+---@field client_signature string|nil tls: this side's, proving client_cert; nil when the server didn't ask, and before OpenSSL 3.5
 ---@field subprotocol string|nil websocket: nil when the server chose none
 
 --- Callback events: ('PROGRESS', 'start', text) and ('PROGRESS', 'done',

@@ -192,6 +192,21 @@ struct LayerInfo
     /// tls: the client certificate the layer offers, DER encoded; empty
     /// when it has none
     std::string client_cert{};
+    /// tls: the protocol version negotiated, as OpenSSL names it (TLSv1.3)
+    std::string tls_version{};
+    /// tls: the cipher suite negotiated, by its IANA name
+    /// (TLS_AES_256_GCM_SHA384)
+    std::string cipher{};
+    /// tls: the group the session key was agreed with (X25519MLKEM768,
+    /// secp256r1); empty when the key exchange used none
+    std::string group{};
+    /// tls: the scheme the server signed the handshake with, by its IANA
+    /// name (ecdsa_secp256r1_sha256); empty before OpenSSL 3.5
+    std::string server_signature{};
+    /// tls: the scheme this side signed the handshake with, proving the
+    /// client certificate; empty when the server didn't ask for one, and
+    /// before OpenSSL 3.5
+    std::string client_signature{};
     /// websocket: the subprotocol chosen, empty for none
     std::string subprotocol{};
 };

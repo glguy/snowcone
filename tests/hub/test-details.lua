@@ -1750,7 +1750,10 @@ T.case("/certs shows each TLS layer's certificates, with the key a pin names", f
     fake.last():con {
         {type = 'tls', server_cert = proxy_der},
         {type = 'http'},
-        {type = 'tls', server_cert = server_der, client_cert = client_der},
+        {type = 'tls', server_cert = server_der, client_cert = client_der,
+         tls_version = 'TLSv1.3', cipher = 'TLS_AES_256_GCM_SHA384',
+         group = 'X25519MLKEM768', server_signature = 'ecdsa_secp256r1_sha256',
+         client_signature = 'ed25519'},
     }
     cmdline.execute 'certs'
     T.eq(T.log_lines('certs'), {'certificates of 2 TLS layers'}, 'one summary line')
@@ -1766,6 +1769,15 @@ T.case("/certs shows each TLS layer's certificates, with the key a pin names", f
     local proxy, server, client = at 'layers[1] server', at 'layers[3] server', at 'layers[3] client'
     T.ok(proxy < server and server < client, 'in layer order, the server first')
     T.ok(not text:find('layers[1] client', 1, true), 'no client certificate')
+    -- the handshake first, a row for each algorithm OpenSSL named
+    local handshake = at 'layers[3] handshake'
+    T.ok(proxy < handshake and handshake < server, 'the handshake before the certificate')
+    at '  protocol: TLSv1.3\n'
+    at '    cipher: TLS_AES_256_GCM_SHA384\n'
+    at ' key group: X25519MLKEM768\n'
+    at 'server sig: ecdsa_secp256r1_sha256\n'
+    at 'client sig: ed25519\n'
+    T.ok(not text:find('protocol: .*layers%[3%] handshake'), 'none for a layer OpenSSL said nothing of')
     -- sha256 always, then the digest the pin names
     local pin_lib = T.require 'hub.lib.pin'
     at('key: ' .. pin_lib.of(pin_lib.spki(proxy_der), 'sha256') .. '\n')

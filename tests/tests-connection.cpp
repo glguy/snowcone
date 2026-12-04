@@ -1963,10 +1963,16 @@ struct TlsOutcome
     LayerInfo info; // of the TLS layer
     std::optional<std::string> server_sni;
     std::optional<std::string> server_alpn; // the encoded list the client offered
+    std::string server_version; // what the server negotiated
+    std::string server_cipher;
+    std::string server_group;
+    std::string server_signature;
+    std::string client_signature; // as the server saw it
 };
 
-/// Serve one TLS handshake with cert and key, then connect to it with tls
-auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls) -> TlsOutcome
+/// Serve one TLS handshake with cert and key, asking for a client
+/// certificate (and taking any) when ask_client, then connect to it with tls
+auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls, bool const ask_client = false) -> TlsOutcome
 {
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
@@ -1975,6 +1981,10 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls) -> TlsOutc
     asio::ssl::context server_ctx{asio::ssl::context::tls_server};
     SSL_CTX_use_certificate(server_ctx.native_handle(), cert);
     SSL_CTX_use_PrivateKey(server_ctx.native_handle(), key);
+    if (ask_client)
+    {
+        SSL_CTX_set_verify(server_ctx.native_handle(), SSL_VERIFY_PEER, [](int, X509_STORE_CTX*) { return 1; });
+    }
 
     TlsOutcome outcome;
 
@@ -1992,9 +2002,28 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls) -> TlsOutc
         co_await acceptor.async_accept(stream.next_layer(), asio::use_awaitable);
         boost::system::error_code ignored;
         co_await stream.async_handshake(stream.server, asio::redirect_error(asio::use_awaitable, ignored));
-        if (auto const sni = SSL_get_servername(stream.native_handle(), TLSEXT_NAMETYPE_host_name))
+        auto const ssl = stream.native_handle();
+        if (auto const sni = SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name))
         {
             outcome.server_sni = sni;
+        }
+        if (not ignored)
+        {
+            outcome.server_version = SSL_get_version(ssl);
+            outcome.server_cipher = SSL_CIPHER_standard_name(SSL_get_current_cipher(ssl));
+            outcome.server_group = SSL_group_to_name(ssl, SSL_get_negotiated_group(ssl));
+#ifdef SSL_get0_signature_name
+            char const* signature = nullptr;
+            if (SSL_get0_signature_name(ssl, &signature) && signature)
+            {
+                outcome.server_signature = signature;
+            }
+            signature = nullptr;
+            if (SSL_get0_peer_signature_name(ssl, &signature) && signature)
+            {
+                outcome.client_signature = signature;
+            }
+#endif
         }
     }, asio::detached);
 
@@ -2022,10 +2051,10 @@ auto tls_connect(X509* const cert, EVP_PKEY* const key, TlsLayer tls) -> TlsOutc
     return outcome;
 }
 
-auto tls_connect(TlsLayer tls) -> TlsOutcome
+auto tls_connect(TlsLayer tls, bool const ask_client = false) -> TlsOutcome
 {
     auto& f = tls_fixture();
-    return tls_connect(f.server.get(), f.server_key.get(), std::move(tls));
+    return tls_connect(f.server.get(), f.server_key.get(), std::move(tls), ask_client);
 }
 
 TEST(Tls, VerifiesHostname)
@@ -2044,6 +2073,26 @@ TEST(Tls, ReportsTheServerCertificateInDer)
     EXPECT_EQ(outcome.info.client_cert, "");
 }
 
+TEST(Tls, ReportsTheNegotiatedAlgorithms)
+{
+    auto const outcome = tls_connect({.verify = "irc.example", .sni = ""});
+    ASSERT_EQ(outcome.client, "connected");
+    EXPECT_EQ(outcome.info.tls_version, "TLSv1.3");
+    EXPECT_EQ(outcome.info.tls_version, outcome.server_version);
+    EXPECT_FALSE(outcome.info.cipher.empty());
+    EXPECT_EQ(outcome.info.cipher, outcome.server_cipher);
+    EXPECT_FALSE(outcome.info.group.empty());
+    EXPECT_EQ(outcome.info.group, outcome.server_group);
+#ifdef SSL_get0_peer_signature_name
+    // the fixture's key is P-256
+    EXPECT_EQ(outcome.info.server_signature, "ecdsa_secp256r1_sha256");
+    EXPECT_EQ(outcome.info.server_signature, outcome.server_signature);
+#else
+    EXPECT_EQ(outcome.info.server_signature, "");
+#endif
+    EXPECT_EQ(outcome.info.client_signature, "") << "no client certificate";
+}
+
 TEST(Tls, ReportsTheClientCertificateInDer)
 {
     auto const key = make_key();
@@ -2055,6 +2104,26 @@ TEST(Tls, ReportsTheClientCertificateInDer)
     });
     EXPECT_FALSE(outcome.client.starts_with("error")) << outcome.client;
     EXPECT_EQ(outcome.info.client_cert, der_of(cert.get()));
+    EXPECT_EQ(outcome.info.client_signature, "") << "the server didn't ask for it";
+}
+
+TEST(Tls, ReportsTheClientSignatureWhenAsked)
+{
+    auto const key = make_key();
+    auto const cert = make_cert(key.get(), "snowcone client", nullptr, nullptr, nullptr);
+    auto const outcome = tls_connect({
+        .client_cert = decltype(TlsLayer::client_cert){cert.get()},
+        .client_key = decltype(TlsLayer::client_key){key.get()},
+        .verify = "irc.example",
+    }, true);
+    ASSERT_EQ(outcome.client, "connected");
+#ifdef SSL_get0_signature_name
+    // the key is P-256
+    EXPECT_EQ(outcome.info.client_signature, "ecdsa_secp256r1_sha256");
+    EXPECT_EQ(outcome.info.client_signature, outcome.client_signature);
+#else
+    EXPECT_EQ(outcome.info.client_signature, "");
+#endif
 }
 
 TEST(Tls, FailureWithoutACodeNamesTheLayer)

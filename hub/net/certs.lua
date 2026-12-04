@@ -1,6 +1,7 @@
 -- The certificates a connection's TLS layers saw, for /certs. The native
 -- connection reports each layer's server certificate, and its client
--- certificate when it has one, DER encoded (snowcone.LayerInfo).
+-- certificate when it has one, DER encoded, and the algorithms its
+-- handshake negotiated (snowcone.LayerInfo).
 
 local pin_lib <const> = require 'hub.lib.pin'
 
@@ -34,8 +35,20 @@ end
 ---@class hub.CertsLayer
 ---@field layer integer index in the network's layers
 ---@field pin string|nil the pin the attempt checked it against
+---@field handshake hub.CertsHandshake
 ---@field server hub.Cert
 ---@field client hub.Cert|nil
+
+--- What a TLS layer's handshake negotiated, as OpenSSL names it; a field
+--- is nil when OpenSSL didn't say.
+---@class hub.CertsHandshake
+---@field version string|nil TLSv1.3
+---@field cipher string|nil TLS_AES_256_GCM_SHA384
+---@field group string|nil the session key's key exchange: X25519MLKEM768
+---@field server_signature string|nil how the server proved its key:
+--- ecdsa_secp256r1_sha256
+---@field client_signature string|nil how this side proved the client
+--- certificate's key; nil when the server didn't ask for it
 
 --- The certificates of a network's TLS layers, as /certs shows them.
 ---@class hub.Certs
@@ -56,6 +69,13 @@ function M.report(rec)
             table.insert(layers, {
                 layer = i,
                 pin = pin,
+                handshake = {
+                    version = info.tls_version,
+                    cipher = info.cipher,
+                    group = info.group,
+                    server_signature = info.server_signature,
+                    client_signature = info.client_signature,
+                },
                 server = describe(info.server_cert, pin),
                 client = info.client_cert and describe(info.client_cert),
             })

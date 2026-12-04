@@ -166,6 +166,11 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
     field("target", info.target);
     field("server_cert", info.server_cert);
     field("client_cert", info.client_cert);
+    field("tls_version", info.tls_version);
+    field("cipher", info.cipher);
+    field("group", info.group);
+    field("server_signature", info.server_signature);
+    field("client_signature", info.client_signature);
     field("subprotocol", info.subprotocol);
 }
 

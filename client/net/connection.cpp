@@ -123,6 +123,62 @@ auto der_encode(X509 const* const cert) -> std::string
     return der;
 }
 
+/// The cipher suite's IANA name, or OpenSSL's when it has none
+auto cipher_name(SSL_CIPHER const* const cipher) -> std::string
+{
+    if (not cipher)
+    {
+        return {};
+    }
+    if (auto const name = SSL_CIPHER_standard_name(cipher))
+    {
+        return name;
+    }
+    return SSL_CIPHER_get_name(cipher);
+}
+
+/// The group the handshake's key exchange used, or empty when it used none
+/// (TLS 1.2's RSA key transport)
+auto group_name(SSL* const ssl) -> std::string
+{
+    auto const id = SSL_get_negotiated_group(ssl);
+    if (id == 0)
+    {
+        return {};
+    }
+    auto const name = SSL_group_to_name(ssl, id);
+    return name ? name : std::string{};
+}
+
+/// The signature scheme the peer signed the handshake with, by its IANA
+/// name, or empty when it signed nothing; OpenSSL names it only from 3.5,
+/// so empty before
+auto peer_signature_name([[maybe_unused]] SSL* const ssl) -> std::string
+{
+#ifdef SSL_get0_peer_signature_name
+    char const* name = nullptr;
+    if (SSL_get0_peer_signature_name(ssl, &name) && name)
+    {
+        return name;
+    }
+#endif
+    return {};
+}
+
+/// The signature scheme this side signed the handshake with, as
+/// peer_signature_name
+auto own_signature_name([[maybe_unused]] SSL* const ssl) -> std::string
+{
+#ifdef SSL_get0_signature_name
+    char const* name = nullptr;
+    if (SSL_get0_signature_name(ssl, &name) && name)
+    {
+        return name;
+    }
+#endif
+    return {};
+}
+
 /**
  * @brief Request a size for the kernel send and receive buffers of a socket.
  *
@@ -323,6 +379,11 @@ auto connect_layer(ConnectContext& ctx, TlsLayer& tls_layer) -> boost::asio::awa
         .type = "tls",
         .server_cert = der_encode(server_cert),
         .client_cert = der_encode(SSL_get_certificate(ssl)),
+        .tls_version = SSL_get_version(ssl),
+        .cipher = cipher_name(SSL_get_current_cipher(ssl)),
+        .group = group_name(ssl),
+        .server_signature = peer_signature_name(ssl),
+        .client_signature = own_signature_name(ssl),
     };
 }
 
