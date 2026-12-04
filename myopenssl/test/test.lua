@@ -137,7 +137,6 @@ end
 -- A malformed signature is false for every key type, not an error
 do
     local ec = myopenssl.gen_pkey('EC', 'P-256')
-    local sha256 = myopenssl.get_digest 'sha256'
     local sig = ec:digest_sign(sha256, 'msg')
     assert(ec:digest_verify(sha256, sig, 'msg'))
     assert(ec:digest_verify(sha256, sig, 'other') == false)

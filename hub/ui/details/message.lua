@@ -404,9 +404,10 @@ function summaries.KICK(ctx, win, msg)
     reason(ctx, win, 'reason', msg[3])
 end
 
--- A quit reason of two server names is how a netsplit reads
+-- A quit reason of two server names is how a netsplit reads; servers
+-- that hide their names show non-opers `*.net *.split` instead
 local function netsplit(text)
-    return text and text:match '^[%w-]+%.[%w.-]+ [%w-]+%.[%w.-]+$' ~= nil
+    return text and text:match '^[%w*-]+%.[%w.-]+ [%w*-]+%.[%w.-]+$' ~= nil
 end
 
 function summaries.QUIT(ctx, win, msg)
