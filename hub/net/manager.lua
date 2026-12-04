@@ -59,7 +59,8 @@ local M = {}
 ---@field cfg table network configuration (from state.config)
 ---@field target 'connected'|'idle'|'removed'
 ---@field shelved boolean set aside: left out of the status bar until
---- connected. Starts so without autoconnect; /shelve sets it
+--- connected, and its state discarded once idle (discard). Starts so
+--- without autoconnect; /shelve sets it
 ---@field phase 'idle'|'resolving_secrets'|'connecting'|'registering'|'connected'|'closing'
 ---@field attempt integer increments per connect attempt
 ---@field conn integer|nil resource id of the connection, nil when idle
@@ -84,7 +85,7 @@ local M = {}
 ---@field close_timer integer|nil resource id while waiting for the server to
 --- close after QUIT
 ---@field closed hub.CloseReason|nil why the last connection ended, until one
---- registers
+--- registers or the network is shelved
 ---@field console hub.OrderedMap recent raw messages, both directions
 ---@field sendq hub.SendQueue|nil lines held back by the rate limit (net/send.lua)
 
@@ -142,7 +143,24 @@ local function nets()
 end
 
 -- Drop a network's record once it is removed and idle
+-- Forget a network's sessions, so that the next connection is like the
+-- first: its console, the session a connection would restore, how the
+-- last one went, and (through net.discarded) every feature's state. For
+-- an idle network that is shelved or removed. The attempt count stays,
+-- as stale timers are told apart by it.
+local function discard(rec)
+    OrderedMap.reset(rec.console)
+    rec.intent = intent.new()
+    rec.backoff = rec.cfg.reconnect.min_delay
+    rec.closed = nil
+    rec.lag = nil
+    rec.liveness = nil
+    rec.reconnect_at = nil
+    bus.emit('net.discarded', {net = rec.id})
+end
+
 local function remove_record(id)
+    discard(nets()[id])
     nets()[id] = nil
     bus.emit('net.removed', {net = id})
 end
@@ -360,6 +378,8 @@ function M.finish(id, kind, text)
 
     if rec.target == 'removed' then
         remove_record(id)
+    elseif rec.shelved then
+        discard(rec)
     elseif rec.target == 'connected' and not final_kinds[kind] then
         schedule_reconnect(rec)
     end
@@ -486,11 +506,19 @@ function M.disconnect(id, quit_msg)
 end
 
 --- Disconnect, as M.disconnect, and set the network aside until it is
---- connected again.
+--- connected again. Once the connection is gone its state is discarded:
+--- buffers, console, and the channels and nick a connection would
+--- restore. /disconnect keeps them.
 function M.shelve(id, quit_msg)
     local rec = get(id)
     rec.shelved = true
-    M.disconnect(id, quit_msg)
+    if rec.phase == 'idle' and rec.target ~= 'removed' then
+        M.disconnect(id)
+        discard(rec)
+    else
+        -- M.finish discards, now or when the server closes
+        M.disconnect(id, quit_msg)
+    end
     bus.emit('net.shelved', {net = id})
 end
 

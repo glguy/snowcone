@@ -102,9 +102,22 @@ T.case('shelved networks stay off the status bar until connected', function()
     T.eq(cb:take(), {'QUIT :done for now'}, 'shelving disconnects')
     T.eq(control.current_net(), 'a', 'off the shelved network')
     T.eq(control.bar_net_ids(), {'a'}, 'and off the bar')
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local rb = HUB.state.nets.b
+    T.ok(OrderedMap.size(rb.console) > 0, 'the console holds the session while closing')
+    cb:recv 'ERROR :Closing Link'
+    cb:finish()
+    T.eq({rb.phase, OrderedMap.size(rb.console)}, {'idle', 0}, 'and empties once closed')
 
     cmdline.execute 'disconnect'
     T.eq(control.bar_net_ids(), {'a'}, 'a disconnected network stays on the bar')
+
+    local ra = HUB.state.nets.a
+    ca:finish()
+    T.ok(OrderedMap.size(ra.console) > 0, 'a disconnected network keeps its console')
+    cmdline.execute 'shelve@a'
+    T.eq(OrderedMap.size(ra.console), 0, 'until shelved')
+    cmdline.execute 'connect@a'
 
     cmdline.execute 'connect@c'
     T.eq(control.bar_net_ids(), {'a', 'c'}, 'connecting takes it off the shelf')

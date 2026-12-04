@@ -257,6 +257,61 @@ T.case('a new connection rejoins the channels we were in, with their keys, and s
     T.eq(sent, {'JOIN #conf,#k,#c ck,secret'}, 'a channel without its key, and not away')
 end)
 
+T.case('shelving discards buffers and the session to restore; connecting starts afresh', function()
+    local fake = boot {network('test', {
+        buffers = {{name = '#conf', join = true}},
+        features = T.features {'chat'},
+    })}
+    local c = fake.last()
+    register(c)
+    c:recv ':me!u@h JOIN #conf'
+    T.command 'quote JOIN #mine'
+    c:recv ':me!u@h JOIN #mine'
+    T.command 'quote AWAY :gone fishing'
+    T.command 'nick other'
+    c:recv ':me!u@h NICK other'
+    c:take()
+    T.eq(rec().intent.nick, 'other', 'a nick to restore')
+    rec().backoff = 8
+    local chat = T.require 'hub.features.chat'
+    T.ok(chat.buffer('test', '#mine'), 'a buffer before')
+    local discarded = record 'net.discarded'
+
+    T.command 'shelve'
+    T.ok(chat.buffer('test', '#mine'), 'kept while the server closes')
+    T.eq(discarded, {}, 'nothing discarded yet')
+    c:recv 'ERROR :Closing Link'
+    c:finish()
+    T.eq(discarded, {{net = 'test'}}, 'discarded once idle')
+    local common = T.require 'hub.features.common'
+    T.eq(common.get_state('chat', 'test'), nil, 'no buffers')
+    T.eq({#rec().intent.channels, rec().intent.away, rec().intent.nick}, {0, nil, nil},
+        'nothing to restore')
+    T.eq(T.require 'hub.lib.OrderedMap'.size(rec().console), 0, 'an empty console')
+    T.eq({rec().closed, rec().lag, rec().liveness, rec().backoff}, {nil, nil, nil, 1},
+        'nothing of how the last connection went')
+
+    T.command 'connect'
+    c = fake.last()
+    register(c)
+    local sent = {}
+    for _, line in ipairs(c:take()) do
+        if line:match '^NICK ' or line:match '^JOIN ' or line:match '^AWAY' then
+            table.insert(sent, line)
+        end
+    end
+    T.eq(sent, {'NICK me', 'JOIN #conf'}, 'the configured nick and channel, and not away')
+
+    -- shelving an idle network discards at once
+    c:recv ':me!u@h JOIN #conf'
+    T.command 'disconnect'
+    c:finish()
+    T.ok(chat.buffer('test', '#conf'), 'disconnecting keeps buffers')
+    T.command 'shelve'
+    T.eq(#discarded, 2, 'shelved while idle')
+    T.eq(common.get_state('chat', 'test'), nil, 'no buffers')
+end)
+
 T.case('a password refused during registration is a configuration error', function()
     local fake = boot {network('test', {registration = {password = 'wrong'}})}
     local c = fake.last()

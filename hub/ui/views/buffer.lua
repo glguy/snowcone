@@ -844,5 +844,13 @@ return {
                 vs.previous[net] = previous
             end
         end)
+        -- a shelved or removed network's buffers are gone, and so is
+        -- what this view kept of them
+        sub.on('net.discarded', function(ev)
+            local vs = control.view_state 'buffer'
+            for _, field in ipairs {'targets', 'previous', 'settings'} do
+                if vs[field] then vs[field][ev.net] = nil end
+            end
+        end)
     end,
 }

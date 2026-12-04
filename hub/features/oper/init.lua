@@ -411,7 +411,7 @@ end
 -- Events ==============================================================
 
 function M.subscribe(sub)
-    sub.on('net.removed', function(ev) common.drop_state(M.name, ev.net) end)
+    sub.on('net.discarded', function(ev) common.drop_state(M.name, ev.net) end)
     -- a lookup the connection cut off leaves an unkline with no mask, which
     -- can't be shown or sent: drop it
     sub.on('net.closed', function(ev)

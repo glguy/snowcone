@@ -113,7 +113,8 @@ Some things to know:
   `!` for unseen chat and then your oper modes there (`o`, or the `a`,
   `h`, `p` of Solanum or the `a`, `S` of OFTC hybrid you have); click one, use Meta-1..9, or `/net <id>` to choose
   the current network. A network without `autoconnect` stays off it until
-  `/connect`, and `/shelve` disconnects one and takes it off again.
+  `/connect`, and `/shelve` disconnects one and takes it off again,
+  discarding its buffers; `/disconnect` keeps them.
   `/networks` shows them all. In the buffer view, `←` before the buffer's
   name goes back to the previous buffer, as Meta-S does.
 - Commands that act on a network can name one after the command:

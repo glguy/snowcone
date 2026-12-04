@@ -78,7 +78,10 @@ local function store_rows()
 
     for _, id in ipairs(control.net_ids()) do
         local rec = S.nets[id]
-        row(id, 'console', 'ring', ring(rec.console))
+        -- a shelved network's console is empty once it is idle
+        if not (rec.shelved and rec.phase == 'idle') then
+            row(id, 'console', 'ring', ring(rec.console))
+        end
 
         if rec.irc then
             row(id, 'irc', 'users', count(rec.irc.users), 'channels', count(rec.irc.channels),

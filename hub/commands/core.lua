@@ -174,7 +174,7 @@ M.commands = {
         usage = '[message]',
         group = 'connection',
         scope = 'net',
-        help = 'Disconnect the network and leave it out of the status bar until /connect',
+        help = 'Disconnect the network, discard its buffers, and leave it out of the status bar until /connect',
         fn = function(ctx, message)
             manager.shelve(ctx.net, message ~= '' and message or nil)
         end,

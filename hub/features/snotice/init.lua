@@ -175,7 +175,7 @@ function M.subscribe(sub)
         end
     end)
     sub.on('clock.tick', stores.tick)
-    sub.on('net.removed', function(ev) common.drop_state(M.name, ev.net) end)
+    sub.on('net.discarded', function(ev) common.drop_state(M.name, ev.net) end)
 end
 
 -- Watches from configuration ========================================

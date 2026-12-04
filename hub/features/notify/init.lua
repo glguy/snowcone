@@ -88,7 +88,7 @@ function M.subscribe(sub)
             m[to], m[from] = m[from], nil
         end
     end)
-    sub.on('net.removed', function(ev)
+    sub.on('net.discarded', function(ev)
         HUB.state.features.notify.muted[ev.net] = nil
     end)
 end

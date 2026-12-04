@@ -320,6 +320,11 @@ connections.
   so without `autoconnect`; `manager.shelve` (`/shelve`) disconnects it
   and sets it, emitting `net.shelved` so the UI moves off it, and any
   `manager.connect` clears it. It lasts only as long as the process.
+  Shelving is for a network you are done with: once it is idle its
+  state is discarded (`net.discarded`): console, intent, backoff, the
+  last close reason, buffers and every feature's state, so connecting
+  again is like connecting from a fresh start. `/disconnect` keeps them
+  for the next connection.
 
 ### Registration and intent
 
@@ -390,7 +395,8 @@ connections.
 
 A feature is enabled per network (`features` in its configuration; all by
 default) and keeps per-network state in `state.features[name][net]`, created
-on first use and dropped on `net.removed`. Feature commands carry `feature`
+on first use and dropped on `net.discarded`, when the network is shelved
+or removed. Feature commands carry `feature`
 and only run, and only show, for networks that have it.
 
 A feature that needs another on the same network to do its job says so in

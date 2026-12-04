@@ -334,7 +334,7 @@ function M.subscribe(sub)
             M.sync(ev.net)
         end
     end)
-    sub.on('net.removed', function(ev) common.drop_state(M.name, ev.net) end)
+    sub.on('net.discarded', function(ev) common.drop_state(M.name, ev.net) end)
     -- a MAP or LINKS reply the connection cut off is never finished
     sub.on('net.closed', function(ev)
         local T = common.get_state(M.name, ev.net)

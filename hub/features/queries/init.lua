@@ -232,7 +232,7 @@ local function list_command()
 end
 
 function M.subscribe(sub)
-    sub.on('net.removed', function(ev)
+    sub.on('net.discarded', function(ev)
         common.drop_state(M.name, ev.net)
         accept.drop(ev.net)
     end)

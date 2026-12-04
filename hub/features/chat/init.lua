@@ -496,7 +496,7 @@ function M.subscribe(sub)
         typing.reset(C)
         C.closing = {}
     end)
-    sub.on('net.removed', function(ev) common.drop_state(store.name, ev.net) end)
+    sub.on('net.discarded', function(ev) common.drop_state(store.name, ev.net) end)
     sub.on('irc.isupport', function(ev)
         if ev.key == 'CASEMAPPING' and store.enabled(ev.net) then refold(ev.net) end
     end)

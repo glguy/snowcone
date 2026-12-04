@@ -61,7 +61,8 @@ The bottom line is the status bar: the view's name, then every network
 colored by state (green connected, yellow on the way, red idle), with
 + or ! for unseen chat or a mention. A network that doesn't autoconnect,
 or one set aside with /shelve, stays off the bar until /connect, except
-while it is the current network. Click a network, press Meta-1 to
+while it is the current network. /shelve also discards the network's
+buffers and the channels it would rejoin; /disconnect keeps them. Click a network, press Meta-1 to
 Meta-9, or use /net to choose the current network. Views and commands
 act on the current network. In the buffer view the bar then starts with
 \[<-] while there is a buffer to go back to, as Meta-S goes.
