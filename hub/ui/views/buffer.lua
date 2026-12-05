@@ -100,14 +100,10 @@ local matching   <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local message_text <const> = require 'hub.lib.message_text'
 local talk             <const> = require 'hub.ui.talk'
-local ui_keys    <const> = require 'hub.ui.keys'
 local N          <const> = require 'hub.lib.numerics'
 local scrub      <const> = require 'hub.lib.scrub'
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
 local tty        <const> = require 'hub.runtime.tty'
-
-local meta_ctrl  <const> = ui_keys.meta_ctrl
-local meta       <const> = ui_keys.meta
 
 -- How many of those typing the status bar names
 local typing_shown <const> = 2
@@ -528,32 +524,32 @@ local function takes_lines(ctx)
 end
 
 local keys = {
-    [meta 'h'] = function(ctx)
+    ['M-h'] = function(ctx)
         local buffer = current_buffer(ctx)
         if not buffer then return end
         local set = showing(ctx.vs)
         set[buffer] = not set[buffer] or nil
     end,
-    [string.byte 'n'] = function(ctx) step_buffer(ctx, true) end,
-    [string.byte 'p'] = function(ctx) step_buffer(ctx, false) end,
-    [string.byte 'j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
-    [string.byte 'i'] = function(ctx)
+    ['n'] = function(ctx) step_buffer(ctx, true) end,
+    ['p'] = function(ctx) step_buffer(ctx, false) end,
+    ['j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
+    ['i'] = function(ctx)
         local buffer, target = current_buffer(ctx)
         local open = talk.opener(ctx.net, buffer and buffer.name or target)
         if open then open() end
     end,
-    [string.byte '['] = function(ctx) step(ctx, true) end,
-    [string.byte ']'] = function(ctx) step(ctx, false) end,
+    ['['] = function(ctx) step(ctx, true) end,
+    [']'] = function(ctx) step(ctx, false) end,
     -- nothing without a message inspected here, or the capability
-    [string.byte 'r'] = function(ctx)
+    ['r'] = function(ctx)
         local msg = takes_lines(ctx) and inspected_here(ctx)
         if msg then talk.reply_to(ctx.net, msg) end
     end,
-    [string.byte 'w'] = function(ctx)
+    ['w'] = function(ctx)
         local msg = takes_lines(ctx) and inspected_here(ctx)
         if msg then talk.whisper_to(ctx.net, msg) end
     end,
-    [meta_ctrl 'k'] = function(ctx)
+    ['M-C-k'] = function(ctx)
         -- a line being typed stays with the buffer it was meant for
         if HUB.state.ui.input.mode then return end
         local target = talk.target(ctx.net)
@@ -562,8 +558,7 @@ local keys = {
 }
 
 -- the input modes, for a buffer that takes lines
-for k, mode in pairs {[string.byte 't'] = 'talk', [meta 't'] = 'quiet',
-                      [string.byte 'a'] = 'action', [string.byte 'T'] = 'notice'} do
+for k, mode in pairs {t = 'talk', ['M-t'] = 'quiet', a = 'action', T = 'notice'} do
     keys[k] = function(ctx)
         if not takes_lines(ctx) then return end
         editor.reset(control.editor())
@@ -588,7 +583,7 @@ local function toggle_statusmsg(ctx, prefix)
 end
 
 for prefix in ('@+'):gmatch '.' do
-    keys[string.byte(prefix)] = function(ctx) toggle_statusmsg(ctx, prefix) end
+    keys[prefix] = function(ctx) toggle_statusmsg(ctx, prefix) end
 end
 
 return {

@@ -8,7 +8,6 @@ local T = dofile(here .. '/lib.lua')
 local V = dofile(here .. '/viewlib.lua')(T, here)
 local FakeTransport, fake_ncurses, ncurses, boot = V.FakeTransport, V.fake_ncurses, V.ncurses, V.boot
 local key, type_text, status_bar, detail_text = V.key, V.type_text, V.status_bar, V.detail_text
-local function ctrl(x) return 0x1f & string.byte(x) end
 
 T.case('the input line shows the cursor past 1024 cells', function()
     boot()
@@ -35,43 +34,43 @@ T.case('keys reach input modes, views and commands', function()
     c:take()
 
     -- a command typed and run
-    key(string.byte '/')
+    key('/')
     type_text 'talk #chan'
-    key(13)
+    key('enter')
     T.eq(HUB.state.ui.view, 'buffer', 'talk shows the buffer')
     T.eq(talk.target 'test', '#chan', 'target')
 
     -- talk mode sends to the shown buffer
-    key(string.byte 't')
+    key('t')
     T.eq(HUB.state.ui.input.mode, 'talk', 'talk mode')
     type_text 'hi there'
-    key(13)
+    key('enter')
     local sent = c:take()
     T.eq(sent[#sent], 'PRIVMSG #chan :hi there', 'sent')
-    key(string.byte 't')
-    key(-ncurses.KEY_UP)
+    key('t')
+    key('up')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'hi there', 'chat goes into history')
-    key(0x1b)
+    key('esc')
 
     -- action mode sends an action to the shown buffer
-    key(string.byte 'a')
+    key('a')
     T.eq(HUB.state.ui.input.mode, 'action', 'action mode')
     type_text 'waves'
-    key(13)
+    key('enter')
     sent = c:take()
     T.eq(sent[#sent], 'PRIVMSG #chan :\x01ACTION waves\x01', 'sent as an action')
     T.eq(HUB.state.ui.input.mode, nil, 'one line, then back')
 
     -- T sends a notice
-    key(string.byte 'T')
+    key('T')
     T.eq(HUB.state.ui.input.mode, 'notice', 'notice mode')
     type_text 'heads up'
-    key(13)
+    key('enter')
     sent = c:take()
     T.eq(sent[#sent], 'NOTICE #chan :heads up', 'sent as a notice')
-    key(string.byte 't')
+    key('t')
     control.view_state 'buffer'.filter = 'kept'
-    key(0x1f & string.byte 'G')
+    key('C-g')
     T.eq(HUB.state.ui.input.mode, nil, 'C-g leaves input mode')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), '', 'and drops the line')
     T.eq(control.view_state 'buffer'.filter, 'kept', 'but not the filter')
@@ -79,51 +78,51 @@ T.case('keys reach input modes, views and commands', function()
 
     -- tab completes nicks in the channel
     c:recv ':srv 353 me = #chan :@me +alice'
-    key(string.byte 't')
+    key('t')
     type_text 'ali'
-    key(9)
+    key('tab')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alice', 'completed')
-    key(0x1b)
+    key('esc')
     T.eq(HUB.state.ui.input.mode, nil, 'Esc leaves input mode')
 
     -- Shift-Tab completes from the last candidate
     c:recv ':srv 353 me = #chan :alfred'
-    key(string.byte 't')
+    key('t')
     type_text 'al'
-    key(-ncurses.KEY_BTAB)
+    key('S-tab')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alice', 'last of alfred, alice')
-    key(-ncurses.KEY_BTAB)
+    key('S-tab')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alfred', 'then backward')
 
     -- Meta-Del kills a word, C-d deletes forward
     type_text ' and bob'
-    key(-0x7f)
-    key(0x1f & string.byte 'A')
-    key(0x1f & string.byte 'D')
+    key('M-backspace')
+    key('C-a')
+    key('C-d')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'lfred and ', 'edited')
-    key(0x1f) -- C-_
+    key('C-_') -- C-_
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alfred and ', 'C-_ undoes')
-    key(0x1b)
+    key('esc')
 
     -- Meta-A jumps to a buffer with activity
     c:recv ':bob!b@h PRIVMSG me :ping'
     control.set_view 'console'
-    key(-string.byte 'a')
+    key('M-a')
     T.eq({HUB.state.ui.view, talk.target 'test'}, {'buffer', 'bob'}, 'jumped')
 
     -- tab completes the nick a query is with
-    key(string.byte 't')
+    key('t')
     type_text 'bo'
-    key(9)
+    key('tab')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'bob', 'completed in a query')
-    key(0x1b)
+    key('esc')
 
     -- n steps through buffers in the buffer view, and C-n still steps views
-    key(string.byte 'n')
+    key('n')
     T.eq(talk.target 'test', '#chan', 'next buffer')
-    key(string.byte 'p')
+    key('p')
     T.eq(talk.target 'test', 'bob', 'previous buffer')
-    key(0x1f & string.byte 'N')
+    key('C-n')
     T.ok(HUB.state.ui.view ~= 'buffer', 'C-n leaves the buffer view')
     control.set_view 'buffer'
 
@@ -131,14 +130,14 @@ T.case('keys reach input modes, views and commands', function()
     -- hides them
     c:recv ':carol!c@h JOIN #chan'
     local chan = T.require 'hub.features.chat'.buffer('test', talk.target 'test')
-    key(-string.byte 'h')
+    key('M-h')
     T.eq(control.view_state 'buffer'.showing[chan], true, 'showing')
     HUB.current.routes['ui.draw']()
-    key(-string.byte 'h')
+    key('M-h')
     T.eq(control.view_state 'buffer'.showing[chan], nil, 'hidden again')
 
     -- F1 picks the first view of the rotation
-    key(-ncurses.KEY_F1)
+    key('f1')
     T.eq(HUB.state.ui.view, control.rotation()[1], 'F1')
     HUB.current.routes['ui.draw']()
     T.eq(T.log_lines 'error', {}, 'no errors')
@@ -150,35 +149,34 @@ T.case('Meta-C-k closes the shown buffer, except while typing', function()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     local editor = T.require 'hub.ui.editor'
-    local ctrl_k <const> = 0x1f & string.byte 'K'
     c:recv ':me!u@h JOIN #a'
     c:recv ':me!u@h JOIN #b'
     control.set_view 'buffer'
     talk.set_target('test', '#a')
     c:take()
 
-    key(ctrl_k)
+    key('C-k')
     T.eq(talk.target 'test', '#a', 'C-k alone keeps the buffer')
     T.eq(c:take(), {}, 'C-k alone sends nothing')
 
-    key(-ctrl_k)
+    key('M-C-k')
     T.eq(c:take(), {'PART #a'}, 'parts the channel')
     T.eq(chat.buffer('test', '#a'), nil, 'the buffer is gone')
     T.eq(talk.target 'test', '#b', 'moves on')
 
     -- in an input mode the line stays with its buffer
-    key(string.byte 't')
+    key('t')
     type_text 'hello'
-    key(-ctrl_k)
+    key('M-C-k')
     T.eq(editor.content(control.editor()), 'hello', 'keeps the line')
     T.eq(talk.target 'test', '#b', 'keeps the buffer')
     T.eq(c:take(), {}, 'nothing sent')
-    key(0x1f & string.byte 'G')
+    key('C-g')
 
-    key(-ctrl_k)
+    key('M-C-k')
     T.eq(talk.target 'test', nil, 'none left')
     c:take()
-    key(-ctrl_k)
+    key('M-C-k')
     T.eq(c:take(), {}, 'with no buffer it does nothing')
 end)
 
@@ -209,10 +207,10 @@ T.case('C-s leaves a prompt in place', function()
     local input = HUB.state.ui.input
     T.eq(input.mode, 'password', 'prompting')
     type_text 'hunter'
-    key(0x1f & string.byte 'S')
+    key('C-s')
     T.eq(input.mode, 'password', 'still prompting')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'hunter', 'answer kept')
-    key(0x1f & string.byte 'G')
+    key('C-g')
     T.eq(input.mode, nil, 'C-g aborts it')
     T.eq(input.prompts, {}, 'queue empty')
 end)
@@ -244,50 +242,50 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
         return sent
     end
 
-    key(string.byte 't')
+    key('t')
     T.eq(tick(), {}, 'not on entering the mode')
-    key(0x1b)
+    key('esc')
     T.eq(c:take(), {}, 'nor on leaving it before typing')
-    key(string.byte 't')
+    key('t')
     type_text 'x'
-    key(0x7f)
+    key('backspace')
     T.eq(c:take(), {'@+typing=active TAGMSG #chan', '@+typing=done TAGMSG #chan'}, 'a character typed and erased')
-    key(0x1b)
+    key('esc')
     T.eq(c:take(), {}, 'and done only once')
 
-    key(string.byte 't')
+    key('t')
     type_text 'hi'
     T.eq(c:take(), {'@+typing=active TAGMSG #chan'}, 'talk mode')
     advance(10)
     T.eq(tick(), {'@+typing=paused TAGMSG #chan'}, 'paused, on the tick')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan hi'}, 'the message ends it')
 
-    key(string.byte 't')
-    key(-ncurses.KEY_UP)
+    key('t')
+    key('up')
     T.eq(tick(), {}, 'not for a line recalled from history')
     type_text '!'
     T.eq(c:take(), {'@+typing=active TAGMSG #chan'}, 'but once it is changed')
-    key(0x1f & string.byte '_')
+    key('C-_')
     T.eq(c:take(), {'@+typing=done TAGMSG #chan'}, 'done when undone back to the line recalled')
     type_text '?'
-    key(-ncurses.KEY_DOWN)
+    key('down')
     T.eq(c:take(), {'@+typing=active TAGMSG #chan', '@+typing=done TAGMSG #chan'},
         'and when browsing on to the empty line being typed')
-    key(0x1b)
+    key('esc')
 
-    key(string.byte 'a')
+    key('a')
     type_text 'waves'
-    key(0x1b)
+    key('esc')
     T.eq(c:take(), {'@+typing=active TAGMSG #chan', '@+typing=done TAGMSG #chan'}, 'action mode, ended by Esc')
 
-    key(-string.byte 't')
+    key('M-t')
     T.eq(HUB.state.ui.input.mode, 'quiet', 'Meta-T')
     type_text 'shh'
-    key(13)
-    key(string.byte 'T')
+    key('enter')
+    key('T')
     type_text 'note'
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan shh', 'NOTICE #chan note'}, 'neither quiet talk nor notice mode')
 end)
 
@@ -309,14 +307,14 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
     talk.set_target('test', '#chan')
     control.set_view 'buffer'
 
-    key(string.byte '@')
+    key('@')
     T.eq(talk.statusmsg 'test', '@', 'on')
     T.ok(status_bar():find(' @#chan ', 1, true), 'before the name')
-    key(string.byte 't')
+    key('t')
     type_text 'ops only'
     T.ok(status_bar():find(' talk @ ', 1, true), 'in the input mode')
     T.eq(c:take(), {}, 'no typing notice')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG @#chan :ops only'}, 'sent behind the prefix')
     local buffer = chat.buffer('test', '#chan')
     ---@cast buffer -nil joined above
@@ -327,48 +325,48 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
     T.ok(not status_bar():find('@#chan', 1, true), 'and the name is plain again')
 
     -- lines waiting keep the settings until the last goes
-    key(string.byte '@')
-    key(string.byte 't')
+    key('@')
+    key('t')
     HUB.current.routes['ui.entry']('on_paste', 'one\ntwo')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG @#chan one'}, 'the first line behind the prefix')
     T.eq(talk.statusmsg 'test', '@', 'kept while a line waits')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG @#chan two'}, 'and the last')
     T.eq(talk.statusmsg 'test', nil, 'then cleared')
 
     -- Enter ending the mode clears them, whether or not a line went
-    key(string.byte '@')
-    key(string.byte 't')
-    for _ = 1, 3 do key(-13) end
-    key(13)
+    key('@')
+    key('t')
+    for _ = 1, 3 do key('M-enter') end
+    key('enter')
     T.eq({c:take(), HUB.state.ui.input.mode, talk.statusmsg 'test'}, {{}, nil, nil},
         'nothing sent, the mode over and the prefix gone')
 
-    key(string.byte '@')
-    key(string.byte '+')
+    key('@')
+    key('+')
     T.eq(talk.statusmsg 'test', '@', 'a prefix the server lacks is refused')
     T.eq(#T.log_lines 'error', 1, 'with an error')
 
     talk.set_target('test', 'bob')
     T.eq(talk.statusmsg 'test', nil, 'each buffer has its own')
-    key(string.byte '@')
+    key('@')
     T.eq(talk.statusmsg 'test', nil, 'a query takes none')
     talk.set_target('test', '#chan')
     T.eq(talk.statusmsg 'test', '@', 'back in the channel, still on')
 
-    key(string.byte '@')
+    key('@')
     T.eq(talk.statusmsg 'test', nil, 'toggled off')
-    key(string.byte '@')
-    key(string.byte 't')
-    key(0x1f & string.byte 'G')
+    key('@')
+    key('t')
+    key('C-g')
     T.eq(talk.statusmsg 'test', '@', 'C-g leaves the input mode but keeps it')
-    key(string.byte 't')
-    key(0x1b)
+    key('t')
+    key('esc')
     T.eq({HUB.state.ui.input.mode, talk.statusmsg 'test'}, {nil, nil}, 'Esc leaves the mode and clears it')
     T.ok(not status_bar():find('@#chan', 1, true), 'and the name is plain')
 
-    key(string.byte '@')
+    key('@')
     chat.close('test', '#chan')
     chat.open('test', '#chan')
     talk.set_target('test', '#chan')
@@ -396,11 +394,11 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
 
     talk.set_reply('test', question)
     T.ok(status_bar():find('#chan ↩ alice', 1, true), 'shown after the name: ' .. status_bar())
-    key(string.byte 'a')
+    key('a')
     T.ok(status_bar():find(' action ↩ alice ', 1, true), 'and in the input mode')
     type_text 'answers'
     c:take() -- a reply's typing goes to the channel
-    key(13)
+    key('enter')
     T.eq(c:take(), {'@+reply=m1 PRIVMSG #chan :\x01ACTION answers\x01'}, 'an action answering it')
     T.eq(talk.settings 'test', {}, 'for that line only')
 
@@ -411,22 +409,22 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
     T.eq(talk.settings 'test', {prefix = '@'}, 'and the prefix the whisper')
     talk.set_whisper('test', 'alice')
     talk.set_reply('test', question)
-    key(string.byte 't')
+    key('t')
     T.ok(status_bar():find(' talk → alice ↩ alice ', 1, true), 'both in the input mode')
     type_text 'psst'
-    key(13)
+    key('enter')
     T.eq(c:take(), {'@+channel-context=#chan;+reply=m1 PRIVMSG alice psst'}, 'a whispered reply')
 
     -- a tag the server refuses keeps the line, and the settings
     c:recv ':srv 005 me CLIENTTAGDENY=* :are supported'
     talk.set_whisper('test', 'alice')
-    key(string.byte 't')
+    key('t')
     type_text 'refused'
-    key(13)
+    key('enter')
     T.eq(c:take(), {}, 'not sent')
     T.eq(HUB.state.ui.input.mode, 'talk', 'still typing')
     T.ok(T.log_lines('error')[1]:find('CLIENTTAGDENY', 1, true), 'saying why')
-    key(0x1b)
+    key('esc')
     T.eq(talk.settings 'test', {}, 'Esc clears them')
 end)
 
@@ -437,7 +435,7 @@ T.case('pastes keep their lines where the text takes them; an oversized one is r
     local ed = control.editor()
 
     -- a filter takes one line
-    key(ctrl 'S')
+    key('C-s')
     HUB.current.routes['ui.entry']('on_paste', 'say hi\nsecond line')
     T.eq(editor.content(ed), 'say hi', 'pasted up to the newline')
     T.eq(T.log_lines 'error', {'paste cut at its first line break'}, 'and says so')
@@ -447,13 +445,13 @@ T.case('pastes keep their lines where the text takes them; an oversized one is r
     HUB.current.routes['ui.entry']('on_paste', nil, 70000)
     T.eq(T.log_lines('error')[2], 'paste: a paste of 70000 bytes was discarded (limit 64 KiB)', 'reported')
     T.eq(editor.content(ed), 'say hi more', 'editor unchanged')
-    key(0x1b)
+    key('esc')
     editor.reset(ed)
 
     -- a command line takes several
-    key(string.byte '/')
+    key('/')
     type_text 'x'
-    key(-ncurses.KEY_LEFT)
+    key('left')
     HUB.current.routes['ui.entry']('on_paste', '\none\r\n \t\r\n\r\rtwo\rth\0ree\n')
     T.eq(editor.content(ed), 'one\ntwo\nthreex', 'line breaks kept, blank lines, NULs and the last break dropped')
     T.eq(ed.before_cursor, 'one', 'the cursor at the end of the first line')
@@ -464,32 +462,32 @@ T.case('pastes keep their lines where the text takes them; an oversized one is r
     HUB.current.routes['ui.entry']('on_paste', '\r\n \n')
     T.eq(editor.content(ed), '', 'a paste of nothing but breaks puts nothing in')
     type_text '  '
-    key(-13)
+    key('M-enter')
     type_text 'nick other'
-    key(13)
+    key('enter')
     T.eq(HUB.state.ui.input.mode, 'command', 'a blank line skipped, the mode kept')
     T.eq(editor.content(ed), 'nick other', 'the next line up')
-    key(-ncurses.KEY_UP)
+    key('up')
     T.eq(editor.content(ed), 'nick other', 'nothing went into history')
-    key(0x1b)
+    key('esc')
 
     -- a filter takes no line breaks, from Meta-Enter or a yank
-    key(ctrl 'S')
-    key(-13)
+    key('C-s')
+    key('M-enter')
     T.eq(editor.content(ed), '', 'Meta-Enter does nothing in a filter')
-    key(0x1b)
-    key(string.byte '/')
+    key('esc')
+    key('/')
     HUB.current.routes['ui.entry']('on_paste', 'a\nb')
-    key(ctrl 'A')
-    key(ctrl 'E')
-    key(ctrl 'K')
-    key(0x1b)
+    key('C-a')
+    key('C-e')
+    key('C-k')
+    key('esc')
     editor.reset(ed)
-    key(ctrl 'S')
-    key(ctrl 'Y')
+    key('C-s')
+    key('C-y')
     T.eq(editor.content(ed), ' b', 'a yank into a filter breaks no line')
-    key(0x1b)
-    key(string.byte '/')
+    key('esc')
+    key('/')
 
     editor.reset(ed)
     HUB.current.routes['ui.entry']('on_paste', 'a\xffb\xe2\x82')
@@ -510,15 +508,15 @@ T.case('several lines go one per Enter', function()
     local editor = T.require 'hub.ui.editor'
     local ed = control.editor()
     c:recv ':me!u@h JOIN #chan'
-    key(string.byte '/')
+    key('/')
     type_text 'talk #chan'
-    key(13)
+    key('enter')
     c:take()
 
-    key(string.byte 't')
+    key('t')
     HUB.current.routes['ui.entry']('on_paste', 'first\nsecond\nthird')
     T.ok(status_bar():find('talk +2', 1, true), 'the lines waiting counted')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan first'}, 'Enter sends the first line')
     T.eq(HUB.state.ui.input.mode, 'talk', 'and stays in talk mode')
     T.eq({ed.lines_before, ed.before_cursor, ed.lines_after}, {'', 'second', '\nthird'},
@@ -526,7 +524,7 @@ T.case('several lines go one per Enter', function()
 
     -- Meta-Enter breaks a line
     type_text ' half'
-    key(-13)
+    key('M-enter')
     type_text 'way'
     T.eq(editor.content(ed), 'second half\nway\nthird', 'a line broken')
 
@@ -539,71 +537,71 @@ T.case('several lines go one per Enter', function()
     T.ok(row and row:find('second half␤way␤third', 1, true), 'each line break a ␤: ' .. tostring(row))
 
     -- C-a and C-e: the cursor's line, then the next one over
-    key(ctrl 'A')
+    key('C-a')
     T.eq({ed.before_cursor, ed.at_cursor}, {'', 'way'}, 'C-a to the start of the line')
-    key(ctrl 'A')
+    key('C-a')
     T.eq({ed.before_cursor, ed.at_cursor}, {'', 'second half'}, 'and again to the line before')
-    key(ctrl 'E')
+    key('C-e')
     T.eq({ed.before_cursor, ed.at_cursor}, {'second half', ''}, 'C-e to the end of the line')
-    key(ctrl 'E')
+    key('C-e')
     T.eq({ed.before_cursor, ed.at_cursor}, {'way', ''}, 'and again to the line after')
-    key(ctrl 'E')
-    key(ctrl 'E')
+    key('C-e')
+    key('C-e')
     T.eq({ed.before_cursor, ed.at_cursor}, {'third', ''}, 'no further than the end')
 
     -- C-u and C-k kill what C-a and C-e move over
-    key(ctrl 'U')
+    key('C-u')
     T.eq(editor.content(ed), 'second half\nway\n', 'C-u to the start of the line')
-    key(ctrl 'U')
+    key('C-u')
     T.eq(editor.content(ed), 'second half\n', 'and again the line before')
-    key(ctrl 'Y')
+    key('C-y')
     T.eq(editor.content(ed), 'second half\nway\nthird', 'yanked back as one')
-    key(ctrl 'A')
-    key(ctrl 'A')
-    key(ctrl 'K')
+    key('C-a')
+    key('C-a')
+    key('C-k')
     T.eq(editor.content(ed), 'second half\n\nthird', 'C-k to the end of the line')
-    key(ctrl 'K')
+    key('C-k')
     T.eq(editor.content(ed), 'second half\n', 'and again the line after')
-    key(ctrl 'Y')
+    key('C-y')
     T.eq(editor.content(ed), 'second half\nway\nthird', 'yanked back as one')
 
-    key(13)
-    key(13)
+    key('enter')
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan :second half', 'PRIVMSG #chan way'}, 'each line by its own Enter')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan third'}, 'the last')
     T.eq(HUB.state.ui.input.mode, nil, 'which ends talk mode')
 
     -- each line went into history on its own
-    key(string.byte 't')
-    key(-ncurses.KEY_UP)
+    key('t')
+    key('up')
     T.eq(editor.content(ed), 'third', 'history holds lines')
-    key(0x1b)
+    key('esc')
     editor.reset(ed)
 
     -- empty lines never go out: a trailing one ends the mode with the line
     -- before it, and ones between are skipped with the line before them
-    key(string.byte 't')
+    key('t')
     type_text 'last'
-    key(-13)
+    key('M-enter')
     T.ok(not status_bar():find('+', 1, true), 'an empty line is not counted')
-    key(13)
+    key('enter')
     T.eq({c:take(), HUB.state.ui.input.mode}, {{'PRIVMSG #chan last'}, nil}, 'sent, and talk mode over')
-    key(string.byte 't')
+    key('t')
     type_text 'a'
-    key(-13)
-    key(-13)
+    key('M-enter')
+    key('M-enter')
     type_text 'b'
     T.ok(status_bar():find('talk +1', 1, true), 'one line waits')
-    key(13)
+    key('enter')
     T.eq({c:take(), editor.content(ed)}, {{'PRIVMSG #chan a'}, 'b'}, 'the empty line went with the one before')
-    key(ctrl 'A')
-    key(-13)
-    key(ctrl 'A')
-    key(13)
+    key('C-a')
+    key('M-enter')
+    key('C-a')
+    key('enter')
     T.eq({c:take(), editor.content(ed), HUB.state.ui.input.mode}, {{}, 'b', 'talk'},
         'Enter on an empty line drops it, sending nothing')
-    key(13)
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan b'}, 'then the next')
 end)
 
@@ -741,7 +739,7 @@ T.case('Enter leaves a line too long to reach others whole, unsent', function()
         local ed = control.editor()
         editor.reset(ed)
         editor.insert(ed, text)
-        key(13)
+        key('enter')
         return ed
     end
     local long = string.rep('x', 26)
@@ -758,8 +756,8 @@ T.case('Enter leaves a line too long to reach others whole, unsent', function()
     T.eq(errors[#errors], 'not sent: the line is too long by 1 byte', 'says why')
 
     enter('talk', long)
-    key(0x7f)
-    key(13)
+    key('backspace')
+    key('enter')
     T.eq(c:take(), {'PRIVMSG #chan ' .. string.rep('x', 25)}, 'shortened, it goes')
     T.eq(HUB.state.ui.input.mode, nil, 'and the mode ends')
 
@@ -789,7 +787,7 @@ T.case('the formatting palette puts codes in at the cursor', function()
     talk.set_target('test', '#chan')
     control.set_view 'buffer'
 
-    key(-string.byte 'p')
+    key('M-p')
     T.eq(control.detail() and control.detail().kind, 'format', 'Meta-P opens it')
     local function click(label)
         local y = 0
@@ -822,8 +820,8 @@ T.case('the formatting palette puts codes in at the cursor', function()
     click 'text: red'
     click ' yellow '
     T.eq(line(), '\x02\x03045 apples\x0308,03', 'and keeps its background')
-    key(0x1f) -- C-_
-    key(0x1f)
+    key('C-_') -- C-_
+    key('C-_')
     T.eq(line(), '\x02\x03045 apples\x0304,02', 'each pick undoes alone')
     type_text ' x'
     click ' white '
@@ -831,14 +829,14 @@ T.case('the formatting palette puts codes in at the cursor', function()
     click ' black '
     T.eq(line():sub(-14), '\x0304,02 x\x0300,01', 'text then background: one code')
     click 'text: white'
-    key(-ncurses.KEY_HOME)
-    key(-ncurses.KEY_RIGHT)
+    key('home')
+    key('right')
     type_text ',x'
-    key(-ncurses.KEY_LEFT)
-    key(-ncurses.KEY_LEFT)
+    key('left')
+    key('left')
     click ' green '
     T.eq(line():sub(1, 9), '\x02\x0303,99,x', 'before a comma, the background goes in too')
-    key(0x1f) -- C-_: one click is one undo
+    key('C-_') -- C-_: one click is one undo
     T.eq(line():sub(1, 4), '\x02,x\x03', 'undone at once')
 
     -- the input line draws it formatted
@@ -849,7 +847,7 @@ T.case('the formatting palette puts codes in at the cursor', function()
     end
     T.ok(fake_ncurses.row(textbox, 0):find('␂,x␃045 apples', 1, true), 'shown with its glyphs')
 
-    key(-string.byte 'p')
+    key('M-p')
     T.eq(control.detail(), nil, 'Meta-P closes it')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
@@ -1189,15 +1187,15 @@ T.case("Tab cycles a command's candidates in its own order", function()
     for _, name in ipairs {'B', 'a'} do
         assert(io.open(dir .. '/' .. name, 'w')):close()
     end
-    key(string.byte '/')
+    key('/')
     type_text('key_show ' .. dir .. '/')
-    key(9)
+    key('tab')
     T.eq(editor.content(control.editor()), 'key_show ' .. dir .. '/B', 'the first')
-    key(9)
+    key('tab')
     T.eq(editor.content(control.editor()), 'key_show ' .. dir .. '/a', 'then the next')
-    key(-ncurses.KEY_BTAB)
+    key('S-tab')
     T.eq(editor.content(control.editor()), 'key_show ' .. dir .. '/B', 'and back')
-    key(0x1b)
+    key('esc')
     require 'pl.dir'.rmtree(dir)
 end)
 

@@ -9,7 +9,6 @@ local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local matching  <const> = require 'hub.lib.matching'
-local meta      <const> = require 'hub.ui.keys'.meta
 local scrub     <const> = require 'hub.lib.scrub'
 
 -- Groups in the order shown, with their headings; any other group (a
@@ -133,7 +132,7 @@ end
 return {
     id = 'help',
     keypress = function(ctx, key)
-        if key == meta 'a' then
+        if key == 'M-a' then
             ctx.vs.all = not ctx.vs.all
             return true
         end

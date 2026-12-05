@@ -2,6 +2,7 @@
 
 #include "applib.hpp"
 #include "bracketed_paste.hpp"
+#include "keys.hpp"
 #include "myncurses.h"
 #include "paste.hpp"
 #include "safecall.hpp"
@@ -20,6 +21,8 @@ extern "C" {
 #include <cstdio>
 #include <cwchar>
 #include <exception>
+#include <string>
+#include <utility>
 #include <unistd.h>
 
 namespace {
@@ -63,17 +66,68 @@ auto do_wheel(lua_State* const L, int const y, int const x, int const delta) -> 
     lua_callback(L, "on_wheel", 3);
 }
 
-/// A key: on_keyboard(key). Without a working callback, ^C raises SIGINT so
-/// the program can still be interrupted.
-auto do_keyboard(lua_State* const L, long const key) -> void
+/// A key, by its name (keys.hpp): on_key(name). Without a working
+/// callback, ^C raises SIGINT so the program can still be interrupted.
+auto do_key(lua_State* const L, std::string const& name) -> void
 {
-    lua_pushinteger(L, key);
-    auto const success = lua_callback(L, "on_keyboard", 1);
-    // fallback ^C
-    if (not success and key == 3)
+    push_string(L, name);
+    auto const success = lua_callback(L, "on_key", 1);
+    if (not success and name == "C-c")
     {
         raise(SIGINT);
     }
+}
+
+/// The terminal gained or lost focus: on_focus(focused)
+auto do_focus(lua_State* const L, bool const focused) -> void
+{
+    lua_pushboolean(L, focused);
+    lua_callback(L, "on_focus", 1);
+}
+
+/// The name of an ncurses special key (keys.hpp)
+auto special_key_name(int const key) -> std::string
+{
+    switch (key)
+    {
+    case KEY_UP: return "up";
+    case KEY_DOWN: return "down";
+    case KEY_LEFT: return "left";
+    case KEY_RIGHT: return "right";
+    case KEY_HOME: return "home";
+    case KEY_END: return "end";
+    case KEY_PPAGE: return "pageup";
+    case KEY_NPAGE: return "pagedown";
+    case KEY_IC: return "insert";
+    case KEY_DC: return "delete";
+    case KEY_BACKSPACE: return "backspace";
+    case KEY_ENTER: return "enter";
+    case KEY_BTAB: return "S-tab";
+    case KEY_SR: return "S-up";
+    case KEY_SF: return "S-down";
+    case KEY_SLEFT: return "S-left";
+    case KEY_SRIGHT: return "S-right";
+    case KEY_SHOME: return "S-home";
+    case KEY_SEND: return "S-end";
+    case KEY_SPREVIOUS: return "S-pageup";
+    case KEY_SNEXT: return "S-pagedown";
+    case KEY_SIC: return "S-insert";
+    case KEY_SDC: return "S-delete";
+    default: break;
+    }
+    if (KEY_F(1) <= key && key <= KEY_F(63))
+    {
+        return "f" + std::to_string(key - KEY_F0);
+    }
+    if (auto const name = keyname(key))
+    {
+        if (auto extended = keys::of_extended(name))
+        {
+            return *std::move(extended);
+        }
+        return name;
+    }
+    return "key-" + std::to_string(key);
 }
 
 /// A complete bracketed paste: on_paste(text)
@@ -321,6 +375,14 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
         return not closed_ && generation == input_generation_;
     };
 
+    // Esc before a key is Meta on the key after it, however many bytes
+    // that takes to arrive
+    bool meta = false;
+    auto const key = [L, &meta](std::string const& name) {
+        auto const was_meta = std::exchange(meta, false);
+        do_key(L, was_meta ? keys::with_meta(name) : name);
+    };
+
     for (;;)
     {
         auto const [ec] = co_await stdin_poll_.async_wait(stdin_poll_.wait_read, boost::asio::as_tuple(boost::asio::use_awaitable));
@@ -332,13 +394,13 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
         {
             throw boost::system::system_error{ec};
         }
-        for (int key; live() && (key = getch(), ERR != key);)
+        for (int code; live() && (code = getch(), ERR != code);)
         {
             if (paste.on)
             {
                 // Keypad mode is off, so anything above a byte (KEY_RESIZE)
                 // didn't come from the terminal
-                if (key <= 0xff && paste.buffer.add(static_cast<char>(key)))
+                if (code <= 0xff && paste.buffer.add(static_cast<char>(code)))
                 {
                     if (paste.buffer.discarding())
                     {
@@ -353,24 +415,32 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
                         do_paste(L, text);
                     }
                 }
+                continue;
             }
-            else if (key == '\x1b')
+
+            // An Esc after Esc is the key, with Meta
+            if (code == '\x1b' && not meta)
             {
-                key = getch();
-                if (BracketedPaste::start_paste == key || BracketedPaste::focus_gained == key ||
-                    BracketedPaste::focus_lost == key || KEY_MOUSE == key)
+                auto const next = getch();
+                if (ERR == next || BracketedPaste::start_paste == next || BracketedPaste::focus_gained == next ||
+                    BracketedPaste::focus_lost == next || KEY_MOUSE == next)
                 {
-                    // Not Alt-modified: a plain Esc, then the event as usual
-                    ungetch(key);
-                    do_keyboard(L, '\x1b');
+                    // Not Meta: a plain Esc, then any event as usual
+                    if (ERR != next)
+                    {
+                        ungetch(next);
+                    }
+                    key("esc");
                 }
                 else
                 {
-                    do_keyboard(L, ERR == key ? '\x1b' : -key);
+                    ungetch(next);
+                    meta = true;
                 }
             }
-            else if (KEY_MOUSE == key)
+            else if (KEY_MOUSE == code)
             {
+                meta = false;
                 MEVENT ev;
                 if (OK == getmouse(&ev))
                 {
@@ -388,44 +458,43 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
                     }
                 }
             }
-            else if (BracketedPaste::start_paste == key)
+            else if (BracketedPaste::start_paste == code)
             {
+                meta = false;
                 paste.start();
             }
-            else if (BracketedPaste::focus_gained == key)
+            else if (BracketedPaste::focus_gained == code || BracketedPaste::focus_lost == code)
             {
-                do_keyboard(L, -KEY_RESUME);
+                meta = false;
+                do_focus(L, BracketedPaste::focus_gained == code);
             }
-            else if (BracketedPaste::focus_lost == key)
-            {
-                do_keyboard(L, -KEY_EXIT);
-            }
-            else if (KEY_RESIZE == key)
+            else if (KEY_RESIZE == code)
             {
                 // Queued by ncurses when resize() finds a new size, which
                 // it has reported already
             }
-            else if (key > 0xff)
+            else if (code > 0xff)
             {
-                do_keyboard(L, -key);
+                key(special_key_name(code));
             }
-            else if (isascii(key))
+            else if (isascii(code))
             {
-                do_keyboard(L, key);
+                key(keys::of_code_point(static_cast<char32_t>(code)));
             }
             else
             {
-                char const c = key;
-                wchar_t code;
-                size_t const r = mbrtowc(&code, &c, 1, &mbstate);
+                char const c = code;
+                wchar_t wide;
+                size_t const r = mbrtowc(&wide, &c, 1, &mbstate);
                 if (r == (size_t)-1)
                 {
                     // After EILSEQ the state is unspecified
                     mbstate = {};
+                    meta = false;
                 }
                 else if (r < (size_t)-2)
                 {
-                    do_keyboard(L, code);
+                    key(keys::of_code_point(static_cast<char32_t>(wide)));
                 }
                 continue;
             }

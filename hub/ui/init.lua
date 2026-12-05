@@ -220,9 +220,10 @@ local function keyboard(key)
     dispatch.dirty()
     local mode = HUB.state.ui.input.mode
 
-    -- text goes to the input box
-    if mode and 0x20 <= key and (key < 0x7f or 0xa0 <= key) then
-        editor.add(control.editor(), key)
+    -- text goes to the input box: a key of one character (keys of more
+    -- are named, as in keymap)
+    if mode and utf8.len(key) == 1 then
+        editor.add(control.editor(), utf8.codepoint(key))
         return
     end
 
@@ -255,9 +256,15 @@ local function keyboard(key)
     if f then f() end
 end
 
-function entry.on_keyboard(key)
+function entry.on_key(key)
     keyboard(key)
     compose()
+end
+
+-- The terminal gained or lost focus
+function entry.on_focus(focused)
+    tty.set_focus(focused)
+    dispatch.dirty()
 end
 
 -- A paste over the native limit arrives as nil and its size. Where the

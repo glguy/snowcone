@@ -359,7 +359,7 @@ return function(api)
             win:waddstr(ctx.vs.data.name .. '\n')
         end,
         keypress = function(ctx, key)
-            if key == string.byte 'x' then ctx.vs.data.pressed = true return true end
+            if key == 'x' then ctx.vs.data.pressed = true return true end
         end,
     })
     api.detail('wider', {wide = true, render = function(_, win) win:waddstr(string.rep('x', 300)) end})
@@ -391,7 +391,7 @@ end
         draw()
         T.eq(HUB.test_drawn, 'first', 'drawn')
         T.eq(control.detail().net, 'somenet', 'with its network')
-        HUB.current.routes['ui.entry']('on_keyboard', string.byte 'x')
+        HUB.current.routes['ui.entry']('on_key', 'x')
         T.ok(control.detail().data.pressed, 'took a key')
 
         HUB.test_open('wider', nil, {})
@@ -429,7 +429,7 @@ end
 
         -- a key's failure is reported, and the kind stays
         HUB.test_open('broken_key', nil, {})
-        HUB.current.routes['ui.entry']('on_keyboard', string.byte 'x')
+        HUB.current.routes['ui.entry']('on_key', 'x')
         T.ok(plugin_log():find('plugin kinds detail broken_key: ', 1, true), plugin_log())
         T.eq(T.require 'hub.ui.details'.kinds.broken_key.origin, 'plugin kinds detail broken_key', 'not disabled')
 
@@ -487,7 +487,7 @@ end
         control.set_view 'badkey'
         draw()
         local record = HUB.current.views.badkey
-        HUB.current.routes['ui.entry']('on_keyboard', string.byte 'x')
+        HUB.current.routes['ui.entry']('on_key', 'x')
         local logged = T.log_lines 'error'
         T.ok(logged[#logged]:find('plugin badviews view badkey: ', 1, true), logged[#logged])
         T.eq(HUB.current.views.badkey, record, 'not disabled')

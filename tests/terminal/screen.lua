@@ -7,7 +7,7 @@
 --   z   suspend, as hub's ^Z does
 --   t   set the window title, with a control character to drop
 --   p   show the top of a pad of more color pairs than a screen's worth
---   ^D  shut down
+--   C-d shut down
 --
 -- Events on descriptor 3: ready, drawn <width> <height>, stopped, started,
 -- titled, padded
@@ -42,11 +42,11 @@ end
 local timer = snowcone.newtimer()
 
 snowcone.setmodule(function(event, ...)
-    if event == 'on_keyboard' then
+    if event == 'on_key' then
         local key = ...
-        if key == 4 then
+        if key == 'C-d' then
             snowcone.shutdown()
-        elseif key == string.byte 's' then
+        elseif key == 's' then
             snowcone.stop_input()
             snowcone.set_title 'while stopped'
             emit 'stopped'
@@ -55,9 +55,9 @@ snowcone.setmodule(function(event, ...)
                 draw()
                 emit 'started'
             end)
-        elseif key == string.byte 'z' then
+        elseif key == 'z' then
             snowcone.raise(snowcone.SIGTSTP)
-        elseif key == string.byte 'p' then
+        elseif key == 'p' then
             -- a pad of 30 rows by 200 columns, each cell its own pair: more
             -- than one frame of a 24-row screen is given (200 a row), shown
             -- from its top, which was drawn first
@@ -73,7 +73,7 @@ snowcone.setmodule(function(event, ...)
             ncurses.refresh()
             pad:prefresh(0, 0, 0, 0, tty_height - 1, tty_width - 1)
             emit 'padded'
-        elseif key == string.byte 't' then
+        elseif key == 't' then
             snowcone.set_title 'screen\a test'
             emit 'titled'
         end

@@ -12,7 +12,6 @@ local command_color <const> = require 'hub.ui.command_color'
 local control       <const> = require 'hub.ui.control'
 local draw          <const> = require 'hub.ui.draw'
 local matching      <const> = require 'hub.lib.matching'
-local meta          <const> = require 'hub.ui.keys'.meta
 local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local scrub         <const> = require 'hub.lib.scrub'
 local snote         <const> = require 'hub.net.snote'
@@ -114,8 +113,8 @@ local function console_of(ctx)
 end
 
 local keys = {
-    [meta 'h'] = function(ctx) ctx.vs.hide_snow = not ctx.vs.hide_snow end,
-    [meta 'g'] = function(ctx)
+    ['M-h'] = function(ctx) ctx.vs.hide_snow = not ctx.vs.hide_snow end,
+    ['M-g'] = function(ctx)
         ctx.vs.all = not ctx.vs.all
         ctx.vs.scroll = 0
     end,

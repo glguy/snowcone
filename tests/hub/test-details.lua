@@ -316,27 +316,27 @@ T.case('[ and ] step the inspected message through those the buffer shows', func
         return detail and detail.data[2] or detail and detail.data.command
     end
 
-    key(string.byte ']')
+    key(']')
     T.eq(control.detail(), nil, '] with none inspected does nothing')
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'three', '[ starts at the newest')
     control.detail().level = 'raw'
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'two', 'then older')
     T.eq(control.detail().level, 'raw', 'at the level picked')
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'one', 'past the hidden join')
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'JOIN', 'to our own join, the oldest')
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'JOIN', 'where it stops')
-    key(string.byte ']')
-    key(string.byte ']')
-    key(string.byte ']')
+    key(']')
+    key(']')
+    key(']')
     T.eq(inspected(), 'three', '] goes back')
 
     control.set_filter('buffer', '[nr]e') -- one and three, as a regex or a Lua pattern
-    key(string.byte '[')
+    key('[')
     T.eq(inspected(), 'one', 'a filter steps through its matches')
     HUB.current.routes['ui.draw']()
     T.eq(control.filter 'buffer', '[nr]e', 'and stays')
@@ -362,31 +362,31 @@ T.case('r answers the inspected message, w whispers to its sender', function()
     c:recv '@msgid=m2 :alice!a@h PRIVMSG @#chan :to ops'
     c:recv '@msgid=m3;+channel-context=#chan :alice!a@h PRIVMSG me :to me'
     local function send(text)
-        key(string.byte 't')
+        key('t')
         type_text(text)
         c:take()
-        key(13)
+        key('enter')
         return c:take()
     end
 
-    key(string.byte 'r')
+    key('r')
     T.eq(talk.settings 'test', {}, 'r with nothing inspected does nothing')
 
-    key(string.byte '[')
-    key(string.byte 'r')
+    key('[')
+    key('r')
     T.eq(send 'back', {'@+channel-context=#chan;+reply=m3 PRIVMSG alice back'}, 'a whisper is answered privately')
-    key(string.byte '[')
-    key(string.byte 'r')
+    key('[')
+    key('r')
     T.eq(send 'ops', {'@+reply=m2 PRIVMSG @#chan ops'}, 'a line to ops, to ops')
-    key(string.byte '[')
-    key(string.byte 'w')
-    key(string.byte 'r')
+    key('[')
+    key('w')
+    key('r')
     T.eq(send 'aside', {'@+channel-context=#chan;+reply=m1 PRIVMSG alice aside'}, 'a whispered reply')
-    key(string.byte 'r')
-    key(string.byte 'r')
+    key('r')
+    key('r')
     T.eq(talk.settings 'test', {}, 'r again answers none')
-    key(string.byte 'w')
-    key(string.byte 'w')
+    key('w')
+    key('w')
     T.eq(talk.settings 'test', {}, 'w again whispers to none')
 
     T.eq(T.log_lines 'error', {}, 'drawn')
@@ -396,9 +396,9 @@ T.case('without the capability r and w do nothing', function()
     local c = boot_tags ''
     local talk = T.require 'hub.ui.talk'
     c:recv ':alice!a@h PRIVMSG #chan :no msgid'
-    key(string.byte '[')
-    key(string.byte 'r')
-    key(string.byte 'w')
+    key('[')
+    key('r')
+    key('w')
     T.eq(talk.settings 'test', {}, 'nothing chosen')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
@@ -673,10 +673,10 @@ T.case('the detail pane sits above the view, scrolls, and closes', function()
     T.eq(detail.page, 17, 'a page of the pane')
 
     -- the paging keys scroll the pane, not the view
-    key(-ncurses.KEY_NPAGE)
+    key('pagedown')
     T.eq(detail.scroll, 17, 'paged down')
     T.eq(control.view_state 'status'.scroll, 0, 'the view stays')
-    key(-ncurses.KEY_UP)
+    key('up')
     T.eq(detail.scroll, 16, 'a line up')
 
     -- the wheel scrolls what it is over
@@ -689,9 +689,9 @@ T.case('the detail pane sits above the view, scrolls, and closes', function()
     T.eq(detail.scroll, 16, 'the view takes the wheel below the pane')
 
     -- Home and End go all the way, in the pane
-    key(-ncurses.KEY_END)
+    key('end')
     T.eq(detail.scroll, detail.max_scroll, 'End to the bottom')
-    key(-ncurses.KEY_HOME)
+    key('home')
     T.eq(detail.scroll, 0, 'Home to the top')
     T.eq(control.view_state 'status'.scroll, 0, 'the view stays')
 
@@ -702,10 +702,10 @@ T.case('the detail pane sits above the view, scrolls, and closes', function()
     -- Esc closes the pane before it resets the view
     control.open_detail('message', 'test', msg)
     control.view_state 'status'.filter = 'kept'
-    key(0x1b)
+    key('esc')
     T.eq(control.detail(), nil, 'closed by Esc')
     T.eq(control.view_state 'status'.filter, 'kept', 'the view is untouched')
-    key(0x1b)
+    key('esc')
     T.eq(control.view_state 'status'.filter, nil, 'the next Esc resets the view')
 
     -- an unknown kind, as after a reload that removed it, is dropped
@@ -1442,9 +1442,9 @@ T.case("a broadcast mask's buffer opens no pane and takes lines", function()
     control.set_view 'buffer'
     click_status '$$*.example'
     T.eq(control.detail(), nil, 'no pane from its name')
-    key(string.byte 'i')
+    key('i')
     T.eq(control.detail(), nil, 'nor from i')
-    key(string.byte 't')
+    key('t')
     T.eq(HUB.state.ui.input.mode, 'talk', 'it takes lines')
     T.eq(T.log_lines 'error', {}, 'nothing refused')
 end)
@@ -2207,7 +2207,7 @@ T.case('the filter searches a /quote reply live, and leaves the view alone', fun
     T.ok(detail_text():find 'carol', 'every reply')
 
     -- Ctrl-S filters the pane as the pattern is typed
-    key(0x1f & string.byte 'S')
+    key('C-s')
     T.eq(HUB.state.ui.input.filter_target, 'detail', 'the pane takes the filter')
     type_text 'admin'
     local text = detail_text()
@@ -2216,15 +2216,15 @@ T.case('the filter searches a /quote reply live, and leaves the view alone', fun
     T.ok(text:find 'filter "admin"', 'on the rule')
 
     -- Enter keeps it on the pane; the view's own is untouched
-    key(13)
+    key('enter')
     T.eq(control.detail().filter, 'admin', 'saved on the detail')
     T.eq(control.view_state 'status'.filter, 'kept', 'not the view')
     T.ok(not detail_text():find 'bob', 'still filtered')
 
     -- Esc while filtering clears the pane's filter and keeps it open
-    key(0x1f & string.byte 'S')
+    key('C-s')
     type_text 'bob'
-    key(0x1b)
+    key('esc')
     T.eq({control.detail().filter, HUB.state.ui.input.mode}, {nil, nil}, 'cleared')
     T.ok(detail_text():find 'bob', 'everything again')
     T.eq(control.view_state 'status'.filter, 'kept', 'the view keeps its own')
@@ -2235,10 +2235,10 @@ T.case('the filter searches a /quote reply live, and leaves the view alone', fun
 
     -- a kind that doesn't filter leaves the filter to the view
     control.open_detail('message', 'test', snowcone.parse_irc ':a!b@c PRIVMSG #x :hi')
-    key(0x1f & string.byte 'S')
+    key('C-s')
     T.eq(HUB.state.ui.input.filter_target, 'status', 'the view')
     type_text 'x'
-    key(13)
+    key('enter')
     T.eq(control.view_state 'status'.filter, 'x', 'saved on the view')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
@@ -2266,7 +2266,7 @@ T.case('Left and Right scroll a wide detail, and never the view under it', funct
 
     -- a kind that wraps has nothing to the side
     control.open_detail('message', 'test', snowcone.parse_irc ':a!b@c PRIVMSG #x :hi')
-    key(-ncurses.KEY_RIGHT)
+    key('right')
     T.eq({control.detail().hscroll, control.view_state 'console'.hscroll}, {0, 0}, 'neither moves')
 
     -- a reply's rows don't wrap, and scroll
@@ -2274,16 +2274,16 @@ T.case('Left and Right scroll a wide detail, and never the view under it', funct
     c:take()
     c:recv('@label=sc1 :srv 371 me :' .. string.rep('x', 300) .. 'END')
     T.eq(control.detail().kind, 'reply', 'the reply')
-    key(-ncurses.KEY_RIGHT)
+    key('right')
     T.eq(control.detail().hscroll, unit, 'the pane moves')
     T.eq(control.view_state 'console'.hscroll, 0, 'the view does not')
     T.ok(detail_text():find('cols +' .. unit, 1, true), 'the rule says how far')
-    key(-ncurses.KEY_LEFT)
+    key('left')
     T.eq(control.detail().hscroll, 0, 'and back')
 
     -- closed, the keys are the view's again
     control.close_detail()
-    key(-ncurses.KEY_RIGHT)
+    key('right')
     T.eq(control.view_state 'console'.hscroll, unit, 'the view moves')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)

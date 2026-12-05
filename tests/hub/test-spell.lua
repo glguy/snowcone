@@ -28,15 +28,11 @@ local function boot(personal)
 end
 
 local function key(k)
-    HUB.current.routes['ui.entry']('on_keyboard', k)
+    HUB.current.routes['ui.entry']('on_key', k)
 end
 
 local function type_text(text)
-    for _, c in utf8.codes(text) do key(c) end
-end
-
-local function meta(c)
-    return -string.byte(c)
+    for _, c in utf8.codes(text) do key(utf8.char(c)) end
 end
 
 local function content()
@@ -120,27 +116,27 @@ T.case('talking underlines misspellings; commands do not', function()
     c:recv ':me!u@h JOIN #chan'
     T.require 'hub.ui.control'.set_view 'buffer'
     c:recv ':srv 353 me = #chan :@me alise foo_qux'
-    key(string.byte 't')
+    key('t')
     type_text "teh quick brwon alise's fxo foo_qux "
     local win = input_line()
     T.ok(win and fake_ncurses.row(win, 0):find('teh quick', 1, true), 'line drawn')
     T.eq(fake_ncurses.underlines(win, 0), {'teh', 'brwon', 'fxo'}, 'misspellings, not the members')
     type_text 'jmups'
     T.eq(fake_ncurses.underlines(input_line(), 0), {'teh', 'brwon', 'fxo'}, 'not the word being typed')
-    key(0x1b)
+    key('esc')
 
     -- formatting underline goes on after a misspelling, and stops with ^_
-    key(string.byte 't')
+    key('t')
     -- typed, ^_ would be undo
     local control = T.require 'hub.ui.control'
     T.require 'hub.ui.editor'.insert(control.editor(), 'the \x1fbrwon fox\x1f teh')
     T.eq(fake_ncurses.underlines(input_line(), 0), {'␟brwon fox', 'teh'}, 'formatting and misspellings')
-    key(0x1b)
+    key('esc')
 
-    key(string.byte '/')
+    key('/')
     type_text 'teh brwon '
     T.eq(fake_ncurses.underlines(input_line(), 0), {}, 'a command is not checked')
-    key(0x1b)
+    key('esc')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -149,32 +145,32 @@ T.case('Meta-$ cycles suggestions and undoes at once', function()
     local control = T.require 'hub.ui.control'
     c:recv ':me!u@h JOIN #chan'
     control.set_view 'buffer'
-    key(string.byte 't')
+    key('t')
     type_text 'the brwon fox'
-    key(0x1f & string.byte 'A')
-    key(meta 'f')
-    key(0x1f & string.byte 'F')
-    key(0x1f & string.byte 'F') -- inside 'brwon'
+    key('C-a')
+    key('M-f')
+    key('C-f')
+    key('C-f') -- inside 'brwon'
     T.eq(control.editor().cursor, 6, 'cursor in the word')
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brown fox', 'first suggestion')
     T.eq(control.editor().cursor, 10, 'cursor after it')
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brwon fox', 'then the word as it was')
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brown fox', 'and round again')
-    key(0x1f) -- C-_
+    key('C-_') -- C-_
     T.eq(content(), 'the brwon fox', 'one undo for the run')
     T.eq(control.editor().cursor, 6, 'back where the cursor was')
 
-    key(0x1f & string.byte 'E')
-    key(meta '$')
+    key('C-e')
+    key('M-$')
     T.eq(content(), 'the brown fox', 'after a correct word, the misspelling before it')
-    key(0x1f & string.byte 'E')
+    key('C-e')
     type_text ' qiuck'
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brown fox quick', 'the word just typed')
-    key(0x1b)
+    key('esc')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -186,13 +182,13 @@ T.case('Meta-$ replaces only the underlined word', function()
     c:recv ':srv 353 me = #chan :@me brwon'
     HUB.current.routes['ui.draw']()
     local function fix(text)
-        key(0x1f & string.byte 'E')
-        key(0x1f & string.byte 'U')
+        key('C-e')
+        key('C-u')
         type_text(text)
-        key(meta '$')
+        key('M-$')
         return content()
     end
-    key(string.byte 't')
+    key('t')
     T.eq(fix 'the wrod—and', 'the word—and', 'up to a dash')
     T.eq(fix 'see wrod🎉', 'see word🎉', 'up to an emoji')
     T.eq(fix 'the “wrod”', 'the “word”', 'inside quotes')
@@ -200,7 +196,7 @@ T.case('Meta-$ replaces only the underlined word', function()
     T.eq(fix 'wrod2', 'wrod2', 'not a word with digits')
     T.eq(fix 'the brwon', 'the brwon', 'not a nick in the channel')
     T.eq(fix '', '', 'nothing on an empty line')
-    key(0x1b)
+    key('esc')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -352,18 +348,18 @@ T.case('the word before the cursor is judged; one being fixed is not', function(
     local editor = T.require 'hub.ui.editor'
     c:recv ':me!u@h JOIN #chan'
     control.set_view 'buffer'
-    key(string.byte 't')
+    key('t')
     editor.insert(control.editor(), 'fox teh')
     editor.move(control.editor(), 5) -- just before teh
     type_text 'dog '
     T.eq(content(), 'fox dog teh', 'typed before it')
     T.eq(fake_ncurses.underlines(input_line(), 0), {'teh'}, 'teh is still judged')
-    key(0x1f & string.byte 'E')
-    key(0x7f) -- backspace inside the word being fixed
+    key('C-e')
+    key('backspace') -- backspace inside the word being fixed
     T.eq(fake_ncurses.underlines(input_line(), 0), {}, 'not while fixing it')
-    key(0x1f & string.byte 'A')
+    key('C-a')
     T.eq(fake_ncurses.underlines(input_line(), 0), {'te'}, 'judged once left')
-    key(0x1b)
+    key('esc')
 end)
 
 T.case('/spell says why it can\'t check', function()
@@ -422,15 +418,15 @@ T.case('Tab between Meta-$ presses keeps the spellings', function()
     local control = T.require 'hub.ui.control'
     c:recv ':me!u@h JOIN #chan'
     control.set_view 'buffer'
-    key(string.byte 't')
+    key('t')
     type_text 'the brwon'
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brown', 'replaced')
-    key(9) -- Tab, with nothing to complete
+    key('tab') -- Tab, with nothing to complete
     T.eq(content(), 'the brown', 'nothing completed')
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the brwon', 'the cycle goes on')
-    key(0x1b)
+    key('esc')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -440,13 +436,13 @@ T.case('Meta-$ leaves a word with formatting inside it alone', function()
     local editor = T.require 'hub.ui.editor'
     c:recv ':me!u@h JOIN #chan'
     control.set_view 'buffer'
-    key(string.byte 't')
+    key('t')
     editor.insert(control.editor(), 'the br\x02won fox')
-    key(meta '$')
+    key('M-$')
     T.eq(content(), 'the br\x02won fox', 'unchanged, bold and all')
     T.eq(T.log_lines 'spell', {'brwon has formatting inside it; fix it by hand'}, 'and says why')
     T.eq(fake_ncurses.underlines(input_line(), 0), {'br', 'won'}, 'still underlined')
-    key(0x1b)
+    key('esc')
 end)
 
 -- Make a file unreadable for the length of f

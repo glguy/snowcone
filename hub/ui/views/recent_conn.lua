@@ -55,9 +55,9 @@ local function make_view(id, title, store, tracker)
     end
 
     local keys = {
-        [string.byte 'q'] = function(ctx) ctx.vs.conn_filter = true end,
-        [string.byte 'w'] = function(ctx) ctx.vs.conn_filter = false end,
-        [string.byte 'e'] = function(ctx) ctx.vs.conn_filter = nil end,
+        ['q'] = function(ctx) ctx.vs.conn_filter = true end,
+        ['w'] = function(ctx) ctx.vs.conn_filter = false end,
+        ['e'] = function(ctx) ctx.vs.conn_filter = nil end,
     }
 
     local function draw_entry(ctx, win, entry)

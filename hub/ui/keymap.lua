@@ -25,8 +25,6 @@
 --   Home, End           scroll to the top or oldest, the bottom or newest
 --   Ctrl-L              redraw, a rolling log laid out afresh
 --   Ctrl-C, Ctrl-Z      quit, suspend
---
--- The terminal's focus reports arrive as keys too (KEY_RESUME, KEY_EXIT).
 
 local chat      <const> = require 'hub.features.chat'
 local cmdline   <const> = require 'hub.ui.cmdline'
@@ -34,16 +32,12 @@ local irc_model <const> = require 'hub.net.irc'
 local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local editor    <const> = require 'hub.ui.editor'
-local keys      <const> = require 'hub.ui.keys'
 local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
 local spell     <const> = require 'hub.runtime.spell'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local log       <const> = require 'hub.runtime.log'
 local talk      <const> = require 'hub.ui.talk'
-local tty       <const> = require 'hub.runtime.tty'
-
-local ctrl <const>, meta <const> = keys.ctrl, keys.meta
 
 local M = {}
 
@@ -238,46 +232,46 @@ end
 
 -- Keys while an input mode is active
 M.input = {
-    [0x7f                  ] = with_editor(editor.backspace), -- Del
-    [ctrl 'H'              ] = with_editor(editor.backspace),
-    [ctrl 'D'              ] = with_editor(editor.delete),
-    [ctrl 'M'              ] = function()
+    ['backspace'  ] = with_editor(editor.backspace),
+    ['C-h'        ] = with_editor(editor.backspace),
+    ['C-d'        ] = with_editor(editor.delete),
+    ['enter'      ] = function()
         local f = execute[HUB.state.ui.input.mode]
         if f then f() end
     end,
-    [-ctrl 'M'             ] = function() -- Meta-Enter
+    ['M-enter'    ] = function()
         if M.takes_lines[HUB.state.ui.input.mode] then
             editor.insert(control.editor(), '\n')
         end
     end,
-    [ctrl 'U'              ] = with_editor(editor.kill_to_beg),
-    [ctrl 'K'              ] = with_editor(editor.kill_to_end),
-    [ctrl 'A'              ] = with_editor(editor.move_to_beg),
-    [ctrl 'E'              ] = with_editor(editor.move_to_end),
-    [ctrl 'W'              ] = with_editor(editor.kill_prev_spaced_word),
-    [meta 'd'              ] = with_editor(editor.kill_next_word),
-    [-0x7f                 ] = with_editor(editor.kill_prev_word), -- Meta-Del
-    [-ctrl 'H'             ] = with_editor(editor.kill_prev_word),
-    [ctrl 'B'              ] = with_editor(editor.move_left),
-    [ctrl 'F'              ] = with_editor(editor.move_right),
-    [ctrl 'Y'              ] = function()
+    ['C-u'        ] = with_editor(editor.kill_to_beg),
+    ['C-k'        ] = with_editor(editor.kill_to_end),
+    ['C-a'        ] = with_editor(editor.move_to_beg),
+    ['C-e'        ] = with_editor(editor.move_to_end),
+    ['C-w'        ] = with_editor(editor.kill_prev_spaced_word),
+    ['M-d'        ] = with_editor(editor.kill_next_word),
+    ['M-backspace'] = with_editor(editor.kill_prev_word),
+    ['M-C-h'      ] = with_editor(editor.kill_prev_word),
+    ['C-b'        ] = with_editor(editor.move_left),
+    ['C-f'        ] = with_editor(editor.move_right),
+    ['C-y'        ] = function()
         editor.paste(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
     end,
-    [meta 'y'              ] = with_editor(editor.paste_older),
-    [ctrl '_'              ] = with_editor(editor.undo), -- also C-/
-    [ctrl 'T'              ] = with_editor(editor.swap),
-    [meta 'f'              ] = with_editor(editor.move_next_word),
-    [meta 'b'              ] = with_editor(editor.move_prev_word),
-    [meta 'k'              ] = with_editor(editor.hexinput),
-    [meta 't'              ] = with_editor(editor.swap_words),
-    [meta 'u'              ] = with_editor(editor.upcase_word),
-    [meta 'l'              ] = with_editor(editor.downcase_word),
-    [meta 'c'              ] = with_editor(editor.capitalize_word),
-    [meta '<'              ] = with_editor(editor.oldest_history),
-    [meta '>'              ] = with_editor(editor.newest_history),
-    [meta '$'              ] = function() do_spell(1) end,
+    ['M-y'        ] = with_editor(editor.paste_older),
+    ['C-_'        ] = with_editor(editor.undo), -- also C-/
+    ['C-t'        ] = with_editor(editor.swap),
+    ['M-f'        ] = with_editor(editor.move_next_word),
+    ['M-b'        ] = with_editor(editor.move_prev_word),
+    ['M-k'        ] = with_editor(editor.hexinput),
+    ['M-t'        ] = with_editor(editor.swap_words),
+    ['M-u'        ] = with_editor(editor.upcase_word),
+    ['M-l'        ] = with_editor(editor.downcase_word),
+    ['M-c'        ] = with_editor(editor.capitalize_word),
+    ['M-<'        ] = with_editor(editor.oldest_history),
+    ['M->'        ] = with_editor(editor.newest_history),
+    ['M-$'        ] = function() do_spell(1) end,
     -- abandons the line or prompt, but not the view's scroll and filter
-    [ctrl 'G'              ] = function()
+    ['C-g'        ] = function()
         if control.current_prompt() then
             control.answer_prompt(nil)
             return
@@ -285,16 +279,15 @@ M.input = {
         editor.reset(control.editor())
         control.set_input_mode()
     end,
-    [-ncurses.KEY_LEFT     ] = with_editor(editor.move_left),
-    [-ncurses.KEY_RIGHT    ] = with_editor(editor.move_right),
-    [-ncurses.KEY_HOME     ] = with_editor(editor.move_to_beg),
-    [-ncurses.KEY_END      ] = with_editor(editor.move_to_end),
-    [-ncurses.KEY_BACKSPACE] = with_editor(editor.backspace),
-    [-ncurses.KEY_DC       ] = with_editor(editor.delete),
-    [-ncurses.KEY_UP       ] = with_editor(editor.older_history),
-    [-ncurses.KEY_DOWN     ] = with_editor(editor.newer_history),
-    [ctrl 'I'              ] = function() do_tab(1) end,
-    [-ncurses.KEY_BTAB     ] = function() do_tab(-1) end,
+    ['left'       ] = with_editor(editor.move_left),
+    ['right'      ] = with_editor(editor.move_right),
+    ['home'       ] = with_editor(editor.move_to_beg),
+    ['end'        ] = with_editor(editor.move_to_end),
+    ['delete'     ] = with_editor(editor.delete),
+    ['up'         ] = with_editor(editor.older_history),
+    ['down'       ] = with_editor(editor.newer_history),
+    ['tab'        ] = function() do_tab(1) end,
+    ['S-tab'      ] = function() do_tab(-1) end,
 }
 
 -- What the scrolling keys move, the detail pane when `detail` and it is
@@ -368,7 +361,7 @@ end
 
 -- Keys when neither an input mode nor the view handled them
 M.global = {
-    [0x1b] = function() -- Esc
+    ['esc'] = function()
         log.dismiss()
         if control.current_prompt() then
             control.answer_prompt(nil) -- aborts the task's prompt
@@ -397,20 +390,17 @@ M.global = {
         if view.reset then view.reset(vs) end
     end,
 
-    [-ncurses.KEY_PPAGE] = scroll(1, 0),
-    [-ncurses.KEY_NPAGE] = scroll(-1, 0),
-    [-ncurses.KEY_UP] = scroll(0, 1),
-    [-ncurses.KEY_DOWN] = scroll(0, -1),
-    [-ncurses.KEY_HOME] = scroll_to_end(true),
-    [-ncurses.KEY_END] = scroll_to_end(false),
-
-    [-ncurses.KEY_RESUME] = function() tty.set_focus(true) end,
-    [-ncurses.KEY_EXIT] = function() tty.set_focus(false) end,
+    ['pageup'] = scroll(1, 0),
+    ['pagedown'] = scroll(-1, 0),
+    ['up'] = scroll(0, 1),
+    ['down'] = scroll(0, -1),
+    ['home'] = scroll_to_end(true),
+    ['end'] = scroll_to_end(false),
 
     -- redraws the screen, and a rolling log returns to its newest
     -- entries laid out from the top: oldest on the first row, newest above
     -- the divider at the bottom (ui/draw.lua)
-    [ctrl 'L'] = function()
+    ['C-l'] = function()
         ncurses.clear()
         local view = control.current_view()
         if not view.document then
@@ -419,18 +409,18 @@ M.global = {
             vs.realign = true
         end
     end,
-    [ctrl 'N'] = control.next_view,
-    [ctrl 'P'] = control.prev_view,
+    ['C-n'] = control.next_view,
+    ['C-p'] = control.prev_view,
 
-    [ctrl 'C'] = function() dispatch.route 'app.quit' () end,
-    [ctrl 'Z'] = function() snowcone.raise(snowcone.SIGTSTP) end,
+    ['C-c'] = function() dispatch.route 'app.quit' () end,
+    ['C-z'] = function() snowcone.raise(snowcone.SIGTSTP) end,
 
-    [string.byte '/'] = function()
+    ['/'] = function()
         editor.reset(control.editor())
         control.set_input_mode 'command'
     end,
 
-    [ctrl 'S'] = function()
+    ['C-s'] = function()
         -- a prompt is answered or aborted, not left behind
         if control.current_prompt() then return end
         editor.reset(control.editor())
@@ -439,7 +429,7 @@ M.global = {
 
     -- the next buffer of the current network with unseen messages,
     -- mentions first
-    [meta 'a'] = function()
+    ['M-a'] = function()
         local net = control.current_net()
         if not (net and manager.enabled(net, 'chat')) then return end
         local best = talk.next_active(net)
@@ -450,7 +440,7 @@ M.global = {
     end,
 
     -- back to the previous buffer, or to the buffer view
-    [meta 's'] = function()
+    ['M-s'] = function()
         local net = control.current_net()
         if not net then return end
         local vs = control.view_state 'buffer'
@@ -463,7 +453,7 @@ M.global = {
     end,
 
     -- the formatting palette, for the line being typed
-    [meta 'p'] = function()
+    ['M-p'] = function()
         local detail = control.detail()
         if detail and detail.kind == 'format' then
             control.close_detail()
@@ -472,13 +462,13 @@ M.global = {
         end
     end,
 
-    [-ncurses.KEY_RIGHT] = function() hscroll(1) end,
-    [-ncurses.KEY_LEFT] = function() hscroll(-1) end,
+    ['right'] = function() hscroll(1) end,
+    ['left'] = function() hscroll(-1) end,
 }
 
 -- Meta-1..9 select networks as the status bar shows them
 for i = 1, 9 do
-    M.global[meta(tostring(i))] = function()
+    M.global['M-' .. i] = function()
         local id = control.bar_net_ids()[i]
         if id then control.set_current_net(id) end
     end
@@ -486,7 +476,7 @@ end
 
 -- F1.. select the views of the current rotation
 for i = 1, 12 do
-    M.global[-(ncurses.KEY_F1 - 1 + i)] = function()
+    M.global['f' .. i] = function()
         local id = control.rotation()[i]
         if id then control.set_view(id) end
     end

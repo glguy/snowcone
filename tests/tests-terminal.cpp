@@ -527,7 +527,7 @@ TEST_F(Input, Characters)
     term.send("a");
     term.send("Z");
     term.send(" ");
-    expect_events(term, {"char a", "char Z", "key 32"});
+    expect_events(term, {"key a", "key Z", "key \\x20"});
     finish(term);
 }
 
@@ -540,7 +540,7 @@ TEST_F(Input, ControlCharacters)
     term.send("\r");
     term.send("\t");
     term.send("\x7f"); // xterm's backspace
-    expect_events(term, {"key 3", "key 26", "key 28", "key 13", "key 9", "key KEY_BACKSPACE"});
+    expect_events(term, {"key C-c", "key C-z", "key C-\\", "key enter", "key tab", "key backspace"});
     finish(term);
 }
 
@@ -554,8 +554,8 @@ TEST_F(Input, CursesKeys)
     term.send("\x1b[24~");
     term.send("\x1b[Z");
     term.send("\x1b[3~");
-    expect_events(term, {"key KEY_UP", "key KEY_DOWN", "key KEY_PPAGE", "key KEY_NPAGE", "key KEY_F1", "key KEY_F12",
-                         "key KEY_BTAB", "key KEY_DC"});
+    expect_events(term, {"key up", "key down", "key pageup", "key pagedown", "key f1", "key f12", "key S-tab",
+                         "key delete"});
     finish(term);
 }
 
@@ -564,7 +564,29 @@ TEST_F(Input, Alt)
     term.send("\x1b" "a");
     term.send("\x1b" "Z");
     term.send("\x1b" "1");
-    expect_events(term, {"alt a", "alt Z", "alt 1"});
+    expect_events(term, {"key M-a", "key M-Z", "key M-1"});
+    finish(term);
+}
+
+TEST_F(Input, AltWithOtherKeys)
+{
+    term.send("\x1b\r");
+    term.send("\x1b\x7f");
+    term.send("\x1b\x01");
+    term.send("\x1b\xc3\xa9");
+    term.send("\x1b\x1bOA"); // Esc before a special key
+    expect_events(term, {"key M-enter", "key M-backspace", "key M-C-a", "key M-\xc3\xa9", "key M-up"});
+    finish(term);
+}
+
+TEST_F(Input, ModifiedSpecialKeys)
+{
+    // xterm's encoding of modifiers: 2 Shift, 3 Alt, 5 Ctrl, 7 Ctrl and Alt
+    term.send("\x1b[1;5A");
+    term.send("\x1b[1;2D");
+    term.send("\x1b[1;3H");
+    term.send("\x1b[3;7~");
+    expect_events(term, {"key C-up", "key S-left", "key M-home", "key M-C-delete"});
     finish(term);
 }
 
@@ -572,9 +594,9 @@ TEST_F(Input, PlainEscape)
 {
     // Esc alone arrives once the escape delay passes
     term.send("\x1b");
-    expect_events(term, {"key 27"});
+    expect_events(term, {"key esc"});
     term.send("a");
-    expect_events(term, {"char a"});
+    expect_events(term, {"key a"});
     finish(term);
 }
 
@@ -583,7 +605,7 @@ TEST_F(Input, Utf8)
     term.send("\xc3\xa9");
     term.send("\xe2\x82\xac");
     term.send("\xf0\x9f\x98\x80");
-    expect_events(term, {"char \xc3\xa9", "char \xe2\x82\xac", "char \xf0\x9f\x98\x80"});
+    expect_events(term, {"key \xc3\xa9", "key \xe2\x82\xac", "key \xf0\x9f\x98\x80"});
     finish(term);
 }
 
@@ -592,7 +614,7 @@ TEST_F(Input, Utf8SplitAcrossWrites)
     term.send("\xe2");
     std::this_thread::sleep_for(50ms);
     term.send("\x82\xac");
-    expect_events(term, {"char \xe2\x82\xac"});
+    expect_events(term, {"key \xe2\x82\xac"});
     finish(term);
 }
 
@@ -605,7 +627,7 @@ TEST_F(Input, InvalidUtf8)
     term.send("b");
     term.send("\xa9");
     term.send("\xc3\xa9");
-    expect_events(term, {"char a", "char b", "char \xc3\xa9"});
+    expect_events(term, {"key a", "key b", "key \xc3\xa9"});
     finish(term);
 }
 
@@ -622,7 +644,7 @@ TEST_F(Input, PasteKeepsEscapesAndControls)
     term.send("\x1b[200~\x1bOA\x03\r\n\xc3\xa9\x1b[201~");
     expect_events(term, {"paste 8 \\x1bOA\\x03\\x0d\\x0a\\xc3\\xa9"});
     term.send("\x1bOA");
-    expect_events(term, {"key KEY_UP"});
+    expect_events(term, {"key up"});
     finish(term);
 }
 
@@ -659,7 +681,7 @@ TEST_F(Input, PasteOverTheLimit)
     expect_events(term, {"discarded 131074"});
     // input carries on as usual
     term.send("a");
-    expect_events(term, {"char a"});
+    expect_events(term, {"key a"});
     finish(term);
 }
 
@@ -667,7 +689,7 @@ TEST_F(Input, Focus)
 {
     term.send("\x1b[I");
     term.send("\x1b[O");
-    expect_events(term, {"key KEY_RESUME", "key KEY_EXIT"});
+    expect_events(term, {"focus true", "focus false"});
     finish(term);
 }
 
@@ -725,7 +747,7 @@ TEST_F(Input, Resize)
     term.resize(20, 60);
     expect_events(term, {"resize 60 20"});
     term.send("a");
-    expect_events(term, {"char a"});
+    expect_events(term, {"key a"});
     finish(term);
 }
 

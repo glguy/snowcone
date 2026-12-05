@@ -1300,7 +1300,7 @@ T.case('topic sets and clears, and Tab offers the current one to edit', function
     local function tab(typed)
         editor.reset(input.editor)
         for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
-        keymap.input[T.require 'hub.ui.keys'.ctrl 'I']()
+        keymap.input['tab']()
         return editor.content(input.editor)
     end
     T.eq(tab 'topic ', 'topic old topic', 'the current topic')
@@ -1433,7 +1433,7 @@ T.case('Tab after unban offers the ban list, fetching it first', function()
     local function tab(typed)
         editor.reset(input.editor)
         for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
-        keymap.input[T.require 'hub.ui.keys'.ctrl 'I']()
+        keymap.input['tab']()
         return editor.content(input.editor)
     end
     T.eq(tab 'unban *', 'unban *', 'nothing yet')
@@ -1481,7 +1481,6 @@ local function talk_tab()
     control.init_state(HUB.state)
     local editor = T.require 'hub.ui.editor'
     local keymap = T.require 'hub.ui.keymap'
-    local keys = T.require 'hub.ui.keys'
     talk.set_target('test', '#chan')
     local input = HUB.state.ui.input
     input.mode = 'talk'
@@ -1494,11 +1493,11 @@ local function talk_tab()
             editor.reset(input.editor)
             for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
         end
-        return press(keys.ctrl 'I')
+        return press('tab')
     end, function(typed)
         editor.reset(input.editor)
         for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
-        return press(-ncurses.KEY_BTAB)
+        return press('S-tab')
     end
 end
 

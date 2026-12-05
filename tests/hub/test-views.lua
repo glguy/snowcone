@@ -61,8 +61,8 @@ T.case('every view draws with no networks configured', function()
     for _, id in ipairs(ids) do
         control.set_view(id)
         HUB.current.routes['ui.draw']()
-        key(-ncurses.KEY_NPAGE)
-        key(0x1b)
+        key('pagedown')
+        key('esc')
         HUB.current.routes['ui.draw']()
     end
     T.eq(T.log_lines 'error', {}, 'no drawing errors')
@@ -78,7 +78,7 @@ T.case('the first view is one the network has the features for', function()
     T.eq(HUB.state.ui.view, 'buffer', 'not a dashboard view')
     local control = T.require 'hub.ui.control'
     T.eq(control.rotation(), {'console', 'buffer', 'networks', 'status'}, 'no dashboard views to step through')
-    key(-ncurses.KEY_F1)
+    key('f1')
     T.eq(HUB.state.ui.view, 'console', 'F1 is the first left')
 
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {{
@@ -259,7 +259,7 @@ T.case('closing a query visited with Meta-A goes back to the channel', function(
     HUB.current.routes['ui.draw']()
 
     c:recv ':bob!b@h PRIVMSG me :got a minute?'
-    key(-string.byte 'a')
+    key('M-a')
     T.eq(talk.target 'test', 'bob', 'to the query')
     HUB.current.routes['ui.draw']()
     c:recv ':alice!a@h PRIVMSG #busy :chatter'
@@ -283,13 +283,13 @@ T.case('Meta-A leaves the shown buffer, its activity not drawn yet', function()
     c:recv ':bob!b@h PRIVMSG me :hello'
     local bob = T.require 'hub.features.chat'.buffer('test', 'bob')
     T.eq(bob.mention, true, 'not drawn yet')
-    key(-string.byte 'a')
+    key('M-a')
     T.eq(talk.target 'test', '#busy', 'to the other buffer')
 
     -- from another view, the mention goes first, in the target too
     talk.set_target('test', 'bob')
     control.set_view 'console'
-    key(-string.byte 'a')
+    key('M-a')
     T.eq({HUB.state.ui.view, talk.target 'test'}, {'buffer', 'bob'}, 'to the mention')
 end)
 
@@ -329,11 +329,13 @@ T.case('the shown buffer is marked seen only while the terminal has focus', func
     local buffer = chat.buffer('test', 'bob')
     T.eq(buffer.activity, 0, 'seen when shown with focus')
 
-    tty.set_focus(false)
+    -- as the terminal reports it
+    HUB.current.routes['ui.entry']('on_focus', false)
+    T.eq(tty.focused(), false, 'unfocused')
     c:recv ':bob!b@h PRIVMSG me :while away'
     HUB.current.routes['ui.draw']()
     T.eq({buffer.activity, buffer.mention}, {1, true}, 'unseen while unfocused')
-    tty.set_focus(true)
+    HUB.current.routes['ui.entry']('on_focus', true)
     HUB.current.routes['ui.draw']()
     T.eq({buffer.activity, buffer.mention}, {0, false}, 'seen on return')
 end)
@@ -379,17 +381,17 @@ T.case('the paging keys scroll any rolling view within its log', function()
     local vs = control.view_state 'status'
     local size = T.require 'hub.lib.OrderedMap'.size(HUB.state.log)
     -- 40 rows: the title, 38 rows of log (one the divider), the input line
-    key(-ncurses.KEY_PPAGE)
+    key('pageup')
     T.eq(vs.scroll, 36, 'a page keeps one entry in view')
-    for _ = 1, 5 do key(-ncurses.KEY_PPAGE) end
+    for _ = 1, 5 do key('pageup') end
     T.eq(vs.scroll, size - 37, 'stops with the oldest entry in view')
-    key(-ncurses.KEY_DOWN)
+    key('down')
     T.eq(vs.scroll, size - 38, 'a line')
-    for _ = 1, 5 do key(-ncurses.KEY_NPAGE) end
+    for _ = 1, 5 do key('pagedown') end
     T.eq(vs.scroll, 0, 'back to the newest')
-    key(-ncurses.KEY_HOME)
+    key('home')
     T.eq(vs.scroll, size - 37, 'Home goes to the oldest')
-    key(-ncurses.KEY_END)
+    key('end')
     T.eq(vs.scroll, 0, 'End to the newest')
 end)
 
@@ -515,9 +517,9 @@ T.case('a shown query follows its nick, and Meta-S still goes back', function()
     c:recv ':bob!b@h NICK zed'
     T.eq(talk.target 'test', 'zed', 'still shown')
     T.ok(status_bar():find('zed', 1, true), 'by its new name')
-    key(-string.byte 's')
+    key('M-s')
     T.eq(talk.target 'test', '#chan', 'back')
-    key(-string.byte 's')
+    key('M-s')
     T.eq(talk.target 'test', 'zed', 'and back to it by its new name')
 end)
 
@@ -532,7 +534,7 @@ T.case('i opens the shown buffer\'s information; a server\'s buffer takes no lin
     local function opened(target)
         talk.set_target('test', target)
         control.close_detail()
-        key(string.byte 'i')
+        key('i')
         local detail = control.detail()
         return {detail and detail.kind, detail and detail.data.name}
     end
@@ -540,14 +542,14 @@ T.case('i opens the shown buffer\'s information; a server\'s buffer takes no lin
     T.eq(opened 'bob', {'nick', 'bob'}, 'a nick')
     T.eq(opened 'irc.example', {'server', 'irc.example'}, 'a server')
 
-    for _, k in ipairs {string.byte 't', string.byte 'a', string.byte 'T', -string.byte 't'} do
+    for _, k in ipairs {'t', 'a', 'T', 'M-t'} do
         key(k)
         T.eq(HUB.state.ui.input.mode, nil, 'no input mode')
     end
     T.eq(#T.log_lines 'error', 4, 'each refused')
     T.ok(T.log_lines 'error'[1]:find('irc.example is a server', 1, true), T.log_lines 'error'[1])
     talk.set_target('test', 'bob')
-    key(string.byte 't')
+    key('t')
     T.eq(HUB.state.ui.input.mode, 'talk', 'a nick takes lines')
 end)
 
@@ -568,14 +570,14 @@ T.case('j lists the buffers to jump to by labels they keep', function()
         return rows_of(detail_pad())
     end
 
-    key(string.byte 'j')
+    key('j')
     T.eq(control.detail().kind, 'jump', 'opened')
     local rows = pane()
     -- Meta-A goes to bob, the one with a mention; Meta-S back to #a
     T.ok(has_row(rows, '^0←#a  1 #b  2 #c  3→bob$'), table.concat(rows, '\n', 0, #rows))
 
     -- an unassigned label is taken and does nothing
-    key(string.byte 'z')
+    key('z')
     T.eq({control.detail().kind, HUB.state.ui.input.mode}, {'jump', nil}, 'swallowed')
 
     -- closing #b frees its label for the next buffer; the rest keep theirs,
@@ -587,7 +589,7 @@ T.case('j lists the buffers to jump to by labels they keep', function()
     T.ok(has_row(rows, '^0←#a  2 #c  1 #new  3→zed$'), table.concat(rows, '\n', 0, #rows))
 
     -- a label jumps there and closes the pane
-    key(string.byte '3')
+    key('3')
     T.eq({control.detail(), talk.target 'test', HUB.state.ui.view}, {nil, 'zed', 'buffer'}, 'jumped')
 
     -- the columns are as wide as their widest names
@@ -624,12 +626,12 @@ T.case('configured buffers keep their labels, have none, or are left out of the 
     rows = pane()
     T.ok(has_row(rows, '1 #later'), table.concat(rows, '\n', 0, #rows))
 
-    key(string.byte '0')
+    key('0')
     T.eq(talk.target 'test', '#pinned', 'jumped by the configured label')
 
     -- a hidden buffer isn't shown, but its label, 3 after #a's, works
     control.open_detail('jump', 'test', {})
-    key(string.byte '3')
+    key('3')
     T.eq({control.detail(), talk.target 'test'}, {nil, '#hidden'}, 'jumped to the hidden buffer')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -679,7 +681,7 @@ T.case('a document view grows to its whole length and pages down from the top', 
     boot()
     local control = T.require 'hub.ui.control'
     control.set_view 'help'
-    key(-string.byte 'a') -- every feature's commands: longer than a screen
+    key('M-a') -- every feature's commands: longer than a screen
     HUB.current.routes['ui.draw']()
     local vs = control.view_state 'help'
     local pad = document_pad()
@@ -689,20 +691,20 @@ T.case('a document view grows to its whole length and pages down from the top', 
 
     T.ok(not status_bar():find 'scroll', 'no position at the top')
 
-    key(-ncurses.KEY_NPAGE)
+    key('pagedown')
     T.eq(vs.scroll, math.min(tty_height - 2, vs.max_scroll), 'PgDn moves down a page less a row')
     T.ok(status_bar():find(string.format('scroll %d/%d', vs.scroll, vs.max_scroll), 1, true), 'position once down')
     HUB.current.routes['ui.draw']()
     T.eq(pad.top, vs.scroll, 'shown from that row')
-    for _ = 1, 50 do key(-ncurses.KEY_NPAGE) end
+    for _ = 1, 50 do key('pagedown') end
     T.eq(vs.scroll, vs.max_scroll, 'stops at the end')
-    key(-ncurses.KEY_HOME)
+    key('home')
     T.eq(vs.scroll, 0, 'Home goes to the top')
-    key(-ncurses.KEY_END)
+    key('end')
     T.eq(vs.scroll, vs.max_scroll, 'End to the bottom')
-    key(-ncurses.KEY_UP)
+    key('up')
     T.eq(vs.scroll, vs.max_scroll - 1, 'up a line')
-    key(0x1b)
+    key('esc')
     T.eq(vs.scroll, 0, 'Esc returns to the top')
 end)
 
@@ -761,8 +763,8 @@ T.case('the status bar shows the modes of the view as one fragment', function()
     control.set_view 'console'
     T.ok(not status_bar():find 'hide', 'none by default')
 
-    key(-string.byte 'h')
-    key(-string.byte 'g')
+    key('M-h')
+    key('M-g')
     control.view_state 'console'.scroll = 3
     control.view_state 'console'.filter = 'x'
     T.ok(status_bar():find(' hide all scroll 3 filter "x" ' .. sep, 1, true), 'in order, together')
@@ -1075,7 +1077,7 @@ T.case('session lists show one row and expand on a click', function()
     T.ok(open[#open]:find '%[less%]%s*$', 'ends in a fold button')
     T.ok(open[#open]:find 'TOKEN60', 'shows the last token')
 
-    key(0x1b)
+    key('esc')
     T.eq(#isupport(), 2, 'Esc folds it again')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -1106,7 +1108,7 @@ T.case("Esc resets the view's own filters too", function()
     control.set_view 'cliconn'
     local vs = control.view_state 'cliconn'
     vs.scroll, vs.filter, vs.server_filter, vs.conn_filter = 2, 'x', 'srv', true
-    key(0x1b)
+    key('esc')
     T.eq({vs.scroll, vs.filter, vs.server_filter, vs.conn_filter}, {0}, 'cleared')
     T.ok(HUB.current.commands.prefilter, 'the connection views bring /prefilter')
 end)
@@ -1395,7 +1397,7 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
     T.ok(divider_row():find('^%d%d:%d%d:%d%d··········· alice join ··'),
         'the divider tells the newest hidden, aligned as shown messages are')
 
-    key(-string.byte 'h')
+    key('M-h')
     T.ok(on_main '192.0.2.1' and on_main 'alice', 'Meta-H shows them')
     T.ok(not divider_row():find('alice', 1, true), 'and the divider no longer tells it')
     T.ok(status_bar():find('show', 1, true), 'the mode reads show')
@@ -1406,7 +1408,7 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
     T.ok(on_main 'alice', "a show rule overrides the built-in one")
     talk.set_target('test', '#audit')
     T.ok(on_main '192.0.2.1', 'kept while switching')
-    key(-string.byte 'h')
+    key('M-h')
     T.ok(not on_main '192.0.2.1', 'hidden again')
 
     -- only what is shown moves the view's divider
@@ -1493,9 +1495,9 @@ T.case('a click on a reply inspects the message it answers, scrolled into view',
     T.eq({detail and detail.kind, detail and detail.data[2]}, {'message', 'the question'}, 'inspected')
     T.ok(shown 'the question', 'the parent is on the screen')
 
-    key(0x1b)
+    key('esc')
     T.eq(control.detail(), nil, 'Esc closes the pane')
-    key(0x1b)
+    key('esc')
     T.eq(vs.scroll, 0, 'and then scrolls back')
     T.eq(T.log_lines 'error', {}, 'no errors')
     click_reply 'about something old'
@@ -1587,7 +1589,7 @@ end)
 T.case('^C and signals quit, then shut down; nothing draws after', function()
     local c = boot()
     c:take()
-    key(0x1f & string.byte 'C')
+    key('C-c')
     T.eq(HUB.quitting, true, '^C starts quitting')
     T.ok(c:take()[1]:find('^QUIT'), 'QUIT sent')
     T.eq(HUB.shut_down, nil, 'still waiting for the server')
@@ -1816,7 +1818,7 @@ T.case('/help lists views as a row, then commands by group, and searches', funct
 
     -- C-s searches names, usage and help
     control.set_view 'help'
-    key(0x1f & string.byte 'S')
+    key('C-s')
     type_text 'watch'
     t = text()
     T.ok(t:find('/addwatch', 1, true) and t:find('/delwatch', 1, true), 'matches')
@@ -1824,7 +1826,7 @@ T.case('/help lists views as a row, then commands by group, and searches', funct
     T.ok(not t:find('/oper', 1, true) and not t:find('/netcount', 1, true), 'nothing else')
     type_text 'zzz'
     T.ok(text():find('No command matches', 1, true), 'none')
-    key(0x1b)
+    key('esc')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
@@ -1886,7 +1888,7 @@ T.case('a forwarded JOIN shows the buffer forwarded to', function()
     T.eq(talk.target 'test', '#angular', 'followed')
     HUB.current.routes['ui.draw']()
     T.eq(T.log_lines 'error', {}, 'drawn')
-    key(-string.byte 's')
+    key('M-s')
     T.eq(talk.target 'test', '#angularjs', 'Meta-S goes back')
     HUB.current.routes['ui.draw']()
 end)

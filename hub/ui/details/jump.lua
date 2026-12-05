@@ -204,13 +204,11 @@ end
 -- not, so a key never means something else for want of a buffer; a
 -- hidden buffer's label works too
 function M.keypress(ctx, key)
-    if key < 0 or key > 0x7f then return false end
-    local char = string.char(key)
-    if not alphabet:find(char, 1, true) then return false end
+    if #key ~= 1 or not alphabet:find(key, 1, true) then return false end
     local net = ctx.net
     if not (net and manager.enabled(net, 'chat')) then return true end
     for _, entry in ipairs(entries(net)) do
-        if labels()[entry[2]] == char then
+        if labels()[entry[2]] == key then
             jump(net, entry[2].name)
             break
         end

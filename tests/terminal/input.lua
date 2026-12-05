@@ -1,10 +1,8 @@
 -- Records the client's input callbacks for tests-terminal, one line per
--- event on descriptor 3. ^D shuts down.
+-- event on descriptor 3. C-d shuts down.
 --
---   char a          a key with a printable character
---   key 13          any other character, by code point
---   key KEY_UP      a curses key, by name
---   alt a           Alt with a printable character
+--   key a           a key, by its name (keys.hpp), with a space as \x20
+--   focus true      the terminal gained (true) or lost (false) focus
 --   paste 5 hello   a paste: its length, then its text with anything but
 --                   printable ASCII as \xHH (only the ends past 64 bytes)
 --   discarded 70006 a paste over the limit, by size
@@ -34,26 +32,16 @@ local function show(text)
     return escape(text:sub(1, 8)) .. '...' .. escape(text:sub(-8))
 end
 
-local function printable(c)
-    return c > 0x20 and c ~= 0x7f and not (0x80 <= c and c < 0xa0)
-end
-
-local names = {}
-
 snowcone.setmodule(function(event, ...)
-    if event == 'on_keyboard' then
+    if event == 'on_key' then
         local key = ...
-        if key == 4 then
+        if key == 'C-d' then
             snowcone.shutdown()
-        elseif key >= 0 then
-            if printable(key) then emit('char', utf8.char(key)) else emit('key', key) end
-        elseif names[-key] then
-            emit('key', names[-key])
-        elseif -key < 0x80 and printable(-key) then
-            emit('alt', utf8.char(-key))
         else
-            emit('key', key)
+            emit('key', (key:gsub(' ', '\\x20')))
         end
+    elseif event == 'on_focus' then
+        emit('focus', ...)
     elseif event == 'on_paste' then
         local text, size = ...
         if text then emit('paste', #text, show(text)) else emit('discarded', size) end
@@ -67,7 +55,4 @@ snowcone.setmodule(function(event, ...)
 end)
 
 snowcone.start_ui()
-for k, v in pairs(ncurses) do
-    if k:match '^KEY_' then names[v] = k end
-end
 emit 'ready'

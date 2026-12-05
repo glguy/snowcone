@@ -20,11 +20,11 @@ return function(T, here)
     end
 
     local function key(k)
-        HUB.current.routes['ui.entry']('on_keyboard', k)
+        HUB.current.routes['ui.entry']('on_key', k)
     end
 
     local function type_text(text)
-        for _, c in utf8.codes(text) do key(c) end
+        for _, c in utf8.codes(text) do key(utf8.char(c)) end
     end
 
     -- The detail pane's pad, which a wide kind makes wider than the screen:
