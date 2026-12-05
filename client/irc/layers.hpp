@@ -6,7 +6,7 @@
  * The layers table is described with l_start_irc (session.cpp).
  */
 
-#include "net/connection.hpp"
+#include "net/settings.hpp"
 
 #include <cstdint>
 #include <string_view>

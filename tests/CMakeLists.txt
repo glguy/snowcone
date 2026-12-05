@@ -14,16 +14,20 @@ target_link_libraries(tests-escape PRIVATE snowcone_bindings GTest::gtest_main)
 gtest_discover_tests(tests-escape)
 
 add_executable(tests-paste tests-paste.cpp)
-target_link_libraries(tests-paste PRIVATE snowcone_bindings GTest::gtest_main)
+target_link_libraries(tests-paste PRIVATE snowcone_terminal GTest::gtest_main)
 gtest_discover_tests(tests-paste)
 
 add_executable(tests-keys tests-keys.cpp)
-target_link_libraries(tests-keys PRIVATE snowcone_bindings GTest::gtest_main)
+target_link_libraries(tests-keys PRIVATE snowcone_terminal GTest::gtest_main)
 gtest_discover_tests(tests-keys)
 
 add_executable(tests-connection tests-connection.cpp)
 target_link_libraries(tests-connection PRIVATE snowcone_net GTest::gtest_main)
 gtest_discover_tests(tests-connection)
+
+add_executable(tests-http-server tests-http-server.cpp)
+target_link_libraries(tests-http-server PRIVATE snowcone_net GTest::gtest_main)
+gtest_discover_tests(tests-http-server)
 
 # Drives client/irc/session.cpp with real Lua against a local TCP server.
 # The real OpenSSL Lua bindings are linked; the ncurses-dependent pieces are

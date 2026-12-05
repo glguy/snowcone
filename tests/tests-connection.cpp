@@ -5,6 +5,7 @@
 #include "net/happy_eyeballs.hpp"
 #include "net/httpconnect.hpp"
 #include "net/socks.hpp"
+#include "net/tls.hpp"
 
 #include <gtest/gtest.h>
 

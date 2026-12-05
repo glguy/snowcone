@@ -1,6 +1,6 @@
 #include "terminal/terminal.hpp"
 
-#include "applib.hpp"
+#include "module.hpp"
 #include "myncurses.h"
 #include "safecall.hpp"
 #include "terminal/bracketed_paste.hpp"

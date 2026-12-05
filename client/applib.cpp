@@ -6,6 +6,7 @@
 #include "httpd.hpp"
 #include "irc/message.hpp"
 #include "irc/session.hpp"
+#include "module.hpp"
 #include "process.hpp"
 #include "safecall.hpp"
 #include "timer.hpp"
@@ -49,8 +50,6 @@ extern "C" {
 namespace { // lua support for app
 
 using namespace std::literals::string_view_literals;
-
-char logic_module;
 
 /**
  * @brief Lua binding for inet_pton.
@@ -131,11 +130,12 @@ auto l_raise(lua_State* const L) -> int
 }
 
 /// setmodule(module): register the value lua_callback calls for every event,
-/// as module(name, ...). nil, or no argument, unregisters it. Returns nothing.
+/// as module(name, ...) (module.hpp). nil, or no argument, unregisters it.
+/// Returns nothing.
 auto l_setmodule(lua_State* const L) -> int
 {
     lua_settop(L, 1);
-    lua_rawsetp(L, LUA_REGISTRYINDEX, &logic_module);
+    set_module(L);
     return 0;
 }
 
@@ -387,22 +387,6 @@ auto l_print(lua_State* const L) -> int
 }
 
 } // end of lua support namespace
-
-auto lua_callback(lua_State* const L, char const* const key, int args) -> bool
-{
-    auto const module_ty = lua_rawgetp(L, LUA_REGISTRYINDEX, &logic_module);
-    if (module_ty != LUA_TNIL)
-    {
-        push_string(L, key);
-        lua_rotate(L, -(args + 2), 2);
-        return LUA_OK == safecall(L, key, args + 1);
-    }
-    else
-    {
-        lua_pop(L, args + 1);
-        return false;
-    }
-}
 
 auto prepare_globals(lua_State* const L, int const argc, char const* const* const argv) -> void
 {

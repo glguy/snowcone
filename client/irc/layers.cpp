@@ -1,6 +1,7 @@
 #include "irc/layers.hpp"
 
 #include "net/httpconnect.hpp"
+#include "net/tls.hpp"
 
 #include <luahelpers/strings.hpp>
 

@@ -2,6 +2,7 @@
 
 #include "applib.hpp"
 #include "escape.hpp"
+#include "module.hpp"
 #include "runtime.hpp"
 #include "safecall.hpp"
 #include "terminal/terminal.hpp"
