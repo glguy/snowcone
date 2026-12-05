@@ -1,5 +1,5 @@
-#include "websocket.hpp"
-#include "utf8.hpp"
+#include "net/websocket.hpp"
+#include "net/utf8.hpp"
 
 #include <string_view>
 #include <utility>

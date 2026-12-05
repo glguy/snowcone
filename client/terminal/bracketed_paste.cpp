@@ -1,4 +1,4 @@
-#include "bracketed_paste.hpp"
+#include "terminal/bracketed_paste.hpp"
 
 #include <ncurses.h>
 

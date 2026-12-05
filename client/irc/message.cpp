@@ -1,4 +1,4 @@
-#include "message.hpp"
+#include "irc/message.hpp"
 
 #include <luahelpers/boundary.hpp>
 #include <luahelpers/strings.hpp>

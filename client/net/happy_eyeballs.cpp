@@ -1,6 +1,6 @@
-#include "happy_eyeballs.hpp"
+#include "net/happy_eyeballs.hpp"
 
-#include "cloexec.hpp"
+#include "net/cloexec.hpp"
 
 #include <boost/asio/post.hpp>
 

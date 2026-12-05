@@ -6,7 +6,7 @@
  *
  */
 
-#include "terminal.hpp"
+#include "terminal/terminal.hpp"
 
 #include <boost/asio.hpp>
 

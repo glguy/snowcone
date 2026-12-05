@@ -1,6 +1,6 @@
-#include "stream.hpp"
+#include "net/stream.hpp"
 
-#include "websocket.hpp"
+#include "net/websocket.hpp"
 
 namespace {
 

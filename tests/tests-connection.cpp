@@ -1,10 +1,10 @@
-#include "connection.hpp"
+#include "net/connection.hpp"
 
-#include "cloexec.hpp"
-#include "errors.hpp"
-#include "happy_eyeballs.hpp"
-#include "httpconnect.hpp"
-#include "socks.hpp"
+#include "net/cloexec.hpp"
+#include "net/errors.hpp"
+#include "net/happy_eyeballs.hpp"
+#include "net/httpconnect.hpp"
+#include "net/socks.hpp"
 
 #include <gtest/gtest.h>
 

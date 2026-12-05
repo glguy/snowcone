@@ -1,4 +1,4 @@
-#include "linebuffer.hpp"
+#include "net/linebuffer.hpp"
 
 auto LineBuffer::next_line() -> char*
 {

@@ -1,4 +1,4 @@
-#include "socks.hpp"
+#include "net/socks.hpp"
 
 #include <boost/endian/conversion.hpp>
 

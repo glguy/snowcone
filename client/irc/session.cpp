@@ -1,13 +1,12 @@
-#include "session.hpp"
+#include "irc/session.hpp"
 
-#include "message.hpp"
-
-#include "../layers.hpp"
-#include "../net/connection.hpp"
-#include "../net/errors.hpp"
-#include "../net/linebuffer.hpp"
-#include "../runtime.hpp"
-#include "../safecall.hpp"
+#include "irc/layers.hpp"
+#include "irc/message.hpp"
+#include "net/connection.hpp"
+#include "net/errors.hpp"
+#include "net/linebuffer.hpp"
+#include "runtime.hpp"
+#include "safecall.hpp"
 
 #include <luahelpers/boundary.hpp>
 #include <luahelpers/callback.hpp>

@@ -1,11 +1,11 @@
-#include "terminal.hpp"
+#include "terminal/terminal.hpp"
 
 #include "applib.hpp"
-#include "bracketed_paste.hpp"
-#include "keys.hpp"
 #include "myncurses.h"
-#include "paste.hpp"
 #include "safecall.hpp"
+#include "terminal/bracketed_paste.hpp"
+#include "terminal/keys.hpp"
+#include "terminal/paste.hpp"
 
 #include <luahelpers/strings.hpp>
 

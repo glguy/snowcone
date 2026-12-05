@@ -4,7 +4,7 @@
 #include "escape.hpp"
 #include "runtime.hpp"
 #include "safecall.hpp"
-#include "terminal.hpp"
+#include "terminal/terminal.hpp"
 
 extern "C" {
 #include <lauxlib.h>

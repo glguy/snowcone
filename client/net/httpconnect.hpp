@@ -1,7 +1,7 @@
 #pragma once
 
-#include "proxyauth.hpp"
-#include "stream.hpp"
+#include "net/proxyauth.hpp"
+#include "net/stream.hpp"
 
 #include <boost/asio.hpp>
 

@@ -1,6 +1,6 @@
-// The names keys reach Lua by (client/keys.hpp)
+// The names keys reach Lua by (client/terminal/keys.hpp)
 
-#include "keys.hpp"
+#include "terminal/keys.hpp"
 
 #include <gtest/gtest.h>
 

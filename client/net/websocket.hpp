@@ -1,6 +1,6 @@
 #pragma once
 
-#include "stream.hpp"
+#include "net/stream.hpp"
 
 #include <boost/asio.hpp>
 #include <boost/beast/core/flat_buffer.hpp>

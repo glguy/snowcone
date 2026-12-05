@@ -1,7 +1,7 @@
-// Collecting a bracketed paste (client/paste.hpp): where it ends, and what
+// Collecting a bracketed paste (client/terminal/paste.hpp): where it ends, and what
 // happens to one too large to deliver
 
-#include "paste.hpp"
+#include "terminal/paste.hpp"
 
 #include <gtest/gtest.h>
 

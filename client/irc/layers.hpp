@@ -3,7 +3,7 @@
  * @file layers.hpp
  * @brief Reading snowcone.connect's host, port and layers into Settings
  *
- * The layers table is described with l_start_irc (irc/session.cpp).
+ * The layers table is described with l_start_irc (session.cpp).
  */
 
 #include "net/connection.hpp"

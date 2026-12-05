@@ -1,9 +1,9 @@
 #pragma once
 
-#include "stream.hpp"
-#include "websocket.hpp"
+#include "net/stream.hpp"
+#include "net/websocket.hpp"
 
-#include "socks.hpp"
+#include "net/socks.hpp"
 
 #include <boost/asio.hpp>
 
