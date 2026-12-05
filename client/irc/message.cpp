@@ -1,5 +1,6 @@
 #include "message.hpp"
 
+#include <luahelpers/boundary.hpp>
 #include <luahelpers/strings.hpp>
 
 #include <ircmsg.hpp>
@@ -58,6 +59,8 @@ auto pushtags(lua_State* const L, std::vector<irctag> const& tags) -> void
         lua_settable(L, -3);
     }
 }
+
+namespace {
 
 /**
  * @brief Parses a string using IRC tags format.
@@ -185,3 +188,12 @@ auto l_irccase(lua_State* const L) -> int
     luaL_pushresultsize(&B, str.size());
     return 1;
 }
+
+} // namespace
+
+luaL_Reg const message_lib[]{
+    {"irccase", boundary<l_irccase>},
+    {"parse_irc", boundary<l_parse_irc>},
+    {"parse_irc_tags", boundary<l_parse_irc_tags>},
+    {}
+};

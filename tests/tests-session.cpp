@@ -56,6 +56,13 @@ struct Harness
         luaL_requiref(L, "myopenssl", luaopen_myopenssl, 1);
         lua_pop(L, 1);
         set_io_context(L, io);
+        // connect, execute and newtimer, as globals
+        lua_pushglobaltable(L);
+        for (auto const lib : {session_lib, process_lib, timer_lib})
+        {
+            luaL_setfuncs(L, lib, 0);
+        }
+        lua_pop(L, 1);
     }
 
     ~Harness()
@@ -160,12 +167,6 @@ auto run(Scenario const& s) -> bool
         });
     }
 
-    lua_pushcfunction(L, l_start_irc);
-    lua_setglobal(L, "connect");
-    lua_pushcfunction(L, l_execute);
-    lua_setglobal(L, "execute");
-    lua_pushcfunction(L, l_new_timer);
-    lua_setglobal(L, "newtimer");
     lua_pushinteger(L, port);
     lua_setglobal(L, "port");
 
@@ -250,8 +251,6 @@ auto close_with_completion_queued() -> bool
     };
     accept_next();
 
-    lua_pushcfunction(L, l_start_irc);
-    lua_setglobal(L, "connect");
     lua_pushinteger(L, acceptor.local_endpoint().port());
     lua_setglobal(L, "port");
 
@@ -320,10 +319,6 @@ auto check_arguments(char const* const args, char const* const expected_error, c
 {
     Harness h;
     auto const L = h.L;
-    lua_pushcfunction(L, l_start_irc);
-    lua_setglobal(L, "connect");
-    lua_pushcfunction(L, l_execute);
-    lua_setglobal(L, "execute");
 
     auto const script = std::string{tls_prelude} + "local ok, err = pcall(" + fn + ", " + args
         + "); return ok, tostring(err)";
@@ -344,8 +339,6 @@ auto check_accepted(char const* const args) -> bool
 {
     Harness h;
     auto const L = h.L;
-    lua_pushcfunction(L, l_start_irc);
-    lua_setglobal(L, "connect");
 
     auto const script = std::string{tls_prelude} + "local ok, err = pcall(connect, " + args
         + "); if ok then err:close() end; return ok, tostring(err)";

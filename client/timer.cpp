@@ -3,8 +3,8 @@
 #include "runtime.hpp"
 #include "safecall.hpp"
 
-#include <luahelpers/LuaRef.hpp>
 #include <luahelpers/boundary.hpp>
+#include <luahelpers/callback.hpp>
 #include <luahelpers/userdata.hpp>
 
 extern "C" {
@@ -21,29 +21,21 @@ extern "C" {
 
 namespace {
 
-/// The callback of one start(), shared with that wait's completion handler,
-/// and empty once disarmed. The handler holds no pointer to the userdata,
-/// which may be collected, and its memory reused, while a completion is
-/// queued.
-///
-/// Destroying a queued handler unrefs its LuaRef, which needs the state
-/// open. ~App destroys queued handlers (io_context.shutdown()) before
-/// lua_close, and any wait still armed then is disarmed by its timer's __gc
-/// during lua_close, so no LuaRef is left to unref after it.
-using Pending = std::optional<LuaRef>;
-
 struct Timer
 {
     std::optional<boost::asio::steady_timer> timer; // empty once finalized
-    std::shared_ptr<Pending> pending; // the current wait, if any
+    /// The callback of the current wait, if any, shared with its completion
+    /// handler. The handler holds no pointer to the userdata, which may be
+    /// collected, and its memory reused, while a completion is queued.
+    std::shared_ptr<Callback> pending;
 
     /// Drop the current wait's callback. A completion already queued for it
     /// then does nothing; cancel() alone can't stop one.
-    auto disarm() -> void
+    auto disarm(lua_State* const L) -> void
     {
         if (pending)
         {
-            pending->reset();
+            pending->disarm(L);
             pending.reset();
         }
     }
@@ -66,7 +58,7 @@ constexpr lua_Integer max_delay_ms = 1'000'000'000'000;
 auto l_gc(lua_State* const L) -> int
 {
     auto const t = check_udata<Timer>(L, 1);
-    t->disarm();
+    t->disarm(L);
     t->timer.reset();
     return 0;
 }
@@ -88,25 +80,28 @@ auto l_start(lua_State* const L) -> int
         return luaL_error(L, "start: timer is finalized");
     }
 
-    t->disarm();
-    auto const pending = std::make_shared<Pending>(LuaRef::create(L));
+    t->disarm(L);
+    auto const pending = std::make_shared<Callback>();
+    pending->arm(L, 3);
     t->pending = pending;
 
     // Clamp so the conversion to the clock's resolution can't overflow
     auto const delay = std::clamp<lua_Integer>(start, 0, max_delay_ms);
     t->timer->expires_after(std::chrono::milliseconds{delay});
-    t->timer->async_wait([pending](auto const error) {
-        if (not *pending)
+    t->timer->async_wait([L = main_thread(L), pending](auto const error) {
+        if (not pending->armed())
         {
             return; // canceled, restarted or collected
         }
-        // Each wait fires once; the Lua object no longer refers to it
-        auto const callback = std::move(**pending);
-        pending->reset();
-        if (not error)
+        // Each wait fires once
+        if (error)
         {
-            callback.push();
-            safecall(callback.get_lua(), "timer", 0);
+            pending->disarm(L);
+        }
+        else
+        {
+            pending->take(L);
+            safecall(L, "timer", 0);
         }
     });
 
@@ -118,7 +113,7 @@ auto l_start(lua_State* const L) -> int
 auto l_cancel(lua_State* const L) -> int
 {
     auto const t = check_udata<Timer>(L, 1);
-    t->disarm();
+    t->disarm(L);
     if (t->timer)
     {
         t->timer->cancel();
@@ -137,20 +132,16 @@ luaL_Reg const Methods[]{
     {}
 };
 
-} // namespace
-
 auto l_new_timer(lua_State* const L) -> int
 {
-    auto const t = new_udata<Timer>(L, 0, [L] {
-        // Build metatable the first time
-        luaL_setfuncs(L, MT, 0);
-        luaL_newlibtable(L, Methods);
-        luaL_setfuncs(L, Methods, 0);
-        lua_setfield(L, -2, "__index");
-        // Keep __gc out of reach of Lua code
-        lua_pushboolean(L, false);
-        lua_setfield(L, -2, "__metatable");
-    });
+    auto const t = new_udata<Timer>(L, 0, [L] { set_metatable(L, MT, Methods); });
     std::construct_at(t)->timer.emplace(get_io_context(L));
     return 1;
 }
+
+} // namespace
+
+luaL_Reg const timer_lib[]{
+    {"newtimer", boundary<l_new_timer>},
+    {}
+};

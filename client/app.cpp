@@ -1,13 +1,10 @@
 #include "app.hpp"
 
 #include "applib.hpp"
-#include "bracketed_paste.hpp"
 #include "escape.hpp"
-#include "myncurses.h"
 #include "runtime.hpp"
 #include "safecall.hpp"
-
-#include <luahelpers/strings.hpp>
+#include "terminal.hpp"
 
 extern "C" {
 #include <lauxlib.h>
@@ -22,7 +19,6 @@ extern "C" {
 #define SNOWCONE_RESOLVER_CONFIG 1
 #endif
 
-#include <clocale>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -33,10 +29,6 @@ extern "C" {
 static char const app_key = '\0';
 
 namespace {
-
-/// Set by start_ui(). Until then there is no terminal state to restore, and
-/// escape sequences would only pollute stdout.
-bool uses_terminal = false;
 
 /// The names on_signal receives; "?" for any other signal
 auto sigabbrev(int const sig) -> char const*
@@ -50,17 +42,6 @@ auto sigabbrev(int const sig) -> char const*
     }
 }
 
-/// Leave curses mode and turn off bracketed paste and focus reporting, if
-/// start_ui() ever took the terminal. Safe to repeat, and allocates nothing.
-auto restore_terminal() -> void
-{
-    if (uses_terminal)
-    {
-        endwin();
-        BracketedPaste::disable();
-    }
-}
-
 /// Panic handler for errors raised outside any protected call. Recovery
 /// isn't attempted (out-of-memory is the usual cause); just leave the
 /// terminal usable.
@@ -68,7 +49,7 @@ auto panic(lua_State* const L) -> int
 {
     std::size_t len;
     auto const msg = lua_tolstring(L, -1, &len);
-    restore_terminal();
+    Terminal::restore();
     std::fputs("PANIC: unprotected error in call to Lua API (", stderr);
     write_escaped(stderr, msg ? std::string_view{msg, len} : "error object is not a string");
     std::fputs(")\n", stderr);
@@ -92,6 +73,18 @@ auto is_stop(boost::system::error_code const& ec) -> bool
         || ec == boost::asio::error::bad_descriptor;
 }
 
+/// A new Lua state. Only the state's own first allocation can fail, before
+/// any script runs.
+auto new_state() -> lua_State*
+{
+    auto const L = luaL_newstate();
+    if (L == nullptr)
+    {
+        App::fatal("cannot create the Lua state: out of memory");
+    }
+    return L;
+}
+
 } // namespace
 
 App::App(char const* const filename)
@@ -107,24 +100,19 @@ App::App(char const* const filename)
 #else
     : io_context{1}
 #endif
-    , stdin_poll{io_context}
+    , L{new_state()}
+    , terminal{io_context, L}
     , signals{io_context}
     , main_source{filename}
 {
-    L = luaL_newstate();
-    // Only the state's own first allocation can fail, before any script runs
-    if (L == nullptr)
-    {
-        fatal("cannot create the Lua state: out of memory");
-    }
     lua_atpanic(L, panic);
     lua_pushlightuserdata(L, this);
     lua_rawsetp(L, LUA_REGISTRYINDEX, &app_key);
     set_io_context(L, io_context);
 }
 
-/// Handlers still pending may hold Lua references (httpd's LuaRefs, for
-/// example), so they are destroyed while Lua is open. Lua's finalizers then
+/// Handlers still pending are destroyed first; they keep their callbacks
+/// through Callback, which never touches Lua. Lua's finalizers then
 /// destroy their timers, sockets and pipes, which still need the services.
 /// Normally nothing is pending: startup() returns only once the event loop
 /// has no work, and an exception out of it ends in fatal(), which skips
@@ -133,15 +121,12 @@ App::~App()
 {
     io_context.shutdown();
     lua_close(L);
-    restore_terminal();
-    // stdin is never closed: a closed fd 0 would be reused by the next socket
-    // or pipe while ncurses still reads it
-    stdin_poll.release();
+    Terminal::restore();
 }
 
 auto App::fatal(std::string_view const message) -> void
 {
-    restore_terminal();
+    Terminal::restore();
     std::fputs("snowcone: fatal error: ", stderr);
     write_escaped(stderr, message);
     std::fputc('\n', stderr);
@@ -155,139 +140,6 @@ auto App::from_lua(lua_State* const L) -> App*
     auto const a = reinterpret_cast<App*>(lua_touserdata(L, -1));
     lua_pop(L, 1);
     return a;
-}
-
-namespace {
-
-/// A left click: on_mouse(y, x, shifted)
-auto do_mouse(lua_State* const L, int const y, int const x, bool const shifted) -> void
-{
-    lua_pushinteger(L, y);
-    lua_pushinteger(L, x);
-    lua_pushboolean(L, shifted);
-    lua_callback(L, "on_mouse", 3);
-}
-
-/// A wheel notch: on_wheel(y, x, delta), delta 1 for up and -1 for down
-auto do_wheel(lua_State* const L, int const y, int const x, int const delta) -> void
-{
-    lua_pushinteger(L, y);
-    lua_pushinteger(L, x);
-    lua_pushinteger(L, delta);
-    lua_callback(L, "on_wheel", 3);
-}
-
-/// A key: on_keyboard(key). Without a working callback, ^C raises SIGINT so
-/// the program can still be interrupted.
-auto do_keyboard(lua_State* const L, long const key) -> void
-{
-    lua_pushinteger(L, key);
-    auto const success = lua_callback(L, "on_keyboard", 1);
-    // fallback ^C
-    if (not success and key == 3)
-    {
-        raise(SIGINT);
-    }
-}
-
-/// A complete bracketed paste: on_paste(text)
-auto do_paste(lua_State* const L, std::string_view const paste) -> void
-{
-    push_string(L, paste);
-    lua_callback(L, "on_paste", 1);
-}
-
-/// A paste over the limit is dropped whole: on_paste(nil, size)
-auto do_paste_discarded(lua_State* const L, std::size_t const size) -> void
-{
-    lua_pushnil(L);
-    lua_pushinteger(L, static_cast<lua_Integer>(size));
-    lua_callback(L, "on_paste", 2);
-}
-
-/// The most pasted text delivered; a larger paste is most likely a mistake
-constexpr std::size_t max_paste = 64 * 1024;
-
-/// Ends a bracketed paste. Pastes are read with keypad mode off, so the
-/// marker is found in the raw bytes however it was split in transit, and
-/// pasted escape sequences arrive intact. Terminals keep it out of pasted
-/// text.
-constexpr std::string_view end_paste_marker = "\x1b[201~";
-
-/// Keypad mode is off while a paste is read; this turns it back on however
-/// the reader ends, so the next reader decodes keys again.
-struct PasteMode
-{
-    bool on = false;
-    std::string text; // the paste so far, then only a tail once discarding
-    std::size_t size = 0; // bytes received, the end marker included
-    bool discarding = false;
-
-    /// A paste began: read raw bytes until its end marker
-    auto start() -> void
-    {
-        on = true;
-        keypad(stdscr, FALSE);
-    }
-
-    /// The paste was delivered or dropped: forget it and decode keys again
-    auto stop() -> void
-    {
-        on = false;
-        text.clear();
-        size = 0;
-        discarding = false;
-        keypad(stdscr, TRUE);
-    }
-
-    /// Restores keypad mode if the reader ends mid-paste
-    ~PasteMode()
-    {
-        if (on)
-        {
-            keypad(stdscr, TRUE);
-        }
-    }
-
-    /// Add one byte; true once the end marker has arrived
-    auto add(char const c) -> bool
-    {
-        text.push_back(c);
-        ++size;
-        if (text.ends_with(end_paste_marker))
-        {
-            text.resize(text.size() - end_paste_marker.size());
-            // The check below lets through up to a marker's length more
-            discarding = discarding || text.size() > max_paste;
-            return true;
-        }
-        // Past the limit only a tail that may hold the start of the marker
-        // is kept
-        if (text.size() > max_paste + end_paste_marker.size())
-        {
-            discarding = true;
-        }
-        if (discarding && text.size() >= end_paste_marker.size())
-        {
-            text.erase(0, text.size() - (end_paste_marker.size() - 1));
-        }
-        return false;
-    }
-};
-
-} // namespace
-
-auto App::resize() -> void
-{
-    endwin();
-    refresh();
-    // Setting the size globals can run a __newindex metamethod
-    lua_pushcfunction(L, [](lua_State* const L) -> int {
-        l_ncurses_resize(L);
-        return 0;
-    });
-    safecall(L, "resize", 0);
-    lua_callback(L, "on_resize", 0);
 }
 
 /// Signals stay registered after shutdown() so SIGUSR1 can't kill the
@@ -324,215 +176,10 @@ auto App::signal_thread() -> boost::asio::awaitable<void>
             break;
         case SIGCONT: // after suspend(), or a SIGSTOP from outside
         case SIGWINCH:
-            // While input is stopped a child process may own the tty, so
-            // curses must not touch it; start_input() catches up
-            if (input_running)
-            {
-                resize();
-            }
-            else
-            {
-                resize_pending = true;
-            }
+            terminal.resized();
             break;
         }
     }
-}
-
-auto App::stdin_thread(unsigned const generation) -> boost::asio::awaitable<void>
-{
-    PasteMode paste;
-    mbstate_t mbstate{};
-
-    // Any callback may stop input or shut down, and a later start_input()
-    // makes a new generation; this reader must then not read another key
-    auto const live = [this, generation] {
-        return not shutting_down && generation == input_generation;
-    };
-
-    for (;;)
-    {
-        auto const [ec] = co_await stdin_poll.async_wait(stdin_poll.wait_read, boost::asio::as_tuple(boost::asio::use_awaitable));
-        if (not live() || is_stop(ec))
-        {
-            co_return;
-        }
-        if (ec)
-        {
-            throw boost::system::system_error{ec};
-        }
-        for (int key; live() && (key = getch(), ERR != key);)
-        {
-            if (paste.on)
-            {
-                // Keypad mode is off, so anything above a byte (KEY_RESIZE)
-                // didn't come from the terminal
-                if (key <= 0xff && paste.add(static_cast<char>(key)))
-                {
-                    if (paste.discarding)
-                    {
-                        auto const size = paste.size - end_paste_marker.size();
-                        paste.stop();
-                        do_paste_discarded(L, size);
-                    }
-                    else
-                    {
-                        auto const text = std::move(paste.text);
-                        paste.stop();
-                        do_paste(L, text);
-                    }
-                }
-            }
-            else if (key == '\x1b')
-            {
-                key = getch();
-                if (BracketedPaste::start_paste == key || BracketedPaste::focus_gained == key ||
-                    BracketedPaste::focus_lost == key || KEY_MOUSE == key)
-                {
-                    // Not Alt-modified: a plain Esc, then the event as usual
-                    ungetch(key);
-                    do_keyboard(L, '\x1b');
-                }
-                else
-                {
-                    do_keyboard(L, ERR == key ? '\x1b' : -key);
-                }
-            }
-            else if (KEY_MOUSE == key)
-            {
-                MEVENT ev;
-                if (OK == getmouse(&ev))
-                {
-                    if (ev.bstate & BUTTON1_CLICKED)
-                    {
-                        do_mouse(L, ev.y, ev.x, ev.bstate & BUTTON_SHIFT);
-                    }
-                    else if (ev.bstate & BUTTON4_PRESSED)
-                    {
-                        do_wheel(L, ev.y, ev.x, 1);
-                    }
-                    else if (ev.bstate & BUTTON5_PRESSED)
-                    {
-                        do_wheel(L, ev.y, ev.x, -1);
-                    }
-                }
-            }
-            else if (BracketedPaste::start_paste == key)
-            {
-                paste.start();
-            }
-            else if (BracketedPaste::focus_gained == key)
-            {
-                do_keyboard(L, -KEY_RESUME);
-            }
-            else if (BracketedPaste::focus_lost == key)
-            {
-                do_keyboard(L, -KEY_EXIT);
-            }
-            else if (KEY_RESIZE == key)
-            {
-                // Queued by ncurses when resize() finds a new size, which
-                // it has reported already
-            }
-            else if (key > 0xff)
-            {
-                do_keyboard(L, -key);
-            }
-            else if (isascii(key))
-            {
-                do_keyboard(L, key);
-            }
-            else
-            {
-                char const c = key;
-                wchar_t code;
-                size_t const r = mbrtowc(&code, &c, 1, &mbstate);
-                if (r == (size_t)-1)
-                {
-                    // After EILSEQ the state is unspecified
-                    mbstate = {};
-                }
-                else if (r < (size_t)-2)
-                {
-                    do_keyboard(L, code);
-                }
-                continue;
-            }
-
-            // Any other key interrupts a partial multibyte sequence
-            mbstate = {};
-        }
-        if (not live())
-        {
-            co_return;
-        }
-    }
-}
-
-auto App::spawn_reader() -> void
-{
-    boost::asio::co_spawn(io_context, stdin_thread(++input_generation), rethrow);
-}
-
-auto App::start_input() -> void
-{
-    if (not ui || shutting_down || input_running)
-    {
-        return;
-    }
-    input_running = true;
-    if (started) // otherwise startup() spawns it
-    {
-        spawn_reader();
-    }
-
-    if (resize_pending)
-    {
-        resize_pending = false;
-        // Not inline: the caller is in the middle of a Lua call
-        boost::asio::post(io_context, [this] {
-            if (input_running && not shutting_down)
-            {
-                resize();
-            }
-            else
-            {
-                resize_pending = true;
-            }
-        });
-    }
-}
-
-auto App::stop_input() -> void
-{
-    if (not ui || shutting_down || not input_running)
-    {
-        return;
-    }
-    input_running = false;
-    ++input_generation;
-    boost::system::error_code ignored;
-    stdin_poll.cancel(ignored);
-    endwin();
-}
-
-auto App::set_title(std::string_view const title) -> void
-{
-    if (not ui || shutting_down || not input_running)
-    {
-        return;
-    }
-    std::fputs("\x1b]0;", stdout);
-    for (auto const c : title)
-    {
-        auto const u = static_cast<unsigned char>(c);
-        if (u >= 0x20 && u != 0x7f)
-        {
-            std::fputc(u, stdout);
-        }
-    }
-    std::fputc('\a', stdout);
-    std::fflush(stdout);
 }
 
 /// SIGINT, SIGTERM or SIGHUP: Lua's, if it asked for them. Otherwise, as
@@ -541,7 +188,7 @@ auto App::set_title(std::string_view const title) -> void
 /// SIGINT is ignored while input is stopped.
 auto App::terminate_signal(int const sig) -> void
 {
-    if (sig == SIGINT && not input_running)
+    if (sig == SIGINT && not terminal.input_running())
     {
         return;
     }
@@ -551,7 +198,7 @@ auto App::terminate_signal(int const sig) -> void
         lua_callback(L, "on_signal", 1);
         return;
     }
-    restore_terminal();
+    Terminal::restore();
     boost::system::error_code ignored;
     signals.remove(sig, ignored);
     ::raise(sig);
@@ -562,54 +209,31 @@ auto App::terminate_signal(int const sig) -> void
 /// child has the terminal) this only stops.
 auto App::suspend() -> void
 {
-    if (input_running)
-    {
-        endwin();
-        BracketedPaste::disable();
-    }
+    terminal.before_stop();
     boost::system::error_code ignored;
     signals.remove(SIGTSTP, ignored);
     ::kill(0, SIGTSTP); // returns once continued
     signals.add(SIGTSTP, ignored);
-    if (input_running)
-    {
-        BracketedPaste::enable();
-    }
+    terminal.after_continue();
 }
 
 auto App::startup() -> void
 {
     started = true;
-    if (ui && not shutting_down)
+    terminal.run();
+    if (terminal.is_open() && not shutting_down)
     {
-        spawn_ui();
+        boost::asio::co_spawn(io_context, signal_thread(), rethrow);
     }
     io_context.run();
 }
 
-/// The UI's coroutines. Input stays off if the program stopped it while
-/// loading, for example to run a command on the tty.
-auto App::spawn_ui() -> void
-{
-    if (input_running)
-    {
-        spawn_reader();
-    }
-    boost::asio::co_spawn(io_context, signal_thread(), rethrow);
-}
-
 auto App::start_ui() -> void
 {
-    if (ui || shutting_down)
+    if (terminal.is_open() || shutting_down)
     {
         return;
     }
-    // Registered only now: on Linux every fork for a child process
-    // re-registers it with epoll, which fails for /dev/null or a file
-    stdin_poll.assign(STDIN_FILENO);
-    ui = true;
-    uses_terminal = true;
-    input_running = true;
 
     // Caught by signal_thread rather than by ncurses' handlers, which exit
     // or stop without turning off bracketed paste and focus reporting, and
@@ -622,28 +246,15 @@ auto App::start_ui() -> void
         signals.add(sig);
     }
 
-    setlocale(LC_ALL, "");
-    initscr();
-    start_color();
-    use_default_colors();
-    raw(); // pass through all the keys
-    noecho(); // no echo input to screen
-    nonl(); // no newline on pressing return
-    curs_set(0); // no cursor
-    mousemask(BUTTON1_CLICKED | BUTTON4_PRESSED | BUTTON5_PRESSED | BUTTON_SHIFT, nullptr);
-    set_escdelay(25);
-    nodelay(stdscr, TRUE); // nonblocking input reads
-    intrflush(stdscr, FALSE);
-    keypad(stdscr, TRUE); // process keyboard input escape sequences
-    BracketedPaste::install();
-    BracketedPaste::enable();
+    terminal.open();
+
     // An error report written over the screen would be lost at the next
     // refresh; out of curses mode it stays in the scrollback
     set_safecall_before_report([] { endwin(); });
 
-    if (started) // otherwise startup() spawns them
+    if (started) // otherwise startup() spawns it
     {
-        spawn_ui();
+        boost::asio::co_spawn(io_context, signal_thread(), rethrow);
     }
 }
 
@@ -654,16 +265,14 @@ auto App::start_ui() -> void
 auto App::shutdown() -> void
 {
     shutting_down = true;
-    input_running = false;
+    terminal.close();
     boost::system::error_code ignored;
-    stdin_poll.cancel(ignored);
     signals.cancel(ignored);
     // Whatever still runs, ^C at the restored terminal now ends the process
     for (auto const sig : {SIGINT, SIGTERM, SIGHUP, SIGTSTP, SIGCONT})
     {
         signals.remove(sig, ignored);
     }
-    restore_terminal();
 }
 
 auto App::reload() -> bool

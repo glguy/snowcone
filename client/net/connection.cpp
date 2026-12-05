@@ -573,11 +573,7 @@ auto set_hop(ConnectContext& ctx, socks::Host const& target) -> void
 auto connect_layer(ConnectContext& ctx, Socks4Layer& socks_layer) -> boost::asio::awaitable<LayerInfo>
 {
     auto const target = co_await proxy_target(ctx, socks_layer.host, socks_layer.port, socks_layer.resolve, true);
-    auto const endpoint = co_await socks::async_connect4(
-        ctx.stream,
-        target.host, socks_layer.port,
-        boost::asio::use_awaitable
-    );
+    auto const endpoint = co_await socks::connect4(ctx.stream, target.host, socks_layer.port);
     set_hop(ctx, target.host);
     co_return LayerInfo{
         .type = "socks4",
@@ -592,12 +588,7 @@ auto connect_layer(ConnectContext& ctx, Socks4Layer& socks_layer) -> boost::asio
 auto connect_layer(ConnectContext& ctx, Socks5Layer& socks_layer) -> boost::asio::awaitable<LayerInfo>
 {
     auto const target = co_await proxy_target(ctx, socks_layer.host, socks_layer.port, socks_layer.resolve, false);
-    auto const endpoint = co_await socks::async_connect(
-        ctx.stream,
-        target.host, socks_layer.port,
-        std::move(socks_layer.auth),
-        boost::asio::use_awaitable
-    );
+    auto const endpoint = co_await socks::connect5(ctx.stream, target.host, socks_layer.port, std::move(socks_layer.auth));
     set_hop(ctx, target.host);
     co_return LayerInfo{
         .type = "socks5",
@@ -613,12 +604,11 @@ auto connect_layer(ConnectContext& ctx, HttpLayer& http_layer) -> boost::asio::a
 {
     auto const target = co_await proxy_target(ctx, http_layer.host, http_layer.port, http_layer.resolve, false);
     auto const* const address = std::get_if<boost::asio::ip::address>(&target.host);
-    co_await httpconnect::async_connect(
+    co_await httpconnect::connect(
         ctx.stream,
         address ? address->to_string() : std::get<std::string>(target.host),
         http_layer.port,
-        http_layer.auth,
-        boost::asio::use_awaitable
+        http_layer.auth
     );
     set_hop(ctx, target.host);
     co_return LayerInfo{.type = "http", .target = target.resolved_text(http_layer.port)};

@@ -5,6 +5,7 @@
 #include "safecall.hpp"
 
 #include <luahelpers/boundary.hpp>
+#include <luahelpers/callback.hpp>
 #include <luahelpers/strings.hpp>
 #include <luahelpers/userdata.hpp>
 
@@ -76,13 +77,11 @@ struct ChildSetup
 };
 
 /// One child process, owned by its pending operations. While armed, the
-/// callback is kept in the registry under this object's address. It is not
-/// a LuaRef, so destroying the last handler that owns it never touches the
-/// state, however late that happens.
+/// callback runs once every operation has finished.
 struct Exec
 {
     lua_State* L; // main thread
-    bool armed = true;
+    Callback callback;
 
     boost::asio::writable_pipe stdin_;
     boost::asio::readable_pipe stdout_;
@@ -103,7 +102,7 @@ struct Exec
     boost::system::error_code error_code_;
     std::string failure_; // why stop() was called, when not canceled
 
-    /// An armed process not yet started; four operations are counted with
+    /// A process not yet started; four operations are counted with
     /// input (the stdin write) and three without
     Exec(lua_State* const L, boost::asio::io_context& io_context, std::optional<std::string> input, bool const group, std::size_t const max_output)
         : L{L}
@@ -116,18 +115,6 @@ struct Exec
         , stage_{input ? 4 : 3}
         , stdin_text_{std::move(input).value_or(std::string{})}
     {
-    }
-
-    /// Forget the callback, leaving it on the stack when push is set
-    auto disarm(lua_State* const L, bool const push) -> void
-    {
-        if (push)
-        {
-            lua_rawgetp(L, LUA_REGISTRYINDEX, this);
-        }
-        lua_pushnil(L);
-        lua_rawsetp(L, LUA_REGISTRYINDEX, this);
-        armed = false;
     }
 
     /// Kill the child, or its group, and close our ends of the pipes, so
@@ -163,9 +150,9 @@ struct Exec
     /// callback(exit_code, stdout, stderr).
     auto complete() -> void
     {
-        if (--stage_ == 0 && armed)
+        if (--stage_ == 0 && callback.armed())
         {
-            disarm(L, true);
+            callback.take(L);
             if (not failure_.empty())
             {
                 luaL_pushfail(L);
@@ -205,13 +192,6 @@ struct Exec
             }
         );
     }
-};
-
-/// The Lua handle. It doesn't keep the process going: a process runs to the
-/// end, or until canceled, whether or not its handle is collected.
-struct Handle
-{
-    std::weak_ptr<Exec> exec;
 };
 
 /// Launch the child (looking file up in PATH when it has no directory) and
@@ -288,46 +268,30 @@ auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_contex
 } // namespace
 
 template <>
-char const* const udata_name<Handle> = "process";
+char const* const udata_name<std::weak_ptr<Exec>> = "process";
 
 namespace {
-
-/// The userdata stays reachable after finalization (resurrection, weak-keyed
-/// tables), so the payload is emptied rather than destroyed. Collecting the
-/// handle doesn't stop the process.
-auto l_gc(lua_State* const L) -> int
-{
-    check_udata<Handle>(L, 1)->exec.reset();
-    return 0;
-}
 
 /// handle:cancel(): drop the callback so it never runs, kill the child (its
 /// group when started with group), and stop reading its output. Does
 /// nothing once the process has finished or been canceled. Returns nothing.
 auto l_cancel(lua_State* const L) -> int
 {
-    if (auto const exec = check_udata<Handle>(L, 1)->exec.lock())
+    if (auto const exec = check_weak_handle<Exec>(L, 1))
     {
-        if (exec->armed)
+        if (exec->callback.armed())
         {
-            exec->disarm(L, false);
+            exec->callback.disarm(L);
             exec->stop();
         }
     }
     return 0;
 }
 
-luaL_Reg const MT[]{
-    {"__gc", boundary<l_gc>},
-    {}
-};
-
 luaL_Reg const Methods[]{
     {"cancel", boundary<l_cancel>},
     {}
 };
-
-} // namespace
 
 auto l_execute(lua_State* const L) -> int
 {
@@ -413,18 +377,6 @@ auto l_execute(lua_State* const L) -> int
         lua_pop(L, 1);
     }
 
-    auto const handle = new_udata<Handle>(L, 0, [L] {
-        // Build metatable the first time
-        luaL_setfuncs(L, MT, 0);
-        luaL_newlibtable(L, Methods);
-        luaL_setfuncs(L, Methods, 0);
-        lua_setfield(L, -2, "__index");
-        // Keep __gc out of reach of Lua code
-        lua_pushboolean(L, false);
-        lua_setfield(L, -2, "__metatable");
-    });
-    std::construct_at(handle);
-
     auto& io_context = get_io_context(L);
     auto const exec = std::make_shared<Exec>(
         main_thread(L),
@@ -433,12 +385,16 @@ auto l_execute(lua_State* const L) -> int
         group,
         static_cast<std::size_t>(max_output)
     );
-    handle->exec = exec;
-
-    // Store the callback
-    lua_pushvalue(L, 3);
-    lua_rawsetp(L, LUA_REGISTRYINDEX, exec.get());
+    push_weak_handle<Exec>(L, exec, Methods);
+    exec->callback.arm(L, 3);
 
     start(exec, io_context, file, args, input.has_value());
     return 1;
 }
+
+} // namespace
+
+luaL_Reg const process_lib[]{
+    {"execute", boundary<l_execute>},
+    {}
+};

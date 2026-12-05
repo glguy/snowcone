@@ -4,9 +4,12 @@
  * @brief IRC messages in Lua: parsing them, pushing them, and case mapping
  */
 
+extern "C" {
+#include <lauxlib.h>
+}
+
 #include <vector>
 
-struct lua_State;
 struct irctag;
 struct ircmsg;
 
@@ -19,11 +22,7 @@ auto pushtags(lua_State* L, std::vector<irctag> const& tags) -> void;
 /// decimal integer, as numerics do, else the string) and the arguments at 1..n
 auto pushircmsg(lua_State* L, ircmsg const& msg) -> void;
 
-/// snowcone.parse_irc(line) --> message | nil, error
-auto l_parse_irc(lua_State* L) -> int;
-
-/// snowcone.parse_irc_tags(tags) --> table | nil, error
-auto l_parse_irc_tags(lua_State* L) -> int;
-
+/// snowcone.parse_irc(line) --> message | nil, error;
+/// snowcone.parse_irc_tags(tags) --> table | nil, error;
 /// snowcone.irccase(text) --> text in RFC 1459 upper case
-auto l_irccase(lua_State* L) -> int;
+extern luaL_Reg const message_lib[];

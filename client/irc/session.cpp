@@ -10,6 +10,7 @@
 #include "../safecall.hpp"
 
 #include <luahelpers/boundary.hpp>
+#include <luahelpers/callback.hpp>
 #include <luahelpers/strings.hpp>
 #include <luahelpers/userdata.hpp>
 
@@ -59,11 +60,11 @@ auto l_close_irc(lua_State* const L) -> int
 /// closed or has ended.
 auto l_send_irc(lua_State* const L) -> int
 {
-    auto const w = check_udata<std::weak_ptr<connection>>(L, 1);
+    check_udata<std::weak_ptr<connection>>(L, 1);
     auto const cmd = check_string_view(L, 2);
 
     // A connection that ended is closed, even when Lua didn't close it
-    auto const irc = w->lock();
+    auto const irc = check_weak_handle<connection>(L, 1);
     if (irc && not irc->closed())
     {
         irc->write(cmd);
@@ -78,43 +79,11 @@ auto l_send_irc(lua_State* const L) -> int
     }
 }
 
-/// __gc: release the handle's weak_ptr; the session itself keeps running.
-/// The empty weak_ptr owns nothing, so leaving it undestroyed is harmless,
-/// and a handle used after this (resurrected, or reached through a weak
-/// table) just reports "connection closed".
-/// Not a lambda in pushirc: GCC 12 can't convert boundary<> of a local lambda
-auto l_gc_irc(lua_State* const L) -> int
-{
-    auto const w = check_udata<std::weak_ptr<connection>>(L, 1);
-    w->reset();
-    return 0;
-}
-
-/// Push a connection handle (with send and close) that refers weakly to irc
-auto pushirc(lua_State* const L, std::weak_ptr<connection> const irc) -> void
-{
-    auto const w = new_udata<std::weak_ptr<connection>>(L, 1, [L] {
-        luaL_Reg const MT[]{
-            {"__gc", boundary<l_gc_irc>},
-            {},
-        };
-        luaL_setfuncs(L, MT, 0);
-
-        // Setup class methods for IRC objects
-        luaL_Reg const Methods[]{
-            {"send", boundary<l_send_irc>},
-            {"close", boundary<l_close_irc>},
-            {}
-        };
-        luaL_newlibtable(L, Methods);
-        luaL_setfuncs(L, Methods, 0);
-        lua_setfield(L, -2, "__index");
-        // Keep __gc out of reach of Lua code
-        lua_pushboolean(L, false);
-        lua_setfield(L, -2, "__metatable");
-    });
-    std::construct_at(w, irc);
-}
+luaL_Reg const Methods[]{
+    {"send", boundary<l_send_irc>},
+    {"close", boundary<l_close_irc>},
+    {}
+};
 
 /// Retrieve the next non-empty line from the buffer.
 ///
@@ -178,7 +147,7 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
 /// never read. In that case the coroutine simply returns.
 ///
 /// @param L The main Lua state (callbacks never run on a coroutine's state).
-/// @param irc_cb The Lua callback function reference.
+/// @param cb The Lua callback, taken by the caller once the session ends.
 /// @param irc The shared pointer to the IRC connection.
 /// @param settings The settings for the IRC connection.
 /// @throws boost::system::system_error or connection_error on a connect or
@@ -186,7 +155,7 @@ auto push_layer_info(lua_State* const L, LayerInfo const& info) -> void
 /// std::runtime_error if a line doesn't fit in the line buffer.
 auto run_session(
     lua_State* const L,
-    int const irc_cb,
+    Callback const& cb,
     std::shared_ptr<connection> irc,
     Settings settings
 ) -> boost::asio::awaitable<void>
@@ -204,8 +173,8 @@ auto run_session(
     // cb("CON")
     {
         // Deliver one PROGRESS event; established is null for "start"
-        auto const progress = [L, irc_cb](std::string const& text, LayerInfo const* const established) {
-            lua_rawgeti(L, LUA_REGISTRYINDEX, irc_cb);
+        auto const progress = [L, &cb](std::string const& text, LayerInfo const* const established) {
+            cb.push(L);
             push_string(L, "PROGRESS"sv);
             push_string(L, established ? "done"sv : "start"sv);
             push_string(L, text);
@@ -221,7 +190,7 @@ auto run_session(
             co_return;
         }
 
-        lua_rawgeti(L, LUA_REGISTRYINDEX, irc_cb);
+        cb.push(L);
         push_string(L, "CON"sv);
         safecall(L, "successful connect"sv, 1);
 
@@ -262,7 +231,7 @@ auto run_session(
             auto const msg = parse_irc_message(line); // might throw
             line = get_nonempty_line(buff); // pre-load next line
 
-            lua_rawgeti(L, LUA_REGISTRYINDEX, irc_cb);
+            cb.push(L);
             push_string(L, "MSG"sv);
             pushircmsg(L, msg);
             lua_pushboolean(L, nullptr == line); // draw on last line
@@ -288,12 +257,12 @@ auto run_session(
 /// session normally instead of being reported as an error.
 ///
 /// @param L The main Lua state.
-/// @param irc_cb The Lua callback function reference.
+/// @param cb The Lua callback, shared with the completion handler.
 /// @param irc The shared pointer to the IRC connection.
 /// @param settings The settings for the IRC connection.
 auto session_thread(
     lua_State* const L,
-    int const irc_cb,
+    std::shared_ptr<Callback> const cb,
     std::shared_ptr<connection> irc,
     Settings settings
 ) -> boost::asio::awaitable<void>
@@ -301,7 +270,7 @@ auto session_thread(
     std::exception_ptr failure;
     try
     {
-        co_await run_session(L, irc_cb, irc, std::move(settings));
+        co_await run_session(L, *cb, irc, std::move(settings));
     }
     catch (...)
     {
@@ -316,8 +285,6 @@ auto session_thread(
         std::rethrow_exception(failure);
     }
 }
-
-} // namespace
 
 /**
  * @brief Start a new IRC session
@@ -413,12 +380,13 @@ auto l_start_irc(lua_State* const L) -> int
     auto const LMain = main_thread(L);
 
     auto const irc = connection::create(io_context);
-    auto const irc_cb = luaL_ref(L, LUA_REGISTRYINDEX);
+    push_weak_handle<connection>(L, irc, Methods);
+    auto const cb = std::make_shared<Callback>();
+    cb->arm(L, 4);
     boost::asio::co_spawn(
-        io_context, session_thread(LMain, irc_cb, irc, std::move(settings)),
-        [L = LMain, irc_cb](std::exception_ptr const e) {
-            lua_rawgeti(L, LUA_REGISTRYINDEX, irc_cb);
-            luaL_unref(L, LUA_REGISTRYINDEX, irc_cb);
+        io_context, session_thread(LMain, cb, irc, std::move(settings)),
+        [L = LMain, cb](std::exception_ptr const e) {
+            cb->take(L);
             push_string(L, "END"sv);
 
             try
@@ -450,6 +418,12 @@ auto l_start_irc(lua_State* const L) -> int
         }
     );
 
-    pushirc(L, irc);
     return 1;
 }
+
+} // namespace
+
+luaL_Reg const session_lib[]{
+    {"connect", boundary<l_start_irc>},
+    {}
+};

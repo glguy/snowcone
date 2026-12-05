@@ -6,6 +6,8 @@
  *
  */
 
+#include "terminal.hpp"
+
 #include <boost/asio.hpp>
 
 #include <string_view>
@@ -24,26 +26,21 @@ struct IoContext : boost::asio::io_context
     using boost::asio::execution_context::shutdown;
 };
 
-/// The process's event loop, Lua state and terminal. Exactly one exists; Lua
-/// finds it through App::from_lua.
+/// The process's event loop, Lua state, terminal and signals. Exactly one
+/// exists; Lua finds it through App::from_lua.
 class App
 {
     IoContext io_context;
-    boost::asio::posix::stream_descriptor stdin_poll;
+    lua_State* const L;
+    Terminal terminal;
     boost::asio::signal_set signals;
-    lua_State* L;
     char const* main_source;
 
     // Lifecycle state. Lua may change it from inside a callback, while the
     // coroutine that called it is still running, so the coroutines check it
     // after every wake-up and every callback rather than relying on cancel().
     bool shutting_down = false; // set by shutdown(); never cleared
-    bool ui = false; // start_ui() has set up the terminal; never cleared
     bool started = false; // startup() is running the event loop
-    bool input_running = false; // input enabled: from start_ui(), or since
-                                // start_input()
-    unsigned input_generation = 0; // a stdin_thread exits once it changes
-    bool resize_pending = false; // SIGWINCH arrived while input was stopped
     bool catch_signals = false; // SIGINT, SIGTERM and SIGHUP go to on_signal
 
 public:
@@ -80,10 +77,10 @@ public:
         return L;
     }
 
-    /// Whether start_ui() has taken the terminal; stays true after shutdown()
-    auto has_ui() const -> bool
+    /// The terminal: untouched until start_ui()
+    auto get_terminal() -> Terminal&
     {
-        return ui;
+        return terminal;
     }
 
     /// Set up the terminal for a full-screen UI and start reading keys and
@@ -91,24 +88,6 @@ public:
     /// no input, and leaves every signal its default action. One-way: does
     /// nothing if the UI is already up, or after shutdown().
     auto start_ui() -> void;
-
-    /// Start reading the terminal. Does nothing without a UI, if input is
-    /// already running, or after shutdown(). A resize that arrived while input
-    /// was stopped is handled once the caller returns to the event loop.
-    auto start_input() -> void;
-
-    /// Stop reading the terminal and leave curses mode, for example to hand
-    /// the tty to a child process. Takes effect at once, even from inside an
-    /// input callback: no further key is read or delivered. Does nothing
-    /// without a UI, while input is stopped, or after shutdown().
-    auto stop_input() -> void;
-
-    /// Set the terminal's window title and icon name (OSC 0), which some
-    /// terminals show as the tab's, dropping control characters, which would
-    /// end the sequence early. Only while the client has the terminal: not
-    /// without a UI, nor while input is stopped for a child. BracketedPaste
-    /// saves both titles found at startup and restores them.
-    auto set_title(std::string_view title) -> void;
 
     /// Deliver SIGINT, SIGTERM and SIGHUP to Lua's on_signal rather than
     /// restoring the terminal and taking the default action. Until
@@ -129,24 +108,13 @@ public:
      * the Lua state exists or the UI has started, and from main's handler
      * for an exception that may be std::bad_alloc. So it must use only
      * process-wide state (no App instance, no Lua state), touch the terminal
-     * only once start_ui has taken it (restore_terminal checks), and not
+     * only once start_ui has taken it (Terminal::restore checks), and not
      * allocate.
      */
     [[noreturn]] static auto fatal(std::string_view message) -> void;
 
 private:
     auto signal_thread() -> boost::asio::awaitable<void>;
-    /// Read keys while input is running, decoding bracketed pastes, mouse
-    /// and focus events, Alt-modified keys and multibyte characters, and
-    /// deliver them to Lua (on_keyboard, on_paste, on_mouse, on_wheel).
-    /// Returns once generation is no longer current or after shutdown().
-    auto stdin_thread(unsigned generation) -> boost::asio::awaitable<void>;
-    /// Have curses pick up the new terminal size, update tty_width and
-    /// tty_height, and call on_resize
-    auto resize() -> void;
     auto suspend() -> void;
     auto terminate_signal(int sig) -> void;
-    /// Start a stdin_thread for a new input generation, retiring any old one
-    auto spawn_reader() -> void;
-    auto spawn_ui() -> void;
 };

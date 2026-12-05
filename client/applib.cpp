@@ -226,7 +226,7 @@ auto l_time(lua_State* const L) -> int
 /// nothing without a UI, after shutdown(), or while input is running.
 auto l_start_input(lua_State* const L) -> int
 {
-    App::from_lua(L)->start_input();
+    App::from_lua(L)->get_terminal().start_input();
     return 0;
 }
 
@@ -235,7 +235,7 @@ auto l_start_input(lua_State* const L) -> int
 /// shutdown(), or while input is stopped.
 auto l_stop_input(lua_State* const L) -> int
 {
-    App::from_lua(L)->stop_input();
+    App::from_lua(L)->get_terminal().stop_input();
     return 0;
 }
 
@@ -244,7 +244,7 @@ auto l_stop_input(lua_State* const L) -> int
 /// U+009F) are the caller's to remove.
 auto l_set_title(lua_State* const L) -> int
 {
-    App::from_lua(L)->set_title(check_string_view(L, 1));
+    App::from_lua(L)->get_terminal().set_title(check_string_view(L, 1));
     return 0;
 }
 
@@ -256,12 +256,12 @@ auto l_set_title(lua_State* const L) -> int
 auto l_start_ui(lua_State* const L) -> int
 {
     auto const app = App::from_lua(L);
-    if (app->has_ui())
+    if (app->get_terminal().is_open())
     {
         return 0;
     }
     app->start_ui();
-    if (app->has_ui()) // not after shutdown()
+    if (app->get_terminal().is_open()) // not after shutdown()
     {
         luaL_requiref(L, "ncurses", luaopen_myncurses, 1);
         lua_pop(L, 1);
@@ -331,26 +331,18 @@ auto l_write_private(lua_State* const L) -> int
 }
 
 luaL_Reg const applib_module[] = {
-    {"connect", boundary<l_start_irc>},
-    {"dnslookup", boundary<l_dnslookup>},
-    {"irccase", boundary<l_irccase>},
     {"isalnum", boundary<l_isalnum>},
-    {"newtimer", boundary<l_new_timer>},
-    {"parse_irc_tags", boundary<l_parse_irc_tags>},
-    {"parse_irc", boundary<l_parse_irc>},
     {"pton", boundary<l_pton>},
     {"raise", boundary<l_raise>},
     {"setmodule", boundary<l_setmodule>},
     {"shutdown", boundary<l_shutdown>},
     {"time", boundary<l_time>},
     {"monotime", boundary<l_monotime>},
-    {"execute", boundary<l_execute>},
     {"stop_input", boundary<l_stop_input>},
     {"start_input", boundary<l_start_input>},
     {"set_title", boundary<l_set_title>},
     {"catch_signals", boundary<l_catch_signals>},
     {"start_ui", boundary<l_start_ui>},
-    {"start_httpd", boundary<start_httpd>},
     {"write_private", boundary<l_write_private>},
     {}
 };
@@ -380,7 +372,7 @@ auto l_print(lua_State* const L) -> int
     lua_settop(L, 1);
 
     // Without a UI, print is plain output
-    if (not App::from_lua(L)->has_ui())
+    if (not App::from_lua(L)->get_terminal().is_open())
     {
         std::size_t len;
         auto const str = lua_tolstring(L, 1, &len);
@@ -441,7 +433,12 @@ auto prepare_globals(lua_State* const L, int const argc, char const* const* cons
     lua_pop(L, 1);
 #endif
 
+    // The app's own functions, then each binding's
     luaL_newlib(L, applib_module);
+    for (auto const lib : {dnslookup_lib, httpd_lib, message_lib, process_lib, session_lib, timer_lib})
+    {
+        luaL_setfuncs(L, lib, 0);
+    }
     lua_pushinteger(L, SIGINT);
     lua_setfield(L, -2, "SIGINT");
     lua_pushinteger(L, SIGTSTP);

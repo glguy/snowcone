@@ -13,6 +13,10 @@ add_executable(tests-escape tests-escape.cpp)
 target_link_libraries(tests-escape PRIVATE snowcone_bindings GTest::gtest_main)
 gtest_discover_tests(tests-escape)
 
+add_executable(tests-paste tests-paste.cpp)
+target_link_libraries(tests-paste PRIVATE snowcone_bindings GTest::gtest_main)
+gtest_discover_tests(tests-paste)
+
 add_executable(tests-connection tests-connection.cpp)
 target_link_libraries(tests-connection PRIVATE snowcone_net GTest::gtest_main)
 gtest_discover_tests(tests-connection)

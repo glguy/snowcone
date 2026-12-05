@@ -1,10 +1,12 @@
 #pragma once
 
 extern "C" {
-struct lua_State;
+#include <lauxlib.h>
+}
+
 
 /**
- * @brief Lua binding: start_httpd(host, service, handler) --> listener
+ * @brief snowcone.start_httpd(host, service, handler) --> listener
  *
  * Listens for HTTP/1.1 requests on host and service. Each request calls
  * handler(method, target, body, headers), where headers maps each request
@@ -26,5 +28,4 @@ struct lua_State;
  * The listener has close(), which also closes its open connections. It is
  * closed when collected.
  */
-int start_httpd(lua_State*);
-}
+extern luaL_Reg const httpd_lib[];

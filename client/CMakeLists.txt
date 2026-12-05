@@ -17,7 +17,7 @@ target_link_libraries(snowcone_bindings PUBLIC
     snowcone_net luahelpers ircmsg myopenssl)
 
 add_executable(snowcone
-    main.cpp app.cpp applib.cpp bracketed_paste.cpp)
+    main.cpp app.cpp applib.cpp bracketed_paste.cpp terminal.cpp)
 target_link_libraries(snowcone PRIVATE
     snowcone_bindings luahelpers PkgConfig::NCURSESW
     myncurses mybase64 myopenssl mytoml)

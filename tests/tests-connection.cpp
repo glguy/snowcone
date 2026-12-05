@@ -84,9 +84,12 @@ auto echo_server(
     co_return request;
 }
 
+/// An HTTP proxy that records the request header and sends response; with
+/// tunnel set it then exchanges PING for PONG
 auto http_proxy_server(
     tcp::acceptor& acceptor,
-    std::string response
+    std::string response,
+    bool const tunnel = true
 ) -> asio::awaitable<std::string>
 {
     tcp::socket socket{co_await asio::this_coro::executor};
@@ -101,10 +104,13 @@ auto http_proxy_server(
     );
     co_await asio::async_write(socket, asio::buffer(response), asio::use_awaitable);
 
-    std::array<char, 4> payload{};
-    co_await asio::async_read(socket, asio::buffer(payload), asio::use_awaitable);
-    std::string const reply = "PONG";
-    co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
+    if (tunnel)
+    {
+        std::array<char, 4> payload{};
+        co_await asio::async_read(socket, asio::buffer(payload), asio::use_awaitable);
+        std::string const reply = "PONG";
+        co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
+    }
     co_return request;
 }
 
@@ -1165,25 +1171,228 @@ TEST(Connection, CancelingConnectBeforeItStartsAbortsConnect)
     }
 }
 
+/// One exchange of a scripted proxy: read `read` bytes, then write `reply`
+struct ProxyStep
+{
+    std::size_t read;
+    std::vector<std::uint8_t> reply;
+};
+
+/// A proxy that runs steps in order, recording all it reads. With tunnel
+/// set it then exchanges PING for PONG.
+auto scripted_proxy(tcp::acceptor& acceptor, std::vector<ProxyStep> const steps, bool const tunnel)
+    -> asio::awaitable<std::vector<std::uint8_t>>
+{
+    tcp::socket socket{co_await asio::this_coro::executor};
+    co_await acceptor.async_accept(socket, asio::use_awaitable);
+    std::vector<std::uint8_t> received;
+    for (auto const& step : steps)
+    {
+        std::vector<std::uint8_t> bytes(step.read);
+        co_await asio::async_read(socket, asio::buffer(bytes), asio::use_awaitable);
+        received.insert(received.end(), bytes.begin(), bytes.end());
+        co_await asio::async_write(socket, asio::buffer(step.reply), asio::use_awaitable);
+    }
+    if (tunnel)
+    {
+        std::array<char, 4> payload{};
+        co_await asio::async_read(socket, asio::buffer(payload), asio::use_awaitable);
+        co_await asio::async_write(socket, asio::buffer(std::string_view{"PONG"}), asio::use_awaitable);
+    }
+    co_return received;
+}
+
+/// The bytes of a string, for building expected requests
+auto bytes_of(std::string_view const text) -> std::vector<std::uint8_t>
+{
+    return {text.begin(), text.end()};
+}
+
+/// The endpoint reported by each layer established
+auto collect_endpoints(std::vector<std::string>& endpoints) -> connection::Progress
+{
+    return [&endpoints](std::string const&, LayerInfo const* const info) {
+        if (info)
+        {
+            endpoints.push_back(info->endpoint);
+        }
+    };
+}
+
+// The SOCKS5 CONNECT request for irc.example:6667
+std::vector<std::uint8_t> const socks5_irc_example{
+    5, 1, 0, 3, 11, 'i', 'r', 'c', '.', 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x1a, 0x0b,
+};
+
+TEST(Socks, Socks5AuthenticatesWithUsernameAndPassword)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
+
+    std::vector<std::string> endpoints;
+    auto const received = proxy_exchange(io, scripted_proxy(acceptor, {
+        {3, {5, 2}},
+        {10, {1, 0}},
+        {18, {5, 0, 0, 1, 192, 0, 2, 1, 0x10, 0xe1}},
+    }, true), std::move(settings), collect_endpoints(endpoints));
+
+    auto expected = std::vector<std::uint8_t>{5, 1, 2, 1, 1, 'u', 6};
+    auto const secret = bytes_of("secret");
+    expected.insert(expected.end(), secret.begin(), secret.end());
+    expected.insert(expected.end(), socks5_irc_example.begin(), socks5_irc_example.end());
+    EXPECT_EQ(received, expected);
+    EXPECT_EQ(endpoints.back(), "192.0.2.1:4321");
+}
+
+TEST(Socks, Socks5ReportsRejectedCredentials)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
+
+    asio::co_spawn(io, scripted_proxy(acceptor, {{3, {5, 2}}, {10, {1, 1}}}, false), asio::detached);
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::AuthenticationFailed);
+}
+
+TEST(Socks, Socks5RefusesAMethodNotOffered)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
+
+    // Username/password, when only no authentication was offered
+    asio::co_spawn(io, scripted_proxy(acceptor, {{3, {5, 2}}}, false), asio::detached);
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::NoAcceptableMethods);
+}
+
+TEST(Socks, Socks5ReportsAnIpv6BoundAddress)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
+
+    std::vector<std::string> endpoints;
+    proxy_exchange(io, scripted_proxy(acceptor, {
+        {3, {5, 0}},
+        {18, {5, 0, 0, 4, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x10, 0xe1}},
+    }, true), std::move(settings), collect_endpoints(endpoints));
+    EXPECT_EQ(endpoints.back(), "[2001:db8::1]:4321");
+}
+
+TEST(Socks, Socks5RefusesADomainNameBoundAddress)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
+
+    asio::co_spawn(io, scripted_proxy(acceptor, {{3, {5, 0}}, {18, {5, 0, 0, 3, 1, 'x', 0, 0}}}, false), asio::detached);
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::UnsupportedEndpointAddress);
+}
+
+TEST(Socks, Socks5RefusesANonzeroReservedByte)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(Socks5Layer{"irc.example", 6667, proxy::NoCredential{}});
+
+    asio::co_spawn(io, scripted_proxy(acceptor, {{3, {5, 0}}, {18, {5, 0, 1, 1, 0, 0, 0, 0, 0, 0}}}, false), asio::detached);
+    EXPECT_EQ(connect_failure(io, std::move(settings)).first, socks::SocksErrc::GeneralFailure);
+}
+
+TEST(Socks, Socks5RefusesLongNamesBeforeSendingAnything)
+{
+    auto const failure = [](Socks5Layer layer) {
+        asio::io_context io;
+        auto acceptor = loopback_acceptor(io);
+        auto settings = settings_for(acceptor);
+        settings.layers.emplace_back(std::move(layer));
+        // The proxy only accepts: nothing is sent before the check
+        asio::co_spawn(io, scripted_proxy(acceptor, {}, false), asio::detached);
+        return connect_failure(io, std::move(settings)).first;
+    };
+    std::string const long_text(256, 'x');
+    EXPECT_EQ(failure(Socks5Layer{long_text, 6667, proxy::NoCredential{}}), socks::SocksErrc::DomainTooLong);
+    EXPECT_EQ(failure(Socks5Layer{"irc.example", 6667, proxy::UsernamePasswordCredential{long_text, "p"}}),
+        socks::SocksErrc::UsernameTooLong);
+    EXPECT_EQ(failure(Socks5Layer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", long_text}}),
+        socks::SocksErrc::PasswordTooLong);
+}
+
+TEST(HttpConnect, SendsBasicCredentials)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(HttpLayer{"irc.example", 6667, proxy::UsernamePasswordCredential{"u", "secret"}});
+
+    auto const request = proxy_exchange(io, http_proxy_server(acceptor, "HTTP/1.1 200 OK\r\n\r\n"), std::move(settings));
+    // base64("u:secret")
+    EXPECT_NE(request.find("\r\nProxy-Authorization: Basic dTpzZWNyZXQ=\r\n"), std::string::npos) << request;
+}
+
+TEST(HttpConnect, ReportsARefusalByItsStatus)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(HttpLayer{"irc.example", 6667, proxy::NoCredential{}});
+
+    asio::co_spawn(io, http_proxy_server(acceptor, "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", false), asio::detached);
+    auto const [code, text] = connect_failure(io, std::move(settings));
+    EXPECT_EQ(code, boost::system::error_code(407, httpconnect::http_category()));
+    EXPECT_TRUE(text.ends_with("HTTP 407")) << text;
+}
+
+TEST(HttpConnect, ReportsAMalformedResponse)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto settings = settings_for(acceptor);
+    settings.layers.emplace_back(HttpLayer{"irc.example", 6667, proxy::NoCredential{}});
+
+    asio::co_spawn(io, http_proxy_server(acceptor, "nonsense\r\n\r\n", false), asio::detached);
+    EXPECT_TRUE(connect_failure(io, std::move(settings)).first.failed());
+}
+
 /// Run a proxy handshake against a server that reads the client's first
 /// message and never replies, emitting cancellation on the handshake's slot
 /// once that message has arrived. Returns the error the handshake completed
 /// with, or nullopt if it didn't complete.
-template <typename Start>
-auto handshake_error_after_cancel(std::size_t const first_message_size, Start start)
+template <typename Handshake>
+auto handshake_error_after_cancel(std::size_t const first_message_size, Handshake handshake)
     -> std::optional<boost::system::error_code>
 {
     asio::io_context io;
     auto acceptor = loopback_acceptor(io);
-    tcp::socket client{io};
-    client.connect(acceptor.local_endpoint());
+    Stream stream{io};
+    stream.reset_ip().connect(acceptor.local_endpoint());
     auto server = acceptor.accept();
 
     asio::cancellation_signal cancellation;
     std::optional<boost::system::error_code> result;
-    start(client, asio::bind_cancellation_slot(
+    asio::co_spawn(io, handshake(stream), asio::bind_cancellation_slot(
         cancellation.slot(),
-        [&result](boost::system::error_code const& error, auto&&...) { result = error; }
+        [&result](std::exception_ptr const e, auto&&...) {
+            try
+            {
+                if (e)
+                {
+                    std::rethrow_exception(e);
+                }
+                result = boost::system::error_code{};
+            }
+            catch (boost::system::system_error const& error)
+            {
+                result = error.code();
+            }
+        }
     ));
 
     std::vector<std::uint8_t> request(first_message_size);
@@ -1198,24 +1407,24 @@ auto handshake_error_after_cancel(std::size_t const first_message_size, Start st
 
 TEST(Socks, CancelingSocks5HandshakeAbortsIt)
 {
-    auto const error = handshake_error_after_cancel(3, [](tcp::socket& socket, auto token) {
-        socks::async_connect(socket, std::string{"irc.example"}, 6667, proxy::NoCredential{}, std::move(token));
+    auto const error = handshake_error_after_cancel(3, [](Stream& stream) {
+        return socks::connect5(stream, std::string{"irc.example"}, 6667, proxy::NoCredential{});
     });
     EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
 }
 
 TEST(Socks, CancelingSocks4HandshakeAbortsIt)
 {
-    auto const error = handshake_error_after_cancel(9, [](tcp::socket& socket, auto token) {
-        socks::async_connect4(socket, asio::ip::make_address("192.0.2.7"), 6667, std::move(token));
+    auto const error = handshake_error_after_cancel(9, [](Stream& stream) {
+        return socks::connect4(stream, asio::ip::make_address("192.0.2.7"), 6667);
     });
     EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
 }
 
 TEST(HttpConnect, CancelingHandshakeAbortsIt)
 {
-    auto const error = handshake_error_after_cancel(4, [](tcp::socket& socket, auto token) {
-        httpconnect::async_connect(socket, "irc.example", 6667, proxy::NoCredential{}, std::move(token));
+    auto const error = handshake_error_after_cancel(4, [](Stream& stream) {
+        return httpconnect::connect(stream, "irc.example", 6667, proxy::NoCredential{});
     });
     EXPECT_EQ(error, std::optional{boost::system::error_code{asio::error::operation_aborted}});
 }

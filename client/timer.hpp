@@ -6,10 +6,12 @@
  *
  */
 
-struct lua_State;
+extern "C" {
+#include <lauxlib.h>
+}
 
 /**
- * @brief Lua binding: newtimer() --> timer
+ * @brief snowcone.newtimer() --> timer
  *
  * Returns a new, idle timer.
  *
@@ -21,8 +23,5 @@ struct lua_State;
  * A collected timer's callback never runs. After finalization (a timer
  * reached through a weak table or resurrection) cancel() does nothing and
  * start() raises an error.
- *
- * @param L Lua state
- * @return 1
  */
-auto l_new_timer(lua_State* L) -> int;
+extern luaL_Reg const timer_lib[];

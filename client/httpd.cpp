@@ -2,8 +2,8 @@
 #include "runtime.hpp"
 #include "safecall.hpp"
 
-#include <luahelpers/LuaRef.hpp>
 #include <luahelpers/boundary.hpp>
+#include <luahelpers/callback.hpp>
 #include <luahelpers/strings.hpp>
 #include <luahelpers/userdata.hpp>
 
@@ -32,11 +32,28 @@ using namespace std::literals;
 
 namespace {
 
-// Report an error to the Lua callback as: cb(nil, what, message)
-auto report(LuaRef const& cb, char const* const what, std::string_view const message) -> void
+/// The Lua handler, shared by the listener and its sessions. It is armed
+/// until the listener is closed from Lua; after that nothing calls it.
+struct Handler
 {
-    auto const L = cb.get_lua();
-    cb.push();
+    lua_State* const L; // main thread
+    Callback callback;
+
+    explicit Handler(lua_State* const L)
+        : L{L}
+    {
+    }
+};
+
+// Report an error to the Lua callback as: cb(nil, what, message)
+auto report(Handler const& cb, char const* const what, std::string_view const message) -> void
+{
+    if (not cb.callback.armed())
+    {
+        return;
+    }
+    auto const L = cb.L;
+    cb.callback.push(L);
     luaL_pushfail(L);
     lua_pushstring(L, what);
     push_string(L, message);
@@ -79,14 +96,18 @@ auto server_error(
 // an invalid result is reported locally; the client only sees a generic 500.
 template <class Body, class Allocator>
 auto build_response(
-    LuaRef const& cb,
+    Handler const& cb,
     http::request<Body, http::basic_fields<Allocator>> const& req
 ) -> http::response<http::string_body>
 {
-    auto const L = cb.get_lua();
+    if (not cb.callback.armed())
+    {
+        return server_error(req, "internal server error"sv);
+    }
+    auto const L = cb.L;
     auto const base = lua_gettop(L);
     lua_pushcfunction(L, traceback);
-    cb.push();
+    cb.callback.push(L);
     push_string(L, req.method_string());
     push_string(L, req.target());
     push_string(L, req.body());
@@ -220,11 +241,11 @@ auto for_method(
 // request), is type-erased in message_generator.
 template <class Body, class Allocator>
 auto handle_request(
-    LuaRef const& cb,
+    Handler const& cb,
     http::request<Body, http::basic_fields<Allocator>> const& req
 ) -> http::message_generator
 {
-    auto const L = cb.get_lua();
+    auto const L = cb.L;
     auto const top = lua_gettop(L);
     try
     {
@@ -241,7 +262,7 @@ auto handle_request(
 //------------------------------------------------------------------------------
 
 /// Report a failed I/O step to Lua as cb(nil, what, message)
-void fail(LuaRef const& cb, beast::error_code const ec, char const* const what)
+void fail(Handler const& cb, beast::error_code const ec, char const* const what)
 {
     report(cb, what, ec.message());
 }
@@ -255,14 +276,14 @@ class Session : public std::enable_shared_from_this<Session>
 {
     beast::tcp_stream stream_;
     beast::flat_buffer buffer_;
-    LuaRef cb_;
+    std::shared_ptr<Handler const> cb_;
     std::optional<http::request_parser<http::string_body>> parser_;
     bool closed_ = false; // set by close(); later completions return quietly
 
 public:
     /// @param socket The accepted connection
     /// @param cb The Lua handler, called for each request and error
-    Session(tcp::socket&& socket, LuaRef&& cb)
+    Session(tcp::socket&& socket, std::shared_ptr<Handler const> cb)
         : stream_{std::move(socket)}
         , cb_{std::move(cb)}
     {
@@ -328,7 +349,7 @@ public:
 
         if (ec)
         {
-            fail(cb_, ec, "read");
+            fail(*cb_, ec, "read");
 
             // Tell the client why. The rest of the request is unread, so the
             // connection can't be reused.
@@ -343,7 +364,7 @@ public:
             return;
         }
 
-        auto msg = handle_request(cb_, parser_->get());
+        auto msg = handle_request(*cb_, parser_->get());
 
         // The handler may have closed the listener, and with it this session
         if (not closed_)
@@ -395,7 +416,7 @@ public:
 
         if (ec)
         {
-            return fail(cb_, ec, "write");
+            return fail(*cb_, ec, "write");
         }
 
         if (!keep_alive)
@@ -441,7 +462,7 @@ class Listener : public std::enable_shared_from_this<Listener>
     std::vector<Acceptor> acceptors_;
     std::vector<std::weak_ptr<Session>> sessions_; // closed along with the listener
     tcp::resolver resolver_;
-    LuaRef const cb_;
+    std::shared_ptr<Handler> const cb_;
     bool closed_ = false; // set by close(); later completions return quietly
 
 public:
@@ -449,7 +470,7 @@ public:
     /// @param cb The Lua handler, shared with every session
     Listener(
         net::io_context& ioc,
-        LuaRef&& cb
+        std::shared_ptr<Handler> cb
     )
         : ioc_{ioc}
         , acceptors_{}
@@ -471,7 +492,7 @@ public:
 
         if (ec)
         {
-            fail(cb_, ec, "resolve");
+            fail(*cb_, ec, "resolve");
             return;
         }
 
@@ -486,28 +507,28 @@ public:
             acceptor.open(endpoint.protocol(), ec);
             if (ec)
             {
-                fail(cb_, ec, "open");
+                fail(*cb_, ec, "open");
                 return;
             }
 
             acceptor.set_option(net::socket_base::reuse_address(true), ec);
             if (ec)
             {
-                fail(cb_, ec, "set_option");
+                fail(*cb_, ec, "set_option");
                 return;
             }
 
             acceptor.bind(endpoint, ec);
             if (ec)
             {
-                fail(cb_, ec, "bind");
+                fail(*cb_, ec, "bind");
                 return;
             }
 
             acceptor.listen(net::socket_base::max_listen_connections, ec);
             if (ec)
             {
-                fail(cb_, ec, "listen");
+                fail(*cb_, ec, "listen");
                 return;
             }
 
@@ -553,6 +574,12 @@ public:
         sessions_.clear();
     }
 
+    /// Never call the handler again, for close() from Lua
+    auto disarm(lua_State* const L) -> void
+    {
+        cb_->callback.disarm(L);
+    }
+
 private:
     /// Accept the next connection on entry
     auto do_accept(Acceptor& entry) -> void
@@ -574,7 +601,7 @@ private:
 
         if (ec)
         {
-            fail(cb_, ec, "accept");
+            fail(*cb_, ec, "accept");
 
             // The peer gave up before the accept finished: nothing is wrong here
             if (ec == net::error::connection_aborted)
@@ -592,7 +619,7 @@ private:
         }
 
         std::erase_if(sessions_, [](auto const& weak) { return weak.expired(); });
-        auto const session = std::make_shared<Session>(std::move(socket), LuaRef{cb_});
+        auto const session = std::make_shared<Session>(std::move(socket), cb_);
         sessions_.push_back(session);
         session->run();
         do_accept(entry);
@@ -623,6 +650,7 @@ auto l_listener_close(lua_State* const L) -> int
     if (l)
     {
         l->close();
+        l->disarm(L);
     }
     return 0;
 }
@@ -638,6 +666,7 @@ auto l_listener_gc(lua_State* const L) -> int
     if (l)
     {
         l->close();
+        l->disarm(L);
         l.reset();
     }
     return 0;
@@ -652,9 +681,7 @@ luaL_Reg const MT[]{
     {}
 };
 
-} // namespace
-
-auto start_httpd(lua_State* const L) -> int
+auto l_start_httpd(lua_State* const L) -> int
 {
     auto const host = check_c_string(L, 1);
     auto const service = check_c_string(L, 2);
@@ -662,21 +689,19 @@ auto start_httpd(lua_State* const L) -> int
 
     // The userdata first, empty: a memory error making it can't leak the
     // callback's reference, and its __gc ignores an empty listener
-    auto& httpd = *new_udata<std::shared_ptr<Listener>>(L, 0, [L] {
-        luaL_setfuncs(L, MT, 0);
-        luaL_newlibtable(L, M);
-        luaL_setfuncs(L, M, 0);
-        lua_setfield(L, -2, "__index");
-        // Keep __gc out of reach of Lua code
-        lua_pushboolean(L, false);
-        lua_setfield(L, -2, "__metatable");
-    });
-
+    auto& httpd = *new_udata<std::shared_ptr<Listener>>(L, 0, [L] { set_metatable(L, MT, M); });
     std::construct_at(&httpd);
 
-    lua_pushvalue(L, 3);
-    auto cb = LuaRef::create(L);
-    httpd = std::make_shared<Listener>(get_io_context(L), std::move(cb));
+    auto handler = std::make_shared<Handler>(main_thread(L));
+    handler->callback.arm(L, 3);
+    httpd = std::make_shared<Listener>(get_io_context(L), std::move(handler));
     httpd->run(host, service);
     return 1;
 }
+
+} // namespace
+
+luaL_Reg const httpd_lib[]{
+    {"start_httpd", boundary<l_start_httpd>},
+    {}
+};

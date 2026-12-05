@@ -6,8 +6,7 @@
  * @brief Lua binding for asynchronous system process execution.
  *
  * This header declares the interface for exposing asynchronous process
- * execution to Lua scripts. The provided function, `l_execute`, is
- * exposed as `snowcone.execute`.
+ * execution to Lua scripts, as `snowcone.execute`.
  *
  * ## Lua Interface
  *
@@ -46,18 +45,9 @@
  * the process.
  */
 
-struct lua_State;
+extern "C" {
+#include <lauxlib.h>
+}
 
-/**
- * @brief Lua binding for asynchronous process execution.
- *
- * Lua function signature:
- *
- *     execute(command, args, callback [, options]) --> handle
- *
- * See file-level comment for details.
- *
- * @param L The Lua state.
- * @return int Always 1: the handle (results arrive through the callback).
- */
-auto l_execute(lua_State* L) -> int;
+/// snowcone.execute, as described above
+extern luaL_Reg const process_lib[];

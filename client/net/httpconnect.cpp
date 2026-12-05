@@ -2,6 +2,12 @@
 
 #include <base64.hpp>
 
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+
+#include <cstddef>
+#include <variant>
+
 namespace httpconnect {
 
 auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::string
@@ -22,6 +28,15 @@ auto encode_basic_auth(proxy::UsernamePasswordCredential const& auth) -> std::st
     return value;
 }
 
+namespace {
+
+namespace http = boost::beast::http;
+
+/// Largest CONNECT response header block accepted (Beast's default header limit)
+constexpr std::size_t max_response_size = 8 * 1024;
+
+/// The CONNECT request for target (host:port), with Proxy-Authorization
+/// when there are credentials
 auto make_request(std::string_view const target, proxy::Auth const& auth) -> http::request<http::empty_body>
 {
     http::request<http::empty_body> req;
@@ -36,6 +51,40 @@ auto make_request(std::string_view const target, proxy::Auth const& auth) -> htt
         req.set(http::field::proxy_authorization, encode_basic_auth(*basic));
     }
     return req;
+}
+
+} // namespace
+
+auto connect(Stream& stream, std::string const host, std::uint16_t const port, proxy::Auth const auth)
+    -> boost::asio::awaitable<void>
+{
+    auto const req = make_request(detail::authority(host, port), auth);
+    co_await http::async_write(stream, req, boost::asio::use_awaitable);
+
+    // A byte at a time until the blank line; the cap stops a proxy that
+    // never ends its headers from exhausting memory
+    std::string bytes;
+    co_await boost::asio::async_read(
+        stream,
+        boost::asio::dynamic_buffer(bytes, max_response_size),
+        [&bytes](boost::system::error_code const& ec, std::size_t) -> std::size_t {
+            return ec || bytes.ends_with("\r\n\r\n") ? 0 : 1;
+        },
+        boost::asio::use_awaitable
+    );
+
+    boost::system::error_code ec;
+    http::response_parser<http::empty_body> parser;
+    parser.skip(true);
+    parser.put(boost::asio::buffer(bytes), ec);
+    if (not ec && http::to_status_class(parser.get().result()) != http::status_class::successful)
+    {
+        ec = detail::make_http_error(static_cast<int>(parser.get().result()));
+    }
+    if (ec)
+    {
+        throw boost::system::system_error{ec};
+    }
 }
 
 }

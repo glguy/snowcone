@@ -1,0 +1,441 @@
+#include "terminal.hpp"
+
+#include "applib.hpp"
+#include "bracketed_paste.hpp"
+#include "myncurses.h"
+#include "paste.hpp"
+#include "safecall.hpp"
+
+#include <luahelpers/strings.hpp>
+
+extern "C" {
+#include <lauxlib.h>
+#include <lua.h>
+}
+
+#include <ncurses.h>
+
+#include <clocale>
+#include <csignal>
+#include <cstdio>
+#include <cwchar>
+#include <exception>
+#include <unistd.h>
+
+namespace {
+
+/// Set by open(). Until then there is no terminal state to restore, and
+/// escape sequences would only pollute stdout.
+bool uses_terminal = false;
+
+/// Completion handler for the reader: an exception that escapes it is a
+/// bug, so let it propagate out of io_context.run().
+auto rethrow(std::exception_ptr const e) -> void
+{
+    if (e)
+    {
+        std::rethrow_exception(e);
+    }
+}
+
+/// Errors that just mean an I/O object was canceled or closed on purpose.
+auto is_stop(boost::system::error_code const& ec) -> bool
+{
+    return ec == boost::asio::error::operation_aborted
+        || ec == boost::asio::error::bad_descriptor;
+}
+
+/// A left click: on_mouse(y, x, shifted)
+auto do_mouse(lua_State* const L, int const y, int const x, bool const shifted) -> void
+{
+    lua_pushinteger(L, y);
+    lua_pushinteger(L, x);
+    lua_pushboolean(L, shifted);
+    lua_callback(L, "on_mouse", 3);
+}
+
+/// A wheel notch: on_wheel(y, x, delta), delta 1 for up and -1 for down
+auto do_wheel(lua_State* const L, int const y, int const x, int const delta) -> void
+{
+    lua_pushinteger(L, y);
+    lua_pushinteger(L, x);
+    lua_pushinteger(L, delta);
+    lua_callback(L, "on_wheel", 3);
+}
+
+/// A key: on_keyboard(key). Without a working callback, ^C raises SIGINT so
+/// the program can still be interrupted.
+auto do_keyboard(lua_State* const L, long const key) -> void
+{
+    lua_pushinteger(L, key);
+    auto const success = lua_callback(L, "on_keyboard", 1);
+    // fallback ^C
+    if (not success and key == 3)
+    {
+        raise(SIGINT);
+    }
+}
+
+/// A complete bracketed paste: on_paste(text)
+auto do_paste(lua_State* const L, std::string_view const paste) -> void
+{
+    push_string(L, paste);
+    lua_callback(L, "on_paste", 1);
+}
+
+/// A paste over the limit is dropped whole: on_paste(nil, size)
+auto do_paste_discarded(lua_State* const L, std::size_t const size) -> void
+{
+    lua_pushnil(L);
+    lua_pushinteger(L, static_cast<lua_Integer>(size));
+    lua_callback(L, "on_paste", 2);
+}
+
+/// A paste being read. Keypad mode is off meanwhile, so the end marker
+/// arrives as raw bytes; this turns it back on however the reader ends, so
+/// the next reader decodes keys again.
+struct PasteMode
+{
+    bool on = false;
+    PasteBuffer buffer;
+
+    /// A paste began: read raw bytes until its end marker
+    auto start() -> void
+    {
+        on = true;
+        keypad(stdscr, FALSE);
+    }
+
+    /// The paste was delivered or dropped: forget it and decode keys again
+    auto stop() -> void
+    {
+        on = false;
+        buffer.clear();
+        keypad(stdscr, TRUE);
+    }
+
+    /// Restores keypad mode if the reader ends mid-paste
+    ~PasteMode()
+    {
+        if (on)
+        {
+            keypad(stdscr, TRUE);
+        }
+    }
+};
+
+} // namespace
+
+Terminal::Terminal(boost::asio::io_context& io_context, lua_State* const L)
+    : io_context_{io_context}
+    , L_{L}
+    , stdin_poll_{io_context}
+{
+}
+
+Terminal::~Terminal()
+{
+    // stdin is never closed: a closed fd 0 would be reused by the next socket
+    // or pipe while ncurses still reads it
+    stdin_poll_.release();
+}
+
+auto Terminal::restore() -> void
+{
+    if (uses_terminal)
+    {
+        endwin();
+        BracketedPaste::disable();
+    }
+}
+
+auto Terminal::open() -> void
+{
+    if (open_ || closed_)
+    {
+        return;
+    }
+    // Registered only now: on Linux every fork for a child process
+    // re-registers it with epoll, which fails for /dev/null or a file
+    stdin_poll_.assign(STDIN_FILENO);
+    open_ = true;
+    uses_terminal = true;
+    input_running_ = true;
+
+    setlocale(LC_ALL, "");
+    initscr();
+    start_color();
+    use_default_colors();
+    raw(); // pass through all the keys
+    noecho(); // no echo input to screen
+    nonl(); // no newline on pressing return
+    curs_set(0); // no cursor
+    mousemask(BUTTON1_CLICKED | BUTTON4_PRESSED | BUTTON5_PRESSED | BUTTON_SHIFT, nullptr);
+    set_escdelay(25);
+    nodelay(stdscr, TRUE); // nonblocking input reads
+    intrflush(stdscr, FALSE);
+    keypad(stdscr, TRUE); // process keyboard input escape sequences
+    BracketedPaste::install();
+    BracketedPaste::enable();
+
+    if (running_)
+    {
+        spawn_reader();
+    }
+}
+
+auto Terminal::run() -> void
+{
+    running_ = true;
+    if (input_running_)
+    {
+        spawn_reader();
+    }
+}
+
+auto Terminal::spawn_reader() -> void
+{
+    boost::asio::co_spawn(io_context_, reader(++input_generation_), rethrow);
+}
+
+auto Terminal::start_input() -> void
+{
+    if (not open_ || closed_ || input_running_)
+    {
+        return;
+    }
+    input_running_ = true;
+    if (running_)
+    {
+        spawn_reader();
+    }
+
+    if (resize_pending_)
+    {
+        resize_pending_ = false;
+        // Not inline: the caller is in the middle of a Lua call
+        boost::asio::post(io_context_, [this] { resized(); });
+    }
+}
+
+auto Terminal::stop_input() -> void
+{
+    if (not open_ || closed_ || not input_running_)
+    {
+        return;
+    }
+    input_running_ = false;
+    ++input_generation_;
+    boost::system::error_code ignored;
+    stdin_poll_.cancel(ignored);
+    endwin();
+}
+
+auto Terminal::set_title(std::string_view const title) -> void
+{
+    if (not input_running_)
+    {
+        return;
+    }
+    std::fputs("\x1b]0;", stdout);
+    for (auto const c : title)
+    {
+        auto const u = static_cast<unsigned char>(c);
+        if (u >= 0x20 && u != 0x7f)
+        {
+            std::fputc(u, stdout);
+        }
+    }
+    std::fputc('\a', stdout);
+    std::fflush(stdout);
+}
+
+auto Terminal::resized() -> void
+{
+    // While input is stopped a child process may own the tty, so curses
+    // must not touch it; start_input() catches up
+    if (input_running_)
+    {
+        resize();
+    }
+    else if (not closed_)
+    {
+        resize_pending_ = true;
+    }
+}
+
+auto Terminal::before_stop() -> void
+{
+    if (input_running_)
+    {
+        endwin();
+        BracketedPaste::disable();
+    }
+}
+
+auto Terminal::after_continue() -> void
+{
+    if (input_running_)
+    {
+        BracketedPaste::enable();
+    }
+}
+
+/// Pending waits are canceled, and the reader also checks the flag, which
+/// covers a reader that isn't waiting right now (the caller may be one of
+/// its callbacks).
+auto Terminal::close() -> void
+{
+    closed_ = true;
+    input_running_ = false;
+    boost::system::error_code ignored;
+    stdin_poll_.cancel(ignored);
+    restore();
+}
+
+auto Terminal::resize() -> void
+{
+    endwin();
+    refresh();
+    // Setting the size globals can run a __newindex metamethod
+    lua_pushcfunction(L_, [](lua_State* const L) -> int {
+        l_ncurses_resize(L);
+        return 0;
+    });
+    safecall(L_, "resize", 0);
+    lua_callback(L_, "on_resize", 0);
+}
+
+/// Decodes bracketed pastes, mouse and focus events, Alt-modified keys and
+/// multibyte characters
+auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
+{
+    auto const L = L_;
+    PasteMode paste;
+    mbstate_t mbstate{};
+
+    // Any callback may stop input or close the terminal, and a later
+    // start_input() makes a new generation; this reader must then not read
+    // another key
+    auto const live = [this, generation] {
+        return not closed_ && generation == input_generation_;
+    };
+
+    for (;;)
+    {
+        auto const [ec] = co_await stdin_poll_.async_wait(stdin_poll_.wait_read, boost::asio::as_tuple(boost::asio::use_awaitable));
+        if (not live() || is_stop(ec))
+        {
+            co_return;
+        }
+        if (ec)
+        {
+            throw boost::system::system_error{ec};
+        }
+        for (int key; live() && (key = getch(), ERR != key);)
+        {
+            if (paste.on)
+            {
+                // Keypad mode is off, so anything above a byte (KEY_RESIZE)
+                // didn't come from the terminal
+                if (key <= 0xff && paste.buffer.add(static_cast<char>(key)))
+                {
+                    if (paste.buffer.discarding())
+                    {
+                        auto const size = paste.buffer.size();
+                        paste.stop();
+                        do_paste_discarded(L, size);
+                    }
+                    else
+                    {
+                        auto const text = std::move(paste.buffer.text());
+                        paste.stop();
+                        do_paste(L, text);
+                    }
+                }
+            }
+            else if (key == '\x1b')
+            {
+                key = getch();
+                if (BracketedPaste::start_paste == key || BracketedPaste::focus_gained == key ||
+                    BracketedPaste::focus_lost == key || KEY_MOUSE == key)
+                {
+                    // Not Alt-modified: a plain Esc, then the event as usual
+                    ungetch(key);
+                    do_keyboard(L, '\x1b');
+                }
+                else
+                {
+                    do_keyboard(L, ERR == key ? '\x1b' : -key);
+                }
+            }
+            else if (KEY_MOUSE == key)
+            {
+                MEVENT ev;
+                if (OK == getmouse(&ev))
+                {
+                    if (ev.bstate & BUTTON1_CLICKED)
+                    {
+                        do_mouse(L, ev.y, ev.x, ev.bstate & BUTTON_SHIFT);
+                    }
+                    else if (ev.bstate & BUTTON4_PRESSED)
+                    {
+                        do_wheel(L, ev.y, ev.x, 1);
+                    }
+                    else if (ev.bstate & BUTTON5_PRESSED)
+                    {
+                        do_wheel(L, ev.y, ev.x, -1);
+                    }
+                }
+            }
+            else if (BracketedPaste::start_paste == key)
+            {
+                paste.start();
+            }
+            else if (BracketedPaste::focus_gained == key)
+            {
+                do_keyboard(L, -KEY_RESUME);
+            }
+            else if (BracketedPaste::focus_lost == key)
+            {
+                do_keyboard(L, -KEY_EXIT);
+            }
+            else if (KEY_RESIZE == key)
+            {
+                // Queued by ncurses when resize() finds a new size, which
+                // it has reported already
+            }
+            else if (key > 0xff)
+            {
+                do_keyboard(L, -key);
+            }
+            else if (isascii(key))
+            {
+                do_keyboard(L, key);
+            }
+            else
+            {
+                char const c = key;
+                wchar_t code;
+                size_t const r = mbrtowc(&code, &c, 1, &mbstate);
+                if (r == (size_t)-1)
+                {
+                    // After EILSEQ the state is unspecified
+                    mbstate = {};
+                }
+                else if (r < (size_t)-2)
+                {
+                    do_keyboard(L, code);
+                }
+                continue;
+            }
+
+            // Any other key interrupts a partial multibyte sequence
+            mbstate = {};
+        }
+        if (not live())
+        {
+            co_return;
+        }
+    }
+}
