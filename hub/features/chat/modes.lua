@@ -6,6 +6,7 @@ local ban_mask  <const> = require 'hub.features.chat.masks'
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local irc_model <const> = require 'hub.net.irc'
 local lookup    <const> = require 'hub.features.queries.lookup'
 local send      <const> = require 'hub.net.send'
@@ -61,7 +62,7 @@ local function ban_command(name, mode, help)
         else
             task.spawn(name, {net = ctx.net, owner = chat.name}, ban_nick, channel, arg, '+' .. mode)
         end
-    end, common.default_first())
+    end, completion.default_first())
 end
 
 -- Tab on what to unset: the list's masks and the channel's nicks; a list
@@ -101,8 +102,9 @@ local function unban_command(name, mode, help)
     end, complete_unset(mode))
 end
 
--- Send changes ({sign, flag, argument or nil}) to a channel's modes, in
--- order, in as few MODE lines as the server's MODES allows arguments
+-- Send changes to a channel's modes, in order, in as few MODE lines as
+-- the server's MODES allows arguments
+---@param changes {sign: string, flag: string, arg: string|nil}[]
 local function send_changes(net, irc, channel, changes)
     -- MODES with no value sets no limit
     local limit = irc.isupport.MODES
@@ -111,23 +113,23 @@ local function send_changes(net, irc, channel, changes)
     local line = {changes = {}, args = {}}
     local lines = {line}
     for _, change in ipairs(changes) do
-        if change[3] then
+        if change.arg then
             if #line.args == per then
                 line = {changes = {}, args = {}}
                 table.insert(lines, line)
             end
-            table.insert(line.args, change[3])
+            table.insert(line.args, change.arg)
         end
         table.insert(line.changes, change)
     end
     for _, l in ipairs(lines) do
         local modestring, sign = {}, nil
         for _, change in ipairs(l.changes) do
-            if change[1] ~= sign then
-                sign = change[1]
+            if change.sign ~= sign then
+                sign = change.sign
                 table.insert(modestring, sign)
             end
-            table.insert(modestring, change[2])
+            table.insert(modestring, change.flag)
         end
         send.send(net, 'MODE', channel, table.concat(modestring), table.unpack(l.args))
     end
@@ -163,7 +165,7 @@ local function prefix_command(name, change, help, bare)
         local channel = M.shown_channel(ctx)
         local changes = {}
         local sign, mode = change:sub(1, 1), change:sub(2)
-        for nick in args:gmatch '[^ ]+' do table.insert(changes, {sign, mode, nick}) end
+        for nick in args:gmatch '[^ ]+' do table.insert(changes, {sign = sign, flag = mode, arg = nick}) end
         if not changes[1] then return bare(ctx.net, channel) end
         local irc = model(ctx.net)
         ---@cast irc -nil shown_channel needs it
@@ -171,19 +173,16 @@ local function prefix_command(name, change, help, bare)
     end, complete_prefix(change))
 end
 
--- The changes a modestring makes, {sign, flag, takes an argument}, by the
--- network's modes; a letter it doesn't have is an error. A change with
--- no sign before it sets.
-local function parse_modestring(irc, modestring)
-    local changes, sign = {}, '+'
-    for flag in modestring:gmatch '.' do
-        if flag == '+' or flag == '-' then
-            sign = flag
-        else
-            local takes = irc_model.mode_takes_arg(irc, sign, flag)
-            if takes == nil then error('not a channel mode here: ' .. flag, 0) end
-            table.insert(changes, {sign, flag, takes})
-        end
+-- The changes a modestring makes, taking args from the first, by the
+-- network's modes; a letter it doesn't have is an error
+---@param irc hub.Irc
+---@param modestring string
+---@param args string[]|nil
+---@return hub.ModeChange[]
+local function parse_modestring(irc, modestring, args)
+    local changes = irc_model.mode_changes(irc, modestring, args)
+    for _, change in ipairs(changes) do
+        if change.kind == nil then error('not a channel mode here: ' .. change.flag, 0) end
     end
     return changes
 end
@@ -215,22 +214,18 @@ local function mode_shape(ctx, rest, slot)
 
     -- the modestring, in runs of letters known and not
     local first = words[1]
-    local changes, sign, lists, letters = {}, '+', true, 0
-    for i = 1, #first.word do
-        local flag = first.word:sub(i, i)
-        local ok = true
-        if flag == '+' or flag == '-' then
-            sign = flag
-        else
-            letters = letters + 1
-            local takes = irc_model.mode_takes_arg(irc, sign, flag)
-            if takes == nil then
-                ok = false
-            elseif takes then
-                table.insert(changes, {sign, flag})
-            end
-            if not (sign == '+' and irc.modes_A:find(flag, 1, true)) then lists = false end
+    local parsed = irc_model.mode_changes(irc, first.word)
+    local changes, unknown, lists = {}, {}, true
+    for _, change in ipairs(parsed) do
+        if change.kind == nil then
+            unknown[change.at] = true
+        elseif change.takes then
+            table.insert(changes, change)
         end
+        if not (change.sign == '+' and change.kind == 'A') then lists = false end
+    end
+    for i = 1, #first.word do
+        local ok = not unknown[i]
         local last = shown[#shown]
         if last and last.ok == ok then
             last.hi = first.lo + i - 1
@@ -238,7 +233,7 @@ local function mode_shape(ctx, rest, slot)
             table.insert(shown, {lo = first.lo + i - 1, hi = first.lo + i - 1, ok = ok, final = true})
         end
     end
-    if letters == 0 then
+    if not parsed[1] then
         shown = {{lo = first.lo, hi = first.hi, ok = false}}
     end
 
@@ -252,10 +247,10 @@ local function mode_shape(ctx, rest, slot)
 
     local ghosts = {}
     for i = #words, #changes do
-        local s, flag = changes[i][1], changes[i][2]
-        local label = irc.mode_to_prefix[flag] and 'nick'
-            or irc.modes_A:find(flag, 1, true) and 'mask'
-            or argument_names[flag] or s .. flag
+        local change = changes[i]
+        local label = change.kind == 'prefix' and 'nick'
+            or change.kind == 'A' and 'mask'
+            or argument_names[change.flag] or change.sign .. change.flag
         table.insert(ghosts, {label = label, optional = lists and #words == 1, repeats = false})
     end
     return {words = shown, ghosts = ghosts}
@@ -278,13 +273,13 @@ local function complete_mode(ctx, before, seed)
     -- the change whose argument is being typed
     local change, n = nil, 0
     for _, c in ipairs(parsed) do
-        if c[3] then
+        if c.takes then
             n = n + 1
             if n == #words then change = c break end
         end
     end
     if not change then return nil end
-    local sign, flag = change[1], change[2]
+    local sign, flag = change.sign, change.flag
 
     local t = {}
     local starts = chat.name_matcher(ctx.net, seed)
@@ -326,39 +321,35 @@ local function mode_command()
             return
         end
 
-        local parsed = parse_modestring(irc, modestring)
+        local parsed = parse_modestring(irc, modestring, words)
         if not parsed[1] then error('no modes: ' .. modestring, 0) end
 
         -- only lists asked for, such as +b or +bq: fetch them, to show
         if not words[1] then
             local lists = true
             for _, change in ipairs(parsed) do
-                if not (change[1] == '+' and irc.modes_A:find(change[2], 1, true)) then
+                if not (change.sign == '+' and change.kind == 'A') then
                     lists = false
                 end
             end
             if lists then
-                for _, change in ipairs(parsed) do chat.fetch_list(ctx.net, channel, change[2]) end
+                for _, change in ipairs(parsed) do chat.fetch_list(ctx.net, channel, change.flag) end
                 bus.emit('chat.show_channel', {net = ctx.net, target = channel})
                 return
             end
         end
 
-        local changes, n = {}, 0
+        local n = 0
         for _, change in ipairs(parsed) do
-            local sign, flag, takes = change[1], change[2], change[3]
-            local arg
-            if takes then
+            if change.takes then
                 n = n + 1
-                arg = words[n]
-                if not arg then error(sign .. flag .. ' needs an argument', 0) end
+                if not change.arg then error(change.sign .. change.flag .. ' needs an argument', 0) end
             end
-            table.insert(changes, {sign, flag, arg})
         end
         if words[n + 1] then
             error('more arguments than the modes take: ' .. words[n + 1], 0)
         end
-        send_changes(ctx.net, irc, channel, changes)
+        send_changes(ctx.net, irc, channel, parsed)
         chat.refetch_observed(ctx.net, channel)
     end, complete_mode)
 

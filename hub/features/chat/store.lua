@@ -4,6 +4,7 @@
 local casemap    <const> = require 'hub.lib.casemap'
 local common     <const> = require 'hub.features.common'
 local irc_model  <const> = require 'hub.net.irc'
+local manager    <const> = require 'hub.net.manager'
 
 local M = {}
 
@@ -56,7 +57,7 @@ end
 ---@param net string
 ---@return boolean
 function M.enabled(net)
-    return common.enabled(net, M.name)
+    return manager.enabled(net, M.name)
 end
 
 --- The protocol model of a network's connection, if any.

@@ -7,6 +7,7 @@ local common     <const> = require 'hub.features.common'
 local history    <const> = require 'hub.features.chat.history'
 local intent     <const> = require 'hub.net.intent'
 local irc_model  <const> = require 'hub.net.irc'
+local manager    <const> = require 'hub.net.manager'
 local monitor    <const> = require 'hub.net.monitor'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local ratelimit  <const> = require 'hub.lib.ratelimit'
@@ -104,7 +105,7 @@ end
 ---@param name string
 ---@return boolean
 function M.joined(net, name)
-    local irc = common.connected(net)
+    local irc = manager.connected(net)
     if irc then return irc_model.get_channel(irc, name) ~= nil end
     return intent.wants(HUB.state.nets[net], store.model(net), name)
 end
@@ -116,7 +117,7 @@ end
 ---@param target string
 ---@param reason string|nil sent when not empty
 function M.part(net, target, reason)
-    local irc = common.connected(net)
+    local irc = manager.connected(net)
     if not irc then
         intent.left(HUB.state.nets[net], store.model(net), target)
     elseif reason and reason ~= '' then

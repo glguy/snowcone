@@ -9,7 +9,7 @@
 -- case the target arrives in.
 
 local chat             <const> = require 'hub.features.chat'
-local common           <const> = require 'hub.features.common'
+local manager          <const> = require 'hub.net.manager'
 local message_text     <const> = require 'hub.lib.message_text'
 local tty              <const> = require 'hub.runtime.tty'
 
@@ -75,7 +75,7 @@ end
 
 function M.subscribe(sub)
     sub.on('chat.message', function(ev)
-        if ev.mention and common.enabled(ev.net, 'chat') then
+        if ev.mention and manager.enabled(ev.net, 'chat') then
             local text = ev.msg[2] or ''
             M.notify(ev.net, ev.target, ev.msg.nick, text)
         end

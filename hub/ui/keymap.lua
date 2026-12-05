@@ -30,12 +30,12 @@
 
 local chat      <const> = require 'hub.features.chat'
 local cmdline   <const> = require 'hub.ui.cmdline'
-local common    <const> = require 'hub.features.common'
 local irc_model <const> = require 'hub.net.irc'
 local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local editor    <const> = require 'hub.ui.editor'
 local keys      <const> = require 'hub.ui.keys'
+local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
 local spell     <const> = require 'hub.runtime.spell'
 local dispatch  <const> = require 'hub.runtime.dispatch'
@@ -441,7 +441,7 @@ M.global = {
     -- mentions first
     [meta 'a'] = function()
         local net = control.current_net()
-        if not (net and common.enabled(net, 'chat')) then return end
+        if not (net and manager.enabled(net, 'chat')) then return end
         local best = talk.next_active(net)
         if best then
             talk.set_target(net, best.name)

@@ -8,9 +8,9 @@
 -- View state: ordering, descending.
 
 local colors    <const> = require 'hub.ui.colors'
-local common    <const> = require 'hub.features.common'
 local dashboard <const> = require 'hub.ui.dashboard'
 local draw      <const> = require 'hub.ui.draw'
+local manager   <const> = require 'hub.net.manager'
 local scrub     <const> = require 'hub.lib.scrub'
 
 local palette <const> = {draw.red, draw.green, draw.yellow, draw.blue, draw.magenta, draw.cyan, draw.white}
@@ -143,7 +143,7 @@ local function make_view(id, title, tracker_name, header_color)
             local S = dashboard.stores(ctx, win)
             if not S then return end
             local topo = dashboard.topology(ctx)
-            local servers = common.servers(ctx.net)
+            local servers = manager.servers(ctx.net)
             ---@cast servers -nil the stores exist, so the network does
             local tracker = S.trackers[tracker_name]
             local vs = ctx.vs
@@ -269,7 +269,7 @@ local function make_view(id, title, tracker_name, header_color)
 
         status = function(ctx, win)
             -- as render: nothing to show without a network that has snotice
-            if not (ctx.net and common.enabled(ctx.net, 'snotice')) then return end
+            if not (ctx.net and manager.enabled(ctx.net, 'snotice')) then return end
             dashboard.load_status(ctx, win, id == 'connload' and 'cliconn' or 'cliexit', tracker_name)
             local n = 0
             for _, v in pairs(dashboard.topology(ctx).population) do n = n + v end

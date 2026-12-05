@@ -3,10 +3,10 @@
 -- Click an active K-Line's mask to stage removing it (TESTLINE shows its
 -- details), or a D-Line's to stage an undline.
 
-local common     <const> = require 'hub.features.common'
 local control    <const> = require 'hub.ui.control'
 local dashboard  <const> = require 'hub.ui.dashboard'
 local draw       <const> = require 'hub.ui.draw'
+local manager    <const> = require 'hub.net.manager'
 local oper       <const> = require 'hub.features.oper'
 local scrub      <const> = require 'hub.lib.scrub'
 local stores     <const> = require 'hub.features.snotice.stores'
@@ -41,7 +41,7 @@ local function draw_entry(ctx, win, entry)
 
     local y, x = ncurses.getyx(win)
     -- staging belongs to the oper feature, which shows what it stages
-    local can_stage = common.enabled(ctx.net, 'oper')
+    local can_stage = manager.enabled(ctx.net, 'oper')
     if can_stage and entry.kind == 'kline' then
         ctx.add_click(y, x, x + #entry.mask, function() oper.stage_unkline(ctx.net, entry.mask) end)
     elseif can_stage and entry.kind == 'dline' then

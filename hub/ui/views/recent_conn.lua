@@ -17,10 +17,10 @@
 -- show_reasons.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
-local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.dashboard'
 local draw      <const> = require 'hub.ui.draw'
+local manager   <const> = require 'hub.net.manager'
 local matchdsl  <const> = require 'hub.lib.matchdsl'
 local oper      <const> = require 'hub.features.oper'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -132,7 +132,7 @@ local function make_view(id, title, store, tracker)
         -- server
         draw.blue(win)
         win:wmove(y, 120)
-        local info = common.servers(net).servers[entry.server] or {}
+        local info = manager.servers(net).servers[entry.server] or {}
         if info.alias then
             win:waddstr(string.format('%-2.2s ', info.alias))
         else
@@ -154,7 +154,7 @@ local function make_view(id, title, store, tracker)
         end
 
         -- staging belongs to the oper feature, which shows what it stages
-        if common.enabled(net, 'oper') then
+        if manager.enabled(net, 'oper') then
             ctx.add_click(y, 14, 79, function()
                 if entry.reason == 'K-Lined' then
                     oper.entry_to_unkline(net, entry)
@@ -228,7 +228,7 @@ return {
     -- not for a network not shown, which cliconn wouldn't show it for
     subscribe = function(sub)
         sub.on('oper.staged', function(ev)
-            if ev.net == control.current_net() and common.enabled(ev.net, 'snotice')
+            if ev.net == control.current_net() and manager.enabled(ev.net, 'snotice')
                 and not action_views[HUB.state.ui.view] then
                 control.set_view 'cliconn'
             end

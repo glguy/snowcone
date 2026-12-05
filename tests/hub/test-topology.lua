@@ -41,7 +41,7 @@ end
 
 T.case('the servers file is loaded and seeds the notice stores', function()
     boot()
-    local servers = T.require 'hub.features.common'.servers 'test'
+    local servers = T.require 'hub.net.manager'.servers 'test'
     T.eq(servers.primary_hub, 'hub.example', 'loaded')
     T.eq(servers.kline_reasons[2].name, 'abuse', 'kline reasons')
     local S = snotice()
@@ -84,7 +84,7 @@ T.case('a servers file that cannot be read fails the reload', function()
         T.ok(not ok and tostring(err):find('networks.test.servers_file', 1, true), tostring(err))
         T.ok(HUB.current == before, 'the old generation stays')
     end
-    T.eq(T.require 'hub.features.common'.servers('test').primary_hub, 'hub.example', 'and its servers')
+    T.eq(T.require 'hub.net.manager'.servers('test').primary_hub, 'hub.example', 'and its servers')
 end)
 
 T.case('a servers file is checked against its schema', function()

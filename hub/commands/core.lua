@@ -7,9 +7,10 @@
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local bus      <const> = require 'hub.runtime.bus'
 local certs    <const> = require 'hub.net.certs'
-local common   <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local config   <const> = require 'hub.runtime.config'
 local dispatch <const> = require 'hub.runtime.dispatch'
+local files    <const> = require 'hub.runtime.files'
 local log      <const> = require 'hub.runtime.log'
 local manager  <const> = require 'hub.net.manager'
 local oper     <const> = require 'hub.net.oper'
@@ -92,7 +93,7 @@ end
 
 -- Tab on /oper's or /sasl's credential: the network's, by name
 local function credential_names(kind)
-    return common.one_of(function(ctx)
+    return completion.one_of(function(ctx)
         local cfg = HUB.state.nets[ctx.net].cfg[kind]
         local names = {}
         for _, credential in ipairs(cfg and cfg.credentials or {}) do
@@ -108,7 +109,7 @@ M.commands = {
         spec = '$R',
         usage = '[file]',
         group = 'client',
-        complete = common.complete_file,
+        complete = files.complete_file,
         help = 'Reload code and configuration, keeping connections and state; a file is read from then on',
         fn = function(_, file)
             file = file:match '^%s*(.-)%s*$'
@@ -306,7 +307,7 @@ M.commands = {
         spec = '$r',
         usage = 'file',
         group = 'connection',
-        complete = common.complete_file,
+        complete = files.complete_file,
         scope = 'net',
         help = "Write the network's console to a file, as client and server lines",
         fn = function(ctx, filename)

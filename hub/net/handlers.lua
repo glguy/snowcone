@@ -441,7 +441,6 @@ end
 function H.MODE(rec, irc, msg)
     local target = msg[1]
     local modestring = msg[2]
-    local cursor = 3
     if not target or not modestring then return end
 
     if irc_model.is_me(irc, target) then
@@ -454,51 +453,34 @@ function H.MODE(rec, irc, msg)
     local channel = irc_model.known_channel(irc, target)
     if not channel then return end -- mode information for a channel we don't track
 
-    local polarity = true
-    for flag in modestring:gmatch '.' do
-        if flag == '+' then
-            polarity = true
-        elseif flag == '-' then
-            polarity = false
-        elseif irc.mode_to_prefix[flag] then
-            local member = msg[cursor] and irc_model.get_member(irc, channel, msg[cursor])
-            cursor = cursor + 1
+    for _, change in ipairs(irc_model.mode_changes(irc, modestring, msg, 3)) do
+        local kind, flag, arg = change.kind, change.flag, change.arg
+        local set = change.sign == '+'
+        if kind == 'prefix' then
+            local member = arg and irc_model.get_member(irc, channel, arg)
             if member then
-                member.modes[flag] = polarity or nil
+                member.modes[flag] = set or nil
             end
-        elseif irc.modes_A:find(flag, 1, true) then
+        elseif kind == 'A' then
             local modes = channel.list_modes[flag]
-            local mask = msg[cursor]
-            cursor = cursor + 1
-            if modes and mask then
-                if polarity then
-                    modes[mask] = {who = msg.source}
-                else
-                    modes[mask] = nil
-                end
+            if modes and arg then
+                modes[arg] = set and {who = msg.source} or nil
             end
-        elseif irc.modes_B:find(flag, 1, true) then
-            local modes = channel.modes
-            if modes then
-                modes[flag] = polarity and msg[cursor] or nil
+        elseif kind == 'B' then
+            if channel.modes then
+                channel.modes[flag] = set and arg or nil
             end
             -- the key to rejoin with
             if flag == 'k' and irc_model.get_channel(irc, target) then
-                intent.channel_key(rec, irc, target, polarity and msg[cursor] or false)
+                intent.channel_key(rec, irc, target, set and arg or false)
             end
-            cursor = cursor + 1
-        elseif irc.modes_C:find(flag, 1, true) then
-            local modes = channel.modes
-            if polarity then
-                if modes then modes[flag] = msg[cursor] end
-                cursor = cursor + 1
-            elseif modes then
-                modes[flag] = nil
+        elseif kind == 'C' then
+            if channel.modes then
+                channel.modes[flag] = set and arg or nil
             end
-        elseif irc.modes_D:find(flag, 1, true) then
-            local modes = channel.modes
-            if modes then
-                modes[flag] = polarity or nil
+        elseif kind == 'D' then
+            if channel.modes then
+                channel.modes[flag] = set or nil
             end
         end
     end
@@ -542,18 +524,17 @@ H[N.RPL_CHANNELMODEIS] = function(rec, irc, msg)
     local channel = msg[2] and msg[3] and irc_model.known_channel(irc, msg[2])
     if not channel then return end
     irc_model.note_fetched(channel, 'modes')
-    local cursor = 4
     local modes = {}
     channel.modes = modes
-    for flag in msg[3]:gmatch '.' do
-        if irc.modes_B:find(flag, 1, true) or irc.modes_C:find(flag, 1, true) then
-            modes[flag] = msg[cursor]
+    for _, change in ipairs(irc_model.mode_changes(irc, msg[3], msg, 4)) do
+        local kind, flag, arg = change.kind, change.flag, change.arg
+        if kind == 'B' or kind == 'C' then
+            modes[flag] = arg
             -- the key to rejoin with, shown to members
-            if flag == 'k' and msg[cursor] and msg[cursor] ~= '*' and irc_model.get_channel(irc, msg[2]) then
-                intent.channel_key(rec, irc, msg[2], msg[cursor])
+            if flag == 'k' and arg and arg ~= '*' and irc_model.get_channel(irc, msg[2]) then
+                intent.channel_key(rec, irc, msg[2], arg)
             end
-            cursor = cursor + 1
-        elseif irc.modes_D:find(flag, 1, true) then
+        elseif kind == 'D' then
             modes[flag] = true
         end
     end

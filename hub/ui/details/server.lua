@@ -20,6 +20,7 @@ local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
+local manager    <const> = require 'hub.net.manager'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -67,7 +68,7 @@ end
 
 -- What the servers file says of it
 local function configured(win, net, name)
-    local file = common.servers(net)
+    local file = manager.servers(net)
     local entry = file and file.servers and file.servers[name]
     if file and file.primary_hub == name then
         label(win, 'role')
@@ -93,7 +94,7 @@ end
 
 -- What the topology feature has seen of it
 local function topology(ctx, win, net, name)
-    local T = common.enabled(net, 'topology') and common.get_state('topology', net)
+    local T = manager.enabled(net, 'topology') and common.get_state('topology', net)
     if not T then return end
 
     local users = T.population[name]
@@ -146,13 +147,13 @@ end
 function M.render(ctx, win)
     local net = ctx.net
     local name = ctx.vs.data.name
-    local chats = net and common.enabled(net, 'chat')
+    local chats = net and manager.enabled(net, 'chat')
     local buffer = chats and chat.buffer(net, name) or nil
     local vs = ctx.vs
 
     heading(win, scrub(name))
 
-    local offline = not common.connected(net) and 'disabled' or nil
+    local offline = not manager.connected(net) and 'disabled' or nil
     for i, chip in ipairs(chips) do
         if i > 1 then ctx.chip_gap(win) end
         ctx.add_chip(win, chip, function()

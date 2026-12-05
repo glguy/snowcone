@@ -15,6 +15,7 @@
 
 local bus      <const> = require 'hub.runtime.bus'
 local common   <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local config   <const> = require 'hub.runtime.config'
 local config_schema <const> = require 'hub.runtime.config_schema'
 local ircd     <const> = require 'hub.net.ircd'
@@ -91,7 +92,7 @@ replies[N.RPL_TESTMASKGECOS] = testmask_reply
 replies[NH.RPL_TESTMASK] = testmask_reply
 
 local function on_message(ev)
-    if not common.enabled(ev.net, M.name) then return end
+    if not manager.enabled(ev.net, M.name) then return end
     local note = M.parse(ev.net, ev.msg)
     if note then
         stores.apply(note)
@@ -120,7 +121,7 @@ end
 -- and ranges it keeps keep their counts. Ranges added while opered are
 -- counted now; otherwise opering counts them.
 local function apply_servers(net)
-    local servers = common.servers(net)
+    local servers = manager.servers(net)
     ---@cast servers -nil snotice is enabled, so the network exists
     track_servers(net, servers.servers)
     local S = stores.get(net)
@@ -167,13 +168,13 @@ local apply_config
 function M.subscribe(sub)
     sub.on('irc.message', on_message)
     sub.on('topology.map', function(ev)
-        if common.enabled(ev.net, M.name) then track_servers(ev.net, ev.population) end
+        if manager.enabled(ev.net, M.name) then track_servers(ev.net, ev.population) end
     end)
     sub.on('irc.oper', function(ev)
-        if common.enabled(ev.net, M.name) then M.sync(ev.net) end
+        if manager.enabled(ev.net, M.name) then M.sync(ev.net) end
     end)
     sub.on('irc.isupport', function(ev)
-        if ev.key == 'CASEMAPPING' and common.enabled(ev.net, M.name) then
+        if ev.key == 'CASEMAPPING' and manager.enabled(ev.net, M.name) then
             stores.set_casemapping(ev.net, HUB.state.nets[ev.net].irc.casemapping)
         end
     end)
@@ -181,7 +182,7 @@ function M.subscribe(sub)
     -- a shelved network starts again as at startup
     sub.on('net.discarded', function(ev)
         common.drop_state(M.name, ev.net)
-        if not ev.removed and common.enabled(ev.net, M.name) then apply_config(ev.net) end
+        if not ev.removed and manager.enabled(ev.net, M.name) then apply_config(ev.net) end
     end)
 end
 
@@ -232,7 +233,7 @@ end
 
 function M.activate()
     for _, id in ipairs(manager.ids()) do
-        if common.enabled(id, M.name) then apply_config(id) end
+        if manager.enabled(id, M.name) then apply_config(id) end
     end
 end
 
@@ -312,7 +313,7 @@ local placeholder_fields <const> = {
 -- The watch a number (read as $i reads one) names on a network with
 -- the feature, if any
 local function numbered_watch(net, word)
-    if not (net and common.enabled(net, M.name) and word and word:match '^[+-]?%d+$') then return nil end
+    if not (net and manager.enabled(net, M.name) and word and word:match '^[+-]?%d+$') then return nil end
     local i = math.tointeger(tonumber(word))
     return i and stores.get(net).watches[i]
 end
@@ -399,7 +400,7 @@ local function complete_options(ctx, before, seed)
     for word, switch in pairs(switches) do
         if not given[switch[1]] then table.insert(t, word) end
     end
-    return common.starting(t, seed)
+    return completion.starting(t, seed)
 end
 
 local function editwatch(ctx, id, args)
@@ -496,7 +497,7 @@ M.commands = {
         exists = watch_exists,
         complete = function(ctx, before, seed)
             local number, options = before:match '^ *(%S+) (.*)$'
-            if not number then return common.starting(watch_numbers(ctx), seed) end
+            if not number then return completion.starting(watch_numbers(ctx), seed) end
             return complete_options(ctx, options, seed)
         end,
     },
@@ -511,7 +512,7 @@ M.commands = {
             end
             table.remove(watches, i)
         end,
-        complete = common.one_of(watch_numbers),
+        complete = completion.one_of(watch_numbers),
     },
     {
         name = 'savewatches', spec = '', scope = 'net', feature = 'snotice',

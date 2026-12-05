@@ -89,13 +89,13 @@
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
 local chat       <const> = require 'hub.features.chat'
-local common     <const> = require 'hub.features.common'
 local control    <const> = require 'hub.ui.control'
 local dispatch   <const> = require 'hub.runtime.dispatch'
 local draw       <const> = require 'hub.ui.draw'
 local editor     <const> = require 'hub.ui.editor'
 local irc_model  <const> = require 'hub.net.irc'
 local log        <const> = require 'hub.runtime.log'
+local manager          <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local message_text <const> = require 'hub.lib.message_text'
@@ -471,7 +471,7 @@ local function shown_filter(ctx, buffer)
 end
 
 local function current_buffer(ctx)
-    if not (ctx.net and common.enabled(ctx.net, 'chat')) then return nil end
+    if not (ctx.net and manager.enabled(ctx.net, 'chat')) then return nil end
     local target = talk.target(ctx.net)
     return target and chat.buffer(ctx.net, target), target
 end
@@ -602,7 +602,7 @@ return {
             win:waddstr 'No network selected\n'
             return
         end
-        if not common.enabled(ctx.net, 'chat') then
+        if not manager.enabled(ctx.net, 'chat') then
             win:waddstr(ctx.net .. ' does not have the chat feature\n')
             return
         end
@@ -689,7 +689,7 @@ return {
     -- then how many more (click it for the jump list)
     status = function(ctx, win)
         local net = ctx.net
-        if not (net and common.enabled(net, 'chat')) then return end
+        if not (net and manager.enabled(net, 'chat')) then return end
         local rec = HUB.state.nets[net]
         local irc = rec.irc
         local target = talk.target(net)
@@ -710,7 +710,7 @@ return {
                 draw.red(win)
                 win:waddstr(prefix)
             end
-            local live = common.connected(net)
+            local live = manager.connected(net)
             if not live then
                 draw.yellow(win)
             elseif irc_model.is_channel_name(live, target) then

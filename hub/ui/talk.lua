@@ -7,10 +7,10 @@
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
-local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local irc_model <const> = require 'hub.net.irc'
+local manager   <const> = require 'hub.net.manager'
 local scrub     <const> = require 'hub.lib.scrub'
 
 local M = {}
@@ -93,7 +93,7 @@ end
 ---@param follow boolean|nil
 ---@return fun()|nil
 function M.opener(net, name, follow)
-    if not (net and name and common.enabled(net, 'chat')) then return nil end
+    if not (net and name and manager.enabled(net, 'chat')) then return nil end
     if name == '' or name == '*' or name == '?' then return nil end
     if chat.is_channel(net, name) then
         return function() M.show_channel(net, name, follow) end

@@ -25,11 +25,13 @@
 
 local accept    <const> = require 'hub.features.queries.accept'
 local common    <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local irc_model <const> = require 'hub.net.irc'
 local ircd      <const> = require 'hub.net.ircd'
 local list      <const> = require 'hub.features.queries.list'
 local listing   <const> = require 'hub.features.queries.listing'
 local log       <const> = require 'hub.runtime.log'
+local manager   <const> = require 'hub.net.manager'
 local send      <const> = require 'hub.net.send'
 local task      <const> = require 'hub.runtime.task'
 local who       <const> = require 'hub.features.queries.who'
@@ -97,7 +99,7 @@ end
 ---@param net string
 ---@return boolean
 function M.can_masktrace(net)
-    local irc = common.connected(net)
+    local irc = manager.connected(net)
     return irc ~= nil and irc.oper == true and not ircd.hybrid(net)
 end
 
@@ -172,7 +174,7 @@ local function complete_scan(_, before, seed)
     if not before:find '%S' then return {} end
     local options = {}
     for option in pairs(scan_options) do table.insert(options, option) end
-    return common.starting(options, seed)
+    return completion.starting(options, seed)
 end
 
 local function scan_command()
@@ -299,7 +301,7 @@ M.commands = {
         if ircd.hybrid(ctx.net) then error('OFTC hybrid has no PRIVS', 0) end
         if nick:find ' ' then error('one nick: ' .. nick, 0) end
         task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick ~= '' and nick or nil)
-    end, common.default_first()),
+    end, completion.default_first()),
     scan_command(),
     list_command(),
     command('findforwards', '$g', 'channel', 'FINDFORWARDS: the channels that forward (+f) to a channel',
@@ -308,20 +310,20 @@ M.commands = {
         local irc = model(ctx.net)
         if irc and not irc_model.is_channel_name(irc, channel) then error('not a channel: ' .. channel, 0) end
         send.send(ctx.net, 'FINDFORWARDS', channel)
-    end, common.default_first()),
+    end, completion.default_first()),
     -- /help is ours
     -- the server's topics are its own
     command('serverhelp', '$R', '[topic]', "The server's HELP on a topic, or its index, shown as a table",
     function(ctx, topic)
         if topic:find ' ' then error('one topic: ' .. topic, 0) end
         task.spawn('help', {net = ctx.net, owner = M.name}, listing.help, topic ~= '' and topic or nil)
-    end, common.complete_nothing),
+    end, completion.nothing),
     command('whois', '$g', 'nick', 'WHOIS a nick, shown in the detail pane', function(ctx, nick)
         M.whois(ctx.net, nick)
-    end, common.default_first()),
+    end, completion.default_first()),
     command('wii', '$a', 'nick', 'WHOIS a nick on its server (with idle time)', function(ctx, nick)
         M.whois(ctx.net, nick, true)
-    end, common.default_first()),
+    end, completion.default_first()),
     command('whowas', '$a $R', 'nick [count]', 'WHOWAS a nick, at most count entries',
     function(ctx, nick, count)
         local n
@@ -330,14 +332,14 @@ M.commands = {
             if not n or n < 1 then error('count must be a positive number: ' .. count, 0) end
         end
         task.spawn('whowas', {net = ctx.net, owner = M.name}, whowas, nick, n)
-    end, common.default_first()),
+    end, completion.default_first()),
     command('masktrace', '$a $R', '[nick!]user@host [realname]',
         'MASKTRACE the users a mask matches, shown as a table',
     function(ctx, mask, gecos)
         if ircd.hybrid(ctx.net) then error('OFTC hybrid has no MASKTRACE', 0) end
         if not listing.masktrace_mask(mask) then error('not a [nick!]user@host mask: ' .. mask, 0) end
         M.masktrace(ctx.net, mask, gecos ~= '' and gecos or nil)
-    end, common.default_first()),
+    end, completion.default_first()),
     command('chantrace', '$g', '[!]channel',
         "CHANTRACE a channel's users, shown as a table; ! for one we aren't on (operspy)",
     function(ctx, channel)
@@ -347,7 +349,7 @@ M.commands = {
             error('not a channel: ' .. channel, 0)
         end
         task.spawn('chantrace', {net = ctx.net, owner = M.name}, listing.chantrace, channel)
-    end, common.default_first()),
+    end, completion.default_first()),
     command('etrace', '$R', '[-full|-v4|-v6|nick]', "ETRACE our server's users, or a nick, shown as a table",
     function(ctx, arg)
         if arg:find ' ' then error('one argument: ' .. arg, 0) end
@@ -356,7 +358,7 @@ M.commands = {
         -- an option, or else a nick
         if before:find '%S' then return {} end
         if seed:sub(1, 1) ~= '-' then return nil end
-        return common.starting(etrace_options, seed)
+        return completion.starting(etrace_options, seed)
     end),
     command('accept', '$R', '[[-]nick...]',
         'Let nicks message us past +g (caller ID), or with - no longer, then show the list; with none, show it',

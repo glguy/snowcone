@@ -12,10 +12,12 @@
 
 local bus        <const> = require 'hub.runtime.bus'
 local common     <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local ircd       <const> = require 'hub.net.ircd'
 local listing    <const> = require 'hub.features.queries.listing'
 local log        <const> = require 'hub.runtime.log'
 local lookup     <const> = require 'hub.features.queries.lookup'
+local manager    <const> = require 'hub.net.manager'
 local masks      <const> = require 'hub.features.oper.masks'
 local N          <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -121,7 +123,7 @@ local default_reasons <const> = {{name = 'banned', reason = 'You are banned.'}}
 --- The reasons offered: {name, reason} entries from the servers file, or a
 --- default when it gives none (an empty list would leave nothing to send).
 function M.reasons(net)
-    local reasons = common.servers(net).kline_reasons
+    local reasons = manager.servers(net).kline_reasons
     if type(reasons) ~= 'table' or #reasons == 0 then
         return default_reasons
     end
@@ -131,7 +133,7 @@ end
 --- The tags offered: the servers file's, then those added with /tag.
 function M.tags(net)
     local list = {}
-    for _, t in ipairs(common.servers(net).kline_tags or {}) do
+    for _, t in ipairs(manager.servers(net).kline_tags or {}) do
         table.insert(list, t)
     end
     for _, t in ipairs(M.get(net).settings.tags) do
@@ -453,14 +455,14 @@ M.commands = {
             if not M.kline_mask(target) then error('not a user@host mask: ' .. target, 0) end
             return M.stage_kline(ctx.net, target)
         end
-        local entry = common.enabled(ctx.net, 'snotice')
+        local entry = manager.enabled(ctx.net, 'snotice')
             and OrderedMap.lookup(stores.get(ctx.net).users, target)
         if entry then
             M.entry_to_kline(ctx.net, entry)
         else
             task.spawn('kline lookup', {net = ctx.net, owner = M.name}, kline_lookup, target)
         end
-    end, common.default_first()),
+    end, completion.default_first()),
     oper_command('duration', '$r', 'duration', 'Set the K-Line duration: 4h, 1d, 1w 2d ...', function(ctx, text)
         text = text:gsub(' +', '')
         local n = M.parse_duration(text)
@@ -479,7 +481,7 @@ M.commands = {
             table.insert(settings.tags, tag)
         end
         settings.tag = tag
-    end, common.one_of(function(ctx) return M.tags(ctx.net) end)),
+    end, completion.one_of(function(ctx) return M.tags(ctx.net) end)),
     oper_command('droptag', '', nil, 'Stop tagging, and forget the tag if /tag added it', function(ctx)
         local settings = M.get(ctx.net).settings
         for i, t in ipairs(settings.tags) do
@@ -494,13 +496,13 @@ M.commands = {
     function(ctx, mask)
         if not listing.testline_mask(ctx.net, mask, true) then error('not a mask TESTLINE takes: ' .. mask, 0) end
         task.spawn('testline', {net = ctx.net, owner = M.name}, listing.testline, mask)
-    end, common.default_first()),
+    end, completion.default_first()),
     oper_command('testkline', '$g', 'mask', 'TESTKLINE a mask: the D-Line or K-Line it matches, shown as a table',
     function(ctx, mask)
         if ircd.hybrid(ctx.net) then error('OFTC hybrid has no TESTKLINE', 0) end
         if not listing.testline_mask(ctx.net, mask) then error('not a mask TESTKLINE takes: ' .. mask, 0) end
         task.spawn('testkline', {net = ctx.net, owner = M.name}, listing.testkline, mask)
-    end, common.default_first()),
+    end, completion.default_first()),
     oper_command('testgecos', '$r', 'realname', 'TESTGECOS a realname: the X-Line it matches, shown as a table',
     function(ctx, realname)
         task.spawn('testgecos', {net = ctx.net, owner = M.name}, listing.testgecos, realname)

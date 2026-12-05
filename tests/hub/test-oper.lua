@@ -376,7 +376,7 @@ end)
 
 T.case('an empty reason list falls back to a default', function()
     local _, oper = boot()
-    T.require 'hub.features.common'.servers('test').kline_reasons = {}
+    T.require 'hub.net.manager'.servers('test').kline_reasons = {}
     oper.cycle_reason 'test'
     T.eq(oper.reason_text 'test', 'You are banned.', 'default reason')
 end)

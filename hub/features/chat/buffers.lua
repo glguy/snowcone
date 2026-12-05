@@ -1,12 +1,28 @@
 -- What a chat buffer holds: putting messages in and finding them, and
 -- choosing among buffers.
 
+local common     <const> = require 'hub.features.common'
 local hide       <const> = require 'hub.features.chat.hide'
 local irc_model  <const> = require 'hub.net.irc'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local store      <const> = require 'hub.features.chat.store'
 
 local M = {}
+
+--- Unseen chat on a network: 'mention' when a buffer with unseen
+--- messages mentions us, 'activity' for unseen messages otherwise, nil
+--- when all is seen or the network has no chat state.
+---@param net string
+---@return 'mention'|'activity'|nil
+function M.unseen(net)
+    local C = common.get_state(store.name, net)
+    local seen
+    for _, buffer in pairs(C and C.buffers or {}) do
+        if buffer.mention and buffer.activity > 0 then return 'mention' end
+        if buffer.activity > 0 then seen = 'activity' end
+    end
+    return seen
+end
 
 --- The buffer to move to from the one with folded name `from`: one with
 --- a mention, else one with activity, else (unless `active`) any; among

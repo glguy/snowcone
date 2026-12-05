@@ -75,16 +75,18 @@ These hold everywhere. A change that breaks one needs a decision recorded in
   `write_private` and `myhunspell.open`; other layers use its wrappers, so
   every handle is tracked.
 - A lower layer reaches upward only through a route name
-  (`dispatch.route 'app.quit'`) or an event.
+  (`dispatch.route 'app.quit'`) or an event. Each route named below its
+  layer is listed in the structure test, so a new one is a choice.
 - A layer's part of `HUB.state` is its own to change; higher layers read
   it, such as `state.nets`. `state.ui` is `ui`'s alone. What a lower layer
   needs from the UI arrives as an argument, such as a command's `ctx`, or
   lives in the lower layer, such as terminal focus in `runtime/tty.lua`.
-- A feature's directory is private to it. A feature requires another's
-  modules only when it needs that feature (`feature_requires`, section 6);
-  notify, which follows chat's buffers, is the one other use. What any
-  feature may use is `features/queries/`, which uses no feature, and the
-  helpers at `features/*.lua`.
+- A feature's directory and state are private to it. A feature requires
+  another's modules, or reads its state, only when it needs that feature
+  (`feature_requires`, section 6); notify, which follows chat's buffers,
+  is the one other use. What any feature may use is `features/queries/`,
+  which uses no feature, and the helpers at `features/*.lua`, which read
+  no feature's state but topology's servers, while it runs, for Tab.
 - `ui` has tiers, each requiring only its own or lower: drawing primitives,
   the theme, tables and the editor; `control` (view selection, input modes)
   and `talk` (the shown buffers); views, detail kinds, the status bar and
@@ -132,7 +134,8 @@ A command is `{name, spec, usage, fn, help, scope, feature, group}`:
 ran the line adds (from the UI, the shown buffer as `target` and the
 cliconn view's `filter`); `group` (default: the feature) places it in
 `/help`. Optional fields serve the input line: `complete` gives Tab's
-candidates for an argument (`features/common.lua` makes the usual ones),
+candidates for an argument (`lib/complete.lua` makes the usual ones,
+`runtime/files.lua` a path's and `features/common.lua` a server's),
 `shape` how a rest-of-line argument shows, and `exists` whether a word
 names something there is. `app.lua`'s `add_command` describes each.
 `commands/run.lua` runs a line for a given origin, so commands run
@@ -403,7 +406,7 @@ A feature that needs another on the same network to do its job says so in
 `config_schema.feature_requires`, and configuration refuses a network that
 enables it alone. A feature that only does more with another (snotice gives
 every server a load row when topology maps them) doesn't require it; it
-works either way, checking `common.enabled` where it must. Add a
+works either way, checking `manager.enabled` where it must. Add a
 requirement when a feature's results would be unreachable or wrong without
 the other, or when it is meant only for those who have it, not to save a
 check.

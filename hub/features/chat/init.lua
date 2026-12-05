@@ -68,6 +68,7 @@ local hide           <const> = require 'hub.features.chat.hide'
 local history        <const> = require 'hub.features.chat.history'
 local irc_model      <const> = require 'hub.net.irc'
 local log            <const> = require 'hub.runtime.log'
+local manager        <const> = require 'hub.net.manager'
 local message_text   <const> = require 'hub.lib.message_text'
 local monitor        <const> = require 'hub.net.monitor'
 local N              <const> = require 'hub.lib.numerics'
@@ -105,6 +106,7 @@ M.find = buffers.find
 M.newest = buffers.newest
 M.holder = buffers.holder
 M.next_buffer = buffers.next_buffer
+M.unseen = buffers.unseen
 M.last_speaker = buffers.last_speaker
 
 M.hidden = hide.hidden
@@ -506,7 +508,7 @@ end
 
 --- Open a buffer to talk in: join a channel we aren't in, monitor a nick.
 function M.talk(net, target)
-    local irc = common.connected(net)
+    local irc = manager.connected(net)
     opening.open(net, target)
     if irc then
         if irc_model.is_channel_name(irc, target) then

@@ -8,10 +8,10 @@
 -- ! is a mention waiting on some network and + other unseen messages, as
 -- in the status bar.
 
-local control   <const> = require 'hub.ui.control'
-local scrub     <const> = require 'hub.lib.scrub'
-local statusbar <const> = require 'hub.ui.statusbar'
-local tty       <const> = require 'hub.runtime.tty'
+local chat    <const> = require 'hub.features.chat'
+local control <const> = require 'hub.ui.control'
+local scrub   <const> = require 'hub.lib.scrub'
+local tty     <const> = require 'hub.runtime.tty'
 
 local M = {}
 
@@ -23,7 +23,7 @@ local marker_text <const> = {mention = '! ', activity = '+ '}
 local function marker()
     local seen
     for _, id in ipairs(control.bar_net_ids()) do
-        local a = statusbar.activity(id)
+        local a = chat.unseen(id)
         if a == 'mention' then return a end
         seen = seen or a
     end

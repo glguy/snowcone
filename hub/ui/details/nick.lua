@@ -17,10 +17,10 @@
 -- task its [whois] or [wii] started, until that task's reply comes.
 
 local chat      <const> = require 'hub.features.chat'
-local common    <const> = require 'hub.features.common'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
+local manager    <const> = require 'hub.net.manager'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -143,7 +143,7 @@ function M.render(ctx, win)
     local name = ctx.vs.data.name
     local rec = net and HUB.state.nets[net]
     local irc = rec and rec.irc
-    local chats = net and common.enabled(net, 'chat')
+    local chats = net and manager.enabled(net, 'chat')
     local buffer = chats and chat.buffer(net, name) or nil
     local msg = newest(net, irc, buffer, name)
 
@@ -153,7 +153,7 @@ function M.render(ctx, win)
     -- ← comes back; then the private buffer's state as one control, [open|close],
     -- the one it is in lit
     local vs = ctx.vs
-    local offline = not common.connected(net) and 'disabled' or nil
+    local offline = not manager.connected(net) and 'disabled' or nil
     ctx.add_chip(win, 'whois', function()
         vs.awaiting_whois = queries.whois(net, name).id
     end, offline)

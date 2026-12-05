@@ -1,10 +1,10 @@
 -- Drawing shared by the dashboard views: load averages, populations, the
 -- action bar for ban staging, and the load in the status bar.
 
-local common   <const> = require 'hub.features.common'
 local config_schema <const> = require 'hub.runtime.config_schema'
 local draw     <const> = require 'hub.ui.draw'
 local loadavg  <const> = require 'hub.lib.loadavg'
+local manager       <const> = require 'hub.net.manager'
 local oper     <const> = require 'hub.features.oper'
 local scrub    <const> = require 'hub.lib.scrub'
 local stores   <const> = require 'hub.features.snotice.stores'
@@ -18,7 +18,7 @@ function M.stores(ctx, win)
         win:waddstr 'No network selected\n'
         return nil
     end
-    if not common.enabled(ctx.net, 'snotice') then
+    if not manager.enabled(ctx.net, 'snotice') then
         win:waddstr(ctx.net .. ' does not have the snotice feature\n')
         return nil
     end
@@ -70,7 +70,7 @@ end
 
 --- Status bar segment: a tracker's global load.
 function M.load_status(ctx, win, label, which)
-    if not (ctx.net and common.enabled(ctx.net, 'snotice')) then return end
+    if not (ctx.net and manager.enabled(ctx.net, 'snotice')) then return end
     local tracker = stores.get(ctx.net).trackers[which]
     ctx.fragment(win)
     draw.magenta(win)
@@ -99,7 +99,7 @@ local show_labels <const> = {reason = 'REASON', org = ' ORG  ', asn = ' ASN  ', 
 --- shows, the ban settings, and the staged action with its buttons.
 function M.action_bar(ctx, win, y)
     local net = ctx.net
-    if not (net and common.enabled(net, 'oper')) then return end
+    if not (net and manager.enabled(net, 'oper')) then return end
     local O = oper.get(net)
     local settings = O.settings
     local vs = ctx.vs

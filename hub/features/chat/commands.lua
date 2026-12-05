@@ -7,6 +7,7 @@
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local irc_model <const> = require 'hub.net.irc'
 local modes     <const> = require 'hub.features.chat.modes'
 local send      <const> = require 'hub.net.send'
@@ -53,7 +54,7 @@ end
 -- Tab on /wmsg: the channel by default, then its members, then the text
 -- by default
 local function complete_wmsg(ctx, before, seed)
-    if common.words_before(before) ~= 1 then return nil end
+    if completion.words_before(before) ~= 1 then return nil end
     local irc = model(ctx.net)
     local channel = irc and irc_model.get_channel(irc, before:match '%S+')
     if not channel then return {} end
@@ -83,7 +84,7 @@ M.commands = {
     function(ctx, target)
         chat.talk(ctx.net, target)
         bus.emit('chat.focus', {net = ctx.net, target = target})
-    end, common.default_first()),
+    end, completion.default_first()),
     command('close', '$R', '[target]', 'Close a buffer, the shown one by default, parting its channel',
     function(ctx, target)
         if target == '' then
@@ -121,7 +122,7 @@ M.commands = {
     command('ctcp', '$a $r', 'target request', 'Send a CTCP request', function(ctx, target, text)
         open_targets(ctx.net, target)
         send.send(ctx.net, 'PRIVMSG', target, '\x01' .. text .. '\x01')
-    end, common.default_first(ctcp_requests)),
+    end, completion.default_first(ctcp_requests)),
     command('chaninfo', '$R', '[channel]',
         "Show a channel's topic, modes and members",
     function(ctx, target)
@@ -132,7 +133,7 @@ M.commands = {
         end
         chat.channel_info(ctx.net, target)
         bus.emit('chat.show_channel', {net = ctx.net, target = target})
-    end, common.default_first()),
+    end, completion.default_first()),
     command('nickinfo', '$R', '[nick]',
         "Show what we know of a nick: its presence, shared channels and last message",
     function(ctx, target)
@@ -141,7 +142,7 @@ M.commands = {
             error('not a nick: ' .. tostring(target or 'no buffer'), 0)
         end
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
-    end, common.default_first()),
+    end, completion.default_first()),
     command('serverinfo', '$R', '[server]',
         "Show what we know of a server and ask it for its version, MOTD and more",
     function(ctx, target)

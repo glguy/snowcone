@@ -95,6 +95,40 @@ T.case('MODE changes known channel modes, by type', function()
     T.eq(rec().intent.channels, {{name = '#c'}}, 'no key to rejoin with')
 end)
 
+T.case('mode_changes reads a modestring by PREFIX and CHANMODES', function()
+    registered()
+    local irc = rec().irc
+    local function brief(changes)
+        local t = {}
+        for _, ch in ipairs(changes) do
+            table.insert(t, {ch.sign .. ch.flag, ch.at, ch.kind or '?', tostring(ch.takes), ch.arg})
+        end
+        return t
+    end
+    T.eq(brief(model().mode_changes(irc, 'ob-lf+lxk', {'x', 'nick', 'mask', '10', 'key', 'extra'}, 2)), {
+        {'+o', 1, 'prefix', 'true', 'nick'},
+        {'+b', 2, 'A', 'true', 'mask'},
+        {'-l', 4, 'C', 'false'},
+        {'-f', 5, 'C', 'false'},
+        {'+l', 7, 'C', 'true', '10'},
+        {'+x', 8, '?', 'nil'},
+        {'+k', 9, 'B', 'true', 'key'},
+    }, 'no sign sets; arguments from first on; an unknown letter takes none')
+    T.eq(brief(model().mode_changes(irc, '+ok', {'nick'})), {
+        {'+o', 2, 'prefix', 'true', 'nick'},
+        {'+k', 3, 'B', 'true'},
+    }, 'a change past the arguments takes nil')
+    T.eq(brief(model().mode_changes(irc, '+bk')), {
+        {'+b', 2, 'A', 'true'},
+        {'+k', 3, 'B', 'true'},
+    }, 'without args, only whether each takes one')
+    T.eq(brief(model().mode_changes(nil, '+iw-s', {'arg'})), {
+        {'+i', 2, '?', 'nil'},
+        {'+w', 3, '?', 'nil'},
+        {'-s', 5, '?', 'nil'},
+    }, 'without irc, as for user modes, none takes an argument')
+end)
+
 T.case('list modes arrive by their own replies, one list at a time', function()
     local c = registered(nil, 'CHANTYPES=# CHANMODES=beIq,k,l,imnst')
     c:recv ':me!u@h JOIN #c'

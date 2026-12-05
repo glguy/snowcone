@@ -570,21 +570,58 @@ function M.note_fetched(channel, what)
     end
 end
 
---- Whether a change of a channel mode takes an argument, by the
---- network's PREFIX and CHANMODES: a prefix, list or type B mode always,
---- a type C mode when set; nil for a mode the network doesn't have.
----@param irc hub.Irc
----@param sign '+'|'-'
----@param flag string
----@return boolean|nil
-function M.mode_takes_arg(irc, sign, flag)
-    if irc.mode_to_prefix[flag] or irc.modes_A:find(flag, 1, true) or irc.modes_B:find(flag, 1, true) then
-        return true
-    elseif irc.modes_C:find(flag, 1, true) then
-        return sign == '+'
-    elseif irc.modes_D:find(flag, 1, true) then
-        return false
+--- One letter of a modestring, as the network's modes read it.
+---@class hub.ModeChange
+---@field sign '+'|'-'
+---@field flag string
+---@field at integer the letter's place in the modestring
+---@field kind 'prefix'|'A'|'B'|'C'|'D'|nil by PREFIX, else CHANMODES' type; nil for a letter the network doesn't have
+---@field takes boolean|nil it takes an argument: a prefix, A or B mode always, a C mode when set; nil when kind is
+---@field arg string|nil the argument it took, when args were given
+
+-- A channel mode letter's kind, by PREFIX and then CHANMODES
+local function mode_kind(irc, flag)
+    if irc.mode_to_prefix[flag] then return 'prefix' end
+    for _, kind in ipairs {'A', 'B', 'C', 'D'} do
+        if irc['modes_' .. kind]:find(flag, 1, true) then return kind end
     end
+end
+
+--- The changes a channel's modestring makes, in order, by the network's
+--- PREFIX and CHANMODES. A change with no sign before it sets. Each that
+--- takes an argument takes the next of args from first on, while there
+--- are any; a letter the network doesn't have takes none. Without irc, as
+--- for user modes, no letter has a kind or takes an argument.
+---@param irc hub.Irc|nil
+---@param modestring string
+---@param args string[]|nil
+---@param first integer|nil where the arguments start in args (default 1)
+---@return hub.ModeChange[]
+function M.mode_changes(irc, modestring, args, first)
+    local changes, sign, cursor = {}, '+', first or 1
+    for at = 1, #modestring do
+        local flag = modestring:sub(at, at)
+        if flag == '+' or flag == '-' then
+            sign = flag
+        else
+            local kind = irc and mode_kind(irc, flag)
+            local takes
+            if kind == 'prefix' or kind == 'A' or kind == 'B' then
+                takes = true
+            elseif kind == 'C' then
+                takes = sign == '+'
+            elseif kind == 'D' then
+                takes = false
+            end
+            local arg
+            if takes and args then
+                arg = args[cursor]
+                cursor = cursor + 1
+            end
+            table.insert(changes, {sign = sign, flag = flag, at = at, kind = kind, takes = takes, arg = arg})
+        end
+    end
+    return changes
 end
 
 ---@param user hub.User

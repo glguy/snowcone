@@ -33,6 +33,7 @@
 -- has no GRANT, DEHELPER or SHEDDING.
 
 local common  <const> = require 'hub.features.common'
+local completion <const> = require 'hub.lib.complete'
 local ircd    <const> = require 'hub.net.ircd'
 local listing <const> = require 'hub.features.queries.listing'
 local send    <const> = require 'hub.net.send'
@@ -87,11 +88,11 @@ end
 -- Tab offers the options and servers, and a server after an option;
 -- on hybrid, which rehashes only ours, just the options
 local function complete_rehash(ctx, before, seed)
-    local n = common.words_before(before)
+    local n = completion.words_before(before)
     local servers = ircd.hybrid(ctx.net) and {} or common.complete_server(ctx.net, seed)
     if n == 1 and is_option(ctx.net, before:match '%S+') then return servers end
     if n > 0 then return {} end
-    local t = common.starting(options_of(ctx.net), seed)
+    local t = completion.starting(options_of(ctx.net), seed)
     table.move(servers, 1, #servers, #t + 1, t)
     return t
 end
@@ -219,10 +220,10 @@ M.commands = {
         "GRANT: oper a nick with a privilege set, change its set, or deoper it",
     function(ctx, nick, privset)
         send.send(ctx.net, 'GRANT', nick, privset)
-    end, common.default_first {'deoper'}),
+    end, completion.default_first {'deoper'}),
     extension_command('dehelper', '$a', 'nick', 'DEHELPER: take helper status (+h) from a nick', function(ctx, nick)
         send.send(ctx.net, 'DEHELPER', nick)
-    end, common.default_first()),
+    end, completion.default_first()),
     extension_command('shedding', '$a $a $T', 'server rate|OFF [reason]',
         'SHEDDING: disconnect a user from a server every rate seconds, for a reason, until OFF',
     function(ctx, server, rate, reason)
@@ -238,9 +239,9 @@ M.commands = {
         if reason == '' then error('shedding takes a reason', 0) end
         send.send(ctx.net, 'SHEDDING', server, rate, reason)
     end, function(ctx, before, seed)
-        local n = common.words_before(before)
+        local n = completion.words_before(before)
         if n == 0 then return common.complete_server(ctx.net, seed) end
-        if n == 1 then return common.starting({'OFF'}, seed) end
+        if n == 1 then return completion.starting({'OFF'}, seed) end
         -- OFF takes no reason
         if words_of(before)[2]:upper() == 'OFF' then return {} end
         return nil

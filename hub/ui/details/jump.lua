@@ -18,9 +18,9 @@
 -- Labels live in the buffer view's state: labels[buffer] = label.
 
 local chat    <const> = require 'hub.features.chat'
-local common  <const> = require 'hub.features.common'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
+local manager <const> = require 'hub.net.manager'
 local scrub   <const> = require 'hub.lib.scrub'
 local talk    <const> = require 'hub.ui.talk'
 
@@ -133,7 +133,7 @@ end
 
 function M.render(ctx, win)
     local net = ctx.net
-    if not (net and common.enabled(net, 'chat')) then
+    if not (net and manager.enabled(net, 'chat')) then
         win:waddstr 'No buffers\n'
         return
     end
@@ -208,7 +208,7 @@ function M.keypress(ctx, key)
     local char = string.char(key)
     if not alphabet:find(char, 1, true) then return false end
     local net = ctx.net
-    if not (net and common.enabled(net, 'chat')) then return true end
+    if not (net and manager.enabled(net, 'chat')) then return true end
     for _, entry in ipairs(entries(net)) do
         if labels()[entry[2]] == char then
             jump(net, entry[2].name)

@@ -24,6 +24,7 @@ local clock     <const> = require 'hub.runtime.clock'
 local common    <const> = require 'hub.features.common'
 local irc_model <const> = require 'hub.net.irc'
 local log       <const> = require 'hub.runtime.log'
+local manager   <const> = require 'hub.net.manager'
 local N         <const> = require 'hub.lib.numerics'
 local send      <const> = require 'hub.net.send'
 local store     <const> = require 'hub.features.chat.store'
@@ -106,7 +107,7 @@ M.pause = 10
 -- Tell a buffer how our typing goes; false when the notice couldn't go
 -- out at once
 local function tell(net, target, state)
-    local irc = common.connected(net)
+    local irc = manager.connected(net)
     if not (irc and send.ready(net)) then return false end
     if not irc_model.client_tag_allowed(irc, 'typing') then return false end
     if store.is_server(net, target) or not store.buffer(net, target) then

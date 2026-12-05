@@ -4,7 +4,6 @@
 -- current network and those the status bar shows; the configuration's
 -- UI settings; filters; the detail pane; and prompts a task waits on.
 
-local common   <const> = require 'hub.features.common'
 local dispatch <const> = require 'hub.runtime.dispatch'
 local editor   <const> = require 'hub.ui.editor'
 local scrub    <const> = require 'hub.lib.scrub'
@@ -163,7 +162,7 @@ end
 --- Whether a view can show anything for a network: a view with a
 --- `feature` needs the network to have it.
 function M.usable(view, net)
-    return view.feature == nil or net ~= nil and common.enabled(net, view.feature)
+    return view.feature == nil or net ~= nil and manager.enabled(net, view.feature)
 end
 
 --- The views of the current profile's rotation that exist and that the

@@ -19,12 +19,13 @@
 -- filter every view has; and the last log line.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
+local chat      <const> = require 'hub.features.chat'
 local cmdline   <const> = require 'hub.ui.cmdline'
-local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
 local ircd      <const> = require 'hub.net.ircd'
+local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
 local oper      <const> = require 'hub.features.oper'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -38,21 +39,6 @@ local phase_palette <const> = {
 }
 
 local M = {}
-
---- Unseen chat on a network: 'mention' when a buffer with unseen
---- messages mentions us, 'activity' for unseen messages otherwise, nil
---- when all is seen.
----@param net string
----@return 'mention'|'activity'|nil
-function M.activity(net)
-    local C = common.get_state('chat', net)
-    local seen
-    for _, buffer in pairs(C and C.buffers or {}) do
-        if buffer.mention and buffer.activity > 0 then return 'mention' end
-        if buffer.activity > 0 then seen = 'activity' end
-    end
-    return seen
-end
 
 -- The separator between fragments of the bar, and its line version for
 -- fragments that share a background, by ui.separators (ui/theme.lua): set
@@ -165,7 +151,7 @@ local function draw_nets(win, ctx, titlecolor)
 
         -- unseen chat: ! for a mention, + otherwise (in black on the
         -- current network, where the colors would vanish)
-        local marker = M.activity(id)
+        local marker = chat.unseen(id)
         if marker then
             if lit then
                 ncurses.colorset(ncurses.COLOR_BLACK, bg, win)
@@ -245,7 +231,7 @@ end
 --- current network, so it is hard to miss.
 function M.title_color()
     local net = control.current_net()
-    if net and common.enabled(net, 'oper') then
+    if net and manager.enabled(net, 'oper') then
         local staged = oper.get(net).staged
         if staged and staged.action == 'kline' then
             return ncurses.COLOR_RED

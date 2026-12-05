@@ -22,11 +22,11 @@
 
 local chat      <const> = require 'hub.features.chat'
 local clicks    <const> = require 'hub.ui.clicks'
-local common    <const> = require 'hub.features.common'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
+local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
@@ -233,7 +233,7 @@ end
 -- →buffer to the buffer when it isn't on screen.
 local function buttons(ctx, win, name)
     local net = ctx.net
-    local chats = net and common.enabled(net, 'chat')
+    local chats = net and manager.enabled(net, 'chat')
     local joined = chats and chat.joined(net, name)
     local buffer = chats and chat.buffer(net, name) or nil
     local state = joined and 'join' or buffer and 'part' or 'close'
@@ -251,7 +251,7 @@ local function buttons(ctx, win, name)
             label = choice,
             on = here,
             -- the state it is in stays lit, joined offline too
-            disabled = not chats or (choice == 'join' and not here and not common.connected(net)),
+            disabled = not chats or (choice == 'join' and not here and not manager.connected(net)),
             action = function() if not here then moves[choice]() end end,
         })
     end

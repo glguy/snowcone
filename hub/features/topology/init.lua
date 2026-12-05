@@ -12,6 +12,7 @@ local clock     <const> = require 'hub.runtime.clock'
 local common    <const> = require 'hub.features.common'
 local ircd      <const> = require 'hub.net.ircd'
 local log       <const> = require 'hub.runtime.log'
+local manager   <const> = require 'hub.net.manager'
 local N         <const> = require 'hub.lib.numerics'
 local resources <const> = require 'hub.runtime.resources'
 local task      <const> = require 'hub.runtime.task'
@@ -66,7 +67,7 @@ function M.get(net)
 end
 
 local function enabled(net)
-    return common.enabled(net, M.name)
+    return manager.enabled(net, M.name)
 end
 
 --- Ask for the server map and links again.
@@ -158,7 +159,7 @@ H[N.RPL_ENDOFLINKS] = function(T, _, net)
     T.partial_links = nil
 
     -- each server's next hop towards the primary hub
-    local primary_hub = common.servers(net).primary_hub
+    local primary_hub = manager.servers(net).primary_hub
     T.upstream = {}
     if primary_hub then
         T.upstream[primary_hub] = primary_hub
@@ -298,7 +299,7 @@ end
 local function refresh_rotations()
     for net in pairs(HUB.state.features.topology or {}) do
         if HUB.state.nets[net] and enabled(net) then
-            for label, region in pairs(common.servers(net).regions) do
+            for label, region in pairs(manager.servers(net).regions) do
                 if region.hostname then
                     task.spawn('rotation ' .. label, {owner = M.name, net = net},
                         lookup_region, label, region.hostname)
@@ -370,7 +371,7 @@ local function servers_known(net)
     local T = M.get(net)
     local list = {}
     for server in pairs(T.population) do
-        if common.servers(net).servers[server] then
+        if manager.servers(net).servers[server] then
             table.insert(list, server)
         end
     end

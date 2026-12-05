@@ -9,6 +9,7 @@ local common     <const> = require 'hub.features.common'
 local control    <const> = require 'hub.ui.control'
 local draw       <const> = require 'hub.ui.draw'
 local fields     <const> = require 'hub.ui.fields'
+local manager    <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
 local numerics   <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -122,7 +123,7 @@ local function store_rows()
 
         local topo = common.get_state('topology', id)
         if topo then
-            row(id, 'topology', 'servers', count(common.servers(id).servers), 'mapped', count(topo.population),
+            row(id, 'topology', 'servers', count(manager.servers(id).servers), 'mapped', count(topo.population),
                 'links', count(topo.links), 'versions', count(topo.versions))
         end
 

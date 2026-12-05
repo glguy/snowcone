@@ -3,9 +3,9 @@
 -- context: the UI gives its current network and the buffer shown there;
 -- a test or plugin may name them outright.
 
-local common    <const> = require 'hub.features.common'
 local irc_param <const> = require 'hub.lib.irc_param'
 local log       <const> = require 'hub.runtime.log'
+local manager   <const> = require 'hub.net.manager'
 local traceback <const> = require 'hub.lib.traceback'
 
 local M = {}
@@ -89,7 +89,7 @@ function M.execute(text, origin)
             log.add('error', '%s needs a network', name)
             return
         end
-        if cmd.feature and not common.enabled(net, cmd.feature) then
+        if cmd.feature and not manager.enabled(net, cmd.feature) then
             log.add('error', '%s needs the %s feature on %s', name, cmd.feature, net)
             return
         end
@@ -127,7 +127,7 @@ end
 ---@return boolean
 function M.available(cmd, net)
     if not cmd.feature then return true end
-    return net ~= nil and common.enabled(net, cmd.feature)
+    return net ~= nil and manager.enabled(net, cmd.feature)
 end
 
 --- Command names starting with a prefix that can be used on a network,
@@ -177,7 +177,7 @@ function M.complete_args(prefix, seed, origin)
     if cmd.scope == 'net' then
         net = at or net
         if not (net and HUB.state.nets[net]) then return nil end
-        if cmd.feature and not common.enabled(net, cmd.feature) then return nil end
+        if cmd.feature and not manager.enabled(net, cmd.feature) then return nil end
     end
     return cmd.complete(context(origin, net), before, seed)
 end

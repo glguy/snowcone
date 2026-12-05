@@ -39,6 +39,12 @@ local feature_uses <const> = {
 -- Always-loaded modules any feature may use, which use no feature's
 local shared_features <const> = {queries = true}
 
+-- Features whose state a shared helper (features/*.lua) reads, by file
+local shared_state_reads <const> = {
+    -- server_names offers the servers topology has seen, while it runs
+    ['features/common.lua'] = {topology = true},
+}
+
 -- Parts of HUB that only one layer reads or writes
 local hub_owner <const> = {
     ['HUB%.state%.ui'] = 'ui',
@@ -148,17 +154,19 @@ T.case('ui modules only require their own tier or below', function()
     T.eq(problems, {}, 'ui tier problems')
 end)
 
-T.case('features use each other only as they require', function()
+-- Whether feature mine may use feature theirs: a shared module, one it
+-- requires, or one listed in feature_uses
+local function feature_allowed(mine, theirs)
+    if shared_features[theirs] then return true end
+    if feature_uses[mine] and feature_uses[mine][theirs] then return true end
     local requires = dofile(path.join(root, 'runtime/config_schema.lua')).feature_requires
-    local function allowed(mine, theirs)
-        if shared_features[theirs] then return true end
-        if feature_uses[mine] and feature_uses[mine][theirs] then return true end
-        for _, needed in ipairs(requires[mine] or {}) do
-            if needed == theirs then return true end
-        end
-        return false
+    for _, needed in ipairs(requires[mine] or {}) do
+        if needed == theirs then return true end
     end
+    return false
+end
 
+T.case('features use each other only as they require', function()
     local problems = {}
     for _, f in ipairs(sources()) do
         -- a feature's own directory, or nil for a shared helper (features/*.lua)
@@ -170,7 +178,7 @@ T.case('features use each other only as they require', function()
                 if path.isdir(path.join(root, 'features', theirs)) and theirs ~= mine then
                     if mine == nil then
                         table.insert(problems, f.rel .. ': a shared helper requires feature ' .. theirs)
-                    elseif not allowed(mine, theirs) then
+                    elseif not feature_allowed(mine, theirs) then
                         table.insert(problems, string.format('%s: %s uses %s, which it does not require',
                             f.rel, mine, theirs))
                     end
@@ -179,6 +187,93 @@ T.case('features use each other only as they require', function()
         end
     end
     T.eq(problems, {}, 'feature dependency problems')
+end)
+
+T.case("features read only the state of features they may use", function()
+    local patterns <const> = {
+        '_state%s*%(%s*[\'"]([%w_]+)[\'"]',               -- common.get_state('x', ...)
+        'HUB%.state%.features%.([%w_]+)',                  -- HUB.state.features.x
+        'HUB%.state%.features%[%s*[\'"]([%w_]+)[\'"]%s*%]', -- HUB.state.features['x']
+    }
+    local problems = {}
+    for _, f in ipairs(sources()) do
+        if layer_of_path(f.rel) == 'features' then
+            -- a feature's own directory, or nil for a shared helper
+            local mine = f.rel:match '^features/([^/]+)/'
+            for _, pattern in ipairs(patterns) do
+                for key in f.src:gmatch(pattern) do
+                    -- a feature's own keys, such as topology_meta, are its
+                    local theirs = mine and (key == mine or key:sub(1, #mine + 1) == mine .. '_') and mine or key
+                    if mine == nil then
+                        if not (shared_state_reads[f.rel] and shared_state_reads[f.rel][theirs]) then
+                            table.insert(problems, f.rel .. ": a shared helper reads " .. theirs .. "'s state")
+                        end
+                    elseif theirs ~= mine and not feature_allowed(mine, theirs) then
+                        table.insert(problems, string.format("%s: %s reads %s's state, which it does not require",
+                            f.rel, mine, theirs))
+                    end
+                end
+            end
+        end
+    end
+    table.sort(problems)
+    T.eq(problems, {}, 'feature state problems')
+end)
+
+-- Routes named in a layer below the one defining them: how a lower layer
+-- reaches up (section 2 of hub-design.md). A new one is a choice, so it is
+-- listed here, as 'file: route'.
+local upward_routes <const> = {
+    -- generations: the loader activates the one it built, reports a failed
+    -- reload, and /reload and a saved configuration ask for one
+    'runtime/loader.lua: app.activate',
+    'runtime/loader.lua: app.reload_failed',
+    'runtime/config.lua: app.reload',
+    'commands/core.lua: app.reload',
+    -- quitting
+    'commands/core.lua: app.quit',
+    'ui/init.lua: app.quit',
+    'ui/keymap.lua: app.quit',
+    -- native input, drawing, and what code below the UI may open
+    'runtime/dispatch.lua: ui.entry',
+    'runtime/dispatch.lua: ui.draw',
+    'runtime/pace.lua: ui.draw',
+    'runtime/dispatch.lua: ui.show_view',
+    'runtime/dispatch.lua: ui.open_detail',
+    'runtime/dispatch.lua: ui.add_detail_kind',
+    -- a task's t:send and t:request
+    'runtime/task.lua: net.send',
+    'runtime/task.lua: net.send_request',
+}
+
+T.case('a layer names a higher layer\'s routes only where listed', function()
+    -- every route's layer, from the routes tables that define them
+    local defined = {}
+    for _, f in ipairs(sources()) do
+        local block = f.src:match '\nM%.routes%s*=%s*(%b{})'
+        for name in (block or ''):gmatch '%[%s*[\'"]([%w_.]+)[\'"]%s*%]%s*=' do
+            defined[name] = layer_of_path(f.rel)
+        end
+    end
+    T.ok(defined['app.quit'] and defined['net.send'], 'routes found')
+
+    local found = {}
+    for _, f in ipairs(sources()) do
+        local mine = layer_of_path(f.rel)
+        local seen = {}
+        -- any literal naming a route: dispatch.route, a timer's, a trampoline's
+        for name in f.src:gmatch '[\'"]([%w_]+%.[%w_.]+)[\'"]' do
+            local theirs = defined[name]
+            if theirs and layer_rank[theirs] > layer_rank[mine] and not seen[name] then
+                seen[name] = true
+                table.insert(found, f.rel .. ': ' .. name)
+            end
+        end
+    end
+    table.sort(found)
+    local expected = {table.unpack(upward_routes)}
+    table.sort(expected)
+    T.eq(found, expected, 'upward routes')
 end)
 
 T.case('each part of HUB is used only by its layer', function()

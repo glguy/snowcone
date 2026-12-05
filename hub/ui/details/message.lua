@@ -444,27 +444,6 @@ end
 summaries.WALLOPS = wallops_summary
 summaries.OPERWALL = wallops_summary
 
--- The changes of a MODE: {'+' or '-', letter, argument or nil}, each
--- taking its argument by the network's PREFIX and CHANMODES; without
--- `irc`, for user modes, none takes one
-local function mode_changes(irc, msg)
-    local changes, sign, cursor = {}, '+', 3
-    for flag in (msg[2] or ''):gmatch '.' do
-        if flag == '+' or flag == '-' then
-            sign = flag
-        else
-            local takes = irc and irc_model.mode_takes_arg(irc, sign, flag)
-            local arg
-            if takes then
-                arg = msg[cursor]
-                cursor = cursor + 1
-            end
-            table.insert(changes, {sign, flag, arg})
-        end
-    end
-    return changes
-end
-
 function summaries.MODE(ctx, win, msg)
     local irc = net_irc(ctx)
     local target = msg[1] or '?'
@@ -472,8 +451,9 @@ function summaries.MODE(ctx, win, msg)
     local chan_irc = irc and irc_model.is_channel_name(irc, target) and irc or nil
     line(ctx, win, 'changed', stamped({named(ctx.net, {'modes of ', {target}})}, msg))
 
-    for i, change in ipairs(mode_changes(chan_irc, msg)) do
-        local sign, flag, arg = change[1], change[2], change[3]
+    -- without chan_irc, for user modes, none takes an argument
+    for i, change in ipairs(irc_model.mode_changes(chan_irc, msg[2] or '', msg, 3)) do
+        local sign, flag, arg = change.sign, change.flag, change.arg
         if i == 1 then
             field(win, 'modes', summary_width)
         else
