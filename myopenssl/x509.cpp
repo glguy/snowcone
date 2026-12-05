@@ -16,6 +16,8 @@ closed".
 #include "owned.hpp"
 #include "pkey.hpp"
 
+#include <luahelpers/strings.hpp>
+
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
@@ -464,7 +466,7 @@ namespace {
         */
         {"set_notBefore", [](auto const L) {
              auto const x509 = check_x509(L, 1);
-             auto const timeStr = luaL_checkstring(L, 2);
+             auto const timeStr = check_c_string(L, 2).data();
 
              auto const ansTime = to_ASN1_TIME(L, timeStr);
              auto const result = X509_set1_notBefore(x509, ansTime);
@@ -484,7 +486,7 @@ namespace {
         */
         {"set_notAfter", [](auto const L) {
              auto const x509 = check_x509(L, 1);
-             auto const timeStr = luaL_checkstring(L, 2);
+             auto const timeStr = check_c_string(L, 2).data();
 
              auto const ansTime = to_ASN1_TIME(L, timeStr);
              auto const result = X509_set1_notAfter(x509, ansTime);

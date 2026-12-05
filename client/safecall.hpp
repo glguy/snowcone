@@ -17,8 +17,8 @@ struct lua_State;
  * stack. They are all consumed and any results are discarded, so the stack
  * drops by args + 1 whether or not the call succeeds.
  *
- * On error, the message and a traceback are written to stderr after
- * endwin(), and safecall_failures() counts it.
+ * On error, the message and a traceback are written to stderr, after the
+ * hook set by set_safecall_before_report, and safecall_failures() counts it.
  *
  * @param L Lua interpreter handle
  * @param location Description of the call site, used in error reports
@@ -29,3 +29,7 @@ int safecall(lua_State* L, std::string_view location, int args);
 
 /// @brief Number of safecall invocations that ended in a Lua error
 auto safecall_failures() -> int;
+
+/// @brief Run hook before each error safecall writes to stderr, so the
+/// message can be seen: App leaves curses mode. Null for none, the default.
+auto set_safecall_before_report(void (*hook)()) -> void;

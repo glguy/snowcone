@@ -68,6 +68,7 @@ if (HUNSPELL_FOUND)
 add_subdirectory(myhunspell)
 endif()
 
+add_subdirectory(luahelpers)
 add_subdirectory(base64)
 add_subdirectory(ircmsg)
 add_subdirectory(myncurses)

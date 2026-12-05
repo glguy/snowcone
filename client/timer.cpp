@@ -1,10 +1,11 @@
 #include "timer.hpp"
 
-#include "LuaRef.hpp"
-#include "app.hpp"
-#include "boundary.hpp"
+#include "runtime.hpp"
 #include "safecall.hpp"
-#include "userdata.hpp"
+
+#include <luahelpers/LuaRef.hpp>
+#include <luahelpers/boundary.hpp>
+#include <luahelpers/userdata.hpp>
 
 extern "C" {
 #include <lauxlib.h>
@@ -150,6 +151,6 @@ auto l_new_timer(lua_State* const L) -> int
         lua_pushboolean(L, false);
         lua_setfield(L, -2, "__metatable");
     });
-    std::construct_at(t)->timer.emplace(App::from_lua(L)->get_context());
+    std::construct_at(t)->timer.emplace(get_io_context(L));
     return 1;
 }

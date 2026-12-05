@@ -8,6 +8,8 @@ digest object, from myopenssl.get_digest
 #include "errors.hpp"
 #include "owned.hpp"
 
+#include <luahelpers/strings.hpp>
+
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
@@ -243,7 +245,7 @@ namespace {
 auto l_get_digest(lua_State* const L) -> int
 {
     // Process arguments
-    auto const name = luaL_checkstring(L, 1);
+    auto const name = check_c_string(L, 1).data();
 
     // Fetched rather than looked up with EVP_get_digestbyname, which in
     // some OpenSSL 3.0 releases (3.0.13, in Ubuntu 24.04) knows only the

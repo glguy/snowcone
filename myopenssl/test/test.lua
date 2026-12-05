@@ -75,6 +75,11 @@ fails("unknown digest 'nope'", myopenssl.get_digest, 'nope')
 fails('out of range', sha256.pbkdf2, sha256, 'p', 's', (1 << 32) + 1, 32)
 fails('out of range', myopenssl.rand, -1)
 
+-- a name handed to OpenSSL as a C string must not end early at a NUL
+fails('contains a NUL byte', myopenssl.get_digest, 'sha256\0x')
+fails('contains a NUL byte', myopenssl.gen_pkey, 'EC', 'P-256\0x')
+fails('contains a NUL byte', myopenssl.gen_pkey, 'ED25519\0x')
+
 local ed = myopenssl.gen_pkey 'ED25519'
 assert(not ed:digest_verify(nil, string.rep('\0', 64), 'msg'))
 -- the failed verification must not leak into the next error

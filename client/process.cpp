@@ -1,11 +1,12 @@
 #include "process.hpp"
 
-#include "app.hpp"
-#include "boundary.hpp"
 #include "net/errors.hpp"
+#include "runtime.hpp"
 #include "safecall.hpp"
-#include "strings.hpp"
-#include "userdata.hpp"
+
+#include <luahelpers/boundary.hpp>
+#include <luahelpers/strings.hpp>
+#include <luahelpers/userdata.hpp>
 
 extern "C" {
 #include <lauxlib.h>
@@ -424,10 +425,10 @@ auto l_execute(lua_State* const L) -> int
     });
     std::construct_at(handle);
 
-    auto const app = App::from_lua(L);
+    auto& io_context = get_io_context(L);
     auto const exec = std::make_shared<Exec>(
-        app->get_lua(),
-        app->get_context(),
+        main_thread(L),
+        io_context,
         input ? std::optional<std::string>{*input} : std::nullopt,
         group,
         static_cast<std::size_t>(max_output)
@@ -438,6 +439,6 @@ auto l_execute(lua_State* const L) -> int
     lua_pushvalue(L, 3);
     lua_rawsetp(L, LUA_REGISTRYINDEX, exec.get());
 
-    start(exec, app->get_context(), file, args, input.has_value());
+    start(exec, io_context, file, args, input.has_value());
     return 1;
 }

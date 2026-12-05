@@ -1,15 +1,18 @@
 #include "dnslookup.hpp"
 
-#include "app.hpp"
-#include "boundary.hpp"
+#include "runtime.hpp"
 #include "safecall.hpp"
-#include "strings.hpp"
-#include "userdata.hpp"
+
+#include <luahelpers/boundary.hpp>
+#include <luahelpers/strings.hpp>
+#include <luahelpers/userdata.hpp>
 
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
 }
+
+#include <boost/asio/ip/tcp.hpp>
 
 #include <climits>
 #include <memory>
@@ -102,8 +105,6 @@ auto l_dnslookup(lua_State* const L) -> int
     auto const hostname = check_c_string(L, 1);
     luaL_checkany(L, 2); // callback
     lua_settop(L, 2);
-    auto const app = App::from_lua(L);
-
     auto const handle = new_udata<Handle>(L, 0, [L] {
         // Build metatable the first time
         luaL_setfuncs(L, MT, 0);
@@ -116,7 +117,7 @@ auto l_dnslookup(lua_State* const L) -> int
     });
     std::construct_at(handle);
 
-    auto const lookup = std::make_shared<Lookup>(app->get_context());
+    auto const lookup = std::make_shared<Lookup>(get_io_context(L));
     handle->lookup = lookup;
 
     // Store the callback
@@ -124,7 +125,7 @@ auto l_dnslookup(lua_State* const L) -> int
     lua_rawsetp(L, LUA_REGISTRYINDEX, lookup.get());
 
     lookup->resolver.async_resolve(hostname, "",
-        [L = app->get_lua(), lookup]
+        [L = main_thread(L), lookup]
         (boost::system::error_code const error,
          Resolver::results_type const results
     ) {

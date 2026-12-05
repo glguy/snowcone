@@ -1,16 +1,18 @@
 #include "applib.hpp"
 
 #include "app.hpp"
-#include "boundary.hpp"
 #include "config.hpp"
 #include "dnslookup.hpp"
 #include "httpd.hpp"
-#include "irc/lua.hpp"
+#include "irc/message.hpp"
+#include "irc/session.hpp"
+#include "process.hpp"
 #include "safecall.hpp"
-#include "strings.hpp"
 #include "timer.hpp"
 
-#include <ircmsg.hpp>
+#include <luahelpers/boundary.hpp>
+#include <luahelpers/strings.hpp>
+
 #include <mybase64.hpp>
 #include <myncurses.h>
 #include <myopenssl.hpp>
@@ -34,9 +36,7 @@ extern "C" {
 #include "myhunspell.h"
 #endif
 
-#include "process.hpp"
-
-#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <climits>
 #include <cstdio>
@@ -45,7 +45,6 @@ extern "C" {
 #include <ctime>
 #include <fcntl.h>
 #include <unistd.h>
-#include <iterator>
 
 namespace { // lua support for app
 
@@ -161,57 +160,6 @@ auto l_isalnum(lua_State* const L) -> int
 }
 
 /**
- * @brief Lua binding for RFC 1459 case mapping.
- *
- * Converts the input string to its uppercase form according to RFC 1459 rules,
- * which are used for case-insensitive comparisons in IRC. In addition to ASCII
- * uppercase conversion, '{', '}', '|' and '~' map to '[', ']', '\\' and '^'
- * respectively.
- *
- * param:   string input text to normalize
- * return:  string IRC case normalized text
- *
- * @param L Lua state
- * @return int 1
- */
-auto l_irccase(lua_State* const L) -> int
-{
-    char const* const charmap = "\x00\x01\x02\x03\x04\x05\x06\x07"
-                                "\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
-                                "\x10\x11\x12\x13\x14\x15\x16\x17"
-                                "\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f"
-                                " !\"#$%&'()*+,-./0123456789:;<=>?"
-                                "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
-                                "`ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^\x7f"
-                                "\x80\x81\x82\x83\x84\x85\x86\x87"
-                                "\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f"
-                                "\x90\x91\x92\x93\x94\x95\x96\x97"
-                                "\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f"
-                                "\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7"
-                                "\xa8\xa9\xaa\xab\xac\xad\xae\xaf"
-                                "\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7"
-                                "\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf"
-                                "\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7"
-                                "\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf"
-                                "\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7"
-                                "\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf"
-                                "\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7"
-                                "\xe8\xe9\xea\xeb\xec\xed\xee\xef"
-                                "\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7"
-                                "\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff";
-
-    auto const str = check_string_view(L, 1);
-
-    luaL_Buffer B;
-    auto const output = luaL_buffinitsize(L, &B, str.size());
-    std::transform(std::begin(str), std::end(str), output, [charmap](char c) {
-        return charmap[uint8_t(c)];
-    });
-    luaL_pushresultsize(&B, str.size());
-    return 1;
-}
-
-/**
  * @brief Initiate the shutdown process for the client.
  *
  * This will tear down the signal and stdin handlers for the process and
@@ -271,82 +219,6 @@ auto l_time(lua_State* const L) -> int
     else
     {
         return luaL_error(L, "timespec_get: failed");
-    }
-}
-
-/**
- * @brief Parses a string using IRC tags format.
- *
- * IRC tags are key-value pairs separated by ';'. Each key is optionally
- * followed by a value. The value is delimited with an '='. Escaped characters
- * in the value position are unescaped. Omitted values are treated as empty
- * string values.
- *
- * Example: key1=value1;key2=value2
- *
- * param:       string input Tag input string
- * return[1]:   table key/value pairs
- * return[2]:   nil failure indicator
- * return[2]:   string failure reason
- *
- * @param L Lua state
- * @return int 1 on success; 2 on failure
- */
-auto l_parse_irc_tags(lua_State* const L) -> int
-{
-    // The parser works on a NUL-terminated copy, so a NUL would end the line
-    auto const txt = check_c_string(L, 1);
-
-    try
-    {
-        luaL_Buffer B;
-        auto const buf = luaL_buffinitsize(L, &B, txt.size() + 1);
-        std::memcpy(buf, txt.data(), txt.size() + 1);
-        pushtags(L, parse_irc_tags(buf));
-        return 1;
-    }
-    catch (irc_parse_error const& e)
-    {
-        luaL_pushfail(L);
-        lua_pushstring(L, e.what());
-        return 2;
-    }
-}
-
-/**
- * @brief Parses one IRC message line, without its CR LF terminator.
- *
- * The parsed message has the following keys:
- * - "tags": a required, potentially empty table of the key-value pairs of the tags of the message
- * - "source": an optional field containing the source of the message
- * - "command": a required field containing the string name or integer numeric of the command
- * - [1..]: arguments of the command are stored in integer fields starting a 1
- * 
- * param:       string input IRC message line
- * return[1]:   table IRC message
- * return[2]:   nil failure indicator
- * return[2]:   string failure reason
- *
- * @param L Lua state
- * @return int 1 on success; 2 on failure
- */
-auto l_parse_irc(lua_State* const L) -> int
-{
-    // The parser works on a NUL-terminated copy, so a NUL would end the line
-    auto const txt = check_c_string(L, 1);
-    try
-    {
-        luaL_Buffer B;
-        auto const buf = luaL_buffinitsize(L, &B, txt.size() + 1);
-        std::memcpy(buf, txt.data(), txt.size() + 1);
-        pushircmsg(L, parse_irc_message(buf));
-        return 1;
-    }
-    catch (irc_parse_error const& e)
-    {
-        luaL_pushfail(L);
-        lua_pushstring(L, e.what());
-        return 2;
     }
 }
 

@@ -1,6 +1,6 @@
-// What write_escaped lets through to a terminal, and what it escapes
+// What write_escaped (client/escape.hpp) lets through to a terminal, and what it escapes
 
-#include "strings.hpp"
+#include "escape.hpp"
 
 #include <gtest/gtest.h>
 

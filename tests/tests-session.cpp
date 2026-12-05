@@ -1,4 +1,4 @@
-// Integration test for the Lua-facing IRC session (client/irc/lua.cpp):
+// Integration test for the Lua-facing IRC session (client/irc/session.cpp):
 // real Lua, real connection machinery, and a local TCP server.
 //
 // Checks the callback contract around local close():
@@ -6,9 +6,9 @@
 //  * the session ends normally (END with nil) rather than with a read error
 //  * once a session ends the connection is closed, even with a write in flight
 
-#include "app.hpp"
-#include "irc/lua.hpp"
+#include "irc/session.hpp"
 #include "process.hpp"
+#include "runtime.hpp"
 #include "safecall.hpp"
 #include "timer.hpp"
 
@@ -32,71 +32,49 @@ extern "C" {
 #include <thread>
 #include <vector>
 
-// ---- stand-ins for pieces that need ncurses / the real OpenSSL bindings
-
-static char const app_key = '\0';
-
-App::App(char const* const filename)
-    : io_context{}
-    , stdin_poll{io_context}
-    , signals{io_context}
-    , main_source{filename}
-{
-    L = luaL_newstate();
-    luaL_openlibs(L);
-    luaL_requiref(L, "myopenssl", luaopen_myopenssl, 1);
-    lua_pop(L, 1);
-    lua_pushlightuserdata(L, this);
-    lua_rawsetp(L, LUA_REGISTRYINDEX, &app_key);
-}
-
-App::~App()
-{
-    lua_close(L);
-}
-
-auto App::from_lua(lua_State* const L) -> App*
-{
-    lua_rawgetp(L, LUA_REGISTRYINDEX, &app_key);
-    auto const a = static_cast<App*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return a;
-}
-
-int safecall(lua_State* const L, std::string_view const location, int const args)
-{
-    lua_pushcfunction(L, [](auto const L) {
-        auto const msg = luaL_tolstring(L, 1, nullptr);
-        luaL_traceback(L, L, msg, 1);
-        return 1;
-    });
-    lua_insert(L, -2 - args);
-    auto const status = lua_pcall(L, args, 0, -2 - args);
-    if (LUA_OK == status)
-    {
-        lua_pop(L, 1);
-    }
-    else
-    {
-        std::cerr << "error in " << location << ": " << lua_tostring(L, -1) << std::endl;
-        lua_pop(L, 2);
-        // Scenarios see failed callbacks as an "error" event
-        if (lua_getglobal(L, "events") == LUA_TTABLE)
-        {
-            lua_pushliteral(L, "error");
-            lua_rawseti(L, -2, luaL_len(L, -2) + 1);
-        }
-        lua_pop(L, 1);
-    }
-    return status;
-}
-
 // ---- test scaffolding
 
 namespace asio = boost::asio;
-using tcp = asio::ip::tcp;
 
 namespace {
+
+/// The event loop and Lua state the bindings run on, set up as App does:
+/// handlers still pending are destroyed while Lua is open
+struct Harness
+{
+    struct IoContext : asio::io_context
+    {
+        using asio::execution_context::shutdown;
+    };
+    IoContext io;
+    lua_State* const L = luaL_newstate();
+    int const failures = safecall_failures();
+
+    Harness()
+    {
+        luaL_openlibs(L);
+        luaL_requiref(L, "myopenssl", luaopen_myopenssl, 1);
+        lua_pop(L, 1);
+        set_io_context(L, io);
+    }
+
+    ~Harness()
+    {
+        io.shutdown();
+        lua_close(L);
+    }
+
+    Harness(Harness const&) = delete;
+    auto operator=(Harness const&) -> Harness& = delete;
+
+    /// Whether a callback raised an error since this was set up
+    auto callback_failed() const -> bool
+    {
+        return safecall_failures() != failures;
+    }
+};
+
+using tcp = asio::ip::tcp;
 
 struct Observed
 {
@@ -163,9 +141,9 @@ end
 
 auto run(Scenario const& s) -> bool
 {
-    App app{"unused"};
-    auto& io = app.get_context();
-    auto const L = app.get_lua();
+    Harness h;
+    auto& io = h.io;
+    auto const L = h.L;
 
     tcp::acceptor acceptor{io, {asio::ip::make_address("127.0.0.1"), 0}};
     auto const port = acceptor.local_endpoint().port();
@@ -217,9 +195,10 @@ auto run(Scenario const& s) -> bool
     }
     lua_pop(L, 2);
 
-    bool ok = !timed_out && events == s.expected_events && s.check(*seen);
+    auto const failed = h.callback_failed();
+    bool ok = !timed_out && !failed && events == s.expected_events && s.check(*seen);
     std::cout << (ok ? "PASS " : "FAIL ") << s.name << "  events=[" << events << "]"
-              << (timed_out ? " (timed out)" : "") << "\n";
+              << (timed_out ? " (timed out)" : "") << (failed ? " (a callback failed)" : "") << "\n";
     if (!ok && events != s.expected_events)
     {
         std::cout << "     expected [" << s.expected_events << "]\n";
@@ -234,9 +213,9 @@ auto run(Scenario const& s) -> bool
 // runs first closes both.
 auto close_with_completion_queued() -> bool
 {
-    App app{"unused"};
-    auto& io = app.get_context();
-    auto const L = app.get_lua();
+    Harness h;
+    auto& io = h.io;
+    auto const L = h.L;
 
     tcp::acceptor acceptor{io, {asio::ip::make_address("127.0.0.1"), 0}};
     std::vector<Sock> socks;
@@ -309,9 +288,10 @@ conns[2] = connect('127.0.0.1', port, {}, handler)
     lua_pop(L, 2);
 
     auto const expected = "MSG,END:nil,END:nil";
-    bool const ok = !timed_out && events == expected;
+    auto const failed = h.callback_failed();
+    bool const ok = !timed_out && !failed && events == expected;
     std::cout << (ok ? "PASS " : "FAIL ") << "close with a read completion queued  events=[" << events << "]"
-              << (timed_out ? " (timed out)" : "") << "\n";
+              << (timed_out ? " (timed out)" : "") << (failed ? " (a callback failed)" : "") << "\n";
     if (!ok)
     {
         std::cout << "     expected [" << expected << "]\n";
@@ -338,8 +318,8 @@ end
 // silently skipped.
 auto check_arguments(char const* const args, char const* const expected_error, char const* const fn = "connect") -> bool
 {
-    App app{"unused"};
-    auto const L = app.get_lua();
+    Harness h;
+    auto const L = h.L;
     lua_pushcfunction(L, l_start_irc);
     lua_setglobal(L, "connect");
     lua_pushcfunction(L, l_execute);
@@ -362,8 +342,8 @@ auto check_arguments(char const* const args, char const* const expected_error, c
 // Arguments that must not raise. The connection is never run.
 auto check_accepted(char const* const args) -> bool
 {
-    App app{"unused"};
-    auto const L = app.get_lua();
+    Harness h;
+    auto const L = h.L;
     lua_pushcfunction(L, l_start_irc);
     lua_setglobal(L, "connect");
 

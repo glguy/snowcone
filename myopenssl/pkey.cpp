@@ -15,6 +15,8 @@ Closing (or collecting) a key frees it, and later use raises
 #include "invoke.hpp"
 #include "owned.hpp"
 
+#include <luahelpers/strings.hpp>
+
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
@@ -664,7 +666,7 @@ namespace {
         */
         {"set_param", [](auto const L) {
              auto const pkey = check_pkey(L, 1);
-             auto const name = luaL_checkstring(L, 2);
+             auto const name = check_c_string(L, 2).data();
 
              auto const settable = EVP_PKEY_settable_params(pkey);
              if (nullptr == settable)
@@ -683,7 +685,7 @@ namespace {
              default:
                  return luaL_error(L, "type not supported %d", param->data_type);
              case OSSL_PARAM_UTF8_STRING: {
-                 auto const str = luaL_checkstring(L, 3);
+                 auto const str = check_c_string(L, 3).data();
                  auto const success = EVP_PKEY_set_utf8_string_param(pkey, name, str);
                  if (not success)
                  {
@@ -795,7 +797,7 @@ auto l_read_pem(lua_State* const L) -> int
 
 auto l_gen_pkey(lua_State* const L) -> int
 {
-    auto const type = luaL_checkstring(L, 1);
+    auto const type = check_c_string(L, 1).data();
 
     if (0 == strcmp("RSA", type))
     {
@@ -806,7 +808,7 @@ auto l_gen_pkey(lua_State* const L) -> int
     }
     else if (0 == strcmp("EC", type))
     {
-        auto const curve = luaL_checkstring(L, 2);
+        auto const curve = check_c_string(L, 2).data();
         auto& pkey = push_evp_pkey(L);
         pkey = EVP_PKEY_Q_keygen(nullptr, nullptr, type, curve);
     }
@@ -831,7 +833,7 @@ auto l_gen_pkey(lua_State* const L) -> int
 
 auto l_pkey_from_store(lua_State* const L) -> int
 {
-    auto const key_name = luaL_checkstring(L, 1);
+    auto const key_name = check_c_string(L, 1).data();
     auto const priv = lua_toboolean(L, 2);
     std::size_t pass_len;
     auto const pass = luaL_optlstring(L, 3, "", &pass_len);

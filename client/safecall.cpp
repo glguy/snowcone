@@ -1,23 +1,27 @@
 #include "safecall.hpp"
 
+#include "escape.hpp"
+
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
 }
 
-#include "strings.hpp"
-
-#include <ncurses.h>
-
 #include <cstdio>
 
 namespace {
 int failures = 0;
+void (*before_report)() = nullptr;
 }
 
 auto safecall_failures() -> int
 {
     return failures;
+}
+
+auto set_safecall_before_report(void (*const hook)()) -> void
+{
+    before_report = hook;
 }
 
 int safecall(lua_State* const L, std::string_view const location, int const args)
@@ -43,7 +47,10 @@ int safecall(lua_State* const L, std::string_view const location, int const args
         ++failures;
         std::size_t len;
         auto const err = lua_tolstring(L, -1, &len);
-        endwin();
+        if (before_report)
+        {
+            before_report();
+        }
         // The message may quote data from a server or an HTTP client
         std::fprintf(stderr, "error in %.*s: ", static_cast<int>(location.size()), location.data());
         write_escaped(stderr, {err, len});

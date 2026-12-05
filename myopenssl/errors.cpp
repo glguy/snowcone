@@ -2,6 +2,8 @@
 
 #include "errors.hpp"
 
+#include <luahelpers/boundary.hpp>
+
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
@@ -12,7 +14,6 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <exception>
 
 namespace {
 
@@ -22,21 +23,10 @@ namespace {
 auto dispatch(lua_State* const L) -> int
 {
     auto const reg = static_cast<luaL_Reg const*>(lua_touserdata(L, lua_upvalueindex(1)));
-    char message[256];
-    try
-    {
+    return protect(L, [L, reg] {
         ERR_clear_error();
         return reg->func(L);
-    }
-    catch (std::exception const& e)
-    {
-        std::snprintf(message, sizeof message, "%s", e.what());
-    }
-    catch (...)
-    {
-        std::snprintf(message, sizeof message, "unknown C++ exception");
-    }
-    return luaL_error(L, "%s", message);
+    });
 }
 
 } // namespace

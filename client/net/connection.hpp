@@ -19,8 +19,6 @@
 #include <string_view>
 #include <vector>
 
-struct lua_State;
-
 /// A counted reference to an OpenSSL object that someone else also owns,
 /// such as the Lua userdata it came from. Construction takes a reference,
 /// so it is explicit: a pointer the caller already owns would leak one.

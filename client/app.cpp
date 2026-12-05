@@ -2,9 +2,12 @@
 
 #include "applib.hpp"
 #include "bracketed_paste.hpp"
+#include "escape.hpp"
 #include "myncurses.h"
+#include "runtime.hpp"
 #include "safecall.hpp"
-#include "strings.hpp"
+
+#include <luahelpers/strings.hpp>
 
 extern "C" {
 #include <lauxlib.h>
@@ -117,6 +120,7 @@ App::App(char const* const filename)
     lua_atpanic(L, panic);
     lua_pushlightuserdata(L, this);
     lua_rawsetp(L, LUA_REGISTRYINDEX, &app_key);
+    set_io_context(L, io_context);
 }
 
 /// Handlers still pending may hold Lua references (httpd's LuaRefs, for
@@ -633,6 +637,9 @@ auto App::start_ui() -> void
     keypad(stdscr, TRUE); // process keyboard input escape sequences
     BracketedPaste::install();
     BracketedPaste::enable();
+    // An error report written over the screen would be lost at the next
+    // refresh; out of curses mode it stays in the scrollback
+    set_safecall_before_report([] { endwin(); });
 
     if (started) // otherwise startup() spawns them
     {
