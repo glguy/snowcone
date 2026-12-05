@@ -1177,6 +1177,25 @@ T.case('CTCP replies to anyone are paced, and to staff are not', function()
         'the budget is untouched')
 end)
 
+T.case('CTCP answers CLIENTINFO, SOURCE and TIME, and ignores the unknown', function()
+    local c = boot()
+    local function ask(body)
+        c:recv('@solanum.chat/oper :staff!s@h PRIVMSG me :\x01' .. body .. '\x01')
+        local list = {}
+        for _, line in ipairs(c:take()) do
+            if line:match '^NOTICE' then table.insert(list, line) end
+        end
+        return list
+    end
+    T.eq(ask 'CLIENTINFO', {'NOTICE staff :\x01CLIENTINFO CLIENTINFO PING SOURCE TIME VERSION\x01'},
+        'CLIENTINFO lists what is answered')
+    T.eq(ask 'SOURCE', {'NOTICE staff :\x01SOURCE https://github.com/glguy/snowcone\x01'}, 'SOURCE')
+    local time = ask 'TIME'
+    T.eq(#time, 1, 'one TIME reply')
+    T.ok(time[1]:match '^NOTICE staff :\x01TIME .+\x01$', 'TIME carries the date')
+    T.eq(ask 'FINGER', {}, 'an unknown request gets no reply')
+end)
+
 T.case('talk and close', function()
     local c, chat = boot()
     T.command 'talk #new'
@@ -1780,6 +1799,49 @@ T.case('crypto commands write keys and print the services commands', function()
     T.eq(require 'pl.file'.read(dir .. '/cert.pem'), before, 'and left alone')
 
     os.remove(dir .. '/cert.pem')
+    path.rmdir(dir)
+end)
+
+T.case('ecdsa_new writes a key, with a password or none, and ecdsa_fp reads it', function()
+    boot()
+    local dir = os.tmpname()
+    os.remove(dir)
+    local path = require 'pl.path'
+    path.mkdir(dir)
+    local task = T.require 'hub.runtime.task'
+    local prompts = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'task.prompt', 'test', function(ev)
+        table.insert(prompts, ev)
+    end)
+    local function said()
+        local lines = T.log_lines 'crypto'
+        return lines[#lines]
+    end
+
+    T.command('ecdsa_new ' .. dir .. '/plain.pem')
+    task.answer(prompts[1].task, '')
+    local plain = said()
+    T.ok(plain:match '^/msg NickServ SET PUBKEY %S+$', plain)
+    local text = require 'pl.file'.read(dir .. '/plain.pem')
+    T.ok(text:find('BEGIN PRIVATE KEY', 1, true), 'unencrypted without a password')
+
+    T.command('ecdsa_new ' .. dir .. '/locked.pem')
+    task.answer(prompts[2].task, 'sekrit')
+    local locked = said()
+    T.ok(locked ~= plain, 'another key')
+    text = require 'pl.file'.read(dir .. '/locked.pem')
+    T.ok(text:find('BEGIN ENCRYPTED PRIVATE KEY', 1, true), 'encrypted with one')
+
+    T.command('ecdsa_fp ' .. dir .. '/locked.pem')
+    T.eq(said(), locked, 'its public key read back, without the password')
+
+    T.command('ecdsa_new ' .. dir .. '/never.pem')
+    local ok, err = pcall(task.answer, prompts[3].task, nil)
+    T.ok(not ok and tostring(err):find 'aborted', 'an answer refused aborts')
+    T.ok(not path.exists(dir .. '/never.pem'), 'and writes nothing')
+
+    os.remove(dir .. '/plain.pem')
+    os.remove(dir .. '/locked.pem')
     path.rmdir(dir)
 end)
 

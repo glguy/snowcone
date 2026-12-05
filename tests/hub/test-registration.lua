@@ -467,6 +467,24 @@ T.case('SASL that cannot run says why', function()
     T.ok(lines:find('no credential succeeded', 1, true), lines)
 end)
 
+T.case('SASL EXTERNAL sends an empty response, or the authzid', function()
+    local function login(credential)
+        local fake = boot {network('test', {sasl = {automatic = {'x'}, credentials = {credential}}})}
+        local c = fake.last()
+        c:con()
+        c:take()
+        c:recv ':srv CAP * LS :sasl=EXTERNAL'
+        T.eq(c:take(), {'CAP REQ sasl'}, 'request')
+        c:recv ':srv CAP me ACK :sasl'
+        T.eq(c:take(), {'AUTHENTICATE EXTERNAL'}, 'mechanism')
+        c:recv 'AUTHENTICATE +'
+        return c:take()
+    end
+    T.eq(login {name = 'x', mechanism = 'EXTERNAL'}, {'AUTHENTICATE +'}, 'no authzid')
+    T.eq(login {name = 'x', mechanism = 'EXTERNAL', authzid = 'acct'},
+        {'AUTHENTICATE ' .. mybase64.to_base64 'acct'}, 'the authzid')
+end)
+
 T.case('secrets come from a command or a prompt', function()
     local prompts = {}
     local fake = boot {network('test', {

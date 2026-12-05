@@ -2034,6 +2034,53 @@ T.case('/quote without labeled-response, or with a label typed, only sends', fun
     T.eq(next(HUB.tasks), nil, 'nothing waits')
 end)
 
+T.case("a WHOIS shows an operator's block, TLS, real host, away and specials", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    c:take()
+    cmdline.execute 'whois alice'
+    c:recv ':srv 311 me alice a h.example * :Alice A'
+    c:recv ':srv 313 me alice :is opered as admin, privset netadmin'
+    c:recv ':srv 310 me alice :is available for help'
+    c:recv ':srv 335 me alice :is a bot'
+    c:recv ':srv 671 me alice :is using a secure connection [TLS_AES_256_GCM_SHA384]'
+    c:recv ':srv 276 me alice :has client certificate fingerprint abc123'
+    c:recv ':srv 378 me alice :is connecting from *@real.example 192.0.2.1'
+    c:recv ':srv 301 me alice :gone fishing'
+    c:recv ':srv 320 me alice :is a network administrator'
+    c:recv ':srv 318 me alice :End of /WHOIS list.'
+
+    T.eq(T.log_lines 'whois', {'alice!a@h.example oper admin, 0 channels, away, bot'}, 'one line')
+    local w = control.detail().data
+    T.eq({w.operator, w.privset, w.helpop, w.bot, w.secure, w.cipher, w.certfp, w.mask, w.ip},
+        {'admin', 'netadmin', true, true, true, 'TLS_AES_256_GCM_SHA384', 'abc123', '*@real.example', '192.0.2.1'},
+        'parsed')
+    HUB.current.routes['ui.draw']()
+    local text = detail_text()
+    for _, want in ipairs {'operator admin', 'privset netadmin', 'helpop yes', 'bot yes',
+        'mask: *@real.example', 'ip 192.0.2.1', 'cipher TLS_AES_256_GCM_SHA384', 'certfp abc123',
+        'away: gone fishing', 'special: is a network administrator'} do
+        T.ok(text:gsub(' +', ' '):find(want, 1, true), want .. ' in ' .. text)
+    end
+
+    -- an operator line naming no block is shown as the server sent it, and
+    -- a block with no privset is the block alone
+    cmdline.execute 'whois svc'
+    c:recv ':srv 311 me svc s services.example * :Services'
+    c:recv ':srv 313 me svc :is a Network Service'
+    c:recv ':srv 318 me svc :End of /WHOIS list.'
+    T.eq(control.detail().data.oper_text, 'is a Network Service', 'the text kept')
+    HUB.current.routes['ui.draw']()
+    T.ok(detail_text():gsub(' +', ' '):find('operator is a Network Service', 1, true), 'shown')
+    cmdline.execute 'whois bob'
+    c:recv ':srv 311 me bob b h.example * :Bob'
+    c:recv ':srv 313 me bob :is opered as helper'
+    c:recv ':srv 318 me bob :End of /WHOIS list.'
+    T.eq({control.detail().data.operator, control.detail().data.privset}, {'helper', nil}, 'no privset')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('[DISCARD] drops a detail from the log lines that hold it', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

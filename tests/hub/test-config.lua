@@ -711,6 +711,33 @@ T.case('saving replays the changes on the file they were staged on', function()
     T.raises('nothing to save', edit.save)
 end)
 
+T.case('/set, /unset and /config stage, discard and save changes to the file', function()
+    local edit, file = edit_on(idle_network_toml)
+    local function said()
+        local lines = T.log_lines 'config'
+        return lines[#lines]
+    end
+    T.command 'set networks.test.quit_message=bye'
+    T.eq(said(), 'set networks.test.quit_message; 1 change staged, /config shows them', 'staged')
+    T.command 'unset networks.test.autoconnect'
+    T.eq(said(), 'unset networks.test.autoconnect; 2 changes staged, /config shows them', 'and another')
+    T.command 'config discard'
+    T.eq({#edit.changes(), said()}, {0, 'staged changes discarded'}, 'discarded')
+
+    T.command 'set networks.test.quit_message=bye'
+    local generation = HUB.current.id
+    T.command 'config save'
+    T.eq(said(), 'saved into ' .. file .. '; reloading', 'saved')
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(file)).networks[1].quit_message, 'bye', 'into the file')
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+
+    T.command 'config nonsense'
+    T.command 'set nonsense'
+    local errors = T.log_lines 'error'
+    T.ok(errors[#errors - 1]:find('config takes save or discard, not nonsense', 1, true), errors[#errors - 1])
+    T.ok(errors[#errors]:find('set needs KEY.PATH=value', 1, true), errors[#errors])
+end)
+
 T.case('changes are refused on a file that changed since they were staged', function()
     local edit, file = edit_on(idle_network_toml)
     edit.set('networks.test.quit_message', 'bye')

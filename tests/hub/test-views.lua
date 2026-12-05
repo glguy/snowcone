@@ -1173,6 +1173,111 @@ T.case('CLEAR FILTER keeps its place in the action bar, disabled with no filter'
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+-- The action bar, the main pad's last row, and its row number
+local function action_bar()
+    local rows = main_rows()
+    return rows[#rows], #rows
+end
+
+-- Click the action bar's chip labeled text, shifted or not
+local function bar_click(text, shifted)
+    local row, y = action_bar()
+    local x = row:find('[' .. text .. ']', 1, true)
+    T.ok(x, 'a chip ' .. text .. ' in ' .. row)
+    T.ok(T.require 'hub.ui.clicks'.hit(y, utf8.len(row, 1, x) --[[@as integer]], shifted or false), 'clicked ' .. text)
+end
+
+-- Click the user drawn as nick!user@host in the main pad
+local function click_user(mask)
+    for y, row in pairs(main_rows()) do
+        local x = row:find(mask, 1, true)
+        if x then
+            T.ok(T.require 'hub.ui.clicks'.hit(y, utf8.len(row, 1, x) --[[@as integer]], false), 'clicked ' .. mask)
+            return
+        end
+    end
+    error('no user ' .. mask)
+end
+
+T.case('the action bar stages a K-Line from a click, sets it, and sends it', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local oper = T.require 'hub.features.oper'
+    local settings = oper.get('test').settings
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: n (u@h.example) [192.0.2.1] {users} <acct> [g]'
+    control.set_view 'cliconn'
+    c:take()
+
+    click_user 'n!u@h.example'
+    T.eq(c:take(), {'TESTMASK u@192.0.2.1'}, 'staged and counted')
+    T.eq(control.view_state('cliconn').highlight, 'n!u@h.example#g', 'the user highlighted')
+    T.ok(action_bar():find('[KLINE ? n u@192.0.2.1]', 1, true), 'uncounted yet')
+
+    -- each setting is a chip; shifted steps back
+    bar_click '1d'
+    T.eq(settings.duration, '3d', 'the next duration')
+    bar_click('3d', true)
+    T.eq(settings.duration, '1d', 'shifted, back')
+    bar_click '='
+    T.eq(settings.trust_uname, true, 'the username trusted')
+    T.eq(c:take(), {'TESTMASK u@192.0.2.1'}, 'and the K-Line restaged, the same for an idented user')
+    bar_click '~'
+    c:take()
+    bar_click 'spam   '
+    T.eq(settings.reason, 2, 'the next reason')
+    bar_click 'no tag '
+    T.eq(settings.tag, 'tagged', 'a tag')
+    bar_click '  '
+    T.eq(settings.add_freeze, true, 'freezing')
+    T.ok(action_bar():find('[KLINE ? n u@192.0.2.1 FREEZE acct]', 1, true), 'the account it freezes')
+    bar_click 'REASON'
+    T.eq(control.view_state('cliconn').show_reasons, 'org', 'the reason column shows the organization')
+
+    bar_click 'TRACE'
+    T.eq(c:take(), {'MASKTRACE u@192.0.2.1'}, 'who it would hit')
+    bar_click 'KLINE ? n u@192.0.2.1 FREEZE acct'
+    T.eq(c:take(), {'KLINE 1440 u@192.0.2.1 :Abuse|ticket %tagged', 'NS FREEZE acct ON %tagged'}, 'sent')
+    T.eq(oper.get('test').staged, nil, 'nothing staged')
+    T.eq(action_bar():find('KLINE', 1, true), nil, 'and nothing to send')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('the action bar cancels a staging, and sends an unkline or undline', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local oper = T.require 'hub.features.oper'
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: n (u@h.example) [192.0.2.1] {users} <*> [g]'
+    control.set_view 'cliconn'
+    click_user 'n!u@h.example'
+    bar_click 'CANCEL KLINE'
+    T.eq(oper.get('test').staged, nil, 'canceled')
+    T.eq(control.view_state('cliconn').highlight, nil, 'and unhighlighted')
+
+    -- a user K-Lined: TESTKLINE finds the K-Line to remove
+    c:recv ':a.example NOTICE * :*** Notice -- Client exiting: n (u@h.example) [K-Lined] [192.0.2.1]'
+    c:take()
+    click_user 'n!u@h.example'
+    T.eq(c:take(), {'TESTKLINE u@192.0.2.1'}, 'looked up')
+    T.eq(action_bar():find('UNKLINE', 1, true), nil, 'nothing to send before the reply')
+    c:recv ':srv 725 me k 1440 *@192.0.2.0/24 :spam'
+    bar_click 'UNKLINE n *@192.0.2.0/24'
+    T.eq(c:take(), {'UNKLINE *@192.0.2.0/24'}, 'sent')
+
+    click_user 'n!u@h.example'
+    c:recv ':srv 725 me k 1440 *@192.0.2.0/24 :spam'
+    c:take()
+    bar_click 'CANCEL UNKLINE'
+    T.eq(oper.get('test').staged, nil, 'an unkline canceled')
+
+    oper.stage_undline('test', '198.51.100.0/24')
+    bar_click 'CANCEL UNDLINE'
+    T.eq(oper.get('test').staged, nil, 'an undline canceled')
+    oper.stage_undline('test', '198.51.100.0/24')
+    bar_click 'UNDLINE 198.51.100.0/24'
+    T.eq(c:take(), {'UNDLINE 198.51.100.0/24'}, 'an undline sent')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 -- Whether a row of the main view, not its divider, has `text`
 local function on_main(text)
     for _, row in pairs(main_rows()) do
@@ -1180,6 +1285,46 @@ local function on_main(text)
     end
     return false
 end
+
+T.case('/prefilter keeps a query for cliconn and cliexit, and a mark shows its own', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    T.command "addwatch 'alice'"
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: alice (a@a.example) [192.0.2.1] {users} <*> [A]'
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: bob (b@b.example) [198.51.100.1] {users} <*> [B]'
+    control.set_view 'cliconn'
+    T.ok(on_main 'alice!' and on_main 'bob!', 'both shown')
+
+    T.command 'prefilter ip 192.0.2.0/24'
+    T.eq(control.view_state('cliconn').prefilter, 'ip 192.0.2.0/24', 'kept')
+    T.ok(on_main 'alice!' and not on_main 'bob!', 'only what it matches')
+    T.command 'prefilter'
+    T.eq(control.view_state('cliconn').prefilter, nil, 'none clears it')
+
+    -- from another view, cliconn's; from cliexit, its own
+    control.set_view 'console'
+    T.command "prefilter nick 'bob'"
+    T.eq(control.view_state('cliconn').prefilter, "nick 'bob'", "from elsewhere, cliconn's")
+    control.set_view 'cliexit'
+    T.command "prefilter nick 'alice'"
+    T.eq(control.view_state('cliexit').prefilter, "nick 'alice'", "cliexit's own")
+    T.command 'prefilter nick'
+    T.eq(control.view_state('cliexit').prefilter, "nick 'alice'", 'a query that does not parse is refused')
+    T.eq(#T.log_lines 'error', 1, 'and says so')
+
+    -- a click on a mark shows only the entries with it
+    control.set_view 'cliconn'
+    T.command 'prefilter'
+    for y, row in pairs(main_rows()) do
+        local x = row:find('◆', 1, true)
+        if x then
+            T.ok(T.require 'hub.ui.clicks'.hit(y, utf8.len(row, 1, x) - 1, false), 'the mark clicked')
+            break
+        end
+    end
+    T.eq(control.view_state('cliconn').mark_filter, 'red', 'its mark')
+    T.ok(on_main 'alice!' and not on_main 'bob!', 'only the marked')
+end)
 
 -- The divider's row of the main view
 local function divider_row()

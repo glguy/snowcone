@@ -886,4 +886,62 @@ T.case('LIST lists its channels to the end, one at a time, and fails on refusals
     T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
+T.case('a lookup falls back to WHOWAS for a user who has left', function()
+    local c = boot()
+    local lookup = T.require 'hub.features.queries.lookup'
+    local task = T.require 'hub.runtime.task'
+    -- lookup(nick) in a network task, and what it found or why not
+    local function run(nick)
+        local result = {}
+        task.spawn('lookup', {net = 'test'}, function(t)
+            result.found, result.why = lookup(t, nick)
+        end)
+        return result
+    end
+    -- the user left: WHO finds nobody, WHOWAS asks after them
+    local function gone(nick)
+        local r = run(nick)
+        T.eq(c:take(), {'WHO ' .. nick .. ' %tuihn,696'}, 'WHO first')
+        c:recv(':srv 315 me ' .. nick .. ' :End of /WHO list.')
+        T.eq(c:take(), {'WHOWAS ' .. nick .. ' 1'}, 'then WHOWAS')
+        return r
+    end
+
+    local r = gone 'a'
+    c:recv ':srv 314 me a u h.example * :Real Name'
+    c:recv ':srv 338 me a 192.0.2.5 :actually using host'
+    T.eq(r.found, {nick = 'a', user = 'u', host = 'h.example', ip = '192.0.2.5'}, 'with the address an oper sees')
+
+    r = gone 'b'
+    c:recv ':srv 314 me b u h.example * :Real Name'
+    c:recv ':srv 369 me b :End of WHOWAS'
+    T.eq(r.found, {nick = 'b', user = 'u', host = 'h.example', ip = '255.255.255.255'}, 'without it')
+
+    r = gone 'c'
+    c:recv ':srv 406 me c :There was no such nickname'
+    T.eq({r.found, r.why}, {nil, 'Failed to find c'}, 'never here')
+
+    r = gone 'd'
+    c:recv ':srv 369 me d :End of WHOWAS'
+    T.eq({r.found, r.why}, {nil, 'Failed to find d'}, 'no entry')
+
+    r = gone 'e'
+    c:recv ':srv 338 me e 192.0.2.6 :actually using host'
+    T.eq({r.found, r.why}, {nil, 'Missing 314 response for e'}, 'an address without the user')
+end)
+
+T.case('on OFTC hybrid, a lookup asks WHOIS, and WHOWAS when there is no such nick', function()
+    local c = boot(nil, false, 'oftc-hybrid')
+    local lookup = T.require 'hub.features.queries.lookup'
+    local result = {}
+    T.require 'hub.runtime.task'.spawn('lookup', {net = 'test'}, function(t)
+        result.found, result.why = lookup(t, 'gone')
+    end)
+    T.eq(c:take(), {'WHOIS gone'}, 'WHOIS for WHO')
+    c:recv ':srv 401 me gone :No such nick/channel'
+    T.eq(c:take(), {'WHOWAS gone 1'}, 'then WHOWAS')
+    c:recv ':srv 406 me gone :There was no such nickname'
+    T.eq({result.found, result.why}, {nil, 'Failed to find gone'}, 'not found')
+end)
+
 T.run()
