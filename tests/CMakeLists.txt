@@ -60,10 +60,11 @@ foreach(name ${lua_tests})
   set_tests_properties(${name} PROPERTIES TIMEOUT 30)
 endforeach()
 
-# hub's tests share tests/hub/lib.lua and load hub from the source tree
-foreach(name test-reload test-structure test-lib test-config test-toml test-connect test-registration test-reclaim test-tasks
-             test-oper-login test-send test-model test-cap test-ui test-snotice test-topology test-oper test-chat
-             test-views test-details test-input test-plugins test-github test-spell)
+# hub's tests share tests/hub/lib.lua and load hub from the source tree;
+# every hub/test-*.lua is one, found again when one is added
+file(GLOB hub_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-*.lua")
+foreach(file ${hub_tests})
+  get_filename_component(name "${file}" NAME_WE)
   add_test(NAME hub-${name}
     COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/${name}.lua")
   set_tests_properties(hub-${name} PROPERTIES TIMEOUT 30)
