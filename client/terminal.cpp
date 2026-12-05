@@ -483,6 +483,15 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
             }
             else
             {
+                // A byte past ASCII, decoded by mbrtowc in the locale
+                // open() set. Fed a byte at a time, it keeps a partial
+                // sequence in mbstate and returns (size_t)-2 until the
+                // last byte, then 1. It returns (size_t)-1 for a byte that
+                // can't continue the sequence. Never 0: NUL is ASCII. Its
+                // wchar_t is taken to be the Unicode code point, as it is
+                // in a UTF-8 locale on glibc and macOS, and to be a valid
+                // one: both decoders reject overlong forms, surrogates and
+                // anything past U+10FFFF.
                 char const c = code;
                 wchar_t wide;
                 size_t const r = mbrtowc(&wide, &c, 1, &mbstate);

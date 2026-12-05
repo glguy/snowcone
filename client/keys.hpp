@@ -14,6 +14,15 @@
  * - modifiers before the name, always in the order "M-C-S-": "M-a",
  *   "M-enter", "C-up", "M-C-S-left". Meta is Alt, sent as Esc before the
  *   key, or encoded by the terminal with Ctrl and Shift for a special key.
+ * - any other key the terminal sends: ncurses' name for it, such as
+ *   "KEY_A1", or a terminfo name such as "kUP9" for a modifier combination
+ *   past the ones above; "key-" and its number when ncurses has no name.
+ *   These depend on the terminal and the ncurses build.
+ *
+ * Some names say less than they seem to. The terminal, not this code,
+ * decides which function key a modifier makes: xterm's Shift-F1 is "f13"
+ * and its Ctrl-F1 "f25", and others differ. Only the modifiers listed
+ * above become a prefix.
  */
 
 #include <cstddef>
