@@ -6,12 +6,12 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, record, register, register_labeled = N.network, N.boot, N.rec, N.record, N.register, N.register_labeled
+local network, boot, rec, record = N.network, N.boot, N.rec, N.record
 local requester = N.requester
 
 T.case('task timeouts, cancellation and DNS', function()
     local fake = boot {network('test')}
-    register(fake.last())
+    T.register(fake.last())
     local task = T.require 'hub.runtime.task'
     local results = {}
 
@@ -44,7 +44,7 @@ end)
 T.case('a labeled request gets its whole reply', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register_labeled(c)
+    T.register(c, {caps = 'batch labeled-response'})
     local sent = record 'irc.sent'
 
     local result = requester({311, 318}, 1000, 'WHOIS', 'nick', 'nick')
@@ -78,7 +78,7 @@ end)
 T.case('a label inside its own batch waits for the batch', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register_labeled(c)
+    T.register(c, {caps = 'batch labeled-response'})
     local result = requester({311, 312}, 1000, 'WHOIS', 'nick')
     c:recv '@label=sc1 :srv BATCH +b labeled-response'
     c:recv '@batch=b;label=sc1 :srv 311 me nick u h * :Real'
@@ -91,7 +91,7 @@ end)
 T.case('a request from outside its task sends nothing', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register_labeled(c)
+    T.register(c, {caps = 'batch labeled-response'})
     local task = T.require 'hub.runtime.task'
     local t = task.spawn('idle', {net = 'test'}, function(t) t:sleep(1000) end)
     T.raises('own coroutine', t.request, t, {401}, 1000, 'WHOIS', 'x')
@@ -103,7 +103,7 @@ end)
 T.case('without labeled-response a request waits for each reply', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
 
     local result = requester({311, 318}, 1000, 'WHOIS', 'nick')
@@ -142,7 +142,7 @@ end)
 T.case('a closing network cancels its tasks', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local task = T.require 'hub.runtime.task'
     local t = task.spawn('scoped', {net = 'test'}, function(t) t:wait_irc {'NEVER'} end)
     c:finish 'reset'

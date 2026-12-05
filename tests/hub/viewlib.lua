@@ -11,23 +11,10 @@ return function(T, here)
     fake_ncurses.install(150, 40)
     local ncurses = fake_ncurses.ncurses
 
+    -- Network test with every feature, registered, and we an operator
     local function boot(buffers, hide, ircd)
-        local fake = FakeTransport.new()
-        T.boot {ui = true, transport = fake, config = {networks = {{
-            id = 'test',
-            ircd = ircd,
-            socket = {host = 'test.example', port = 6667},
-            identity = {nick = 'me'},
-            servers_file = path.abspath(here .. '/fixtures/servers.toml'),
-            buffers = buffers,
-            hide = hide,
-        }}}}
-        local c = fake.last()
-        c:con()
-        c:recv ':srv CAP * LS :'
-        c:recv ':srv 001 me :Welcome'
-        c:recv ':srv 005 me CHANTYPES=# MONITOR=100 :are supported'
-        c:recv ':srv 376 me :End of MOTD'
+        local c = T.boot_registered {ui = true, servers = true, isupport = 'CHANTYPES=# MONITOR=100',
+            net = {ircd = ircd, buffers = buffers, hide = hide}}
         c:recv ':srv 221 me +o'
         return c
     end

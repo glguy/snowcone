@@ -169,10 +169,7 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c)
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local control = T.require 'hub.ui.control'
     control.set_view 'status'
@@ -348,19 +345,7 @@ end)
 
 -- A network with message-tags and STATUSMSG, in #chan, shown
 local function boot_tags(caps)
-    local fake = FakeTransport.new()
-    T.boot {ui = true, transport = fake, config = {networks = {{
-        id = 'test',
-        socket = {host = 'test.example', port = 6667},
-        identity = {nick = 'me'},
-    }}}}
-    local c = fake.last()
-    c:con()
-    c:recv(':srv CAP * LS :' .. caps)
-    if caps ~= '' then c:recv(':srv CAP me ACK :' .. caps) end
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me STATUSMSG=@ :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    local c = T.boot_registered {ui = true, caps = caps, isupport = 'STATUSMSG=@'}
     c:recv ':me!u@h JOIN #chan'
     c:recv ':srv 353 me = #chan :@me alice'
     c:recv ':srv 366 me #chan :End of /NAMES list.'
@@ -1824,12 +1809,7 @@ local function boot_labeled()
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :batch labeled-response message-tags'
-    c:recv ':srv CAP me ACK :batch labeled-response message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    T.register(c, {caps = 'batch labeled-response message-tags'})
     return c
 end
 

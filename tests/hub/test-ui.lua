@@ -1,5 +1,5 @@
--- Command line and prompts, without a terminal. test-views.lua draws the
--- views with a fake ncurses.
+-- Command line and prompts, with the UI booted on a fake ncurses.
+-- test-views.lua checks what the views draw.
 --
 -- Run with:  snowcone tests/hub/test-ui.lua
 
@@ -8,38 +8,16 @@
 
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
-local FakeTransport = dofile(here .. '/fake_transport.lua')
+local fake_ncurses = dofile(here .. '/fake_ncurses.lua')
 
-local function network(id, extra)
-    local net = {id = id, socket = {host = id .. '.test', port = 6667}, identity = {nick = 'me'}}
-    for k, v in pairs(extra or {}) do net[k] = v end
-    return net
-end
+fake_ncurses.install(150, 40)
 
-local function register(c)
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
-end
+local network = T.network
 
--- Boot headless, with the UI's state and prompt subscription
+-- Boot with the UI and these networks on a fake transport
 local function boot(networks)
-    local fake = FakeTransport.new()
-    T.boot {transport = fake, config = {networks = networks}}
-    local control = T.require 'hub.ui.control'
-    control.init_state(HUB.state)
-    local bus = T.require 'hub.runtime.bus'
-    bus.on(HUB.current.bus, 'task.prompt', 'test', control.add_prompt)
-    bus.on(HUB.current.bus, 'net.shelved', 'test', function(ev) control.net_shelved(ev.net) end)
-    -- and the prompts asked while booting, before that subscription
-    for id, t in pairs(HUB.tasks) do
-        if t.wait == 'prompt' then
-            control.add_prompt {task = id, label = t.label, net = t.net}
-        end
-    end
-    return fake, control, T.require 'hub.ui.cmdline'
+    local fake = T.boot_networks(networks, {ui = true})
+    return fake, T.require 'hub.ui.control', T.require 'hub.ui.cmdline'
 end
 
 local function last_error()
@@ -71,8 +49,8 @@ end)
 T.case('net commands use the current network or name@network', function()
     local fake, control, cmdline = boot {network('a'), network('b')}
     local ca, cb = fake.conns[1], fake.conns[2]
-    register(ca)
-    register(cb)
+    T.register(ca)
+    T.register(cb)
 
     T.eq(control.current_net(), 'a', 'first network by default')
     cmdline.execute 'quote PRIVMSG x :hello there'
@@ -90,8 +68,8 @@ end)
 T.case('shelved networks stay off the status bar until connected', function()
     local fake, control, cmdline = boot {network('a'), network('b'), network('c', {autoconnect = false})}
     local ca, cb = fake.conns[1], fake.conns[2]
-    register(ca)
-    register(cb)
+    T.register(ca)
+    T.register(cb)
     T.eq(control.bar_net_ids(), {'a', 'b'}, 'without autoconnect, shelved at start')
 
     control.set_current_net 'c'
@@ -134,20 +112,11 @@ T.case('command completion offers networks after name@', function()
     T.eq(cmdline.complete 'eval@', {}, 'not a net command')
 end)
 
--- Register with message-tags, or without when caps is ''
-local function register_caps(c, caps)
-    c:con()
-    c:recv(':srv CAP * LS :' .. caps)
-    if caps ~= '' then c:recv(':srv CAP me ACK :' .. caps) end
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
-end
 
 T.case('quote sends tags as typed', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()
-    register_caps(c, 'batch labeled-response message-tags')
+    T.register(c, {caps = 'batch labeled-response message-tags'})
 
     -- with labeled-response every line gets a label for its reply, unless
     -- one is given
@@ -167,7 +136,7 @@ end)
 T.case('quote keeps passwords out of the log and events', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()
-    register_caps(c, 'batch labeled-response message-tags')
+    T.register(c, {caps = 'batch labeled-response message-tags'})
     local sent = {}
     T.require 'hub.runtime.bus'.on(HUB.current.bus, 'quote.sent', 'test', function(ev)
         table.insert(sent, ev.reply.line)
@@ -186,7 +155,7 @@ T.case('quote keeps passwords out of the log and events', function()
 
     -- without labeled-response too
     local fake2, _, cmdline2 = boot {network('b')}
-    register_caps(fake2.last(), '')
+    T.register(fake2.last(), {caps = ''})
     cmdline2.execute 'quote PASS hunter2'
     T.eq(fake2.last():take(), {'PASS hunter2'}, 'sent')
 end)
@@ -194,7 +163,7 @@ end)
 T.case('a quote reply cut off by the connection is dropped', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()
-    register_caps(c, 'batch labeled-response message-tags')
+    T.register(c, {caps = 'batch labeled-response message-tags'})
     local replies = {}
     T.require 'hub.runtime.bus'.on(HUB.current.bus, 'quote.sent', 'test', function(ev)
         table.insert(replies, ev.reply)
@@ -209,7 +178,7 @@ end)
 T.case('quote refuses client-only tags without message-tags', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()
-    register_caps(c, '')
+    T.register(c, {caps = ''})
 
     cmdline.execute 'quote @+typing=active TAGMSG #c'
     T.eq(last_error(), 'quote: client-only tag without message-tags: +typing', 'refused')

@@ -225,24 +225,18 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :message-tags'
-    c:recv ':srv CAP me ACK :message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'message-tags'})
     c:recv ':me!u@h JOIN #chan'
     c:take()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
     local clock = T.require 'hub.runtime.clock'
-    local now = clock.now()
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
     talk.set_target('test', '#chan')
     control.set_view 'buffer'
     -- What the second's tick sends, but for its lag check's PING
     local function tick()
-        T.require 'hub.runtime.bus'.emit('clock.tick', {now = now})
+        T.require 'hub.runtime.bus'.emit('clock.tick', {now = clock.now()})
         local sent = {}
         for _, line in ipairs(c:take()) do
             if not line:find '^PING' then table.insert(sent, line) end
@@ -264,7 +258,7 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
     key(string.byte 't')
     type_text 'hi'
     T.eq(c:take(), {'@+typing=active TAGMSG #chan'}, 'talk mode')
-    now = now + 10
+    advance(10)
     T.eq(tick(), {'@+typing=paused TAGMSG #chan'}, 'paused, on the tick')
     key(13)
     T.eq(c:take(), {'PRIVMSG #chan hi'}, 'the message ends it')
@@ -305,12 +299,7 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :message-tags'
-    c:recv ':srv CAP me ACK :message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me STATUSMSG=@ :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'message-tags', isupport = 'STATUSMSG=@'})
     c:recv ':me!u@h JOIN #chan'
     c:recv ':bob!b@h PRIVMSG me :hi'
     c:take()
@@ -394,12 +383,7 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :message-tags'
-    c:recv ':srv CAP me ACK :message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me STATUSMSG=@ :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'message-tags', isupport = 'STATUSMSG=@'})
     c:recv ':me!u@h JOIN #chan'
     c:recv '@msgid=m1 :alice!a@h PRIVMSG #chan :question'
     c:take()

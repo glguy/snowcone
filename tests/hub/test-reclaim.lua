@@ -6,7 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, record, register, stop_clock = N.network, N.boot, N.rec, N.record, N.register, N.stop_clock
+local network, boot, rec, record = N.network, N.boot, N.rec, N.record
 
 T.case('nick in use during registration, then reclaimed with MONITOR', function()
     local fake = boot {network('test')}
@@ -171,7 +171,7 @@ T.case('a held nick is tried again later, waiting longer each time', function()
     local fake = boot {network('test')}
     local c = fake.last()
     local temp = on_temp_nick(c)
-    stop_clock()
+    T.stop_clock()
     T.ok(reclaim_task(), 'reclaiming')
     c:recv(':srv 731 ' .. temp .. ' :me')
     T.eq(c:take(), {'NICK me'}, 'tried')
@@ -194,7 +194,7 @@ T.case('a nick change refused as too fast waits as long as the server says', fun
     local fake = boot {network('test')}
     local c = fake.last()
     local temp = on_temp_nick(c)
-    local advance = stop_clock()
+    local advance = T.stop_clock()
     c:recv(':srv 731 ' .. temp .. ' :me')
     T.eq(c:take(), {'NICK me'}, 'tried')
     c:recv(':srv 438 ' .. temp .. ' ' .. temp .. ' me :Nick change too fast. Please wait 20 seconds.')
@@ -208,7 +208,7 @@ end)
 T.case('a nick the server changes is reclaimed', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'CHANTYPES=# MONITOR=100')
+    T.register(c, {isupport = 'CHANTYPES=# MONITOR=100'})
     c:take()
     T.eq(reclaim_task(), nil, 'nothing to reclaim')
     c:recv ':srv 043 me 001AAAAAA :Nick collision, forcing nick change to your unique ID'
@@ -345,7 +345,7 @@ T.case('a /nick held or refused as too fast is tried again later', function()
     local fake = boot {network('test')}
     local c = fake.last()
     local temp = on_temp_nick(c)
-    stop_clock()
+    T.stop_clock()
     T.command 'nick other'
     c:take()
     c:recv(':srv 437 ' .. temp .. ' other :Nick/channel is temporarily unavailable')
@@ -431,9 +431,9 @@ end)
 T.case('a reclaim and a private buffer watch one nick, which stays watched while either does', function()
     local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
-    register(c, 'me', 'CHANTYPES=# MONITOR=100')
+    T.register(c, {isupport = 'CHANTYPES=# MONITOR=100'})
     c:take()
-    stop_clock()
+    T.stop_clock()
     T.command 'talk other'
     T.eq(c:take(), {'MONITOR + other'}, 'the buffer watches other')
     c:recv ':srv 731 me :other'
@@ -471,7 +471,7 @@ end)
 T.case('a reconnection watches the open buffers\' nicks again, with the reclaim', function()
     local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
     local c = fake.last()
-    register(c, 'me', 'CHANTYPES=# MONITOR=100')
+    T.register(c, {isupport = 'CHANTYPES=# MONITOR=100'})
     T.command 'talk bob'
     T.command 'talk me_away'
     c:take()

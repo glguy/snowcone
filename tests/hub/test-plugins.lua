@@ -73,15 +73,8 @@ local function config()
 end
 
 local function boot()
-    local fake = FakeTransport.new()
     HUB = nil
-    T.boot {transport = fake, config = config()}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    local c = T.boot_registered {config = {plugins = config().plugins}}
     return c, T.require 'hub.features.plugins'
 end
 

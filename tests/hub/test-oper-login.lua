@@ -6,7 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, record, register, register_labeled = N.network, N.boot, N.record, N.register, N.register_labeled
+local network, boot, record = N.network, N.boot, N.record
 
 T.case('oper.automatic tries its credentials in order until one works', function()
     local fake = boot {network('test', {oper = {automatic = {'first', 'second'}, credentials = {
@@ -15,8 +15,7 @@ T.case('oper.automatic tries its credentials in order until one works', function
         {name = 'unused', mechanism = 'password', username = 'three', password = 'p3'},
     }}})}
     local c = fake.last()
-    register(c)
-    local sent = c:take()
+    local sent = T.register(c)
     T.eq(sent[#sent], 'OPER one p1', 'the first credential')
     c:recv ':srv 464 me :Password incorrect'
     T.eq(c:take(), {'OPER two p2'}, 'then the next')
@@ -29,7 +28,7 @@ end)
 local function challenge_exchange(labeled)
     local fake = boot {network('test')}
     local c = fake.last()
-    if labeled then register_labeled(c) else register(c) c:take() end
+    if labeled then T.register(c, {caps = 'batch labeled-response'}) else T.register(c) c:take() end
 
     local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
     local task = T.require 'hub.runtime.task'
@@ -78,7 +77,7 @@ T.case('CHALLENGE without labeled-response', function() challenge_exchange(false
 local function challenge_started(labeled)
     local fake = boot {network('test')}
     local c = fake.last()
-    if labeled then register_labeled(c) else register(c) c:take() end
+    if labeled then T.register(c, {caps = 'batch labeled-response'}) else T.register(c) c:take() end
     local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
     T.require 'hub.runtime.task'.spawn('challenge', {net = 'test'}, T.require 'hub.net.challenge',
         {username = 'oper', key = pem})
@@ -117,7 +116,7 @@ end)
 T.case('CHALLENGE on OFTC hybrid', function()
     local fake = boot {network('test', {ircd = 'oftc-hybrid'})}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
 
     local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
@@ -139,7 +138,7 @@ end)
 T.case('CHALLENGE on OFTC hybrid stops at a failure notice', function()
     local fake = boot {network('test', {ircd = 'oftc-hybrid'})}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
     local task = T.require 'hub.runtime.task'

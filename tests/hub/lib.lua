@@ -6,9 +6,9 @@
 --
 -- Cases run one at a time in a coroutine, each against a fresh HUB. A
 -- failing case is reported and the rest still run; the run fails at the
--- end if any did. A watchdog timer fails the run if a case never
--- finishes, since the script would otherwise just exit once nothing is
--- pending.
+-- end if any did. A watchdog timer for each case fails the run, naming
+-- it, if the case doesn't finish in time, since the script would
+-- otherwise just exit once nothing is pending.
 
 -- What tests keep on HUB and HUB.state, beside hub's own fields
 ---@class hub.Root
@@ -187,9 +187,54 @@ function T.register(c, opts)
     return sent
 end
 
+--- Boot hub with one network, test, on a fake transport, and register it
+--- (T.register). Options:
+---   features   the features on, as T.features takes them (default all)
+---   net        more of the network's configuration, over T.network's
+---   config     more of the configuration
+---   servers    load fixtures/servers.toml as its servers file
+---   ui, overrides   as T.boot takes them
+---   caps, isupport, nick   as T.register takes them
+---@param opts table|nil
+---@return table c the connection
+---@return string[] sent what registration sent
+---@return table fake the transport
+function T.boot_registered(opts)
+    opts = opts or {}
+    local net = T.network('test', opts.net)
+    if not (opts.net and opts.net.features) then
+        net.features = T.features(opts.features)
+    end
+    if opts.servers then
+        net.servers_file = require 'pl.path'.abspath(T.here .. '/fixtures/servers.toml')
+    end
+    local config = {}
+    for k, v in pairs(opts.config or {}) do config[k] = v end
+    local fake = T.boot_networks({net}, {ui = opts.ui, overrides = opts.overrides, config = config})
+    local c = fake.last()
+    local sent = T.register(c, {caps = opts.caps, isupport = opts.isupport, nick = opts.nick})
+    return c, sent, fake
+end
+
 --- Load a hub module from the current generation.
 function T.require(name)
     return HUB.current.gen.require(name)
+end
+
+--- Stop the clock for the current generation; returns a function that
+--- moves it on by seconds and returns the time it then shows. It stops
+--- on a whole second, never before the time it shows now, so whole
+--- seconds added to it are exact.
+---@return fun(seconds: number): number
+function T.stop_clock()
+    local clock = T.require 'hub.runtime.clock'
+    local now = math.ceil(clock.now()) + 0.0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    clock.now = function() return now end
+    return function(seconds)
+        now = now + seconds
+        return now
+    end
 end
 
 -- Where a test's command line comes from: a network, by default the first
@@ -303,20 +348,24 @@ function T.case(name, fn)
     table.insert(cases, {name = name, fn = fn})
 end
 
+--- Run the cases in order. Each has timeout_ms (default 10 s) to finish,
+--- its cleanups included, or the run fails naming it.
+---@param timeout_ms integer|nil
 function T.run(timeout_ms)
-    local watchdog = snowcone.newtimer()
-    local finished = false
-    local running = '(none)'
-    watchdog:start(timeout_ms or 10000, function()
-        if not finished then
-            error('timed out in case: ' .. running, 0)
-        end
-    end)
+    -- a watchdog per case, kept reachable here, as a collected timer
+    -- never fires
+    local watchdog
+    local function watch(name)
+        watchdog = snowcone.newtimer()
+        watchdog:start(timeout_ms or 10000, function()
+            error('timed out in case: ' .. name, 0)
+        end)
+    end
 
     current_co = coroutine.create(function()
         local failed = {}
         for _, c in ipairs(cases) do
-            running = c.name
+            watch(c.name)
             local ok, err = xpcall(c.fn, debug.traceback)
             for i = #cleanups, 1, -1 do
                 local cleaned, cerr = xpcall(cleanups[i], debug.traceback)
@@ -324,6 +373,7 @@ function T.run(timeout_ms)
             end
             cleanups = {}
             T.shutdown()
+            watchdog:cancel()
             if ok then
                 print('ok - ' .. c.name)
             else
@@ -331,8 +381,6 @@ function T.run(timeout_ms)
                 print('not ok - ' .. c.name .. ': ' .. err)
             end
         end
-        finished = true
-        watchdog:cancel()
         print(string.format('1..%d', #cases))
         if #failed > 0 then
             error(string.format('%d of %d cases failed: %s', #failed, #cases, table.concat(failed, '; ')), 0)

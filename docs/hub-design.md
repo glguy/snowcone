@@ -675,15 +675,22 @@ All tests run in snowcone without a UI, from CTest, with `luacheck` over
 
 - `tests/hub/lib.lua`: assertions, `T.boot`/`T.reload` (headless, strict,
   with an empty configuration unless given one), asynchronous cases with
-  `T.sleep`, and a watchdog that fails a run whose case never finishes.
+  `T.sleep`, and a watchdog that fails a run when a case doesn't finish in
+  time, naming it.
   Every case runs, and the run fails at the end if any did; each starts
   from a fresh HUB, the previous case's tasks canceled and resources
   closed. `T.cleanup` undoes what a case changed, pass or fail.
   `T.wait_until` waits on a condition for what a test doesn't control (a
   child process, a lookup); a test never sleeps for a fixed time to let
   something happen.
-- `T.network`, `T.boot_networks` and `T.register` boot a network on the
-  fake transport and register it; `netlib.lua` and `viewlib.lua` hold the
+- One path boots and registers a network: `T.network` makes its
+  configuration (every feature off), `T.boot_networks` boots it on the
+  fake transport, and `T.register` registers it, returning what the
+  client sent. `T.boot_registered` does all three for one network, test,
+  with every feature on unless given; a test file's own `boot` wraps it,
+  adding only what that file needs. Registration is scripted by hand only
+  where it is what's tested. `T.stop_clock` stops `clock.now` and returns
+  a function that moves it on. `netlib.lua` and `viewlib.lua` hold the
   helpers the network and UI tests share.
 - `T.command(text, net, target)` runs a command line headless, through
   `commands/run.lua`, on a named network and buffer.

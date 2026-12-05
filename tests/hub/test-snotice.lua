@@ -26,19 +26,7 @@ local required = {
 }
 
 local function boot(features)
-    local fake = FakeTransport.new()
-    T.boot {transport = fake, config = {networks = {{
-        id = 'test',
-        socket = {host = 'test.example', port = 6667},
-        identity = {nick = 'me'},
-        features = T.features(features),
-    }}}}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    return c
+    return (T.boot_registered {features = features})
 end
 
 local function record(topic)
@@ -247,10 +235,7 @@ T.case('watches from configuration', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = config {{pattern = 'evil', color = 'magenta', beep = true}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c)
 
     -- one added by hand stays across reloads
     table.insert(stores().watches, {pattern = 'manual', active = true, hits = 0})
@@ -547,10 +532,8 @@ T.case('the wanted nick is reclaimed when its holder leaves', function()
     T.eq(c:take(), {'NICK me'}, 'reclaimed')
     notice(c, 'a.example', 'Nick change: From ME to other [u@h]')
     T.eq(c:take(), {}, 'not while the NICK is unanswered')
-    local clock = T.require 'hub.runtime.clock'
-    local now = clock.now() + 11
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
+    advance(11)
     notice(c, 'a.example', 'Nick change: From other to ME [u@h]')
     notice(c, 'a.example', 'Nick change: From ME to another [u@h]')
     T.eq(c:take(), {'NICK me'}, 'reclaimed after a rename')
@@ -593,11 +576,7 @@ local function boot_hybrid(features)
         features = T.features(features or {'snotice'}),
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    T.register(c)
     return c
 end
 

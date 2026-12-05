@@ -10,7 +10,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, record, register = N.network, N.boot, N.rec, N.record, N.register
+local network, boot, rec, record = N.network, N.boot, N.rec, N.record
 
 -- A PREFIX other than the default, and modes of every CHANMODES type
 local test_isupport <const> = 'CHANTYPES=# PREFIX=(qaohv)~&@%+ CHANMODES=beI,k,fl,imnst'
@@ -294,8 +294,8 @@ end)
 
 T.case('casemapping from ISUPPORT', function()
     local fake = boot {network('a'), network('b')}
-    register(fake.conns[1], 'me', 'CASEMAPPING=ascii')
-    register(fake.conns[2])
+    T.register(fake.conns[1], {isupport = 'CASEMAPPING=ascii'})
+    T.register(fake.conns[2])
     fake.conns[1]:recv ':me!u@h JOIN #x['
     fake.conns[2]:recv ':me!u@h JOIN #x['
 
@@ -308,7 +308,7 @@ end)
 T.case('channel membership and modes', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'PREFIX=(ov)@+ CHANMODES=b,k,l,imnt')
+    T.register(c, {isupport = 'PREFIX=(ov)@+ CHANMODES=b,k,l,imnt'})
     c:recv ':me!u@h JOIN #chan'
     c:recv ':srv 353 me = #chan :@me +them other'
     c:recv ':srv MODE #chan +o-v+l them them 10'
@@ -322,15 +322,6 @@ T.case('channel membership and modes', function()
     T.eq(chan.members.OTHER, nil, 'parted')
 end)
 
--- Drive registration with these capabilities acknowledged
-local function register_caps(c, caps, isupport)
-    c:con()
-    c:recv(':srv CAP * LS :' .. caps)
-    c:recv(':srv CAP me ACK :' .. caps)
-    c:recv ':srv 001 me :Welcome'
-    c:recv(':srv 005 me ' .. (isupport or 'CHANTYPES=#') .. ' :are supported')
-    c:recv ':srv 376 me :End of MOTD'
-end
 
 -- Every user record is in view, and every member's record is the user's
 local function check_view(irc)
@@ -363,7 +354,7 @@ end
 T.case('users are in view exactly while a channel or MONITOR keeps them', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'CHANTYPES=# MONITOR=100')
+    T.register(c, {isupport = 'CHANTYPES=# MONITOR=100'})
     local irc = assert(rec().irc)
     c:recv ':me!u@h JOIN #a'
     c:recv ':srv 353 me = #a :me alice bob erin'
@@ -413,7 +404,7 @@ end)
 T.case('away is known while away-notify keeps it current, and only then', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register_caps(c, 'away-notify')
+    T.register(c, {caps = 'away-notify'})
     local irc = assert(rec().irc)
     c:recv ':me!u@h JOIN #a'
     c:recv ':srv 353 me = #a :me alice'
@@ -451,7 +442,7 @@ end)
 T.case('a monitored nick has an away state with extended-monitor', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register_caps(c, 'away-notify extended-monitor', 'CHANTYPES=# MONITOR=100')
+    T.register(c, {caps = 'away-notify extended-monitor', isupport = 'CHANTYPES=# MONITOR=100'})
     local irc = assert(rec().irc)
     T.require 'hub.net.monitor'.want('test', 'test', 'carol')
     c:recv ':srv 730 me :carol!c@h'
@@ -470,7 +461,7 @@ end)
 T.case('our own away state comes from the replies to AWAY', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local irc = assert(rec().irc)
     c:recv ':srv 306 me :You have been marked as being away'
     T.eq(irc.away, true, 'away')
@@ -487,7 +478,7 @@ end)
 T.case('a topic change keeps the time the server says it happened', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #a'
     c:recv '@time=2026-11-21T12:34:56.789Z :carol!c@h TOPIC #a :news'
     local channel = T.require 'hub.net.irc'.get_channel(rec().irc, '#a')
@@ -500,7 +491,7 @@ end)
 T.case('the snomask goes with user mode s', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local irc = assert(rec().irc)
     c:recv ':me MODE me :+os'
     c:recv ':srv 008 me +bcFs :Server notice mask'
@@ -515,7 +506,7 @@ end)
 T.case('a lopsided PREFIX and a NAMES word of only prefixes add no one', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'PREFIX=(ov)@ CHANMODES=b,k,l,imnt')
+    T.register(c, {isupport = 'PREFIX=(ov)@ CHANMODES=b,k,l,imnt'})
     c:recv ':me!u@h JOIN #chan'
     c:recv ':srv 353 me = #chan :@ me'
 
@@ -533,7 +524,7 @@ end)
 T.case('valueless ISUPPORT tokens are empty values, or flags', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'CHANTYPES STATUSMSG PREFIX CHANMODES LINELEN EXCEPTS')
+    T.register(c, {isupport = 'CHANTYPES STATUSMSG PREFIX CHANMODES LINELEN EXCEPTS'})
     local irc = assert(rec().irc)
     T.eq(irc.chantypes, '', 'no channel types')
     T.eq(irc.statusmsg, '', 'no STATUSMSG prefixes')
@@ -551,7 +542,7 @@ end)
 T.case('lines missing parameters change nothing and raise nothing', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c, 'me', 'PREFIX=(ov)@+ CHANMODES=b,k,l,imnt')
+    T.register(c, {isupport = 'PREFIX=(ov)@+ CHANMODES=b,k,l,imnt'})
     c:recv ':me JOIN #x'
     local irc_model = T.require 'hub.net.irc'
     local irc = rec().irc
@@ -593,14 +584,14 @@ end)
 
 T.case('ISUPPORT values are unescaped', function()
     local fake = boot {network('test')}
-    register(fake.last(), 'me', 'NETWORK=Some\\x20Net')
+    T.register(fake.last(), {isupport = 'NETWORK=Some\\x20Net'})
     T.eq(rec().irc.isupport.NETWORK, 'Some Net', 'unescaped')
 end)
 
 T.case('user mode -o clears operator status, and o sets it again', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local opered = record 'irc.oper'
     c:recv ':me MODE me :+o'
     T.eq(#opered, 1, 'oper')
@@ -613,7 +604,7 @@ end)
 T.case('batches are collected and emitted whole', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local batches = record 'irc.batch'
     local messages = record 'irc.message'
     c:recv ':srv BATCH +b1 chathistory #c'
@@ -642,7 +633,7 @@ end
 T.case('bouncer network updates set and remove attributes', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     bouncer_list(c)
     local networks = assert(rec().irc.bouncer_networks)
     T.eq(networks['1'], {name = 'libera', state = 'connected'}, 'listed')
@@ -659,7 +650,7 @@ end)
 T.case('bad bouncer network attributes are reported, not applied', function()
     local fake = boot({network('test')}, {strict = false})
     local c = fake.last()
-    register(c)
+    T.register(c)
     bouncer_list(c)
     c:recv ':srv BOUNCER NETWORK 1 :name=other;'
     c:recv ':srv BOUNCER NETWORK 2 :name=new;'
@@ -679,7 +670,7 @@ end)
 T.case('a batch that is not a replay updates the model as it arrives', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #c'
     c:recv ':srv 353 me = #c :me alice bob'
     local messages = record 'irc.message'
@@ -694,7 +685,7 @@ end)
 T.case('replayed history never changes the connection', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #c'
     c:recv ':srv 353 me = #c :me alice'
     local messages = record 'irc.message'
@@ -719,7 +710,7 @@ end)
 T.case('our nick matches in any case the casemapping allows', function()
     local fake = boot {network('test', {identity = {nick = 'Me'}})}
     local c = fake.last()
-    register(c, 'Me')
+    T.register(c, {nick = 'Me'})
     c:recv ':me!u@h JOIN #c'
     T.ok(rec().irc.channels['#C'], 'joined although echoed as me')
     c:recv ':ME!u@h NICK Other'
@@ -729,7 +720,7 @@ end)
 T.case('OFTC hybrid quiet lists are 344 and 345', function()
     local fake = boot {network('test', {ircd = 'oftc-hybrid'})}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #c'
     c:recv ':srv 344 me #c *!*@loud.example op!o@h 1700000000'
     c:recv ':srv 345 me #c :End of Channel Quiet List'

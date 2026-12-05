@@ -6,7 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, record, register, fire_reconnect = N.network, N.boot, N.rec, N.record, N.register, N.fire_reconnect
+local network, boot, rec, record, fire_reconnect = N.network, N.boot, N.rec, N.record, N.fire_reconnect
 
 T.case('registration with CAP and SASL PLAIN', function()
     local fake = boot {network('test', {
@@ -152,17 +152,16 @@ T.case('identity.bot sets the named bot mode before the registered event', funct
     bus.on(HUB.current.bus, 'net.registered', 'test', function()
         sent_before = c:take()
     end)
-    register(c, 'me', 'CHANTYPES=# BOT=B')
+    local sent = T.register(c, {isupport = 'CHANTYPES=# BOT=B'})
     T.eq(sent_before[#sent_before], 'MODE me +B', 'bot mode, before the event')
-    T.eq(c:take(), {'MODE me'}, 'then the mode query')
+    T.eq(sent[#sent], 'MODE me', 'then the mode query')
 end)
 
 T.case('identity.bot without ISUPPORT BOT sends no mode', function()
     local fake = boot {network('test', {identity = {nick = 'me', bot = true}})}
     local c = fake.last()
     local logged = record 'log'
-    register(c)
-    local sent = c:take()
+    local sent = T.register(c)
     T.eq(sent[#sent], 'MODE me', 'only the mode query')
     local found
     for _, entry in ipairs(logged) do
@@ -181,9 +180,9 @@ T.case('buffers with join are joined after registration, on every connection', f
     table.insert(buffers, {name = '#off', join = false})
     local fake = boot {network('test', {buffers = buffers})}
     local c = fake.last()
-    register(c)
+    local registered = T.register(c)
     local joins = {}
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         local names = line:match '^JOIN (.*)$'
         if names then table.insert(joins, names) end
     end
@@ -193,9 +192,9 @@ T.case('buffers with join are joined after registration, on every connection', f
     c:finish 'gone'
     fire_reconnect 'test'
     c = fake.last()
-    register(c)
+    registered = T.register(c)
     local again = 0
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         if line:match '^JOIN ' then again = again + 1 end
     end
     T.eq(again, 2, 'joined again after reconnecting')
@@ -208,9 +207,9 @@ T.case('a new connection rejoins the channels we were in, with their keys, and s
         {name = '#plain', key = 'unused'},
     }})}
     local c = fake.last()
-    register(c, 'me', isupport)
+    local registered = T.register(c, {isupport = isupport})
     local first
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         first = first or line:match '^JOIN .*'
     end
     T.eq(first, 'JOIN #conf ck', 'a configured key')
@@ -232,9 +231,9 @@ T.case('a new connection rejoins the channels we were in, with their keys, and s
     T.require 'hub.net.intent'.left(rec(), nil, '#GONE')
     fire_reconnect 'test'
     c = fake.last()
-    register(c, 'me', isupport)
+    registered = T.register(c, {isupport = isupport})
     local sent = {}
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         if line:match '^JOIN ' or line:match '^AWAY ' then table.insert(sent, line) end
     end
     T.eq(sent, {'AWAY :gone fishing', 'JOIN #conf,#k,#c ck,secret,newkey'},
@@ -249,9 +248,9 @@ T.case('a new connection rejoins the channels we were in, with their keys, and s
     c:finish 'gone'
     fire_reconnect 'test'
     c = fake.last()
-    register(c, 'me', isupport)
+    registered = T.register(c, {isupport = isupport})
     sent = {}
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         if line:match '^JOIN ' or line:match '^AWAY' then table.insert(sent, line) end
     end
     T.eq(sent, {'JOIN #conf,#k,#c ck,secret'}, 'a channel without its key, and not away')
@@ -263,7 +262,7 @@ T.case('shelving discards buffers and the session to restore; connecting starts 
         features = T.features {'chat'},
     })}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #conf'
     T.command 'quote JOIN #mine'
     c:recv ':me!u@h JOIN #mine'
@@ -293,9 +292,9 @@ T.case('shelving discards buffers and the session to restore; connecting starts 
 
     T.command 'connect'
     c = fake.last()
-    register(c)
+    local registered = T.register(c)
     local sent = {}
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         if line:match '^NICK ' or line:match '^JOIN ' or line:match '^AWAY' then
             table.insert(sent, line)
         end
@@ -392,9 +391,9 @@ local function rejoined(fake, c)
     c:finish 'gone'
     fire_reconnect 'test'
     c = fake.last()
-    register(c)
+    local registered = T.register(c)
     local joins = {}
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(registered) do
         if line:match '^JOIN ' then table.insert(joins, line) end
     end
     return joins
@@ -403,7 +402,7 @@ end
 T.case('a wanted channel without a key of its own rejoins with the configured one', function()
     local fake = boot {network('test', {buffers = {{name = '#k', key = 'cfgkey'}}})}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #k'
     T.eq(rejoined(fake, c), {'JOIN #k cfgkey'}, 'the configured key')
 end)
@@ -411,7 +410,7 @@ end)
 T.case('a channel rejoins as the server last named it', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv ':me!u@h JOIN #Chan'
     c:recv ':me!u@h JOIN #chan'
     T.eq(rejoined(fake, c), {'JOIN #chan'}, 'its latest name')
@@ -420,7 +419,7 @@ end)
 T.case('a key sent with a JOIN serves that JOIN only', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local send = T.require 'hub.net.send'
     send.send('test', 'JOIN', '#k', 'k1')
     c:recv ':me!u@h JOIN #k'

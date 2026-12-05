@@ -11,26 +11,8 @@ local FakeTransport = dofile(here .. '/fake_transport.lua')
 local path = require 'pl.path'
 
 local function boot(features, labeled, ircd)
-    local fake = FakeTransport.new()
-    T.boot {transport = fake, config = {networks = {{
-        id = 'test',
-        ircd = ircd,
-        socket = {host = 'test.example', port = 6667},
-        identity = {nick = 'me'},
-        servers_file = path.abspath(here .. '/fixtures/servers.toml'),
-        features = T.features(features),
-    }}}}
-    local c = fake.last()
-    c:con()
-    if labeled then
-        c:recv ':srv CAP * LS :batch labeled-response'
-        c:recv ':srv CAP me ACK :batch labeled-response'
-    else
-        c:recv ':srv CAP * LS :'
-    end
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    local c = T.boot_registered {features = features, net = {ircd = ircd}, servers = true,
+        caps = labeled and 'batch labeled-response' or nil}
     return c, T.require 'hub.features.oper'
 end
 
@@ -47,11 +29,7 @@ T.case('/oper logs in with a named credential, or the automatic ones', function(
         }},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    T.register(c)
 
     T.eq(T.complete_args('oper ', ''), {'other', 'password'}, 'Tab offers them by name')
     T.eq(T.complete_args('oper other ', ''), {}, 'and one only')
@@ -78,11 +56,7 @@ T.case('a credential that fails goes on to the next, and to MODE', function()
         }},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    local sent = c:take()
+    local sent = T.register(c)
     T.eq(sent[#sent], 'OPER second p2', 'b after a fails')
     T.ok(T.log_lines('oper')[1]:find '^a: ', T.log_lines('oper')[1])
     c:recv ':srv 464 me :Password incorrect'
@@ -99,11 +73,7 @@ T.case('/oper works on a network without the oper feature', function()
         oper = {credentials = {{mechanism = 'password', username = 'o', password = 'p'}}},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    T.register(c)
     T.command 'oper'
     local sent = c:take()
     T.eq(sent[#sent], 'OPER o p', 'sent')

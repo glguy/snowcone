@@ -6,7 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, register, requester = N.network, N.boot, N.rec, N.register, N.requester
+local network, boot, rec, requester = N.network, N.boot, N.rec, N.requester
 
 local sasl_plain <const> = {
     automatic = {'PLAIN'},
@@ -153,7 +153,7 @@ end)
 T.case('a CAP REQ sent by hand takes effect when acked', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     c:recv ':srv CAP me ACK :batch labeled-response'
     T.eq(rec().irc.caps_enabled['labeled-response'], true, 'enabled')

@@ -1,5 +1,5 @@
 -- Helpers for the network layer's tests: a fake connection to boot on,
--- registration, and ways to drive timers and events by hand.
+-- and ways to drive timers and events by hand.
 --
 --   local N = dofile(here .. '/netlib.lua')(T)
 
@@ -24,44 +24,12 @@ return function(T)
         return seen
     end
 
-    -- Drive registration without CAP support beyond LS
-    local function register(c, nick, isupport)
-        nick = nick or 'me'
-        c:con()
-        c:recv ':srv CAP * LS :multi-prefix'
-        c:recv(':srv CAP ' .. nick .. ' ACK :multi-prefix')
-        c:recv(':srv 001 ' .. nick .. ' :Welcome')
-        c:recv(':srv 005 ' .. nick .. ' ' .. (isupport or 'CHANTYPES=#') .. ' :are supported')
-        c:recv(':srv 376 ' .. nick .. ' :End of MOTD')
-    end
-
     -- Fire a scheduled reconnect now instead of waiting for its timer
     local function fire_reconnect(id)
         local r = rec(id)
         T.ok(r.reconnect_timer, 'reconnect scheduled for ' .. id)
         T.require 'hub.runtime.timer'.cancel(r.reconnect_timer)
         HUB.current.routes['net.reconnect'](id, r.attempt)
-    end
-
-    -- Stop the clock for the current generation; returns a function that
-    -- moves it on by seconds. It stops on a whole second, never before the
-    -- time it shows now, so whole seconds added to it are exact.
-    local function stop_clock()
-        local clock = T.require 'hub.runtime.clock'
-        local now = math.ceil(clock.now()) + 0.0
-        ---@diagnostic disable-next-line: duplicate-set-field
-        clock.now = function() return now end
-        return function(seconds) now = now + seconds end
-    end
-
-    -- Register with labeled-response, which needs batch
-    local function register_labeled(c)
-        c:con()
-        c:recv ':srv CAP * LS :batch labeled-response'
-        c:recv ':srv CAP me ACK :batch labeled-response'
-        c:recv ':srv 001 me :Welcome'
-        c:recv ':srv 376 me :End of MOTD'
-        c:take()
     end
 
     -- Start a request task that collects the commands it iterates over
@@ -85,10 +53,7 @@ return function(T)
         rec = rec,
         manager = manager,
         record = record,
-        register = register,
         fire_reconnect = fire_reconnect,
-        stop_clock = stop_clock,
-        register_labeled = register_labeled,
         requester = requester,
     }
 end

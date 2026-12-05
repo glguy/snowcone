@@ -6,8 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, manager, record, register = N.network, N.boot, N.rec, N.manager, N.record, N.register
-local stop_clock, register_labeled = N.stop_clock, N.register_labeled
+local network, boot, rec, manager, record = N.network, N.boot, N.rec, N.manager, N.record
 
 -- A registered network; returns its connection and net/send.lua
 local function registered(extra, isupport)
@@ -113,9 +112,9 @@ end
 local function limited(limit)
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
-    local advance = stop_clock()
+    local advance = T.stop_clock()
     advance(100) -- a full burst
     rec().cfg.rate_limit = limit
     return c, advance, T.require 'hub.net.send'
@@ -123,7 +122,7 @@ end
 
 T.case('a line typed as is may not be longer than the server takes', function()
     local fake = boot {network('test')}
-    register(fake.last())
+    T.register(fake.last())
     local send = T.require 'hub.net.send'
     T.raises('line too long: 513', send.raw, 'test', 'PRIVMSG #c :' .. ('x'):rep(499))
     send.raw('test', '@label=x PRIVMSG #c :' .. ('x'):rep(498))
@@ -132,7 +131,7 @@ end)
 T.case('a bare PING gets a PONG, and a command must be a word', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     c:recv ':srv PING'
     T.eq(c:take(), {'PONG :'}, 'answered')
@@ -149,7 +148,7 @@ T.case('tags are escaped and not counted in the line length', function()
     T.eq(send.tag_prefix {b = 'x y;z\\', a = ''}, '@a;b=x\\sy\\:z\\\\ ', 'escaped, in order')
 
     local c = fake.last()
-    register_labeled(c)
+    T.register(c, {caps = 'batch labeled-response'})
     local long = string.rep('x', 512 - #'PRIVMSG #c \r\n')
     local task = T.require 'hub.runtime.task'
     task.spawn('long', {net = 'test'}, function(t)
@@ -246,7 +245,7 @@ end)
 T.case('the drain timer writes queued lines', function()
     local fake = boot {network('test', {rate_limit = {burst = 1, interval = 0.02}})}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local function drained()
         return not (rec().sendq and #rec().sendq.lines > 0)
     end

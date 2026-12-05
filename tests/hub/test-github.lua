@@ -39,7 +39,7 @@ local function saved()
 end
 
 -- Boot hub with the plugin and one network, registered; returns the
--- connection and the httpd handler
+-- connection, the httpd handler and what registration sent
 local function boot(projects)
     assert(file.write(dat, pretty.write {
         credentials = {gh = SECRET, other = 'other secret'},
@@ -77,11 +77,8 @@ local function boot(projects)
     if not ok then error(err, 0) end
 
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    return c, listener
+    local sent = T.register(c)
+    return c, listener, sent
 end
 
 local function hex(bytes)
@@ -159,10 +156,10 @@ local function command(text)
 end
 
 T.case('starts on the saved port and joins the project channels', function()
-    local c, listener = boot()
+    local _, listener, sent = boot()
     T.eq({listener.host, listener.port}, {'::1', 8123}, 'listener')
     local joined = false
-    for _, line in ipairs(c:take()) do
+    for _, line in ipairs(sent) do
         if line == 'JOIN #rutile' then joined = true end
     end
     T.ok(joined, 'joined at registration')

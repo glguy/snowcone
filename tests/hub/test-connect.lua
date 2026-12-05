@@ -8,13 +8,13 @@ local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local FakeTransport = dofile(here .. '/fake_transport.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, rec, manager, record, register = N.network, N.boot, N.rec, N.manager, N.record, N.register
+local network, boot, rec, manager, record = N.network, N.boot, N.rec, N.manager, N.record
 local fire_reconnect = N.fire_reconnect
 
 T.case("the server's ERROR is the reason the connection ended", function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local closed = record 'net.closed'
     c:recv 'ERROR :Closing Link: 192.0.2.1 (K-Lined)'
     c:finish 'end of stream'
@@ -78,7 +78,7 @@ T.case('a ban waits the longest delay, and a stable session resets it', function
 
     fire_reconnect 'test'
     c = fake.last()
-    register(c)
+    T.register(c)
     T.eq(rec().closed, nil, 'forgotten once registered')
     rec().registered_at = rec().registered_at - 61
     c:finish 'gone'
@@ -89,14 +89,14 @@ T.case('each way a connection ends has its kind', function()
     local fake = boot {network('test')}
     local closed = record 'net.closed'
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:finish 'reset by peer'
     fire_reconnect 'test'
     c = fake.last()
-    register(c)
+    T.register(c)
     manager().reconnect 'test'
     c = fake.last()
-    register(c)
+    T.register(c)
     manager().disconnect 'test'
     c:finish()
     local kinds = {}
@@ -108,7 +108,7 @@ end)
 T.case('events from an earlier attempt are dropped', function()
     local fake = boot {network('test')}
     local first = fake.last()
-    register(first)
+    T.register(first)
     first:take()
 
     manager().reconnect 'test'
@@ -132,8 +132,8 @@ T.case('two networks are independent', function()
     T.eq(#fake.conns, 2, 'both connect')
     local ca, cb = fake.conns[1], fake.conns[2]
     T.eq({ca.host, cb.host}, {'a.test', 'b.test'}, 'hosts')
-    register(ca)
-    register(cb, 'me', 'CASEMAPPING=ascii')
+    T.register(ca)
+    T.register(cb, {isupport = 'CASEMAPPING=ascii'})
 
     local messages = record 'irc.message'
     ca:recv ':x!u@h PRIVMSG me :to a'
@@ -160,7 +160,7 @@ T.case('reconnect backoff grows and resets after a stable session', function()
     T.eq(rec().backoff, 1, 'initial')
     T.eq({drop(), drop(), drop(), drop()}, {2, 4, 8, 8}, 'doubles up to max_delay')
 
-    register(fake.last())
+    T.register(fake.last())
     rec().registered_at = rec().registered_at - 61
     T.eq(drop(), 2, 'reset to min_delay after a stable session, then doubled')
 end)
@@ -330,7 +330,7 @@ end)
 T.case('liveness: PING once when quiet, close when silent', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
 
     local clock = T.require 'hub.runtime.clock'
@@ -350,7 +350,7 @@ end)
 
 T.case('quit sends QUIT and exits when the server closes', function()
     local fake = boot {network('a'), network('b')}
-    register(fake.conns[1])
+    T.register(fake.conns[1])
     fake.conns[1]:take()
 
     HUB.current.routes['app.quit']()
@@ -368,7 +368,7 @@ end)
 T.case('/disconnect quits and stays down; /connect and /reconnect connect again', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     T.command 'disconnect see you'
     T.eq(c:take(), {'QUIT :see you'}, 'QUIT with the message')
@@ -380,7 +380,7 @@ T.case('/disconnect quits and stays down; /connect and /reconnect connect again'
     T.command 'connect'
     T.eq(#fake.conns, 2, 'connecting again')
     c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     T.command 'reconnect'
     T.ok(c.closed, 'the connection dropped')
@@ -391,7 +391,7 @@ end)
 T.case('a QUIT the server never answers closes the connection after its grace', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     T.command 'disconnect'
     local r = rec()
     T.ok(r.close_timer, 'waiting for the server')
@@ -404,7 +404,7 @@ end)
 T.case('/dump writes the console as client and server lines, tags escaped', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:recv [[@msgid=x;note=a\sb\:c :srv NOTICE me :hello there]]
     local file = os.tmpname()
     T.cleanup(function() os.remove(file) end)
@@ -421,7 +421,7 @@ end)
 T.case('shutdown with a live connection does not reconnect', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     local task = T.require 'hub.runtime.task'
     local child = task.spawn('child', {}, function(t) t:execute('sleep', {'60'}, '') end)
     task.spawn('dns', {}, function(t) t:dnslookup 'localhost' end)
@@ -488,7 +488,7 @@ T.case('lines from one read draw once', function()
             "return {routes = {['ui.draw'] = function() HUB.test_draws = (HUB.test_draws or 0) + 1 end}}"},
     })
     local c = fake.last()
-    register(c)
+    T.register(c)
     HUB.test_draws = 0
     -- nothing drawn lately or held
     HUB.drawn_at, HUB.draw_timer = nil, nil
@@ -506,7 +506,7 @@ T.case('reads draw once per interval, other changes at once', function()
             "return {routes = {['ui.draw'] = function() HUB.test_draws = (HUB.test_draws or 0) + 1 end, ['test.nothing'] = function() end}}"},
     })
     local c = fake.last()
-    register(c)
+    T.register(c)
     local pace = T.require 'hub.runtime.pace'
     local dispatch = T.require 'hub.runtime.dispatch'
     -- nothing drawn lately or held, and a hold lasts an interval
@@ -535,8 +535,8 @@ end)
 T.case('reload applies configuration changes per network', function()
     local fake = boot {network('a'), network('b')}
     local ca, cb = fake.conns[1], fake.conns[2]
-    register(ca)
-    register(cb)
+    T.register(ca)
+    T.register(cb)
     cb:take()
     local before = #fake.conns
 
@@ -585,7 +585,7 @@ end)
 T.case('lag is measured with a PING of our own', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    register(c)
+    T.register(c)
     c:take()
     local now = T.require 'hub.runtime.clock'.now()
     HUB.current.routes['net.check_liveness'](now)
@@ -604,8 +604,8 @@ end)
 
 T.case('the all-networks console interleaves traffic', function()
     local fake = boot {network('a'), network('b')}
-    register(fake.conns[1])
-    register(fake.conns[2])
+    T.register(fake.conns[1])
+    T.register(fake.conns[2])
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     OrderedMap.reset(HUB.state.console_all)
 
@@ -635,7 +635,7 @@ end}]], version)},
         modules = marker('v1').modules, overrides = marker('v1').overrides}
     HUB.test_seen = {}
     local c = fake.last()
-    register(c)
+    T.register(c)
     HUB.test_seen = {}
     c:recv ':x!u@h PRIVMSG me :before'
 

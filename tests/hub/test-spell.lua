@@ -24,21 +24,7 @@ local unused = os.tmpname()
 os.remove(unused)
 
 local function boot(personal)
-    local fake = FakeTransport.new()
-    T.boot {ui = true, transport = fake, config = {
-        spell = {dictionary = dictionary, personal = personal or unused},
-        networks = {{
-            id = 'test',
-            socket = {host = 'test.example', port = 6667},
-            identity = {nick = 'me'},
-        }},
-    }}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    return c
+    return (T.boot_registered {ui = true, config = {spell = {dictionary = dictionary, personal = personal or unused}}})
 end
 
 local function key(k)

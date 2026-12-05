@@ -7,27 +7,13 @@
 
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
-local FakeTransport = dofile(here .. '/fake_transport.lua')
 
 -- What the client sent from CON to the end of registration
 local registration_sent
 
 local function boot(extra)
-    local fake = FakeTransport.new()
-    local net = {
-        id = 'test',
-        socket = {host = 'test.example', port = 6667},
-        identity = {nick = 'me'},
-        servers_file = require 'pl.path'.abspath(here .. '/fixtures/servers.toml'),
-    }
-    for k, v in pairs(extra or {}) do net[k] = v end
-    T.boot {transport = fake, config = {networks = {net}}}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
-    registration_sent = c:take()
+    local c
+    c, registration_sent = T.boot_registered {net = extra, servers = true}
     return c
 end
 

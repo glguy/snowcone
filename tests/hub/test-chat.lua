@@ -13,20 +13,8 @@ local FakeTransport = dofile(here .. '/fake_transport.lua')
 dofile(here .. '/fake_ncurses.lua').install()
 
 local function boot(extra, global, overrides)
-    local fake = FakeTransport.new()
-    local net = {id = 'test', socket = {host = 'test.example', port = 6667}, identity = {nick = 'me'}}
-    for k, v in pairs(extra or {}) do net[k] = v end
-    local config = {networks = {net}}
-    for k, v in pairs(global or {}) do config[k] = v end
-    T.boot {transport = fake, config = config, overrides = overrides}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :draft/chathistory'
-    c:recv ':srv CAP me ACK :draft/chathistory'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me CHANTYPES=# MONITOR=100 CHATHISTORY=50 STATUSMSG=@+ :are supported'
-    c:recv ':srv 376 me :End of MOTD'
-    c:take()
+    local c, _, fake = T.boot_registered {net = extra, config = global, overrides = overrides,
+        caps = 'draft/chathistory', isupport = 'CHANTYPES=# MONITOR=100 CHATHISTORY=50 STATUSMSG=@+'}
     return c, T.require 'hub.features.chat', fake
 end
 
@@ -555,12 +543,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
         {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}, hide = hide}}}}
     local chat = T.require 'hub.features.chat'
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :batch draft/chathistory message-tags'
-    c:recv ':srv CAP me ACK :batch draft/chathistory message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me CHANTYPES=# CHATHISTORY=50 :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'batch draft/chathistory message-tags', isupport = 'CHANTYPES=# CHATHISTORY=50'})
     for _, name in ipairs {'#audit', '#small', '#other'} do c:recv(':me!u@h JOIN ' .. name) end
     local events = {}
     T.require 'hub.runtime.bus'.on(HUB.current.bus, 'chat.message', 'test', function(ev)
@@ -653,12 +636,7 @@ T.case('discard rules keep messages out of buffers, history and replies', functi
         }}}}}
     local chat = T.require 'hub.features.chat'
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :batch draft/chathistory'
-    c:recv ':srv CAP me ACK :batch draft/chathistory'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me CHANTYPES=# CHATHISTORY=50 MONITOR=10 :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'batch draft/chathistory', isupport = 'CHANTYPES=# CHATHISTORY=50 MONITOR=10'})
     c:recv ':me!u@h JOIN #c'
     c:take()
     local events = 0
@@ -757,10 +735,7 @@ end)
 
 T.case('typing is tracked in buffers until it lapses or ends', function()
     local c, chat = boot()
-    local clock = T.require 'hub.runtime.clock'
-    local now = clock.now()
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
     local function typing(target)
         local list = {}
         for _, entry in ipairs(chat.typing('test', chat.buffer('test', target))) do
@@ -782,16 +757,16 @@ T.case('typing is tracked in buffers until it lapses or ends', function()
     c:recv '@+typing=active :me!u@h TAGMSG #c'
     T.eq(typing '#c', {'alice active', 'Bob paused'}, 'sorted, statusmsg included, ours ignored')
 
-    now = now + 6
+    advance(6)
     T.eq(typing '#c', {'Bob paused'}, 'active lapses after 6 seconds')
     c:recv '@+typing=active :alice!a@h TAGMSG #c'
     c:recv '@+typing=done :bob!b@h TAGMSG #c'
     T.eq(typing '#c', {'alice active'}, 'done ends it')
 
-    now = now + 1
+    advance(1)
     c:recv '@+typing=paused :Bob!b@h TAGMSG #c'
     T.eq(typing '#c', {'Bob paused', 'alice active'}, 'the latest change first')
-    now = now + 1
+    advance(1)
     c:recv '@+typing=active :alice!a@h TAGMSG #c'
     c:recv '@+typing=paused :Bob!b@h TAGMSG #c'
     T.eq(typing '#c', {'Bob paused', 'alice active'}, 'refreshing is no change')
@@ -827,17 +802,8 @@ end)
 
 -- Boot as boot does, with message-tags and more ISUPPORT tokens
 local function boot_tags(isupport, extra)
-    local fake = FakeTransport.new()
-    local net = {id = 'test', socket = {host = 'test.example', port = 6667}, identity = {nick = 'me'}}
-    for k, v in pairs(extra or {}) do net[k] = v end
-    T.boot {transport = fake, config = {networks = {net}}}
-    local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :message-tags'
-    c:recv ':srv CAP me ACK :message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv(':srv 005 me CHANTYPES=# MONITOR=100 ' .. (isupport or 'STATUSMSG=@+') .. ' :are supported')
-    c:recv ':srv 376 me :End of MOTD'
+    local c = T.boot_registered {net = extra, caps = 'message-tags',
+        isupport = 'CHANTYPES=# MONITOR=100 ' .. (isupport or 'STATUSMSG=@+')}
     c:recv ':me!u@h JOIN #c'
     c:recv ':me!u@h JOIN #d'
     c:take()
@@ -859,21 +825,18 @@ end)
 
 T.case('our typing goes out active, refreshed, paused and done', function()
     local c, chat = boot_tags()
-    local clock = T.require 'hub.runtime.clock'
-    local now = clock.now()
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
 
     chat.compose('test', '#c', 'h')
     T.eq(c:take(), {'@+typing=active TAGMSG #c'}, 'active at once')
     chat.compose('test', '#c', 'hi')
-    now = now + 3
+    advance(3)
     chat.compose('test', '#c', 'hi')
     T.eq(c:take(), {}, 'not again within 4 seconds')
-    now = now + 1
+    advance(1)
     chat.compose('test', '#c', 'hi')
     T.eq(c:take(), {'@+typing=active TAGMSG #c'}, 'refreshed while the last change is recent')
-    now = now + 6
+    advance(6)
     chat.compose('test', '#c', 'hi')
     chat.compose('test', '#c', 'hi')
     T.eq(c:take(), {'@+typing=paused TAGMSG #c'}, 'paused once, 10 seconds after the last change')
@@ -901,10 +864,7 @@ end)
 
 T.case('our typing goes only where it can, and only at once', function()
     local c, chat = boot_tags()
-    local clock = T.require 'hub.runtime.clock'
-    local now = clock.now()
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
     c:recv ':irc.example WALLOPS :hello'
     for _, target in ipairs {'#elsewhere', 'nobody', 'irc.example'} do
         chat.compose('test', target, 'x')
@@ -927,14 +887,14 @@ T.case('our typing goes only where it can, and only at once', function()
     chat.compose('test', '#c', 'x')
     c:take()
     c:recv ':srv 404 me #C :Cannot send to channel'
-    now = now + 4
+    advance(4)
     chat.compose('test', '#c', 'xy')
     chat.compose(nil, nil, '')
     T.eq(c:take(), {}, 'refused: no more there, nor done')
     chat.compose('test', '#c', 'x')
     T.eq(c:take(), {'@+typing=active TAGMSG #c'}, 'the next line tries again')
     c:recv 'FAIL TAGMSG INVALID_TARGET #c :no'
-    now = now + 4
+    advance(4)
     chat.compose('test', '#c', 'xy')
     T.eq(c:take(), {}, 'FAIL TAGMSG refuses too')
     chat.compose(nil, nil, '')
@@ -1012,12 +972,7 @@ local function boot_echo()
     T.boot {transport = fake, config = {networks = {
         {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :batch echo-message labeled-response message-tags'
-    c:recv ':srv CAP me ACK :batch echo-message labeled-response message-tags'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me CHANTYPES=# STATUSMSG=@+ :are supported'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c, {caps = 'batch echo-message labeled-response message-tags', isupport = 'CHANTYPES=# STATUSMSG=@+'})
     c:recv ':me!u@h JOIN #a'
     c:recv ':me!u@h JOIN #b'
     c:take()
@@ -1440,13 +1395,7 @@ T.case('history and MONITOR after registration', function()
         ---@diagnostic disable-next-line: missing-fields
         {command = 'PRIVMSG', tags = {time = '2026-01-01T00:00:09.000Z'}, '#t', 'last seen'})
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :draft/chathistory'
-    c:recv ':srv CAP me ACK :draft/chathistory'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 005 me MONITOR=100 :are supported'
-    c:recv ':srv 376 me :End of MOTD'
-    local sent = c:take()
+    local sent = T.register(c, {caps = 'draft/chathistory', isupport = 'MONITOR=100'})
     local tablex = T.require 'pl.tablex'
     T.ok(tablex.find(sent, 'CHATHISTORY LATEST #c * 1000'), 'channel history')
     T.ok(tablex.find(sent, 'CHATHISTORY LATEST Bob * 1000'), 'private history')
@@ -1457,10 +1406,7 @@ end)
 T.case('CTCP replies to anyone are paced, and to staff are not', function()
     local c, chat = boot()
     local clock = T.require 'hub.runtime.clock'
-    -- a whole number, as the pacing of requests at one time is exact on it
-    local now = math.floor(clock.now())
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
     local function notices()
         local list = {}
         for _, line in ipairs(c:take()) do
@@ -1483,19 +1429,19 @@ T.case('CTCP replies to anyone are paced, and to staff are not', function()
         {'PRIVMSG me \x01PING 123\x01', 'NOTICE staff \x01PING 123\x01'},
         'the request and its reply in the sender\'s buffer')
 
-    now = now + chat.ctcp_interval * chat.ctcp_burst
+    advance(chat.ctcp_interval * chat.ctcp_burst)
     c:recv ':bob!b@h PRIVMSG me :\x01PING 1\x01'
     T.eq(notices(), {'NOTICE bob :\x01PING 1\x01'}, 'the budget refills')
 
     -- a reply that would have to wait is not sent, and costs nothing
-    now = now + chat.ctcp_interval * chat.ctcp_burst
+    advance(chat.ctcp_interval * chat.ctcp_burst)
     HUB.state.nets.test.cfg.rate_limit = {burst = 1, interval = 10}
     T.command 'msg carol hello'
     T.command 'msg carol hello again'
     c:take()
     c:recv ':bob!b@h PRIVMSG me :\x01PING 2\x01'
     T.eq(notices(), {}, 'no reply while lines are held back')
-    T.eq(chat.get('test').ctcp_bucket, now - chat.ctcp_interval * chat.ctcp_burst + chat.ctcp_interval,
+    T.eq(chat.get('test').ctcp_bucket, clock.now() - chat.ctcp_interval * chat.ctcp_burst + chat.ctcp_interval,
         'the budget is untouched')
 end)
 

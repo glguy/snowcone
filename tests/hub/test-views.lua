@@ -148,10 +148,7 @@ T.case('without the oper feature, masks stage nothing when clicked', function()
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c)
     c:recv ':srv 221 me +o'
     c:recv ':a.example NOTICE * :*** Notice -- Client connecting: n (u@h.example) [192.0.2.1] {users} <*> [g]'
     c:take()
@@ -713,28 +710,25 @@ T.case('the status bar names the two who last started typing', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
-    local clock = T.require 'hub.runtime.clock'
-    local now = clock.now()
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
+    local advance = T.stop_clock()
     c:recv ':me!u@h JOIN #chan'
     talk.set_target('test', '#chan')
     control.set_view 'buffer'
     T.ok(not status_bar():find('…', 1, true), 'nobody typing')
 
     c:recv '@+typing=active :alice!a@h TAGMSG #chan'
-    now = now + 1
+    advance(1)
     c:recv '@+typing=active :bob!b@h TAGMSG #chan'
-    now = now + 1
+    advance(1)
     c:recv '@+typing=active :carol!c@h TAGMSG #chan'
     c:recv '@+typing=active :alice!a@h TAGMSG #chan'
     T.ok(status_bar():find(' carol, bob… ', 1, true), 'the latest two; a refresh is no change')
 
-    now = now + 1
+    advance(1)
     c:recv '@+typing=paused :carol!c@h TAGMSG #chan'
     T.ok(status_bar():find(' bob, alice… ', 1, true), 'not those who paused')
 
-    now = now + 6
+    advance(6)
     T.ok(not status_bar():find('…', 1, true), 'gone once they lapse')
 end)
 
@@ -1526,10 +1520,7 @@ T.case('Meta-H hides OFTC hybrid server notices in the console', function()
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
-    c:con()
-    c:recv ':srv CAP * LS :'
-    c:recv ':srv 001 me :Welcome'
-    c:recv ':srv 376 me :End of MOTD'
+    T.register(c)
     c:recv ':a.example NOTICE me :Client connecting: n (~u@h.example) [192.0.2.1] {users} [Real Name]'
     c:recv ':bob!b@h PRIVMSG me :visible line'
     local control = T.require 'hub.ui.control'
