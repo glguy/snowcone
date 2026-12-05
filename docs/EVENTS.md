@@ -43,5 +43,6 @@ carry `net`, the network id.
 | `query.whowas` | `{net, whowas}` a WHOWAS reply ended, as a `hub.Whowas`; the UI shows it | features/queries |
 | `query.accept` | `{net, accept}` the accept list came, as a `hub.AcceptList`; the UI shows it | features/queries |
 | `net.certs` | `{net, certs}` /certs read the certificates of the network's TLS layers, as a `hub.Certs`; the UI shows them | commands/core |
+| `crypto.keys` | `{keys}` /key_show or /key_new read what a key file registers, as a `hub.Keys`; the UI shows it | commands/crypto |
 | `eval.result` | `{value}` /eval returned values: `{code, n, ...}`, live; the UI shows them | commands/core |
 | `notify.alert` | `{net, kind, text, beep?, flash?, color?}` something wants attention; the UI beeps or flashes as asked | features (snotice watches) |

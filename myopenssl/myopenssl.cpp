@@ -64,7 +64,8 @@ Read a key from PEM format.
 Generate a new key.
 
 @function gen_pkey
-@tparam string type "RSA", "EC", "X25519", "X448", "ED25519", "ED448" or "SM2"
+@tparam string type "RSA", "EC", "X25519", "X448", "ED25519", "ED448", "SM2",
+or from OpenSSL 3.5 "ML-DSA-44", "ML-DSA-65" or "ML-DSA-87"
 @tparam[opt] integer|string arg RSA: key size in bits (required); EC: curve
 name such as "P-256" (required); other types: unused
 @treturn pkey new private key

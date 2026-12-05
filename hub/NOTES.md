@@ -268,12 +268,11 @@ what someone might otherwise undo, not the history of what changed.
   is open; if wanting to scroll both becomes common, revisit that. A
   multi-line report goes there, with a one-line summary in the status log
   that reopens it, rather than as several log lines.
-- **A private key is shown only in the detail pane.** The crypto commands
-  log the services command; only `/x25519_new`, whose key has no file,
-  opens the pane, with `dispatch.open_detail` rather than an event,
-  which plugins could subscribe to. Once the pane shows something
-  else the key is gone; headless, it is never shown. A result that fits
-  on one line stays a log line: the pane is for more than that.
+- **No command shows a private key.** `/key_new` writes one to a file,
+  with its public key after it so `/key_show` can read that without the
+  password, and `/key_show` reports only the public side, as a log line
+  that opens the pane. A raw X25519 key from elsewhere still works in
+  `key`, but hub doesn't make one.
 - **Events or `dispatch.open_detail`.** A detail a plugin might want to
   watch (a WHOIS reply) arrives as an event the UI answers; anything
   private opens with `dispatch.open_detail`, which no plugin hears. Plugins

@@ -47,7 +47,7 @@ Every setting that names a file or directory finds it the same way: `servers_fil
 - An absolute path is used as written.
 - A relative path is relative to the directory of the configuration file, so a configuration and the files beside it can move together.
 
-A file named in a command, as in `/reload FILE`, `/dump FILE`, `/ecdsa_new FILE`, `/ecdsa_fp FILE`, `/cert_new FILE` and `/cert_fp FILE`, is found the same way, except that a relative path is relative to the configuration directory. `--config=PATH` is relative to the current directory, like any path on a command line.
+A file named in a command, as in `/reload FILE`, `/dump FILE`, `/key_new TYPE FILE`, `/cert_new KEYFILE CERTFILE` and `/key_show FILE`, is found the same way, except that a relative path is relative to the configuration directory. `--config=PATH` is relative to the current directory, like any path on a command line.
 
 ## A complete example
 
@@ -521,7 +521,33 @@ Mechanisms and what each needs:
 | `ANONYMOUS` | `username` (sent as the trace text) |
 | `AUTHCOOKIE` | `username`, `password`, `authzid` |
 
-`/ecdsa_new`, `/x25519_new` and `/cert_new` make keys and certificates for these. `/ecdsa_fp` and `/cert_fp` show what to register with services.
+#### Making keys and certificates
+
+`/key_new TYPE FILE` makes a private key and writes it to `FILE`, which must not exist yet, with its public key after it. It asks for a password to encrypt the key with; an empty one leaves it unencrypted. `TYPE` is one of:
+
+| Type | Key | For |
+|---|---|---|
+| `ec:CURVE` | ECDSA on the named curve, as `ec:P-256` | `ec:P-256` for `ECDSA-NIST256P-CHALLENGE` |
+| `x25519`, `x448` | key agreement | `x25519` for `ECDH-X25519-CHALLENGE` |
+| `ed25519`, `ed448` | EdDSA | a client certificate |
+| `ml-dsa:SET` | ML-DSA (FIPS 204) with parameter set `44`, `65` or `87`, as `ml-dsa:65`; needs OpenSSL 3.5 | a client certificate, where the server's TLS takes one |
+| `rsa:BITS` | RSA of the given size, as `rsa:4096` | an operator `'challenge'` key, or a client certificate |
+
+`/cert_new KEYFILE CERTFILE` makes a self-signed client certificate for the key in `KEYFILE`, asking for its password if it has one, and writes the certificate alone to `CERTFILE`. Use it with `client_cert.file = 'CERTFILE'` and `client_key.file = 'KEYFILE'`, and an `EXTERNAL` credential. An X25519 or X448 key can't sign one.
+
+`/key_show FILE [METHOD]` shows what to register for a key or certificate, in the detail pane and as a log line that opens it. It reads a certificate from the file if there is one, else a public key, else the private key, asking for its password. Without a method it shows the public key, as PEM for an ircd's configuration, and for a P-256 or X25519 key the NickServ `SET PUBKEY` or `SET X25519-PUBKEY` command. With a method it shows the fingerprint services know the certificate by, and its NickServ `CERT ADD` command. The method is the one the network's ircd uses, named as solanum's `certfp_method` names it:
+
+| Method | Fingerprint | Used by |
+|---|---|---|
+| `sha1` | SHA-1 of the certificate | OFTC (hybrid always uses it) |
+| `sha256` | SHA-256 of the certificate | |
+| `sha512` | SHA-512 of the certificate | Libera.Chat |
+| `spki_sha256` | `SPKI:SHA2-256:` and SHA-256 of the public key | solanum's example configuration |
+| `spki_sha512` | `SPKI:SHA2-512:` and SHA-512 of the public key | |
+
+A certificate's fingerprint is in upper case, as hybrid writes it; an SPKI one is in lower case, as solanum writes it. An SPKI fingerprint needs only the key, so it can be read from a key file, and it stays the same when a new certificate is made for the same key.
+
+While connected with a certificate, `/msg NickServ CERT ADD` alone adds the fingerprint the network sees, on networks whose services are atheme.
 
 ### Becoming an operator
 

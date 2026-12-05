@@ -1642,37 +1642,57 @@ T.case('an error from code logs one line that opens its traceback', function()
     HUB.current.routes['ui.draw']()
 end)
 
-T.case('a new X25519 key shows its private key in the pane and nowhere else', function()
+T.case('key_show opens the pane: the key, what to send to services, and its public key', function()
     boot()
     local control = T.require 'hub.ui.control'
-    T.require 'hub.ui.cmdline'.execute 'x25519_new'
-    local detail = control.detail()
-    T.eq(detail.kind, 'keys', 'shown')
-    local private = detail.data.private
-    T.ok(private and #private > 0, 'with the private key')
-    HUB.current.routes['ui.draw']()
-
-    -- nothing in the log holds it, text or detail
-    local OrderedMap = T.require 'hub.lib.OrderedMap'
-    for entry in OrderedMap.each(HUB.state.log) do
-        T.ok(not entry.text:find(private, 1, true), 'not in a line')
-        if entry.detail then
-            for _, v in pairs(entry.detail.data) do
-                T.ok(v ~= private, 'not in a detail')
-            end
-        end
+    local cmdline = T.require 'hub.ui.cmdline'
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(require 'pl.dir'.makepath(dir))
+    local prompts = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'task.prompt', 'test', function(ev)
+        table.insert(prompts, ev)
+    end)
+    local function flat()
+        HUB.current.routes['ui.draw']()
+        return (detail_text():gsub(' +', ' '))
     end
 
-    -- a result of one line stays a log line
+    cmdline.execute('key_new x25519 ' .. dir .. '/x.pem')
+    T.require 'hub.runtime.task'.answer(prompts[1].task, '')
+    local keys = control.detail().data
+    T.eq({control.detail().kind, keys.type}, {'keys', 'X25519'}, 'shown')
+    local text = flat()
+    for _, want in ipairs {'type: X25519', 'from: key', 'public: ' .. keys.public, 'Send to services',
+        '/msg NickServ SET X25519-PUBKEY ' .. keys.public, 'Public key', '-----BEGIN PUBLIC KEY-----'} do
+        T.ok(text:find(want, 1, true), want .. ' in ' .. text)
+    end
+    T.ok(not text:find('PRIVATE', 1, true), 'no private key')
+
+    -- a certificate's fingerprint, by its method; an EC key's curve
+    cmdline.execute('key_new ed25519 ' .. dir .. '/ed.pem')
+    T.require 'hub.runtime.task'.answer(prompts[2].task, '')
+    cmdline.execute('cert_new ' .. dir .. '/ed.pem ' .. dir .. '/ed.crt')
+    cmdline.execute('key_show ' .. dir .. '/ed.crt sha512')
+    -- the fingerprint wraps at the pane's width
+    text = flat():gsub('\n', '')
+    keys = control.detail().data
+    for _, want in ipairs {'type: ED25519', 'from: certificate', 'sha512: ' .. keys.fingerprint,
+        '/msg NickServ CERT ADD ' .. keys.fingerprint} do
+        T.ok(text:find(want, 1, true), want .. ' in ' .. text)
+    end
+    cmdline.execute('key_new ec:P-384 ' .. dir .. '/ec.pem')
+    T.require 'hub.runtime.task'.answer(prompts[3].task, '')
+    text = flat()
+    T.ok(text:find('type: EC secp384r1', 1, true), text)
+    T.ok(not text:find('Send to services', 1, true), 'nothing for services to take')
+
+    -- the line reopens it
     control.close_detail()
-    local dir = os.tmpname()
-    os.remove(dir) -- cert_new won't overwrite a file
-    T.require 'hub.ui.cmdline'.execute('cert_new ' .. dir)
-    T.require 'hub.runtime.task'.answer(HUB.state.ui.input.prompts[1].task, '')
-    T.require 'hub.ui.cmdline'.execute('cert_fp ' .. dir)
-    os.remove(dir)
-    T.eq(control.detail(), nil, 'no pane for a certificate')
+    local log = T.require 'hub.runtime.log'
+    T.ok(log.holds_detail(keys), 'a line holds it')
     T.eq(T.log_lines 'error', {}, 'drawn')
+    require 'pl.dir'.rmtree(dir)
 end)
 
 T.case('/eval shows its values in the detail pane, tables as a tree', function()

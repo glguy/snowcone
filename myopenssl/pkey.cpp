@@ -556,6 +556,24 @@ namespace {
          }},
 
         /***
+        The key's type, as OpenSSL names it: "RSA", "EC", "X25519",
+        "ED25519" and so on
+        @function pkey:type_name
+        @treturn string
+        @raise when OpenSSL has no name for it
+        */
+        {"type_name", [](auto const L) {
+             auto const pkey = check_pkey(L, 1);
+             auto const name = EVP_PKEY_get0_type_name(pkey);
+             if (nullptr == name)
+             {
+                 return luaL_error(L, "key type has no name");
+             }
+             lua_pushstring(L, name);
+             return 1;
+         }},
+
+        /***
         Encode the public key in DER format, as a SubjectPublicKeyInfo
         @function pkey:to_public_der
         @treturn string DER bytes
@@ -792,7 +810,9 @@ auto l_gen_pkey(lua_State* const L) -> int
         auto& pkey = push_evp_pkey(L);
         pkey = EVP_PKEY_Q_keygen(nullptr, nullptr, type, curve);
     }
-    else if (0 == strcmp("X25519", type) || 0 == strcmp("X448", type) || 0 == strcmp("ED25519", type) || 0 == strcmp("ED448", type) || 0 == strcmp("SM2", type))
+    else if (0 == strcmp("X25519", type) || 0 == strcmp("X448", type) || 0 == strcmp("ED25519", type) || 0 == strcmp("ED448", type) || 0 == strcmp("SM2", type)
+             // from OpenSSL 3.5; an older one fails to make them
+             || 0 == strcmp("ML-DSA-44", type) || 0 == strcmp("ML-DSA-65", type) || 0 == strcmp("ML-DSA-87", type))
     {
         auto& pkey = push_evp_pkey(L);
         pkey = EVP_PKEY_Q_keygen(nullptr, nullptr, type);

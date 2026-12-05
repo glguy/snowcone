@@ -1758,57 +1758,13 @@ T.case('iTerm2 notifications carry no control characters of the message', functi
     T.eq(#written, 1, 'once until seen')
 end)
 
-T.case('crypto commands write keys and print the services commands', function()
+-- A scratch directory, the task module, the prompts asked, and the
+-- last crypto line, for the key and certificate commands
+local function crypto_setup()
     boot()
     local dir = os.tmpname()
     os.remove(dir)
-    local path = require 'pl.path'
-    path.mkdir(dir)
-
-    T.command 'x25519_new'
-    local lines = T.log_lines 'crypto'
-    T.eq(T.log_lines 'error', {}, 'no errors')
-    T.ok(lines[#lines]:match '^/msg NickServ SET X25519%-PUBKEY %S+$', lines[#lines])
-    T.eq(#lines, 1, 'only the services command is logged')
-    local entry
-    for e in T.require 'hub.lib.OrderedMap'.each(HUB.state.log) do
-        if e.category == 'crypto' then entry = e break end
-    end
-    T.eq(entry.detail, nil, 'a plain line')
-
-    local prompts = {}
-    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'task.prompt', 'test', function(ev)
-        table.insert(prompts, ev)
-    end)
-    T.command('cert_new ' .. dir .. '/cert.pem')
-    T.eq(#prompts, 1, 'asked for a password')
-    T.require 'hub.runtime.task'.answer(prompts[1].task, '')
-    lines = T.log_lines 'crypto'
-    local added = lines[#lines]
-    T.ok(added:match '^/msg NickServ CERT ADD %x+$', added)
-
-    T.command('cert_fp ' .. dir .. '/cert.pem')
-    lines = T.log_lines 'crypto'
-    T.eq(lines[#lines], added, 'same fingerprint from the file')
-
-    T.eq(require 'lfs'.attributes(dir .. '/cert.pem', 'permissions'), 'rw-------', 'only we can read the key')
-    local before = require 'pl.file'.read(dir .. '/cert.pem')
-    T.command('cert_new ' .. dir .. '/cert.pem')
-    local ok, err = pcall(T.require 'hub.runtime.task'.answer, prompts[2].task, '')
-    T.ok(not ok and tostring(err):find 'File exists', 'an existing file is refused')
-    T.eq(require 'pl.file'.read(dir .. '/cert.pem'), before, 'and left alone')
-
-    os.remove(dir .. '/cert.pem')
-    path.rmdir(dir)
-end)
-
-T.case('ecdsa_new writes a key, with a password or none, and ecdsa_fp reads it', function()
-    boot()
-    local dir = os.tmpname()
-    os.remove(dir)
-    local path = require 'pl.path'
-    path.mkdir(dir)
-    local task = T.require 'hub.runtime.task'
+    assert(require 'pl.dir'.makepath(dir))
     local prompts = {}
     T.require 'hub.runtime.bus'.on(HUB.current.bus, 'task.prompt', 'test', function(ev)
         table.insert(prompts, ev)
@@ -1817,32 +1773,217 @@ T.case('ecdsa_new writes a key, with a password or none, and ecdsa_fp reads it',
         local lines = T.log_lines 'crypto'
         return lines[#lines]
     end
+    return dir, T.require 'hub.runtime.task', prompts, said
+end
 
-    T.command('ecdsa_new ' .. dir .. '/plain.pem')
-    task.answer(prompts[1].task, '')
-    local plain = said()
-    T.ok(plain:match '^/msg NickServ SET PUBKEY %S+$', plain)
-    local text = require 'pl.file'.read(dir .. '/plain.pem')
-    T.ok(text:find('BEGIN PRIVATE KEY', 1, true), 'unencrypted without a password')
+-- What the last crypto line opens
+local function last_keys()
+    local data
+    for e in T.require 'hub.lib.OrderedMap'.each(HUB.state.log) do
+        if e.category == 'crypto' and e.detail then data = data or e.detail.data end
+    end
+    return data
+end
 
-    T.command('ecdsa_new ' .. dir .. '/locked.pem')
-    task.answer(prompts[2].task, 'sekrit')
-    local locked = said()
-    T.ok(locked ~= plain, 'another key')
-    text = require 'pl.file'.read(dir .. '/locked.pem')
-    T.ok(text:find('BEGIN ENCRYPTED PRIVATE KEY', 1, true), 'encrypted with one')
+T.case('key_new makes each type, with a password or none, and key_show reads it back', function()
+    local dir, task, prompts, said = crypto_setup()
+    local read = require 'pl.file'.read
 
-    T.command('ecdsa_fp ' .. dir .. '/locked.pem')
-    T.eq(said(), locked, 'its public key read back, without the password')
+    -- each is the last prompt's, answered
+    local function make(kind, name, password)
+        T.command('key_new ' .. kind .. ' ' .. dir .. '/' .. name)
+        task.answer(prompts[#prompts].task, password)
+        return said()
+    end
 
-    T.command('ecdsa_new ' .. dir .. '/never.pem')
-    local ok, err = pcall(task.answer, prompts[3].task, nil)
+    local line = make('ec:P-256', 'ec.pem', '')
+    local b64 = line:match('^' .. dir .. '/ec%.pem EC key: /msg NickServ SET PUBKEY (%S+)$')
+    T.ok(b64, line)
+    T.eq(#mybase64.from_base64(b64), 33, 'the point compressed')
+    local text = read(dir .. '/ec.pem')
+    T.ok(text:find('BEGIN PRIVATE KEY', 1, true) and text:find('BEGIN PUBLIC KEY', 1, true),
+        'unencrypted without a password, and the public key after it')
+    T.eq(require 'lfs'.attributes(dir .. '/ec.pem', 'permissions'), 'rw-------', 'only we can read it')
+
+    -- the log line opens what key_show found
+    local entry
+    for e in T.require 'hub.lib.OrderedMap'.each(HUB.state.log) do
+        if e.category == 'crypto' then entry = e end
+    end
+    T.eq({entry.detail.kind, entry.detail.data.type, entry.detail.data.group, entry.detail.data.public},
+        {'keys', 'EC', 'prime256v1', b64}, 'a line that holds it')
+
+    line = make('x25519', 'x.pem', 'sekrit')
+    T.ok(line:match('x%.pem X25519 key: /msg NickServ SET X25519%-PUBKEY %S+$'), line)
+    T.ok(read(dir .. '/x.pem'):find('BEGIN ENCRYPTED PRIVATE KEY', 1, true), 'encrypted with one')
+    local asked = #prompts
+    T.command('key_show ' .. dir .. '/x.pem')
+    T.eq({said(), #prompts}, {line, asked}, 'read back from its public key, with no password')
+
+    -- a file with only an encrypted private key asks for its password
+    local k = myopenssl.gen_pkey 'X25519'
+    assert(require 'pl.file'.write(dir .. '/bare.pem', k:to_private_pem('aes256', 'pw')))
+    T.command('key_show ' .. dir .. '/bare.pem')
+    task.answer(prompts[#prompts].task, 'pw')
+    T.eq(said(), dir .. '/bare.pem X25519 key: /msg NickServ SET X25519-PUBKEY ' .. mybase64.to_base64(k:export().pub),
+        'the private key read')
+    T.command('key_show ' .. dir .. '/bare.pem')
+    local ok, err = pcall(task.answer, prompts[#prompts].task, 'nope')
+    T.ok(not ok and tostring(err):find 'wrong password', 'a wrong password: ' .. tostring(err))
+
+    -- a key services don't take as itself is the key alone, its PEM in the pane
+    T.eq(make('ed25519', 'ed.pem', ''), dir .. '/ed.pem ED25519 key', 'no command')
+    T.eq(make('rsa:1024', 'rsa.pem', ''), dir .. '/rsa.pem RSA key', 'RSA')
+    T.ok(last_keys().public_pem:find('BEGIN PUBLIC KEY', 1, true),
+        'its public key shown')
+
+    -- a type that can't be made is said before the password is asked
+    asked = #prompts
+    for _, kind in ipairs {'rsa', 'rsa:big', 'ec', 'ed25519:5', 'dsa', ':x'} do
+        T.command('key_new ' .. kind .. ' ' .. dir .. '/bad.pem')
+    end
+    T.eq(T.log_lines 'error', {
+        'task key_show: wrong password',
+        'key_new: rsa needs its size in bits, as rsa:4096',
+        'key_new: rsa needs its size in bits, as rsa:4096',
+        'key_new: ec needs its curve, as ec:P-256',
+        'key_new: ed25519 takes no size',
+        'key_new: unknown key type dsa; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
+        'key_new: unknown key type :x; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
+    }, 'refused')
+    T.eq(#prompts, asked, 'without asking')
+
+    -- an existing file is left alone; an answer refused writes nothing
+    local before = read(dir .. '/ec.pem')
+    T.command('key_new ec:P-256 ' .. dir .. '/ec.pem')
+    ok, err = pcall(task.answer, prompts[#prompts].task, '')
+    T.ok(not ok and tostring(err):find 'File exists', 'an existing file is refused')
+    T.eq(read(dir .. '/ec.pem'), before, 'and left alone')
+    T.command('key_new x25519 ' .. dir .. '/never.pem')
+    ok, err = pcall(task.answer, prompts[#prompts].task, nil)
     T.ok(not ok and tostring(err):find 'aborted', 'an answer refused aborts')
-    T.ok(not path.exists(dir .. '/never.pem'), 'and writes nothing')
+    T.ok(not require 'pl.path'.exists(dir .. '/never.pem'), 'and writes nothing')
 
-    os.remove(dir .. '/plain.pem')
-    os.remove(dir .. '/locked.pem')
-    path.rmdir(dir)
+    require 'pl.dir'.rmtree(dir)
 end)
+
+T.case('cert_new signs a certificate for a key, and key_show gives its fingerprints', function()
+    local dir, task, prompts, said = crypto_setup()
+    local function key(kind, name, password)
+        T.command('key_new ' .. kind .. ' ' .. dir .. '/' .. name)
+        task.answer(prompts[#prompts].task, password)
+    end
+    local function show(name, method)
+        T.command('key_show ' .. dir .. '/' .. name .. ' ' .. method)
+        return said():match ': (%S+)$'
+    end
+
+    key('ed25519', 'ed.pem', '')
+    T.command('cert_new ' .. dir .. '/ed.pem ' .. dir .. '/ed.crt')
+    T.eq(said(), string.format('%s/ed.crt certificate for %s/ed.pem; /key_show %s/ed.crt METHOD shows its fingerprint',
+        dir, dir, dir), 'made')
+    local pem = require 'pl.file'.read(dir .. '/ed.crt')
+    T.ok(pem:find('BEGIN CERTIFICATE', 1, true) and not pem:find('PRIVATE', 1, true), 'the certificate alone')
+
+    -- a certificate's fingerprint is of all of it, in upper case
+    local x509 = myopenssl.read_x509(pem)
+    local function hex(bytes)
+        return (bytes:gsub('.', function(c) return string.format('%02X', c:byte()) end))
+    end
+    for _, digest in ipairs {'sha1', 'sha256', 'sha512'} do
+        T.eq(show('ed.crt', digest), hex(x509:fingerprint(myopenssl.get_digest(digest))), digest)
+    end
+    T.eq(said(), dir .. '/ed.crt certificate sha512: ' .. hex(x509:fingerprint(myopenssl.get_digest 'sha512')),
+        'the line')
+    T.eq(last_keys().commands,
+        {'/msg NickServ CERT ADD ' .. hex(x509:fingerprint(myopenssl.get_digest 'sha512'))}, 'its command')
+
+    -- an SPKI one is of the key, so the key file gives it too
+    local spki = show('ed.crt', 'spki_sha256')
+    T.ok(spki:match '^SPKI:SHA2%-256:%x+$' and #spki == 14 + 64 and spki == spki:gsub('%x+$', string.lower), spki)
+    T.eq(show('ed.pem', 'spki_sha256'), spki, 'the same from the key')
+    T.ok(show('ed.pem', 'spki_sha512'):match '^SPKI:SHA2%-512:' , 'sha512')
+
+    -- an encrypted RSA key, and an EC one, sign with SHA-256
+    key('rsa:1024', 'rsa.pem', 'pw')
+    T.command('cert_new ' .. dir .. '/rsa.pem ' .. dir .. '/rsa.crt')
+    task.answer(prompts[#prompts].task, 'pw')
+    T.eq(show('rsa.crt', 'spki_sha256'), show('rsa.pem', 'spki_sha256'), 'an RSA key, through its password')
+    key('ec:P-256', 'ec.pem', '')
+    T.command('cert_new ' .. dir .. '/ec.pem ' .. dir .. '/ec.crt')
+    T.eq(show('ec.crt', 'spki_sha512'), show('ec.pem', 'spki_sha512'), 'an EC key')
+
+    -- the key identifier is SHA-1 of the key itself (RFC 5280 4.2.1.2):
+    -- an Ed25519 key's raw bytes, and the RSAPublicKey that ends an RSA
+    -- key's DER, 140 bytes at 1024 bits
+    local function key_id(crt)
+        local text = myopenssl.read_x509(require 'pl.file'.read(dir .. '/' .. crt)):to_text()
+        return text:match 'Subject Key Identifier: *\n *([%x:]+)'
+    end
+    local function colons(bytes)
+        return (hex(bytes):gsub('..', '%0:'):sub(1, -2))
+    end
+    local function public(name)
+        return myopenssl.read_pem(require 'pl.file'.read(dir .. '/' .. name), false)
+    end
+    local sha1 = myopenssl.get_digest 'sha1'
+    T.eq(key_id('ed.crt'), colons(sha1:digest(public('ed.pem'):export().pub)), 'an Ed25519 key')
+    T.eq(key_id('rsa.crt'), colons(sha1:digest(public('rsa.pem'):to_public_der():sub(-140))), 'an RSA key')
+
+    T.eq(T.log_lines 'error', {}, 'nothing refused yet')
+    key('x25519', 'x.pem', '')
+    T.command('cert_new ' .. dir .. '/x.pem ' .. dir .. '/x.crt')
+    T.command('key_show ' .. dir .. '/ed.pem sha1')
+    T.command('key_show ' .. dir .. '/ed.crt md5')
+    -- what a task finds is logged as the task's; strict, the tests see it
+    -- raised as well
+    local refused = {}
+    for _, l in ipairs(T.log_lines 'error') do
+        if not l:match '^cert_new: ' and not l:match '^key_show: sha1' then table.insert(refused, l) end
+    end
+    T.eq(refused, {
+        'task cert_new: an X25519 key cannot sign a certificate',
+        'task key_show: sha1 fingerprints a certificate; ' .. dir .. '/ed.pem has none',
+        'key_show: unknown method md5; one of sha1, sha256, sha512, spki_sha256, spki_sha512',
+    }, 'refused')
+    T.ok(not require 'pl.path'.exists(dir .. '/x.crt'), 'no certificate written')
+
+    require 'pl.dir'.rmtree(dir)
+end)
+
+-- ML-DSA needs OpenSSL 3.5
+if pcall(myopenssl.gen_pkey, 'ML-DSA-44') then
+    T.case('key_new makes an ML-DSA key, by its parameter set, which signs a certificate', function()
+        local dir, task, prompts, said = crypto_setup()
+        local file = require 'pl.file'
+
+        T.command('key_new ml-dsa:65 ' .. dir .. '/ml.pem')
+        task.answer(prompts[#prompts].task, '')
+        T.eq(said(), dir .. '/ml.pem ML-DSA-65 key', 'made')
+        T.command('cert_new ' .. dir .. '/ml.pem ' .. dir .. '/ml.crt')
+        T.command('key_show ' .. dir .. '/ml.crt spki_sha256')
+        local from_cert = said():match ': (%S+)$'
+        T.command('key_show ' .. dir .. '/ml.pem spki_sha256')
+        T.eq(said():match ': (%S+)$', from_cert, 'the certificate is for the key')
+
+        -- its key identifier is SHA-1 of the raw key, past two-byte DER lengths
+        local text = myopenssl.read_x509(file.read(dir .. '/ml.crt')):to_text()
+        local raw = myopenssl.read_pem(file.read(dir .. '/ml.pem'), false):export().pub
+        local id = myopenssl.get_digest 'sha1':digest(raw):gsub('.', function(c)
+            return string.format('%02X:', c:byte())
+        end):sub(1, -2)
+        T.eq(text:match 'Subject Key Identifier: *\n *([%x:]+)', id, 'the key identifier')
+        T.ok(text:find('ML-DSA-65', 1, true), 'signed with ML-DSA')
+
+        for _, set in ipairs {'', ':66'} do
+            T.command('key_new ml-dsa' .. set .. ' ' .. dir .. '/bad.pem')
+        end
+        T.eq(T.log_lines 'error', {
+            'key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
+            'key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
+        }, 'a set it has not')
+        require 'pl.dir'.rmtree(dir)
+    end)
+end
 
 T.run()

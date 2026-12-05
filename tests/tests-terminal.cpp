@@ -942,7 +942,7 @@ TEST_F(Hub, CommandLineHelpResizeAndQuit)
     // C-s searches it as you type
     term.send("\x13");
     ASSERT_TRUE(status(23, "help    " + sep + " filter")) << term.screen();
-    term.send("cert_new\r");
+    term.send("key_show\r");
     ASSERT_TRUE(status(23, "help")) << term.screen();
 
     // The help wraps under its column at the terminal's width, and again
@@ -956,12 +956,13 @@ TEST_F(Hub, CommandLineHelpResizeAndQuit)
             return false;
         });
     };
-    EXPECT_TRUE(has_row("  /cert_new file     Make a self-signed client certificate and show its"))
+    EXPECT_TRUE(has_row("  /key_show file [method]     Show a key file's public key, or with a method"))
         << term.screen();
-    EXPECT_TRUE(has_row("                     NickServ CERT ADD command")) << term.screen();
+    EXPECT_TRUE(has_row("                              (sha512, spki_sha256...) a certificate's")) << term.screen();
+    EXPECT_TRUE(has_row("                              fingerprint")) << term.screen();
     term.resize(30, 120);
     ASSERT_TRUE(status(29, "help")) << term.screen();
-    EXPECT_TRUE(has_row("  /cert_new file     Make a self-signed client certificate and show its NickServ CERT ADD command"))
+    EXPECT_TRUE(has_row("  /key_show file [method]     Show a key file's public key, or with a method (sha512, spki_sha256...) a certificate's"))
         << term.screen();
 
     term.send("/quit\r");

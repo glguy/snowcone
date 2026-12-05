@@ -452,6 +452,10 @@ function Pkey:to_public_pem() end
 ---@return string
 function Pkey:to_public_der() end
 
+--- The key's type, as OpenSSL names it: RSA, EC, X25519, ED25519...
+---@return string
+function Pkey:type_name() end
+
 ---@param key string
 ---@param value any
 function Pkey:set_param(key, value) end
@@ -524,7 +528,8 @@ myopenssl = {}
 ---@return myopenssl.Digest
 function myopenssl.get_digest(name) end
 
---- 'RSA' takes a bit count; 'EC' a curve name.
+--- 'RSA' takes a bit count; 'EC' a curve name. 'ML-DSA-44', 'ML-DSA-65' and
+--- 'ML-DSA-87' need OpenSSL 3.5.
 ---@param type string
 ---@param arg integer|string|nil
 ---@return myopenssl.Pkey
