@@ -672,11 +672,7 @@ function events.MSG(rec, msg, flush)
         dispatch.defer_draw()
     end
 
-    do
-        local time_tag = msg.tags.time
-        msg.time = time_tag and time_tag:match '^%d%d%d%d%-%d%d%-%d%dT(%d%d:%d%d:%d%d)%.?%d*Z$'
-                or os.date '!%H:%M:%S'
-    end
+    msg.time = os.date('!%H:%M:%S', irc_model.message_time(msg)) --[[@as string]]
     msg.timestamp = clock.now()
 
     local source = msg.source
