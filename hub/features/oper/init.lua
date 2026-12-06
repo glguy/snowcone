@@ -278,17 +278,28 @@ function M.entry_to_unkline(net, entry)
 end
 
 --- Stage removing a K-Line by mask (from the bans view), and check with
---- TESTLINE that one still matches it.
+--- TESTKLINE (TESTLINE on OFTC hybrid) that one still matches it.
 function M.stage_unkline(net, mask)
     local staged = {action = 'unkline', mask = mask}
     stage(net, staged)
     task.spawn('unkline check', {net = net, owner = M.name}, function(t)
-        local replies, said = test_quietly(t, 'TESTLINE', mask)
-        if M.get(t.net).staged ~= staged or replies and kline_of(replies) then return end
-        -- Solanum answers with the auth block when no K-Line matches, and
-        -- with NOTESTLINE only when nothing does; hybrid sends the auth
-        -- block as a TESTLINE of type I. A D-Line or RESV may hide a
-        -- K-Line, so that leaves it staged.
+        local command = ircd.hybrid(t.net) and 'TESTLINE' or 'TESTKLINE'
+        local replies, said = test_quietly(t, command, mask)
+        if M.get(t.net).staged ~= staged then return end
+        local found = replies and kline_of(replies)
+        if found then
+            -- the server answers with the best match for the mask's
+            -- address, which may be another K-Line: the staged one may
+            -- be gone, or only hidden behind a narrower one, so it stays
+            -- staged with a word of warning
+            if found:lower() ~= mask:lower() then
+                t:log('unkline', 'no K-Line %s found; %s matches it', mask, found)
+            end
+            return
+        end
+        -- NOTESTLINE when nothing matches; hybrid's TESTLINE sends the
+        -- auth block as a TESTLINE of type I when no ban does. A D-Line
+        -- may hide a K-Line, so that leaves it staged.
         local auth = false
         for _, msg in ipairs(replies or {}) do
             auth = auth or msg.command == N.RPL_STATSILINE or msg[2] == 'I'

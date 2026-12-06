@@ -1769,7 +1769,7 @@ T.case("a ban's mask stages removing it while it is active", function()
     control.set_view 'bans'
 
     T.eq(click_text '*@192.0.2.9 ', true, 'an active K-Line')
-    T.eq(c:take(), {'TESTLINE *@192.0.2.9'}, 'checked with TESTLINE')
+    T.eq(c:take(), {'TESTKLINE *@192.0.2.9'}, 'checked with TESTKLINE')
     c:recv ':srv 725 me k 60 *@192.0.2.9 :spam'
     T.ok(action_bar():find('[UNKLINE * *@192.0.2.9]', 1, true), 'staged: ' .. action_bar())
     oper.cancel 'test'

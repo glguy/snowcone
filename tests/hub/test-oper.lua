@@ -180,15 +180,25 @@ end)
 T.case('an unkline by mask checks that a K-Line matches', function()
     local c, oper = boot(nil, true)
     oper.stage_unkline('test', '*@192.0.2.12')
-    T.eq(c:take(), {'@label=sc1 TESTLINE *@192.0.2.12'}, 'TESTLINE')
+    T.eq(c:take(), {'@label=sc1 TESTKLINE *@192.0.2.12'}, 'TESTKLINE')
     T.eq(oper.ready('test'), true, 'ready meanwhile')
     c:recv '@label=sc1 :srv 725 me k 60 *@192.0.2.12 :reason'
     T.eq(oper.get('test').staged.mask, '*@192.0.2.12', 'still staged')
+    T.eq(T.log_lines 'unkline', {}, 'without a word')
+
+    -- the best match for the address, another K-Line
+    oper.stage_unkline('test', '*@192.0.2.0/24')
+    c:recv '@label=sc2 :srv 725 me k 60 *@192.0.0.0/16 :reason'
+    T.eq(oper.get('test').staged.mask, '*@192.0.2.0/24', 'staged still: it may be hidden')
+    T.eq(T.log_lines 'unkline', {'no K-Line *@192.0.2.0/24 found; *@192.0.0.0/16 matches it'}, 'with a warning')
 
     oper.stage_unkline('test', '*@192.0.2.13')
-    c:recv '@label=sc2 :srv 726 me *@192.0.2.13 :No matches'
+    c:recv '@label=sc3 :srv 726 me *@192.0.2.13 :No matches'
     T.eq(oper.get('test').staged, nil, 'nothing to remove')
-    T.eq(T.log_lines 'unkline', {'no K-Line matches *@192.0.2.13'}, 'said so')
+    T.eq(T.log_lines 'unkline', {
+        'no K-Line *@192.0.2.0/24 found; *@192.0.0.0/16 matches it',
+        'no K-Line matches *@192.0.2.13',
+    }, 'said so')
 end)
 
 T.case('unkline lookups read what Solanum answers', function()
@@ -205,9 +215,11 @@ T.case('unkline lookups read what Solanum answers', function()
     T.eq(oper.get('test').staged, nil, 'a D-Line is not a K-Line')
     T.eq(T.log_lines 'unkline', {'no K-Line found for ~u@192.0.2.21'}, 'said so')
 
+    -- a D-Line may hide a K-Line under it
     oper.stage_unkline('test', '*@192.0.2.22')
-    c:recv '@label=sc3 :srv 215 me I name <NULL> *@* 0 users :'
-    T.eq(oper.get('test').staged, nil, 'only an auth block matches')
+    c:recv '@label=sc3 :srv 725 me d 60 192.0.2.22 :dlined'
+    T.eq(oper.get('test').staged.mask, '*@192.0.2.22', 'a D-Line leaves it staged')
+    oper.cancel 'test'
 
     oper.stage_unkline('test', '*@192.0.2.23')
     c:recv '@label=sc4 :srv BATCH +b labeled-response'
