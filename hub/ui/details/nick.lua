@@ -7,8 +7,9 @@
 --
 -- [whois] asks the server for the rest and [wii] asks the nick's own
 -- server, as /wii does, for its idle time too; [nickserv] asks NickServ
--- for INFO =nick, the account the nick is identified to now; all three
--- disabled while not connected;
+-- for INFO =nick, the account the nick is identified to now; [kline]
+-- stages a K-Line for it, as /kline does, disabled without the oper
+-- feature too; all four disabled while not connected;
 -- [open|close] shows whether its private buffer is open, lit, and opens
 -- it, as /talk does, or closes it, as /close does. →buffer, last, shows
 -- the buffer when it isn't on screen already.
@@ -24,6 +25,7 @@ local irc_model <const> = require 'hub.net.irc'
 local manager    <const> = require 'hub.net.manager'
 local message_text <const> = require 'hub.lib.message_text'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
+local oper      <const> = require 'hub.features.oper'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
 local send      <const> = require 'hub.net.send'
@@ -154,6 +156,7 @@ function M.render(ctx, win)
 
     -- [whois] and [wii], disabled while not connected, a reply followed so
     -- ← comes back; [nickserv], whose reply comes as NickServ's notices;
+    -- [kline], staged as by /kline;
     -- then the private buffer's state as one control, [open|close],
     -- the one it is in lit
     local vs = ctx.vs
@@ -169,6 +172,10 @@ function M.render(ctx, win)
     ctx.add_chip(win, 'nickserv', function()
         send.send(net, 'PRIVMSG', 'NickServ', 'INFO =' .. name)
     end, offline)
+    ctx.chip_gap(win)
+    ctx.add_chip(win, 'kline', function()
+        oper.kline_nick(net, name)
+    end, (offline or not manager.enabled(net, 'oper')) and 'disabled' or nil)
     ctx.chip_gap(win)
     ctx.add_segments(win, {
         {label = 'open', on = buffer ~= nil, disabled = not chats, action = function()

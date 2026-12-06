@@ -444,6 +444,20 @@ local function kline_lookup(t, nick)
     M.prepare_kline(t.net, found.nick, found.user, found.host, found.ip)
 end
 
+--- Stage a K-Line for a nick: from the connection store when it holds
+--- the nick, else from a lookup.
+---@param net string
+---@param nick string
+function M.kline_nick(net, nick)
+    local entry = manager.enabled(net, 'snotice')
+        and OrderedMap.lookup(stores.get(net).users, nick)
+    if entry then
+        M.entry_to_kline(net, entry)
+    else
+        task.spawn('kline lookup', {net = net, owner = M.name}, kline_lookup, nick)
+    end
+end
+
 local oper_command <const> = common.net_command(M.name)
 
 M.commands = {
@@ -455,13 +469,7 @@ M.commands = {
             if not M.kline_mask(target) then error('not a user@host mask: ' .. target, 0) end
             return M.stage_kline(ctx.net, target)
         end
-        local entry = manager.enabled(ctx.net, 'snotice')
-            and OrderedMap.lookup(stores.get(ctx.net).users, target)
-        if entry then
-            M.entry_to_kline(ctx.net, entry)
-        else
-            task.spawn('kline lookup', {net = ctx.net, owner = M.name}, kline_lookup, target)
-        end
+        M.kline_nick(ctx.net, target)
     end, completion.default_first()),
     oper_command('duration', '$r', 'duration', 'Set the K-Line duration: 4h, 1d, 1w 2d ...', function(ctx, text)
         text = text:gsub(' +', '')
