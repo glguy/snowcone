@@ -69,12 +69,15 @@ local function complete_wmsg(ctx, before, seed)
 end
 
 -- Open the buffer of each of a line's targets (a,b), without its
--- STATUSMSG prefix (@#chan)
+-- STATUSMSG prefix (@#chan) or a nick's server (NickServ@services.)
 local function open_targets(net, targets)
     local irc = model(net)
     for target in targets:gmatch '[^,]+' do
-        local _, name = target, target
-        if irc then _, name = irc_model.split_statusmsg(irc, target) end
+        local name = target
+        if irc then
+            local _, bare = irc_model.split_statusmsg(irc, target)
+            name = irc_model.target_name(irc, bare)
+        end
         chat.open(net, name)
     end
 end

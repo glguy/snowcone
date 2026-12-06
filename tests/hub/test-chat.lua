@@ -984,6 +984,17 @@ T.case('/msg opens the target\'s buffer', function()
     c:take()
 end)
 
+T.case('/msg to a nick at its server uses the nick\'s buffer', function()
+    local c, chat = boot()
+    T.command('msg NickServ@services. HELP')
+    T.eq(c:take(), {'CHATHISTORY LATEST NickServ * 50', 'MONITOR + NickServ', 'PRIVMSG NickServ@services. HELP'},
+        'the nick watched, the line sent as typed')
+    T.eq(chat.buffer('test', 'NickServ@services.'), nil, 'no buffer for the server form')
+    c:recv ':NickServ!NickServ@services. NOTICE me :help text'
+    T.eq(texts(chat.buffer('test', 'NickServ')),
+        {'PRIVMSG NickServ@services. HELP', 'NOTICE me help text'}, 'request and reply together')
+end)
+
 T.case('/ctcp opens the target\'s buffer', function()
     local c, chat = boot()
     T.command('ctcp carol VERSION')

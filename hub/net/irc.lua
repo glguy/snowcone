@@ -843,6 +843,17 @@ function M.split_statusmsg(irc, target)
     return prefix, target
 end
 
+--- The name a target's buffer goes by: a nick addressed at its server
+--- (NickServ@services.) is that nick, as its replies come from it. A
+--- channel's name is kept whole.
+---@param irc hub.Irc
+---@param target string without a STATUSMSG prefix
+---@return string
+function M.target_name(irc, target)
+    if M.is_channel_name(irc, target) then return target end
+    return (target:match '^([^@]+)@' or target)
+end
+
 --- The client-only tag that shows a private message in a channel, as
 --- Solanum takes it; the draft name, +draft/channel-context, is read too
 M.channel_context_tag = '+channel-context'

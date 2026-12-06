@@ -219,7 +219,8 @@ local function route_chat(net, irc, target, text, msg)
             msg.context = '<'
             return add(net, context, msg, false, false)
         end
-        return add(net, target, msg, false, false)
+        -- to a nick at its server, in the nick's buffer, where its replies go
+        return add(net, irc_model.target_name(irc, target), msg, false, false)
     end
 
     if irc_model.is_channel_name(irc, target) then

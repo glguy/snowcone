@@ -150,9 +150,10 @@ function M.on_sent(net, irc, msg)
     for _, target in ipairs(targets) do
         local prefix, name = irc_model.split_statusmsg(irc, target)
         -- a private message meant for a channel (channel-context) is
-        -- shown there
+        -- shown there; one to a nick at its server (NickServ@services.)
+        -- in the nick's buffer
         local context = not prefix and irc_model.channel_context(irc, name, msg.tags)
-        local buffer = store.buffer(net, context or name)
+        local buffer = store.buffer(net, context or irc_model.target_name(irc, name))
         local copy = msg
         -- the console keeps the line as sent, and each target's echo
         -- brings its own msgid and text; each buffer's copy names only
