@@ -237,7 +237,8 @@ local function route_chat(net, irc, target, text, msg)
     local sender = nick or msg.source
     if sender then
         local buffer = context and nick and context or sender
-        local ctcp_request = text:find '^\x01' and not text:find '^\x01ACTION'
+        local ctcp_name = message_text.ctcp(text)
+        local ctcp_request = ctcp_name and ctcp_name ~= 'ACTION'
         local own = config.own_mention(net, buffer)
         local mention, matched = false, false
         if not ctcp_request then
@@ -315,7 +316,7 @@ function H.PRIVMSG(net, irc, msg)
 
     -- answer only CTCP requests sent to us, not to a channel, and none
     -- the hide rules discard
-    local name, args = text:match '^\x01([^\x01 ]+) ?([^\x01]*)\x01?$'
+    local name, args = message_text.ctcp(text)
     if name and kept and msg.nick and irc_model.is_me(irc, target) then
         answer_ctcp(net, msg.nick, msg.tags['solanum.chat/oper'] ~= nil, name:upper(), args)
     end

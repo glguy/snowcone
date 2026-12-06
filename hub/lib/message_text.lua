@@ -1,17 +1,29 @@
 -- The text of a chat message as it is matched and quoted: mention
 -- patterns, hide rules, filters and notifications all see it without IRC
 -- formatting, and an action (CTCP ACTION, /me) without its framing.
+-- CTCP framing is read here and nowhere else.
 
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
 
 local M = {}
 
---- An action's text without its CTCP framing, whose closing \x01 may be
---- missing; nil when the text is not an action.
+--- A CTCP message's name and arguments, without its framing, whose
+--- closing \x01 may be missing; nil when the text is not CTCP.
+---@param text string
+---@return string|nil name
+---@return string|nil args
+function M.ctcp(text)
+    return text:match '^\x01([^\x01 ]+) ?([^\x01]*)\x01?$'
+end
+
+--- An action's text without its CTCP framing; nil when the text is not
+--- an action.
 ---@param text string
 ---@return string|nil
 function M.action(text)
-    return text:match '^\x01ACTION (.-)\x01?$'
+    local name, args = M.ctcp(text)
+    if name == 'ACTION' then return args end
+    return nil
 end
 
 --- Text as it is matched: an action's without its framing, and without

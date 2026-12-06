@@ -25,6 +25,7 @@ local draw        <const> = require 'hub.ui.draw'
 local fields      <const> = require 'hub.ui.fields'
 local irc_model   <const> = require 'hub.net.irc'
 local ircd        <const> = require 'hub.net.ircd'
+local message_text <const> = require 'hub.lib.message_text'
 local numerics    <const> = require 'hub.lib.numerics'
 local OrderedMap  <const> = require 'hub.lib.OrderedMap'
 local read        <const> = require 'hub.net.replies.read'
@@ -294,7 +295,7 @@ local summaries = {}
 -- action, CTCP), scrubbed, and its text without CTCP framing
 local function chat_kind(msg)
     local text = msg[2] or ''
-    local ctcp, args = text:match '^\x01([^\x01 ]+) ?([^\x01]*)\x01?$'
+    local ctcp, args = message_text.ctcp(text)
     if ctcp == 'ACTION' then
         return 'action', args
     elseif ctcp then
