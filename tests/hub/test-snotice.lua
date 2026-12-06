@@ -18,7 +18,7 @@ local fixtures = {'snotes-live', 'snotes-synthetic'}
 -- Notice names the fixtures must cover between them
 local required = {
     'connect', 'disconnect', 'nick', 'kline', 'xline', 'dline', 'resv',
-    'filter', 'kline_active', 'dline_active', 'expired', 'removed',
+    'filter', 'kline_active', 'dline_active', 'xline_active', 'expired', 'removed',
     'rejected', 'netsplit', 'netjoin', 'kill', 'newmaxlocal', 'flooder',
     'spambot', 'targetchange', 'create_channel', 'operspy', 'override',
     'toomany', 'badlogin', 'oper', 'grant', 'ungrant', 'modload',
@@ -147,6 +147,7 @@ end)
 
 T.case('the life of a K-Line', function()
     local c = boot {'snotice'}
+    notice(c, 'a.example', 'Client connecting: n1 (~u@h1) [192.0.2.9] {users} <*> [g]')
     notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]')
     notice(c, 'a.example', 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)')
     notice(c, 'b.example', 'Rejecting K-Lined user n1[~u@h1] [192.0.2.9] (*@192.0.2.9)')
@@ -156,17 +157,36 @@ T.case('the life of a K-Line', function()
     local S = stores()
     local kline = OrderedMap.lookup(S.klines, 'kline *@192.0.2.9')
     T.eq({kline.oper, kline.duration, kline.reason, kline.kind}, {'op', 60, 'spam', 'kline'}, 'kline')
-    T.eq(kline.nicks, {n1 = 2, n2 = 1}, 'hits by nick')
+    T.eq({kline.setter, kline.server}, {'op!o@staff/op', 'a.example'}, 'who set it, and where it was reported')
+    T.eq(kline.hits, {
+        n1 = {count = 2, user = '~u', host = 'h1', ip = '192.0.2.9'},
+        n2 = {count = 1, user = '~u', host = 'h2', ip = '192.0.2.9'},
+    }, 'hits by nick, as the latest notice showed each user')
+
+    -- the user it disconnected knows which ban it was, and keeps it on exit
+    T.eq(OrderedMap.lookup(S.users, 'n1').ban_key, 'kline *@192.0.2.9', 'on the connection')
+    notice(c, 'a.example', 'Client exiting: n1 (~u@h1) [K-Lined] [192.0.2.9]')
+    T.eq(OrderedMap.each(S.exits)().ban_key, 'kline *@192.0.2.9', 'and on the exit')
+    T.ok(OrderedMap.each(S.exits)().ban == kline, 'the entry itself')
 
     -- every server reports the removal; one entry is enough
     notice(c, 'a.example', 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.9]')
-    notice(c, 'b.example', 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.9]')
-    T.eq(kline.kind, 'inactive', 'removed')
+    notice(c, 'b.example', 'other!o@staff/other{other} has removed the global K-Line for: [*@192.0.2.9]')
+    T.eq({kline.kind, kline.ended, kline.removed_by, kline.removed_by_setter},
+        {'kline', 'removed', 'op', 'op!o@staff/op'}, 'removed, by the first to say so')
     T.eq(keys(S.klines), {'kline *@192.0.2.9', 'unkline *@192.0.2.9'}, 'one unkline entry')
+    local unkline = OrderedMap.lookup(S.klines, 'unkline *@192.0.2.9')
+    T.eq({unkline.kind, unkline.undoes, unkline.oper, unkline.setter, unkline.server},
+        {'removed', 'kline', 'op', 'op!o@staff/op', 'a.example'}, 'the removal')
+    T.ok(unkline.removes == kline, 'linked to the ban it removed')
 
     notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.8] [spam]')
     notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.8] expired')
-    T.eq(OrderedMap.lookup(S.klines, 'kline *@192.0.2.8').kind, 'inactive', 'expired')
+    local expired = OrderedMap.lookup(S.klines, 'kline *@192.0.2.8')
+    T.eq({expired.kind, expired.ended, expired.removed_by}, {'kline', 'expired', nil}, 'expired')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.8] [again]')
+    T.eq(OrderedMap.lookup(S.klines, 'kline *@192.0.2.8').ended, nil, 'set again: in force')
+    T.eq(expired.ended, 'expired', 'beside the one that expired')
 
     -- the same D-Line reported twice is kept once
     notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [198.51.100.0/24] [x]')
@@ -176,7 +196,172 @@ T.case('the life of a K-Line', function()
         if k == 'dline 198.51.100.0/24' then n = n + 1 end
     end
     T.eq(n, 1, 'one dline')
-    T.eq(OrderedMap.size(S.klines), 4, 'entries')
+    T.eq(OrderedMap.size(S.klines), 5, 'entries')
+end)
+
+T.case('the life of a D-Line', function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [198.51.100.0/24] [x]')
+    -- solanum reports it as a K-Line's, on *@address
+    notice(c, 'a.example', 'Temporary K-line for [*@198.51.100.0/24] expired')
+    local dline = OrderedMap.lookup(S.klines, 'dline 198.51.100.0/24')
+    T.eq({dline.kind, dline.ended}, {'dline', 'expired'}, 'expired')
+
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [198.51.100.0/24] [y]')
+    dline = OrderedMap.lookup(S.klines, 'dline 198.51.100.0/24')
+    T.eq({dline.reason, dline.ended}, {'y', nil}, 'set again after it ended')
+
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the temporary D-Line for: [198.51.100.0/24]')
+    T.eq({dline.ended, dline.removed_by}, {'removed', 'op'}, 'removed')
+    T.eq(keys(S.klines), {'dline 198.51.100.0/24', 'dline 198.51.100.0/24', 'undline 198.51.100.0/24'},
+        'the expired D-Line, the one removed, and the removal')
+end)
+
+T.case('the life of an X-Line and a RESV', function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    local function entry(key) return OrderedMap.lookup(S.klines, key) end
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. X-Line for [*bot*] [bots]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added RESV for [#spam] [spam]')
+    notice(c, 'b.example', 'op!o@staff/op{op} added RESV for [#spam] [spam]')
+    local xline = entry 'xline *bot*'
+    T.eq({xline.kind, xline.oper, xline.duration, xline.reason}, {'xline', 'op', 60, 'bots'}, 'the X-Line')
+    T.eq({entry 'resv #spam'.kind, entry 'resv #spam'.duration}, {'resv', nil}, 'a permanent RESV')
+    T.eq(keys(S.klines), {'xline *bot*', 'resv #spam'}, 'a RESV each server reports, once')
+
+    notice(c, 'a.example', 'Rejecting X-Lined user b1[~b@h1] [192.0.2.1] (*bot*)')
+    notice(c, 'a.example', 'Disconnecting X-Lined user b2[~b@h2] (*bot*)')
+    T.eq(xline.hits, {
+        b1 = {count = 1, user = '~b', host = 'h1', ip = '192.0.2.1'},
+        b2 = {count = 1, user = '~b', host = 'h2'},
+    }, 'hits, rejected and disconnected')
+
+    notice(c, 'a.example', 'Temporary X-line for [*bot*] expired')
+    T.eq(xline.ended, 'expired', 'expired')
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the RESV for: [#spam]')
+    T.eq(entry 'resv #spam'.ended, 'removed', 'removed')
+    T.eq(entry 'unresv #spam'.undoes, 'resv', 'and the removal')
+
+    -- a propagated expiry: the X-Line before a RESV of the same mask
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. X-Line for [spambot] [x]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. RESV for [spambot] [r]')
+    notice(c, 'a.example', 'Propagated ban for [spambot] expired')
+    T.eq({entry 'xline spambot'.ended, entry 'resv spambot'.ended}, {'expired', nil}, 'the X-Line')
+    notice(c, 'a.example', 'Propagated ban for [spambot] expired')
+    T.eq(entry 'resv spambot'.ended, 'expired', 'then the RESV')
+end)
+
+T.case('an expiry ends the ban in force it can be about', function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    local function ended(key) return OrderedMap.lookup(S.klines, key).ended end
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [k]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.9] [d]')
+
+    notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.9] expired')
+    T.eq({ended 'kline *@192.0.2.9', ended 'dline 192.0.2.9'}, {'expired', nil}, 'the K-Line it names first')
+    notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.9] expired')
+    T.eq(ended 'dline 192.0.2.9', 'expired', 'then the D-Line on the address')
+
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [~u@192.0.2.10] [k]')
+    notice(c, 'a.example', 'Propagated ban for [~u@192.0.2.10] expired')
+    T.eq(ended 'kline ~u@192.0.2.10', 'expired', 'a propagated ban, found as a K-Line')
+
+    notice(c, 'a.example', 'Propagated ban for [*@192.0.2.11] expired')
+    notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.11] expired')
+    T.eq(OrderedMap.size(S.klines), 3, 'nothing for a ban not seen')
+end)
+
+T.case('only a timed ban expires', function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    local function ended(key) return OrderedMap.lookup(S.klines, key).ended end
+    notice(c, 'a.example', 'op!o@staff/op{op} added K-Line for [*@192.0.2.9] [k]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.9] [d]')
+    notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.9] expired')
+    T.eq({ended 'kline *@192.0.2.9', ended 'dline 192.0.2.9'}, {nil, 'expired'},
+        "a temporary D-Line's expiry, past a permanent K-Line on its address")
+end)
+
+T.case('a ban set again on its mask replaces the one in force, unless it repeats it', function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    local function rows()
+        local xs = {}
+        for e in OrderedMap.reveach(S.klines) do
+            table.insert(xs, {e.kind, e.duration or false, e.ended or false})
+        end
+        return xs
+    end
+    -- solanum supersedes a K-Line with a longer one without a notice of its own
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [k]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 1440 min. K-Line for [*@192.0.2.9] [k]')
+    -- a cluster of servers each reports one D-Line
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.10] [d]')
+    notice(c, 'b.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.10] [d]')
+    -- another D-Line on the mask
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 120 min. D-Line for [192.0.2.10] [d2]')
+    T.eq(rows(), {
+        {'kline', 60, 'replaced'},
+        {'kline', 1440, false},
+        {'dline', 60, 'replaced'},
+        {'dline', 120, false},
+    }, 'the replaced ones ended, a repeat not kept')
+
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.9]')
+    T.eq(OrderedMap.lookup(S.klines, 'kline *@192.0.2.9').ended, 'removed', 'the newer one removed')
+end)
+
+T.case("a removal each server reports is one row, whatever comes between", function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    local function removals()
+        local xs = {}
+        for e in OrderedMap.reveach(S.klines) do
+            if e.kind == 'removed' then table.insert(xs, {e.mask, e.removes and e.removes.reason or false}) end
+        end
+        return xs
+    end
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.10] [d]')
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the D-Line for: [192.0.2.10]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.11] [k]')
+    notice(c, 'b.example', 'op!o@staff/op{op} has removed the D-Line for: [192.0.2.10]')
+    -- one the store never saw
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the D-Line for: [192.0.2.12]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.13] [k]')
+    notice(c, 'b.example', 'op!o@staff/op{op} has removed the D-Line for: [192.0.2.12]')
+    T.eq(removals(), {{'192.0.2.10', 'd'}, {'192.0.2.12', false}}, 'one row each')
+
+    -- set again, and removed again: a row of its own
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. D-Line for [192.0.2.10] [again]')
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the D-Line for: [192.0.2.10]')
+    T.eq(removals(), {{'192.0.2.10', 'd'}, {'192.0.2.12', false}, {'192.0.2.10', 'again'}}, 'a new removal')
+end)
+
+T.case("a user's ban is the entry that disconnected them, when the store holds it", function()
+    local c = boot {'snotice'}
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = stores()
+    notice(c, 'a.example', 'Client connecting: n1 (~u@h1) [192.0.2.9] {users} <*> [g]')
+    notice(c, 'a.example', 'Client connecting: n2 (~u@h2) [192.0.2.10] {users} <*> [g]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [k]')
+    notice(c, 'a.example', 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)')
+    local first = OrderedMap.lookup(S.klines, 'kline *@192.0.2.9')
+    notice(c, 'a.example', 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.9]')
+    notice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [again]')
+    T.ok(OrderedMap.lookup(S.users, 'n1').ban == first, 'the first K-Line, not the one set again on its mask')
+
+    -- a K-Line set before the store saw it
+    notice(c, 'a.example', 'Disconnecting K-Lined user n2[~u@h2] (*@192.0.2.10)')
+    local n2 = OrderedMap.lookup(S.users, 'n2')
+    T.eq({n2.ban, n2.ban_key}, {}, 'none')
 end)
 
 T.case('new channels, flooders and spambots group by nick', function()
@@ -334,6 +519,7 @@ T.case('the bans filter matches each field of an entry alone', function()
     local S = stores()
     local kline = OrderedMap.lookup(S.klines, 'kline *@192.0.2.9')
     local kill = OrderedMap.lookup(S.klines, 'kill v')
+    T.eq({kill.user, kill.host, kill.server}, {'u', 'h.example', 'a.example'}, 'whom it killed, and where')
     local function hits(pattern)
         return {ban_matches(kline, pattern), ban_matches(kill, pattern)}
     end
@@ -342,6 +528,8 @@ T.case('the bans filter matches each field of an entry alone', function()
     T.eq(hits '^kill$', {false, true}, 'the kind, anchored to it alone')
     T.eq(hits '^kline$', {true, false}, 'a timed K-Line by kind')
     T.eq(hits '^n1$', {true, false}, 'a nick it hit')
+    notice(c, 'a.example', 'Temporary K-line for [*@192.0.2.9] expired')
+    T.eq(hits '^expired$', {true, false}, 'how it ended')
     T.eq(hits 'away', {false, true}, 'the reason')
     T.eq(hits 'nobody', {false, false}, 'nothing else')
 end)
@@ -510,7 +698,7 @@ T.case('a ban keeps a bounded number of nicks by name', function()
     end
     local entry = T.require 'hub.lib.OrderedMap'.lookup(stores().klines, 'kline *@192.0.2.9')
     local n = 0
-    for _ in pairs(entry.nicks or {}) do n = n + 1 end
+    for _ in pairs(entry.hits or {}) do n = n + 1 end
     T.eq({n, entry.more_hits}, {stores_m.max_names, 20}, 'the rest counted')
 end)
 
@@ -557,8 +745,8 @@ T.case('the live replay builds consistent stores', function()
 
     local hits, klines = 0, 0
     for entry in OrderedMap.each(S.klines) do
-        if entry.kind == 'kline' or entry.kind == 'inactive' then klines = klines + 1 end
-        for _, n in pairs(entry.nicks or {}) do hits = hits + n end
+        if entry.kind == 'kline' then klines = klines + 1 end
+        for _, hit in pairs(entry.hits or {}) do hits = hits + hit.count end
     end
     T.eq(klines, count.kline, 'every K-Line recorded')
     T.ok(hits > 0, 'rejections matched to their K-Lines')
@@ -706,9 +894,10 @@ T.case('OFTC hybrid notices fill the stores', function()
     c:recv ':a.example NOTICE me :*** Notice -- op!o@staff.example{op} added temporary 60 min. K-Line for [*@192.0.2.9] [spam]'
     c:recv ':a.example NOTICE me :KLINE *@192.0.2.9 (spam) active for n1[~u@192.0.2.9]'
     local kline = OrderedMap.lookup(S.klines, 'kline *@192.0.2.9')
-    T.eq({kline.oper, kline.duration, kline.nicks}, {'op', 60, {n1 = 1}}, 'K-Line and its hit')
+    T.eq({kline.oper, kline.setter, kline.duration}, {'op', 'op!o@staff.example', 60}, 'K-Line')
+    T.eq(kline.hits, {n1 = {count = 1, user = '~u', host = '192.0.2.9'}}, 'its hit')
     c:recv ':a.example NOTICE me :*** Notice -- op!o@staff.example{op} has removed the temporary K-Line for: [*@192.0.2.9]'
-    T.eq(kline.kind, 'inactive', 'removed')
+    T.eq(kline.ended, 'removed', 'removed')
 end)
 
 T.case('OFTC hybrid sets user modes after opering, and counts with TESTMASK', function()

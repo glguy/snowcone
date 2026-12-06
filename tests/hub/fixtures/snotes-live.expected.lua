@@ -206,7 +206,7 @@ return {
     time = "00:00:03"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@198.18.0.15",
     name = "expired",
     server = "gallium.libera.chat",
@@ -1462,7 +1462,7 @@ return {
     user = "~user4"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@2001:db8::41",
     name = "expired",
     server = "gallium.libera.chat",
@@ -3720,21 +3720,21 @@ return {
     user = "~user163"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@198.18.0.126",
     name = "expired",
     server = "gallium.libera.chat",
     time = "00:01:08"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@2001:db8::7f",
     name = "expired",
     server = "gallium.libera.chat",
     time = "00:01:09"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@198.18.0.128",
     name = "expired",
     server = "gallium.libera.chat",
@@ -4944,14 +4944,14 @@ return {
     user = "~user203"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@198.18.0.159",
     name = "expired",
     server = "gallium.libera.chat",
     time = "00:01:32"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@198.18.0.160",
     name = "expired",
     server = "gallium.libera.chat",

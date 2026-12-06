@@ -207,6 +207,15 @@ return {
     user = "~h"
   },
   {
+    host = "host9.example.net",
+    mask = "*spam?gecos*",
+    name = "xline_active",
+    nick = "ivan",
+    server = "beta.example",
+    time = "10:00:17",
+    user = "~i"
+  },
+  {
     kind = "k-line",
     mask = "*@192.0.2.99",
     name = "expired",
@@ -221,7 +230,7 @@ return {
     time = "10:00:19"
   },
   {
-    kind = "k-line",
+    kind = "propagated",
     mask = "*@192.0.2.98",
     name = "expired",
     server = "alpha.example",

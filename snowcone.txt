@@ -132,7 +132,7 @@ VIEWS
 
   cliconn, cliexit     Recent connections and exits
   connload, exitload   Connection and exit load per server, and DNS rotations
-  bans                 K-Lines, D-Lines and kills
+  bans                 K-Lines, D-Lines, X-Lines, RESVs and kills
   channels             New channels, flooders and spambots
   netcount             Users per address range
   watches              Connection watches and their hits

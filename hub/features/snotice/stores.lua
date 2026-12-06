@@ -46,9 +46,12 @@ M.sizes = {users = 1000, exits = 1000, klines = 1000, new_channels = 100}
 --- What server notices tell about a network, state.features.snotice[net].
 ---@class hub.Stores
 ---@field users hub.OrderedMap recent connections by nick; an entry gains
---- `reason` when the user exits and `filters` per FILTER hit
+--- `reason` when the user exits, `filters` per FILTER hit, and `ban`, the
+--- entry in `klines` of the ban that disconnected the user, and `ban_key`,
+--- its key there, when the store holds it
 ---@field exits hub.OrderedMap recent exits
 ---@field klines hub.OrderedMap bans, unbans and kills, keyed '<kind> <mask>'
+--- (hub.BanEntry)
 ---@field new_channels hub.OrderedMap channel creations, flooders and spambots
 ---@field trackers {conn: hub.LoadTracker, exit: hub.LoadTracker, kline: hub.LoadTracker, filter: hub.LoadTracker}
 ---@field net_trackers table<string, table<string, hub.Range>> ranges by
@@ -146,9 +149,9 @@ function M.matches(entry, pattern)
 end
 
 --- A ban, unban or kill entry matches a pattern: its mask, kind (kline,
---- dline, kill, removed or inactive), oper (the full name, or the killer's
---- nick or server), reason, or the nick of a user it hit. Each is matched
---- alone, so ^ and $ anchor to one.
+--- dline, xline, resv, kill or removed), how a ban ended (expired or removed), oper
+--- (the full name, or the killer's nick or server), reason, or the nick of
+--- a user it hit. Each is matched alone, so ^ and $ anchor to one.
 ---@param entry table
 ---@param pattern string
 ---@return boolean
@@ -156,12 +159,13 @@ function M.ban_matches(entry, pattern)
     local safematch = matching.safematch
     if safematch(entry.mask, pattern)
         or safematch(entry.kind, pattern)
+        or entry.ended and safematch(entry.ended, pattern)
         or entry.oper and safematch(entry.oper, pattern)
         or entry.reason and safematch(entry.reason, pattern)
     then
         return true
     end
-    for nick in pairs(entry.nicks or {}) do
+    for nick in pairs(entry.hits or {}) do
         if safematch(nick, pattern) then return true end
     end
     return false
@@ -245,6 +249,8 @@ function H.disconnect(S, ev)
         asn = math.tointeger(asn),
         mask = ev.nick .. '!' .. ev.user .. '@' .. ev.host,
         gecos = entry and entry.gecos,
+        ban = entry and entry.ban,
+        ban_key = entry and entry.ban_key,
     })
 
     maybe_reclaim(ev.net, ev.nick)
@@ -260,10 +266,65 @@ function H.nick(S, ev)
     maybe_reclaim(ev.net, ev.old)
 end
 
+--- An entry of the bans view's store.
+---@class hub.BanEntry
+---@field kind 'kline'|'dline'|'xline'|'resv'|'kill'|'removed'
+---@field mask string the ban's mask (user@host, address, gecos, or
+--- channel or nick), or the nick killed
+---@field timestamp number
+---@field time string
+---@field server string the server that reported it
+---@field oper string|nil who set, removed or killed: an oper's name, or
+--- a killer's nick or server
+---@field setter string|nil the oper's nick!user@host, when the notice
+--- gives it
+---@field user string|nil a user killed, when the notice gives it
+---@field host string|nil
+---@field duration integer|nil minutes, for a temporary ban
+---@field reason string|nil
+---@field hits table<string, hub.BanHit>|nil the users it hit, by nick
+---@field nick_count integer|nil
+---@field more_hits integer|nil hits past those kept by name
+---@field ended 'expired'|'removed'|'replaced'|nil how a ban stopped applying
+---@field ended_at number|nil when
+---@field removed_by string|nil the oper who removed it
+---@field removed_by_setter string|nil their nick!user@host
+---@field undoes 'kline'|'dline'|'xline'|'resv'|nil a removal's kind of ban
+---@field removes hub.BanEntry|nil a removal's ban, when the store had it in force
+
+--- A user a ban hit, as the latest notice of it showed them.
+---@class hub.BanHit
+---@field count integer
+---@field user string|nil
+---@field host string|nil a hostname, or an address
+---@field ip string|nil the address, when the notice gives it apart
+
+-- An oper's nick!user@host from a notice that gives them
+local function setter_of(ev)
+    if ev.nick and ev.user and ev.host then
+        return ev.nick .. '!' .. ev.user .. '@' .. ev.host
+    end
+end
+
+-- A ban, unless it repeats the one in force on its mask: a cluster of
+-- servers each reports a D-Line, X-Line or RESV, or a K-Line set as
+-- theirs. A different one on that mask replaces it (solanum removes the
+-- K-Line a longer one supersedes without a notice of its own).
 local function add_ban(S, ev, kind)
-    OrderedMap.insert(S.klines, kind .. ' ' .. ev.mask, {
+    local key = kind .. ' ' .. ev.mask
+    local old = OrderedMap.lookup(S.klines, key)
+    if old and not old.ended then
+        if old.oper == ev.oper and old.duration == ev.duration and old.reason == ev.reason then
+            return
+        end
+        old.ended = 'replaced'
+        old.ended_at = ev.timestamp
+    end
+    OrderedMap.insert(S.klines, key, {
         timestamp = ev.timestamp,
         time = ev.time,
+        server = ev.server,
+        setter = setter_of(ev),
         oper = ev.oper,
         duration = ev.duration,
         reason = ev.reason,
@@ -277,17 +338,17 @@ function H.kline(S, ev)
     add_ban(S, ev, 'kline')
 end
 
-function H.dline(S, ev)
-    local entry = OrderedMap.lookup(S.klines, 'dline ' .. ev.mask)
-    if not entry or entry.kind ~= 'dline' then
-        add_ban(S, ev, 'dline')
-    end
-end
+function H.dline(S, ev) add_ban(S, ev, 'dline') end
+function H.xline(S, ev) add_ban(S, ev, 'xline') end
+function H.resv(S, ev) add_ban(S, ev, 'resv') end
 
 function H.kill(S, ev)
     OrderedMap.insert(S.klines, 'kill ' .. ev.nick, {
         timestamp = ev.timestamp,
         time = ev.time,
+        server = ev.server,
+        user = ev.user,
+        host = ev.host,
         oper = ev.from,
         reason = ev.reason,
         mask = ev.nick,
@@ -300,68 +361,123 @@ end
 -- only counted, so a botnet against one ban can't grow it without end
 M.max_names = 50
 
-local function ban_hit(S, key, nick)
+local function ban_hit(S, key, ev)
     local entry = OrderedMap.lookup(S.klines, key)
     if not entry then return end
-    local nicks = entry.nicks or {}
-    entry.nicks = nicks
-    if nicks[nick] then
-        nicks[nick] = nicks[nick] + 1
-    elseif (entry.nick_count or 0) < M.max_names then
-        nicks[nick] = 1
+    local hits = entry.hits or {}
+    entry.hits = hits
+    local hit = hits[ev.nick]
+    if not hit and (entry.nick_count or 0) < M.max_names then
+        hit = {count = 0}
+        hits[ev.nick] = hit
         entry.nick_count = (entry.nick_count or 0) + 1
+    end
+    if hit then
+        hit.count = hit.count + 1
+        hit.user, hit.host, hit.ip = ev.user, ev.host, ev.ip
     else
         entry.more_hits = (entry.more_hits or 0) + 1
     end
 end
 
-function H.kline_active(S, ev)
-    ban_hit(S, 'kline ' .. ev.mask, ev.nick)
-end
-
-function H.dline_active(S, ev)
-    ban_hit(S, 'dline ' .. ev.mask, ev.nick)
-end
-
-function H.rejected(S, ev)
-    if ev.kind == 'k-line' then
-        ban_hit(S, 'kline ' .. ev.mask, ev.nick)
+-- A connected user disconnected by a ban: its hit, and on their
+-- connection's entry, which ban it was, when the store holds it: the
+-- entry itself, as one set again on its mask later has its key
+local function ban_active(S, key, ev)
+    ban_hit(S, key, ev)
+    local ban = OrderedMap.lookup(S.klines, key)
+    local user = OrderedMap.lookup(S.users, ev.nick)
+    if user and ban then
+        user.ban, user.ban_key = ban, key
     end
 end
 
-function H.expired(S, ev)
+function H.kline_active(S, ev) ban_active(S, 'kline ' .. ev.mask, ev) end
+function H.dline_active(S, ev) ban_active(S, 'dline ' .. ev.mask, ev) end
+function H.xline_active(S, ev) ban_active(S, 'xline ' .. ev.mask, ev) end
+
+-- The store's kind of ban for a notice's
+local ban_kinds <const> = {
+    ['k-line'] = 'kline',
+    ['d-line'] = 'dline',
+    ['x-line'] = 'xline',
+    ['resv'] = 'resv',
+}
+
+function H.rejected(S, ev)
+    local kind = ban_kinds[ev.kind]
+    if kind then ban_hit(S, kind .. ' ' .. ev.mask, ev) end
+end
+
+-- The ban under a key, while it is in force; with `timed`, only one with
+-- a duration, as only those expire
+local function in_force(S, key, timed)
+    local ban = OrderedMap.lookup(S.klines, key)
+    if ban and not ban.ended and (ban.duration or not timed) then return ban end
+end
+
+-- Mark a ban ended
+local function end_ban(ban, ev, how)
+    ban.ended = how
+    ban.ended_at = ev.timestamp
+    if how == 'removed' then
+        ban.removed_by = ev.oper
+        ban.removed_by_setter = setter_of(ev)
+    end
+end
+
+-- The keys of the bans an expiry may be about, in the order to try them.
+-- solanum reports a temporary D-Line's expiry as a K-Line's on
+-- *@address, and a propagated ban's without its kind: a K-Line, X-Line
+-- or RESV, whose gecos and nick masks can look alike.
+local function expiry_keys(ev)
+    local mask = ev.mask
     if ev.kind == 'k-line' then
-        local old = OrderedMap.lookup(S.klines, 'kline ' .. ev.mask)
-        if old then
-            old.kind = 'inactive'
+        local address = string.match(mask, '^%*@(.*)$')
+        return {'kline ' .. mask, address and 'dline ' .. address}
+    elseif ev.kind == 'propagated' then
+        return {'kline ' .. mask, 'xline ' .. mask, 'resv ' .. mask}
+    end
+    local kind = ban_kinds[ev.kind]
+    return {kind and kind .. ' ' .. mask}
+end
+
+function H.expired(S, ev)
+    -- ipairs stops at a nil, a key that can't apply
+    for _, key in ipairs(expiry_keys(ev)) do
+        local ban = in_force(S, key, true)
+        if ban then
+            end_ban(ban, ev, 'expired')
+            return
         end
     end
 end
 
-local removed_kinds <const> = {
-    ['k-line'] = {'kline ', 'unkline '},
-    ['d-line'] = {'dline ', 'undline '},
-}
-
 function H.removed(S, ev)
-    local kinds = removed_kinds[ev.kind]
-    if not kinds then return end
+    local kind = ban_kinds[ev.kind]
+    if not kind then return end
+    -- several servers report one removal; the first says who
+    local ban_key = kind .. ' ' .. ev.mask
+    local ban = in_force(S, ban_key)
+    if ban then end_ban(ban, ev, 'removed') end
 
-    local old = OrderedMap.lookup(S.klines, kinds[1] .. ev.mask)
-    if old then
-        old.kind = 'inactive'
-    end
-
-    -- the same removal is often reported by several servers
-    local key = kinds[2] .. ev.mask
-    local _, newest = OrderedMap.each(S.klines)()
-    if newest ~= key then
+    -- a row of its own, so an unban shows where the stream is being
+    -- watched. Another server's report of a removal already shown has no
+    -- ban left in force, and the row is of the newest ban on the mask (or
+    -- of none the store saw), however many notices came between.
+    local key = 'un' .. kind .. ' ' .. ev.mask
+    local shown = OrderedMap.lookup(S.klines, key)
+    if ban or not shown or shown.removes ~= OrderedMap.lookup(S.klines, ban_key) then
         OrderedMap.insert(S.klines, key, {
             timestamp = ev.timestamp,
             time = ev.time,
+            server = ev.server,
+            setter = setter_of(ev),
             oper = ev.oper,
             mask = ev.mask,
             kind = 'removed',
+            undoes = kind,
+            removes = ban,
         })
     end
 end

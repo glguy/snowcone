@@ -1703,6 +1703,10 @@ local function ban_notices(c)
     notice 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.12]'
     notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.8] [old]'
     notice 'Temporary K-line for [*@192.0.2.8] expired'
+    notice 'op!o@staff/op{op} added global 60 min. X-Line for [*bot*] [bots]'
+    notice 'Rejecting X-Lined user b1[~b@h1] [192.0.2.1] (*bot*)'
+    notice 'op!o@staff/op{op} added RESV for [#spam] [spam]'
+    notice 'op!o@staff/op{op} has removed the RESV for: [#spam]'
     c:take()
 end
 
@@ -1731,9 +1735,12 @@ T.case('the bans view draws a row per ban, unban and kill, oldest first', functi
         'op             1.0 h *@192.0.2.11                   many affected botnet',
         'longopername   dline 198.51.100.0/24                x',
         'services        kill v                              go away',
-        'op             1.0 h *@192.0.2.12                   gone',
-        'op           removed *@192.0.2.12',
-        'op             1.0 h *@192.0.2.8                    old',
+        'op           removed *@192.0.2.12                   gone',
+        'op           unkline *@192.0.2.12',
+        'op           expired *@192.0.2.8                    old',
+        'op             1.0 h *bot*                          b1 bots',
+        'op           removed #spam                          spam',
+        'op            unresv #spam',
     }, 'the rows')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -1778,8 +1785,9 @@ T.case("a ban's mask stages removing it while it is active", function()
     T.ok(action_bar():find('[UNDLINE 198.51.100.0/24]', 1, true), 'staged: ' .. action_bar())
     oper.cancel 'test'
 
-    -- a kill, a removal and a K-Line that has ended stage nothing
-    for _, text in ipairs {' v ', 'removed *@192.0.2.12', '*@192.0.2.8 '} do
+    -- a kill, a removal and the K-Lines that have ended stage nothing
+    -- nor does an X-Line or RESV, which /unxline and /unresv remove
+    for _, text in ipairs {' v ', 'removed *@192.0.2.12', 'unkline *@192.0.2.12', '*@192.0.2.8 ', '*bot*'} do
         local mask = text:match '(%S+)%s*$'
         local y
         for row_y, row in pairs(main_rows()) do

@@ -216,18 +216,36 @@ return function(server, str)
     end
 
     do
+        local nick, user, host, mask =
+            string.match(str, '^Disconnecting X%-Lined user (%S+)%[([^@ ]+)@(%S+)%] %((.*)%)$')
+        if nick then
+            return {
+                name = 'xline_active',
+                server = server,
+                nick = nick,
+                user = user,
+                host = host,
+                mask = mask,
+            }
+        end
+    end
+
+    do
         local kind, mask =
             string.match(str, '^Temporary (%S+) for %[(.*)%] expired$')
         if kind then
             return {
                 name = 'expired',
                 server = server,
-                kind = string.lower(kind), -- resv, k-line, x-line
+                -- resv, k-line, x-line; a D-Line's says k-line, on *@address
+                kind = string.lower(kind),
                 mask = mask,
             }
         end
     end
 
+    -- a K-Line (user@host), X-Line (gecos) or RESV (channel or nick)
+    -- that was propagated; solanum doesn't say which
     do
         local mask =
             string.match(str, '^Propagated ban for %[(.*)%] expired$')
@@ -235,7 +253,7 @@ return function(server, str)
             return {
                 name = 'expired',
                 server = server,
-                kind = 'k-line',
+                kind = 'propagated',
                 mask = mask,
             }
         end
