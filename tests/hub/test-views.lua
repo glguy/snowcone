@@ -1686,6 +1686,30 @@ T.case('a ban staged from another view shows cliconn, where it is sent', functio
     T.eq(HUB.state.ui.view, 'console', 'nothing staged, nothing shown')
 end)
 
+T.case("a ban's mask is clickable over the cells it is drawn in", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local clicks = T.require 'hub.ui.clicks'
+    -- é is two bytes in one cell
+    c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@é.example] [wide]'
+    c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@e.example] [narrow]'
+    control.set_view 'bans'
+    local function find(text)
+        for y, row in pairs(main_rows()) do
+            local x = row:find(text, 1, true)
+            if x then return y, utf8.len(row, 1, x) - 1 end
+        end
+        error('no ' .. text)
+    end
+    local y, x = find '*@é.example'
+    local _, wide = find 'wide'
+    local _, narrow = find 'narrow'
+    T.eq(wide, narrow, 'the reason in the same column after either mask')
+    T.eq(clicks.hit(y, x + utf8.len '*@é.example', false), false, 'nothing past the mask')
+    T.eq(clicks.hit(y, x + utf8.len '*@é.example' - 1, false), true, 'its last cell stages')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('the console hides OFTC hybrid server notices until M-h', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{

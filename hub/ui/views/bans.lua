@@ -39,17 +39,21 @@ local function draw_entry(ctx, win, entry)
         win:waddstr(string.format('%7.7s ', entry.kind))
     end
 
+    -- the mask's span is where the cursor went drawing it, as scrubbing
+    -- and wide characters make its cells differ from its bytes
     local y, x = ncurses.getyx(win)
+    ;(palette[entry.kind] or draw.normal)(win)
+    win:waddstr(scrub(entry.mask))
+    local _, x2 = ncurses.getyx(win)
+    win:waddstr(string.rep(' ', math.max(0, 30 - (x2 - x))) .. ' ')
+
     -- staging belongs to the oper feature, which shows what it stages
     local can_stage = manager.enabled(ctx.net, 'oper')
     if can_stage and entry.kind == 'kline' then
-        ctx.add_click(y, x, x + #entry.mask, function() oper.stage_unkline(ctx.net, entry.mask) end)
+        ctx.add_click(y, x, x2, function() oper.stage_unkline(ctx.net, entry.mask) end)
     elseif can_stage and entry.kind == 'dline' then
-        ctx.add_click(y, x, x + #entry.mask, function() oper.stage_undline(ctx.net, entry.mask) end)
+        ctx.add_click(y, x, x2, function() oper.stage_undline(ctx.net, entry.mask) end)
     end
-
-    ;(palette[entry.kind] or draw.normal)(win)
-    win:waddstr(string.format('%-30s ', scrub(entry.mask)))
 
     local nicks = entry.nicks
     if nicks then
