@@ -24,8 +24,8 @@ local function source_button(ctx, win, msg, inspect, plain)
         source, color = draw.outbound(msg)
         color(win)
     elseif source then
-        local head, kind = string.match(source, '^(.-)([.!])')
-        source = head or source
+        local kind
+        source, kind = draw.source_name(source)
         if kind == '!' then
             draw.cyan(win)
         else

@@ -94,6 +94,16 @@ local scrolled_divider_string <const> =
     5·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·\z
     6·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·↓·"
 
+--- A message source as its column shows it: a user's nick without user
+--- and host, a server's name up to its first dot; and what ended it, '!'
+--- for a user, '.' for a server, '' when nothing did.
+---@param source string
+---@return string name
+---@return string separator
+function M.source_name(source)
+    return source:match '^([^.!]*)([.!]?)'
+end
+
 --- The source column of one of our own messages, and its color setter:
 --- '>>>', or marked while the rate limit holds its line back, or once the
 --- line was dropped unsent (msg.delivery, net/send.lua); yellow while the

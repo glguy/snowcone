@@ -239,7 +239,7 @@ end
 -- nick, ours as draw.outbound names it, with its color setter, and ours
 -- shown in a channel (channel-context) whom it went to
 local function sender_column(msg)
-    local source = msg.nick or (msg.source or '?'):match '^[^.!]*'
+    local source = msg.nick or draw.source_name(msg.source or '?')
     local color
     if source == '>>>' then
         source, color = draw.outbound(msg)
