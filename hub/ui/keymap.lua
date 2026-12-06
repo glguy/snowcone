@@ -9,7 +9,8 @@
 -- and the mode, for the next Enter.
 --
 -- M.global: leaving modes and the detail pane (Esc), command and filter
--- modes, choosing views and networks, scrolling, and the screen itself.
+-- modes, the key listing (? and, while typing, M-?), choosing views and
+-- networks, scrolling, and the screen itself.
 
 local chat      <const> = require 'hub.features.chat'
 local cmdline   <const> = require 'hub.ui.cmdline'
@@ -422,6 +423,17 @@ local function palette()
     end
 end
 
+-- The keys that act here, in the detail pane (ui/key_listing.lua),
+-- over the pane it shows, which ←BACK returns to; again, back to it
+local function key_listing()
+    local detail = control.detail()
+    if detail and detail.kind == 'bindings' then
+        if control.can_go_back() then control.back_detail() else control.close_detail() end
+    else
+        control.follow_detail('bindings', nil, {replaced = detail and detail.kind})
+    end
+end
+
 -- prefix1 .. prefix<n>
 local function numbered(prefix, n)
     local keys = {}
@@ -448,6 +460,7 @@ M.global = {
         editor.reset(control.editor())
         control.set_input_mode 'command'
     end},
+    {key = {'?', 'M-?'}, help = 'these keys, or back from them; M-? while typing', run = key_listing},
     {key = 'C-s', help = 'filter the detail pane or the view', run = function()
         -- a prompt is answered or aborted, not left behind, and a line
         -- being typed to someone is sent or abandoned, not lost

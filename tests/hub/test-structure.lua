@@ -22,7 +22,7 @@ local ui_tier = {
     ['ui/editor.lua'] = 1, ['ui/theme.lua'] = 1,
     ['ui/table.lua'] = 1, ['ui/command_color.lua'] = 1,
     ['ui/control.lua'] = 2, ['ui/talk.lua'] = 2,
-    ['ui/keymap.lua'] = 4,
+    ['ui/keymap.lua'] = 4, ['ui/key_listing.lua'] = 4,
     ['ui/init.lua'] = 5,
 }
 local function tier_of(rel)

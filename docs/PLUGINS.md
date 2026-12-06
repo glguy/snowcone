@@ -228,7 +228,7 @@ api.view('seen', {
 
 `ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `add_chip(win, label, action, role)` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `chip_gap(win)` between two chips side by side (a space, or none when rounded caps already part them), `add_segments(win, segments)` for the choices of one setting (each `{label, action, on, disabled}`, the one in effect `on`), `add_disclosure(win, open, text, action)` for what folds rows under it (▸ before `text` when folded, ▾ when open), `add_button(win, text, action, plain)` for any other text, and `add_click(y, lo, hi, action)`. A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. The [design document](hub-design.md#7-user-interface) has more on views.
 
-**Keys.** A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order a listing of keys shows them:
+**Keys.** A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order the key listing (`?`) shows them:
 
 ```lua
 keys = {

@@ -72,6 +72,8 @@ USING HUB
 
 KEYS
   /            Type a command
+  ?, M-?       The keys that act where you are, in the detail pane; M-?
+               while typing, and again to go back
   t            Talk in the shown chat buffer
   a            Send an action (/me) to the shown chat buffer
   T            Send a notice to the shown chat buffer
@@ -83,9 +85,9 @@ KEYS
                scrolling
   C-n, C-p     Next and previous view of the rotation
   F1..F12      A view of the rotation
-  M-1..9    Choose a network
-  M-a       The next buffer with unseen messages, mentions first
-  M-p       The formatting palette: click styles and colors into the
+  M-1..9       Choose a network
+  M-a          The next buffer with unseen messages, mentions first
+  M-p          The formatting palette: click styles and colors into the
                line being typed
   PgUp, PgDn   Scroll by a page; Up and Down by a line (the detail pane
                while it is open)

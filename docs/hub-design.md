@@ -90,7 +90,7 @@ These hold everywhere. A change that breaks one needs a decision recorded in
 - `ui` has tiers, each requiring only its own or lower: drawing primitives,
   the theme, tables and the editor; `control` (view selection, input modes)
   and `talk` (the shown buffers); views, detail kinds, the status bar and
-  the command line; the key map; `ui/init.lua`.
+  the command line; the key map and its listing; `ui/init.lua`.
 
 `tests/hub/test-structure.lua` checks every rule in this section.
 
@@ -650,7 +650,10 @@ range, and `when(ctx)` optional, to pass the key on while it returns
 false. A binding without `run` only describes, with its `label` and
 `help`, the keys a view's or kind's `keypress` takes, for those no list
 can name (the jump pane's labels). A key is bound once per map; a map is
-checked when a plugin adds it, and the built-in ones by a test.
+checked when a plugin adds it, and the built-in ones by a test. `?`, or
+M-? while typing, lists the maps that act now in the detail pane
+(`ui/key_listing.lua`), which takes no keys, so all of them still
+work.
 
 A line in talk mode that is too long for the server to relay whole shows a
 `|` where it would be cut, and beside the mode the bytes the first line,

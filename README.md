@@ -164,6 +164,10 @@ Some things to know:
   last sent them, each with [x] to take it off; `/accept nick` and
   `/accept -nick` add and remove them, then show the list.
 - M-p opens the formatting palette.
+- `?` lists the keys that act where you are, in the detail pane: those of
+  the pane it covers (←BACK returns to it), the view's, the global ones
+  and typing's. While typing, where `?` is text, M-? does. The keys keep
+  working while it is open, and C-s filters it.
 
 Plugins are Lua files in `~/.config/snowcone/plugins/`, listed in
 `[plugins] modules`. A plugin returns a function that receives an api.

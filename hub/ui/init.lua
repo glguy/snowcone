@@ -27,6 +27,9 @@ local pad_width <const> = pads.width
 
 local layout = {textbox_offset = 0, textbox_width = 0, detail_rows = 0}
 
+-- The key listing is a detail kind above keymap, which needs the others
+details.kinds.bindings = require 'hub.ui.key_listing'
+
 -- Replace a window with a new one, made before the old one goes, so a
 -- failure leaves the old one usable
 local function replace(key, make, ...)

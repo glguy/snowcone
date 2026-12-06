@@ -2948,4 +2948,63 @@ T.case('a list not set reads so, and open entries keep their place as others go'
           vs.open['networks.test.buffers.2']}, {true, true, nil}, 'open state moved up with #b')
 end)
 
+T.case('? or M-? lists the keys that act here, over the pane it replaced, and again goes back', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    control.set_view 'console'
+
+    key('?')
+    T.eq(control.detail().kind, 'bindings', 'opened')
+    local text = detail_text()
+    T.ok(text:find 'The console view', 'the view first')
+    T.ok(text:find 'M%-h +show server notices', "the view's keys")
+    T.ok(text:find 'Everywhere' and text:find 'M%-a +the next buffer', 'the global keys')
+    T.ok(text:find 'While typing' and text:find 'C%-w +kill back', 'the keys of typing')
+    T.ok(text:find('F1..F12', 1, true), 'a range by its label')
+    T.ok(not text:find 'pane, back', 'no pane replaced')
+
+    -- the keys it lists keep working while it is shown
+    key('M-h')
+    T.eq(control.view_state 'console'.show_snow, true, 'the view took M-h')
+    T.eq(control.detail().kind, 'bindings', 'still shown')
+
+    -- C-s filters the keys and what they do
+    key('C-s')
+    T.eq(HUB.state.ui.input.filter_target, 'detail', 'the pane takes the filter')
+    type_text 'palette'
+    key('enter')
+    text = detail_text()
+    T.ok(text:find 'M%-p +the formatting palette', 'kept')
+    T.ok(not text:find 'M%-a' and not text:find 'The console view', 'the rest, and empty sections, left out')
+    control.detail().filter = nil
+
+    key('?')
+    T.eq(control.detail(), nil, 'again, closed')
+
+    -- over another pane, its keys come first, and ? goes back to it
+    control.open_detail('jump', 'test', {})
+    local jump = control.detail()
+    key('?')
+    text = detail_text()
+    T.ok(text:find 'The jump pane, back with ←', 'the pane it replaced')
+    T.ok(text:find('0-9, a-z, A-Z', 1, true), 'what its keypress takes')
+    T.ok(text:find 'The jump pane' < text:find 'The console view', 'before the view')
+    key('?')
+    T.eq(control.detail(), jump, 'back to the jump pane')
+    control.close_detail()
+
+    -- while typing, ? is text and M-? opens it, the keys of typing first
+    key('/')
+    key('?')
+    T.eq(control.detail(), nil, '? typed')
+    key('M-?')
+    T.eq(control.detail().kind, 'bindings', 'opened by M-?')
+    text = detail_text()
+    T.ok(text:find 'While typing' < text:find 'The console view', 'typing first')
+    T.eq(HUB.state.ui.input.mode, 'command', 'still typing')
+    key('M-?')
+    T.eq(control.detail(), nil, 'closed by M-?')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.run()
