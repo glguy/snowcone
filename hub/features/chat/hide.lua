@@ -98,7 +98,7 @@ function M.check(net)
             if not buffer_commands[command] then
                 fail('.command.%d: no buffer holds %s', i, command)
             end
-            if command == 'PRIVMSG' or command == 'NOTICE' then has_text = true end
+            if message_text.is_chat(command) then has_text = true end
         end
         if rule.command and (rule.pattern or rule.regex) and not has_text then
             fail ': a pattern or regex matches only PRIVMSG and NOTICE, which command leaves out'

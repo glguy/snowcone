@@ -11,6 +11,7 @@ local control   <const> = require 'hub.ui.control'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local irc_model <const> = require 'hub.net.irc'
 local manager   <const> = require 'hub.net.manager'
+local message_text <const> = require 'hub.lib.message_text'
 local scrub     <const> = require 'hub.lib.scrub'
 
 local M = {}
@@ -286,11 +287,6 @@ function M.settings_text(net, no_prefix)
     return words[1] and table.concat(words, ' ') or nil
 end
 
--- A chat line someone sent, or we did
-local function chat_line(msg)
-    return msg.command == 'PRIVMSG' or msg.command == 'NOTICE'
-end
-
 --- The buffer a reply to a message would be set in: the one holding it,
 --- the shown one when it does; and why there can't be one, when not: the
 --- message is no chat line with a msgid, or the network refuses +reply
@@ -301,7 +297,7 @@ end
 ---@return string|nil refusal
 function M.reply_buffer(net, msg)
     local msgid = msg.tags.msgid
-    if not chat_line(msg) or type(msgid) ~= 'string' or msgid == '' then
+    if not message_text.is_chat(msg.command) or type(msgid) ~= 'string' or msgid == '' then
         return nil, 'not a message to reply to'
     end
     local buffer = chat.holder(net, msg, M.target(net))
@@ -322,7 +318,7 @@ end
 function M.whisper_buffer(net, msg)
     local rec = HUB.state.nets[net]
     local irc = rec and rec.irc
-    if not (chat_line(msg) and msg.nick) or (irc and irc_model.is_me(irc, msg.nick)) then
+    if not (message_text.is_chat(msg.command) and msg.nick) or (irc and irc_model.is_me(irc, msg.nick)) then
         return nil, 'not a message from someone else'
     end
     local buffer = chat.holder(net, msg, M.target(net))

@@ -454,7 +454,7 @@ end
 local function on_sent(ev)
     if not store.enabled(ev.net) then return end
     local msg = ev.msg
-    if msg.command ~= 'PRIVMSG' and msg.command ~= 'NOTICE' then return end
+    if not message_text.is_chat(msg.command) then return end
     local irc = store.model(ev.net)
     if not irc then return end
     typing.on_sent(ev.net, msg)

@@ -312,7 +312,7 @@ local function parent_of(net, msg)
     if not id then return nil end
     local buffer = net and chat.holder(net, msg, talk.target(net))
     local parent = buffer and chat.find(buffer, id)
-    if parent and parent.command ~= 'PRIVMSG' and parent.command ~= 'NOTICE' then parent = nil end
+    if parent and not message_text.is_chat(parent.command) then parent = nil end
     return parent, buffer
 end
 

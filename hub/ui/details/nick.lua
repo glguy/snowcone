@@ -22,6 +22,7 @@ local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
 local manager    <const> = require 'hub.net.manager'
+local message_text <const> = require 'hub.lib.message_text'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -78,7 +79,7 @@ end
 local function newest(net, irc, buffer, name)
     local name_key = chat.fold(net, name)
     return buffer and OrderedMap.find(buffer.messages, function(msg)
-        if msg.nick == nil or not (msg.command == 'PRIVMSG' or msg.command == 'NOTICE') then
+        if msg.nick == nil or not message_text.is_chat(msg.command) then
             return false
         end
         if irc then return not irc_model.is_me(irc, msg.nick) end

@@ -34,12 +34,19 @@ function M.plain(text)
     return strip_formatting(M.action(text) or text)
 end
 
---- A PRIVMSG's or NOTICE's text as it is matched (M.plain); nil for
---- other commands.
+--- Whether a command carries chat text: PRIVMSG and NOTICE.
+---@param command string|integer|nil
+---@return boolean
+function M.is_chat(command)
+    return command == 'PRIVMSG' or command == 'NOTICE'
+end
+
+--- A chat message's text as it is matched (M.plain); nil for other
+--- commands.
 ---@param msg hub.Message
 ---@return string|nil
 function M.of(msg)
-    if msg.command ~= 'PRIVMSG' and msg.command ~= 'NOTICE' then return nil end
+    if not M.is_chat(msg.command) then return nil end
     return M.plain(msg[2] or '')
 end
 

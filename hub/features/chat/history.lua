@@ -14,6 +14,7 @@ local buffers    <const> = require 'hub.features.chat.buffers'
 local common     <const> = require 'hub.features.common'
 local hide       <const> = require 'hub.features.chat.hide'
 local irc_model  <const> = require 'hub.net.irc'
+local message_text <const> = require 'hub.lib.message_text'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local store      <const> = require 'hub.features.chat.store'
 
@@ -134,7 +135,7 @@ function M.on_batch(ev)
     if not (irc and buffer) then return end
     local key = store.fold(ev.net, buffer.name)
     for _, msg in ipairs(ev.messages) do
-        if msg.command == 'PRIVMSG' or msg.command == 'NOTICE' then
+        if message_text.is_chat(msg.command) then
             msg.statusmsg = irc_model.split_statusmsg(irc, msg[1])
             -- a private message the server keeps with the channel it was
             -- shown in (channel-context) is marked as it was live: >

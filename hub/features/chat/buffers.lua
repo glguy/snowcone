@@ -4,6 +4,7 @@
 local common     <const> = require 'hub.features.common'
 local hide       <const> = require 'hub.features.chat.hide'
 local irc_model  <const> = require 'hub.net.irc'
+local message_text <const> = require 'hub.lib.message_text'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local store      <const> = require 'hub.features.chat.store'
 
@@ -159,7 +160,7 @@ function M.last_speaker(net, target, nicks)
     if not buffer then return nil end
     local irc = store.model(net)
     for msg in OrderedMap.each(buffer.messages) do
-        if msg.nick and (msg.command == 'PRIVMSG' or msg.command == 'NOTICE') then
+        if msg.nick and message_text.is_chat(msg.command) then
             local found = nicks[store.fold(net, msg.nick)]
             if found and not (irc and irc_model.is_me(irc, msg.nick)) then return found end
         end

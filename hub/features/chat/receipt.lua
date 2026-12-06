@@ -12,6 +12,7 @@
 
 local buffers    <const> = require 'hub.features.chat.buffers'
 local irc_model  <const> = require 'hub.net.irc'
+local message_text <const> = require 'hub.lib.message_text'
 local N          <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local store      <const> = require 'hub.features.chat.store'
@@ -88,7 +89,7 @@ function M.on_reply(net, irc, msg)
     local echo = false
     if command == 'BATCH' then
         return false -- its end settles the reply (on_batch_end)
-    elseif (command == 'PRIVMSG' or command == 'NOTICE') and irc_model.is_me(irc, msg.nick) then
+    elseif message_text.is_chat(command) and irc_model.is_me(irc, msg.nick) then
         echo = true
         local entry = msg[1] and entries[store.fold(net, msg[1])]
         if entry then received(entry, msg) end
@@ -126,7 +127,7 @@ function M.on_refusal(net, irc, msg)
     for k = OrderedMap.last(messages), OrderedMap.first(messages), -1 do
         local line = OrderedMap.get(messages, k)
         local state = line.delivery and line.delivery.state
-        if line.source == '>>>' and (line.command == 'PRIVMSG' or line.command == 'NOTICE')
+        if line.source == '>>>' and message_text.is_chat(line.command)
         and line.receipt == nil and state ~= 'queued' and state ~= 'dropped'
         then
             line.receipt = 'rejected'
