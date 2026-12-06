@@ -1814,6 +1814,78 @@ T.case("a click anywhere on a ban's row shows its entry in the pane", function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+-- The runs in reverse video on the main pad's rows, but for chips
+-- ([label]), as the action bar's are
+local function main_reversed()
+    HUB.current.routes['ui.draw']()
+    for i = #fake_ncurses.windows, 1, -1 do
+        local win = fake_ncurses.windows[i]
+        if win.kind == 'newpad' and win.h == tty_height - 1 and win.w ~= tty_width then
+            local runs = {}
+            for y = 0, win.h - 1 do
+                for _, run in ipairs(fake_ncurses.reversed(win, y)) do
+                    run = run:match '^%s*(.-)%s*$'
+                    if run ~= '' and not run:find '^%[.*%]$' then table.insert(runs, run) end
+                end
+            end
+            return runs
+        end
+    end
+    error 'no main pad'
+end
+
+T.case('[ and ] step the ban pane through the rows shown, the shown one drawn as a button', function()
+    local c = boot()
+    ban_notices(c)
+    local control = T.require 'hub.ui.control'
+    control.set_view 'bans'
+    local function shown()
+        local entry = HUB.state.ui.detail and HUB.state.ui.detail.data.entry
+        return entry and entry.kind .. ' ' .. entry.mask
+    end
+
+    key '['
+    T.eq(shown(), 'removed #spam', 'the newest first')
+    T.eq(main_reversed(), {'#spam'}, 'its mask drawn as a button')
+    key ']'
+    T.eq(shown(), 'removed #spam', 'nothing after the newest')
+    key '['
+    T.eq(shown(), 'resv #spam', 'the one before')
+    key '['
+    T.eq(shown(), 'xline *bot*', 'and before that')
+    T.eq(main_reversed(), {'*bot*'}, 'drawn as a button in its turn')
+    key ']'
+    T.eq(shown(), 'resv #spam', 'and back')
+
+    -- only the rows the filter shows; from one it hides, [ starts at the newest
+    control.set_filter('bans', '^kline$')
+    key '['
+    T.eq(shown(), 'kline *@192.0.2.8', 'the newest K-Line')
+    key '['
+    T.eq(shown(), 'kline *@192.0.2.12', 'the one before, past the removal between')
+    T.eq(control.view_state('bans').scroll, 0, 'on screen: not scrolled')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('[ scrolls the bans view to a row off screen', function()
+    local c = boot()
+    for i = 1, 60 do
+        c:recv(':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.'
+            .. i .. '] [r' .. i .. ']')
+    end
+    local control = T.require 'hub.ui.control'
+    control.set_view 'bans'
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    control.open_detail('ban', 'test', {entry = T.require 'hub.lib.OrderedMap'.lookup(S.klines, 'kline *@192.0.2.2')})
+    main_rows()
+    T.eq(main_reversed(), {}, 'off screen')
+    key '['
+    T.eq(HUB.state.ui.detail.data.entry.mask, '*@192.0.2.1', 'the one before')
+    T.eq(main_reversed(), {'*@192.0.2.1'}, 'scrolled to')
+    T.ok(control.view_state('bans').scroll > 0, 'scrolled')
+end)
+
 T.case("a ban's mask takes its cells, so the columns after it line up", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
