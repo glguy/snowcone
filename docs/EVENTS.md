@@ -27,7 +27,8 @@ carry `net`, the network id.
 | `snote` | `{net, name, server, time, timestamp, ...fields}` a parsed server notice | features/snotice |
 | `snote.<name>` | the same event, by notice name | features/snotice |
 | `topology.map` | `{net, population}` a MAP reply ended; population is `[server] = users` | features/topology |
-| `oper.staged` | `{net, action}` a K-Line, unkline or undline was staged, replacing what was | features/oper |
+| `oper.staged` | `{net, action}` a K-Line, unkline, undline, unxline or unresv was staged, replacing what was | features/oper |
+| `oper.ban_found` | `{net, entry, nick}` the K-Line that hit a user, as `oper.find_kline` found it: the bans store's entry, or one of what the server said; the UI shows it | features/oper |
 | `chat.message` | `{net, target, msg, mention, activity, hidden}` a message added to a buffer; `hidden` when a hide rule hides it there, and then never a mention or activity | features/chat |
 | `chat.buffer` | `{net, target, opened}` a buffer opened or closed | features/chat |
 | `chat.rename` | `{net, from, to}` a private buffer follows its nick's change from `from` to `to` | features/chat |

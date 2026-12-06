@@ -56,8 +56,9 @@ USING HUB
   /quote @oftc WHOIS someone.
 
   Many things on screen can be clicked: a network, a column title to
-  sort by it, a connection to stage a K-Line for it, a message or a ban to
-  inspect it in the detail pane, or a [+N more] button to expand a list.
+  sort by it, a connection to stage a K-Line for it (or, when a ban hit
+  it, to show the ban), a message or a ban to inspect it in the detail
+  pane, or a [+N more] button to expand a list.
 
   The detail pane opens above the view to show one thing in full: a
   message, a /who, /stats or trace table, a /whois or /whowas reply, a

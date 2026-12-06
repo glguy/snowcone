@@ -1271,7 +1271,7 @@ T.case('the action bar stages a K-Line from a click, sets it, and sends it', fun
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('the action bar cancels a staging, and sends an unkline or undline', function()
+T.case('the action bar cancels a staging and sends an undline; a K-Lined user shows the ban', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local oper = T.require 'hub.features.oper'
@@ -1282,21 +1282,37 @@ T.case('the action bar cancels a staging, and sends an unkline or undline', func
     T.eq(oper.get('test').staged, nil, 'canceled')
     T.eq(control.view_state('cliconn').highlight, nil, 'and unhighlighted')
 
-    -- a user K-Lined: TESTKLINE finds the K-Line to remove
+    -- a user K-Lined whose ban the store doesn't hold: TESTKLINE finds the
+    -- K-Line, shown in its pane, where it is removed
     c:recv ':a.example NOTICE * :*** Notice -- Client exiting: n (u@h.example) [K-Lined] [192.0.2.1]'
     c:take()
     click_user 'n!u@h.example'
     T.eq(c:take(), {'TESTKLINE u@192.0.2.1'}, 'looked up')
-    T.eq(action_bar():find('UNKLINE', 1, true), nil, 'nothing to send before the reply')
     c:recv ':srv 725 me k 1440 *@192.0.2.0/24 :spam'
-    bar_click 'UNKLINE n *@192.0.2.0/24'
-    T.eq(c:take(), {'UNKLINE *@192.0.2.0/24'}, 'sent')
+    local detail = HUB.state.ui.detail
+    ---@diagnostic disable-next-line: need-check-nil a nil fails the test anyway
+    T.eq({detail.kind, detail.data.entry.mask}, {'ban', '*@192.0.2.0/24'}, 'its pane')
+    T.eq(oper.get('test').staged, nil, 'nothing staged')
 
-    click_user 'n!u@h.example'
-    c:recv ':srv 725 me k 1440 *@192.0.2.0/24 :spam'
+    -- a user a ban in the store disconnected shows it, asking nothing
+    local function notice(text) c:recv(':a.example NOTICE * :*** Notice -- ' .. text) end
+    notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.2] [spam]'
+    notice 'Client connecting: m (u@h2.example) [192.0.2.2] {users} <*> [g]'
+    notice 'Disconnecting K-Lined user m[u@h2.example] (*@192.0.2.2)'
+    notice 'Client exiting: m (u@h2.example) [K-Lined] [192.0.2.2]'
     c:take()
-    bar_click 'CANCEL UNKLINE'
-    T.eq(oper.get('test').staged, nil, 'an unkline canceled')
+    control.close_detail()
+    click_user 'm!u@h2.example'
+    T.eq(c:take(), {}, 'nothing asked')
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    T.ok(HUB.state.ui.detail.data.entry == T.require 'hub.lib.OrderedMap'.lookup(S.klines, 'kline *@192.0.2.2'),
+        "the store's entry")
+    control.set_view 'cliexit'
+    control.close_detail()
+    click_user 'm!u@h2.example'
+    T.eq(HUB.state.ui.detail.data.entry.mask, '*@192.0.2.2', 'from cliexit too')
+    control.close_detail()
+    control.set_view 'cliconn'
 
     oper.stage_undline('test', '198.51.100.0/24')
     bar_click 'CANCEL UNDLINE'

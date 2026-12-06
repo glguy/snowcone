@@ -14,11 +14,11 @@ local bus        <const> = require 'hub.runtime.bus'
 local common     <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
 local ircd       <const> = require 'hub.net.ircd'
+local irc_model  <const> = require 'hub.net.irc'
 local listing    <const> = require 'hub.features.queries.listing'
 local log        <const> = require 'hub.runtime.log'
 local lookup     <const> = require 'hub.features.queries.lookup'
 local manager    <const> = require 'hub.net.manager'
-local irc_model  <const> = require 'hub.net.irc'
 local masks      <const> = require 'hub.features.oper.masks'
 local N          <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -239,42 +239,61 @@ local function test_quietly(t, command, mask)
 end
 
 -- A K-Line among the replies: "<client> <type> <duration> <mask> :<reason>",
--- type k (temporary) or K
+-- type k (temporary, the minutes it has left) or K
 local function kline_of(replies)
     for _, msg in ipairs(replies) do
         if msg.command == N.RPL_TESTLINE and (msg[2] == 'k' or msg[2] == 'K') then
-            return msg[4]
+            return msg
         end
     end
 end
 
---- Stage removing the K-Line that hit a user; TESTKLINE (TESTLINE on
---- OFTC hybrid) finds its mask.
-function M.entry_to_unkline(net, entry)
+--- Find the K-Line that hit a user the bans store has no ban for:
+--- TESTKLINE (TESTLINE on OFTC hybrid) their user@address. The K-Line
+--- found is logged as a line that shows it in the ban pane, and emitted
+--- as oper.ban_found, which shows it there: the store's entry when it
+--- holds the K-Line in force, else one of what the server said, its
+--- `tested` the reply.
+---@param net string
+---@param entry table a cliconn or cliexit entry
+function M.find_kline(net, entry)
     if not entry.ip then
         log.add_net(net, 'unkline', 'no address known for %s', entry.nick)
         return
     end
     local probe = entry.user .. '@' .. entry.ip
-    local staged = {action = 'unkline', nick = entry.nick}
-    stage(net, staged)
-    task.spawn('unkline lookup', {net = net, owner = M.name}, function(t)
+    task.spawn('kline lookup', {net = net, owner = M.name}, function(t)
         local command = ircd.hybrid(t.net) and 'TESTLINE' or 'TESTKLINE'
         local replies, said = test_quietly(t, command, probe)
-        -- unless replaced meanwhile
-        if M.get(t.net).staged ~= staged then return end
         -- throttles (!), D-Lines and the auth block are not K-Lines
-        local mask = replies and kline_of(replies)
-        if mask then
-            staged.mask = mask
+        local msg = replies and kline_of(replies)
+        if not msg then
+            if said and said.command == N.RPL_NOTESTLINE then
+                t:log('unkline', 'no K-Line matches %s', probe)
+            elseif replies then
+                t:log('unkline', 'no K-Line found for %s', probe)
+            end
             return
         end
-        M.get(t.net).staged = nil
-        if said and said.command == N.RPL_NOTESTLINE then
-            t:log('unkline', 'no K-Line matches %s', probe)
-        elseif replies then
-            t:log('unkline', 'no K-Line found for %s', probe)
+        local mask = msg[4]
+        local S = stores.get(t.net)
+        local ban = OrderedMap.lookup(S.klines, 'kline ' .. mask)
+        if not ban or ban.ended then
+            ban = {
+                kind = 'kline',
+                mask = mask,
+                reason = msg[5],
+                server = msg.source,
+                tested = {
+                    command = command,
+                    minutes = msg[2] == 'k' and math.tointeger(tonumber(msg[3])) or nil,
+                    timestamp = msg.timestamp,
+                    time = msg.time,
+                },
+            }
         end
+        log.add_detail(t.net, 'ban', {kind = 'ban', data = {entry = ban}}, 'K-Line %s hit %s', mask, entry.nick)
+        bus.emit('oper.ban_found', {net = t.net, entry = ban, nick = entry.nick})
     end)
 end
 
@@ -293,8 +312,8 @@ function M.stage_unkline(net, mask)
             -- address, which may be another K-Line: the staged one may
             -- be gone, or only hidden behind a narrower one, so it stays
             -- staged with a word of warning
-            if found:lower() ~= mask:lower() then
-                t:log('unkline', 'no K-Line %s found; %s matches it', mask, found)
+            if found[4]:lower() ~= mask:lower() then
+                t:log('unkline', 'no K-Line %s found; %s matches it', mask, found[4])
             end
             return
         end
@@ -482,16 +501,6 @@ end
 
 function M.subscribe(sub)
     sub.on('net.discarded', function(ev) common.drop_state(M.name, ev.net) end)
-    -- a lookup the connection cut off leaves an unkline with no mask, which
-    -- can't be shown or sent: drop it
-    sub.on('net.closed', function(ev)
-        local O = common.get_state(M.name, ev.net)
-        local staged = O and O.staged
-        if staged and staged.action == 'unkline' and not staged.mask then
-            O.staged = nil
-            log.add_net(ev.net, 'unkline', 'lookup for %s ended with the connection', staged.nick or '?')
-        end
-    end)
     -- a K-Line staged without its count is counted once we can ask again
     sub.on('irc.oper', function(ev)
         local O = common.get_state(M.name, ev.net)

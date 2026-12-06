@@ -9,7 +9,12 @@
 -- oper.test_ban chooses), the reply followed so ← comes back.
 -- →cliexit shows the users it disconnected, prefiltered by the ban.
 --
--- Detail data: {entry}, the store's entry itself; the detail keeps
+-- It opens on oper.ban_found, a K-Line the server found for a user that
+-- cliconn or cliexit showed; one the store doesn't hold shows what the
+-- server said of it, as of when it said so.
+--
+-- Detail data: {entry}, the store's entry itself, or the one
+-- oper.find_kline made of the server's reply; the detail keeps
 -- awaiting, the id of the task its test started, until that task's
 -- listing opens.
 
@@ -25,6 +30,10 @@ local label   <const> = fields.label
 local key     <const> = fields.key
 
 local M = {kind = 'ban'}
+
+M.events = {
+    ['oper.ban_found'] = function(ev) return ev.net, {entry = ev.entry} end,
+}
 
 -- What each kind of entry is called
 local names <const> = {
@@ -138,11 +147,24 @@ local function state(win, entry)
     end
 end
 
+-- What the server said of a ban the store doesn't hold, when it said so
+local function tested(win, test)
+    label(win, 'server')
+    win:waddstr(test.command, ' said ')
+    win:waddstr(test.minutes and string.format('%d min left', test.minutes) or 'permanent')
+    win:waddstr '\n'
+    label(win, 'asked')
+    when(win, test.timestamp, test.time)
+    win:waddstr '\n'
+end
+
 -- Who set it, or removed or killed, and where it was reported
 local function origin(win, entry)
-    label(win, entry.kind == 'kill' and 'killed' or entry.kind == 'removed' and 'removed' or 'set')
-    when(win, entry.timestamp, entry.time)
-    win:waddstr '\n'
+    if entry.timestamp then
+        label(win, entry.kind == 'kill' and 'killed' or entry.kind == 'removed' and 'removed' or 'set')
+        when(win, entry.timestamp, entry.time)
+        win:waddstr '\n'
+    end
     if entry.oper then
         label(win, 'by')
         win:waddstr(scrub(entry.oper))
@@ -206,7 +228,11 @@ function M.render(ctx, win)
     heading(win, name_of(entry) .. ' ' .. scrub(entry.mask))
     chips(ctx, win, entry)
 
-    if unbans[entry.kind] then state(win, entry) end
+    if entry.tested then
+        tested(win, entry.tested)
+    elseif unbans[entry.kind] then
+        state(win, entry)
+    end
     origin(win, entry)
 
     if entry.kind == 'kill' and entry.user and entry.host then
@@ -216,7 +242,7 @@ function M.render(ctx, win)
     if entry.duration then
         label(win, 'duration')
         win:waddstr(oper.pretty_duration(entry.duration), '\n')
-    elseif unbans[entry.kind] then
+    elseif unbans[entry.kind] and not entry.tested then
         label(win, 'duration')
         win:waddstr 'permanent\n'
     end

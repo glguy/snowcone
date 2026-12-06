@@ -1,8 +1,10 @@
 -- Recent connections (cliconn) and exits (cliexit).
 --
--- Clicks: a mask stages a K-Line, or an unkline for a K-Lined user (with
--- the oper feature); a server shows only it; a ◆ shows only the entries
--- with that mark. The action bar's first chip cycles what the reason
+-- Clicks: a mask stages a K-Line (with the oper feature), or for a user
+-- a ban disconnected, shows the ban in the detail pane
+-- (ui/details/ban.lua), where it is removed: the bans view's entry, or
+-- for a K-Lined user it has none of, the K-Line the server finds; a
+-- server shows only it; a ◆ shows only the entries with that mark. The action bar's first chip cycles what the reason
 -- column shows: the reason, organization, ASN or address.
 --
 -- Keys: q shows live users only, w exits only, e both. Esc clears the
@@ -154,15 +156,19 @@ local function make_view(id, title, store, tracker)
             addircstr(win, entry.gecos)
         end
 
-        -- staging belongs to the oper feature, which shows what it stages
-        if manager.enabled(net, 'oper') then
+        -- a user a ban disconnected shows the ban; staging belongs to the
+        -- oper feature, which shows what it stages
+        local ban = entry.ban
+        if ban then
+            ctx.add_click(y, 14, 79, function() control.open_detail('ban', net, {entry = ban}) end)
+        elseif manager.enabled(net, 'oper') then
             ctx.add_click(y, 14, 79, function()
                 if entry.reason == 'K-Lined' then
-                    oper.entry_to_unkline(net, entry)
+                    oper.find_kline(net, entry)
                 else
                     oper.entry_to_kline(net, entry)
+                    vs.highlight = entry.mask
                 end
-                vs.highlight = entry.mask
             end)
         end
     end

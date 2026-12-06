@@ -16,6 +16,15 @@ local function boot(features, labeled, ircd)
     return c, T.require 'hub.features.oper'
 end
 
+-- The K-Lines oper.find_kline finds, as it emits them
+local function found_bans()
+    local list = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'oper.ban_found', 'test', function(ev)
+        table.insert(list, ev.entry)
+    end)
+    return list
+end
+
 T.case('/oper logs in with a named credential, or the automatic ones', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
@@ -129,20 +138,31 @@ T.case('a bad mask stages nothing', function()
     T.eq(c:take(), {}, 'nothing sent')
 end)
 
-T.case('unkline finds the mask with TESTKLINE', function()
+T.case("a K-Lined user's K-Line is found with TESTKLINE", function()
     local c, oper = boot()
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.7'})
+    local found = found_bans()
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.7'})
     T.eq(c:take(), {'TESTKLINE ~u@192.0.2.7'}, 'probe')
-    T.eq(oper.ready('test'), false, 'not ready yet')
     c:recv ':srv 725 me k 60 *@192.0.2.7 :reason'
-    T.eq(oper.get('test').staged.mask, '*@192.0.2.7', 'found')
-    oper.commit('test')
-    T.eq(c:take(), {'UNKLINE *@192.0.2.7'}, 'sent')
+    local ban = found[1]
+    T.eq({ban.kind, ban.mask, ban.reason, ban.server, ban.tested.command, ban.tested.minutes},
+        {'kline', '*@192.0.2.7', 'reason', 'srv', 'TESTKLINE', 60}, 'what the server said, the store holding none')
+    T.eq(T.log_lines 'ban', {'K-Line *@192.0.2.7 hit n'}, 'logged, to show it again')
+    T.eq(oper.get('test').staged, nil, 'nothing staged')
 
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.8'})
+    -- the store's entry when it holds the K-Line in force
+    c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.8] [spam]'
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.8'})
     c:take()
-    c:recv ':srv 726 me ~u@192.0.2.8 :No matches'
-    T.eq(oper.get('test').staged, nil, 'nothing to remove')
+    c:recv ':srv 725 me k 60 *@192.0.2.8 :spam'
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    T.ok(found[2] == T.require 'hub.lib.OrderedMap'.lookup(S.klines, 'kline *@192.0.2.8'), "the store's entry")
+
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.9'})
+    c:take()
+    c:recv ':srv 726 me ~u@192.0.2.9 :No matches'
+    T.eq(#found, 2, 'nothing found')
+    T.eq(T.log_lines 'unkline', {'no K-Line matches ~u@192.0.2.9'}, 'said so')
 
     oper.stage_undline('test', '198.51.100.0/24')
     oper.commit('test')
@@ -201,18 +221,19 @@ T.case('an unkline by mask checks that a K-Line matches', function()
     }, 'said so')
 end)
 
-T.case('unkline lookups read what Solanum answers', function()
+T.case('K-Line lookups read what Solanum answers', function()
     local c, oper = boot(nil, true)
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.20'})
+    local found = found_bans()
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.20'})
     c:recv '@label=sc1 :srv BATCH +b labeled-response'
     c:recv '@batch=b :srv 725 me ! 0 192.0.2.20 :Throttled'
     c:recv '@batch=b :srv 725 me K 0 *@192.0.2.20 :reason'
     c:recv ':srv BATCH -b'
-    T.eq(oper.get('test').staged.mask, '*@192.0.2.20', 'a permanent K-Line, after a throttle line')
+    T.eq({found[1].mask, found[1].tested.minutes}, {'*@192.0.2.20', nil}, 'a permanent K-Line, after a throttle line')
 
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.21'})
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.21'})
     c:recv '@label=sc2 :srv 725 me d 60 192.0.2.21 :dlined'
-    T.eq(oper.get('test').staged, nil, 'a D-Line is not a K-Line')
+    T.eq(#found, 1, 'a D-Line is not a K-Line')
     T.eq(T.log_lines 'unkline', {'no K-Line found for ~u@192.0.2.21'}, 'said so')
 
     -- a D-Line may hide a K-Line under it
@@ -241,13 +262,14 @@ T.case('on OFTC hybrid, TESTMASK counts and TESTLINE finds K-Lines', function()
     oper.get('test').settings.add_freeze = true
     T.eq(oper.freeze_account('test'), nil, 'no account to freeze')
 
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.20'})
+    local found = found_bans()
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.20'})
     T.eq(c:take(), {'TESTLINE ~u@192.0.2.20', 'ISON me'}, 'TESTLINE, not TESTKLINE, fenced')
     c:recv ':srv 725 me D 0 192.0.2.20 :dlined | '
     c:recv ':srv 725 me k 60 *@192.0.2.20 :reason | why'
     c:recv ':srv 725 me I 0 *@* :users | '
     c:recv ':srv 303 me :me'
-    T.eq(oper.get('test').staged.mask, '*@192.0.2.20', 'the K-Line after a D-Line')
+    T.eq({found[1].mask, found[1].tested.command}, {'*@192.0.2.20', 'TESTLINE'}, 'the K-Line after a D-Line')
 
     oper.stage_unkline('test', '*@192.0.2.22')
     c:recv ':srv 725 me I 0 *@* :users | '
@@ -262,15 +284,16 @@ T.case('on OFTC hybrid, TESTMASK counts and TESTLINE finds K-Lines', function()
     T.eq(T.log_lines 'oper', {'OFTC hybrid has no MASKTRACE'}, 'said so')
 end)
 
-T.case('on OFTC hybrid, an unkline lookup reads every match up to its fence', function()
+T.case('on OFTC hybrid, a K-Line lookup reads every match up to its fence', function()
     local c, oper = boot(nil, false, 'oftc-hybrid')
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.30'})
+    local found = found_bans()
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.30'})
     T.eq(c:take(), {'TESTLINE ~u@192.0.2.30', 'ISON me'}, 'TESTLINE, fenced')
     c:recv ':srv 725 me D 0 192.0.2.30 :dlined | '
     c:recv ':srv 725 me I 0 *@* :users | '
-    T.ok(oper.get('test').staged, 'still looking')
+    T.ok(next(HUB.tasks), 'still looking')
     c:recv ':srv 303 me :me'
-    T.eq(oper.get('test').staged, nil, 'no K-Line')
+    T.eq(#found, 0, 'no K-Line')
     T.eq(T.log_lines 'unkline', {'no K-Line found for ~u@192.0.2.30'}, 'said so')
     T.eq(next(HUB.tasks), nil, 'finished')
 
@@ -307,8 +330,6 @@ T.case('staging without a connection logs instead of raising', function()
     oper.prepare_kline('test', 'n', '~u', 'h.example', '192.0.2.14')
     T.eq(oper.get('test').staged.mask, '*@192.0.2.14', 'staged')
     T.eq(T.log_lines 'oper', {'network not connected: test'}, 'logged')
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.15'})
-    T.eq(oper.get('test').staged, nil, 'an unkline without its mask is dropped')
 end)
 
 T.case('kline looks up unknown users with WHO', function()
@@ -361,16 +382,6 @@ T.case('an empty reason list falls back to a default', function()
     T.require 'hub.net.manager'.servers('test').kline_reasons = {}
     oper.cycle_reason 'test'
     T.eq(oper.reason_text 'test', 'You are banned.', 'default reason')
-end)
-
-T.case('an unkline lookup cut off by the connection is dropped, and says so', function()
-    local c, oper = boot()
-    oper.entry_to_unkline('test', {nick = 'n', user = '~u', ip = '192.0.2.5'})
-    T.ok(oper.get('test').staged, 'staged while looking up')
-    c:finish 'reset'
-    T.eq(oper.get('test').staged, nil, 'dropped')
-    local lines = T.log_lines 'unkline'
-    T.ok(lines[#lines]:find('ended with the connection', 1, true), lines[#lines])
 end)
 
 T.case('durations', function()

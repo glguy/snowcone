@@ -271,9 +271,9 @@ end
 ---@field kind 'kline'|'dline'|'xline'|'resv'|'kill'|'removed'
 ---@field mask string the ban's mask (user@host, address, gecos, or
 --- channel or nick), or the nick killed
----@field timestamp number
----@field time string
----@field server string the server that reported it
+---@field timestamp number|nil
+---@field time string|nil
+---@field server string|nil the server that reported it
 ---@field oper string|nil who set, removed or killed: an oper's name, or
 --- a killer's nick or server
 ---@field setter string|nil the oper's nick!user@host, when the notice
@@ -291,6 +291,9 @@ end
 ---@field removed_by_setter string|nil their nick!user@host
 ---@field undoes 'kline'|'dline'|'xline'|'resv'|nil a removal's kind of ban
 ---@field removes hub.BanEntry|nil a removal's ban, when the store had it in force
+---@field tested {command: string, minutes: integer|nil, timestamp: number, time: string}|nil
+--- what the server said of a K-Line found for a user (oper.find_kline),
+--- in an entry the store doesn't hold
 
 --- A user a ban hit, as the latest notice of it showed them.
 ---@class hub.BanHit
