@@ -9,9 +9,10 @@
 -- each part is and no members; it lives as long as the channel's buffer,
 -- or the connection.
 --
--- [join|part|close] shows whether we are in the channel and whether its
--- buffer is open, and moves between them; →buffer, last, shows the buffer
--- when it isn't on screen already.
+-- [chanserv] asks ChanServ for INFO on the channel, disabled while not
+-- connected; [join|part|close] shows whether we are in the channel and
+-- whether its buffer is open, and moves between them; →buffer, last,
+-- shows the buffer when it isn't on screen already.
 --
 -- A fetched list shows its count, which folds its entries under it (▸)
 -- and opens them (▾), but for a search, which shows what it finds; [x]
@@ -29,6 +30,7 @@ local irc_model <const> = require 'hub.net.irc'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
+local send      <const> = require 'hub.net.send'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -223,7 +225,8 @@ local function list_mode(ctx, win, channel, mode, pattern)
     end
 end
 
--- The channel's state as one control, [join|part|close], the one it is
+-- [chanserv], whose reply comes as ChanServ's notices; then the
+-- channel's state as one control, [join|part|close], the one it is
 -- in lit: joined, which while not connected means the next connection
 -- joins it; parted, with its buffer open; or closed, with none. Clicking
 -- another moves there: join joins (opening the buffer, as /talk does),
@@ -244,6 +247,10 @@ local function buttons(ctx, win, name)
         end,
         close = function() chat.close(net, buffer and buffer.name or name) end,
     }
+    ctx.add_chip(win, 'chanserv', function()
+        send.send(net, 'PRIVMSG', 'ChanServ', 'INFO ' .. name)
+    end, not manager.connected(net) and 'disabled' or nil)
+    ctx.chip_gap(win)
     local segments = {}
     for _, choice in ipairs {'join', 'part', 'close'} do
         local here = choice == state

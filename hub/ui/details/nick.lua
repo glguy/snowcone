@@ -6,8 +6,9 @@
 -- and what is unseen.
 --
 -- [whois] asks the server for the rest and [wii] asks the nick's own
--- server, as /wii does, for its idle time too, both disabled while not
--- connected;
+-- server, as /wii does, for its idle time too; [nickserv] asks NickServ
+-- for INFO =nick, the account the nick is identified to now; all three
+-- disabled while not connected;
 -- [open|close] shows whether its private buffer is open, lit, and opens
 -- it, as /talk does, or closes it, as /close does. →buffer, last, shows
 -- the buffer when it isn't on screen already.
@@ -24,6 +25,7 @@ local manager    <const> = require 'hub.net.manager'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
+local send      <const> = require 'hub.net.send'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -150,7 +152,8 @@ function M.render(ctx, win)
     heading(win, scrub(buffer and buffer.name or name))
 
     -- [whois] and [wii], disabled while not connected, a reply followed so
-    -- ← comes back; then the private buffer's state as one control, [open|close],
+    -- ← comes back; [nickserv], whose reply comes as NickServ's notices;
+    -- then the private buffer's state as one control, [open|close],
     -- the one it is in lit
     local vs = ctx.vs
     local offline = not manager.connected(net) and 'disabled' or nil
@@ -160,6 +163,10 @@ function M.render(ctx, win)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'wii', function()
         vs.awaiting_whois = queries.whois(net, name, true).id
+    end, offline)
+    ctx.chip_gap(win)
+    ctx.add_chip(win, 'nickserv', function()
+        send.send(net, 'PRIVMSG', 'NickServ', 'INFO =' .. name)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_segments(win, {
