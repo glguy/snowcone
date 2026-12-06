@@ -1686,6 +1686,133 @@ T.case('a ban staged from another view shows cliconn, where it is sent', functio
     T.eq(HUB.state.ui.view, 'console', 'nothing staged, nothing shown')
 end)
 
+-- Server notices of bans and kills, as solanum sends them
+local function ban_notices(c)
+    local function notice(text) c:recv(':a.example NOTICE * :*** Notice -- ' .. text) end
+    notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]'
+    notice 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)'
+    notice 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)'
+    notice 'Disconnecting K-Lined user n2[~u@h2] (*@192.0.2.9)'
+    notice 'op!o@staff/op{op} added global 4320 min. K-Line for [*@192.0.2.10] [bots]'
+    for i = 1, 10 do notice('Disconnecting K-Lined user b' .. i .. '[~u@h] (*@192.0.2.10)') end
+    notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.11] [botnet]'
+    for i = 1, 51 do notice('Disconnecting K-Lined user z' .. i .. '[~u@h] (*@192.0.2.11)') end
+    notice 'op!o@staff/op{longopername} added D-Line for [198.51.100.0/24] [x]'
+    notice 'Received KILL message for v!u@h.example. From services.example Path: x!killer (go away)'
+    notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.12] [gone]'
+    notice 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.12]'
+    notice 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.8] [old]'
+    notice 'Temporary K-line for [*@192.0.2.8] expired'
+    c:take()
+end
+
+-- The bans view's rows with text, in order, past the time column and
+-- trailing spaces dropped; the header first
+local function ban_rows()
+    local all = main_rows()
+    local rows = {(all[0]:gsub('%s+$', ''))}
+    for y = 1, #all - 1 do
+        local row = all[y]
+        if row:find '%S' and not row:find('····', 1, true) then
+            table.insert(rows, (row:sub(10):gsub('%s+$', '')))
+        end
+    end
+    return rows
+end
+
+T.case('the bans view draws a row per ban, unban and kill, oldest first', function()
+    local c = boot()
+    ban_notices(c)
+    T.require 'hub.ui.control'.set_view 'bans'
+    T.eq(ban_rows(), {
+        'time     operator    duration mask                           affected users and reason',
+        'op             1.0 h *@192.0.2.9                    n1:2 n2 spam',
+        'op             3.0 d *@192.0.2.10                   10 nicks 10 hits bots',
+        'op             1.0 h *@192.0.2.11                   many affected botnet',
+        'longopername   dline 198.51.100.0/24                x',
+        'services        kill v                              go away',
+        'op             1.0 h *@192.0.2.12                   gone',
+        'op           removed *@192.0.2.12',
+        'op             1.0 h *@192.0.2.8                    old',
+    }, 'the rows')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('the bans filter shows the entries it matches', function()
+    local c = boot()
+    ban_notices(c)
+    local control = T.require 'hub.ui.control'
+    control.set_view 'bans'
+    control.set_filter('bans', '^kill$')
+    T.eq(ban_rows(), {
+        'time     operator    duration mask                           affected users and reason',
+        'services        kill v                              go away',
+    }, 'the kill alone')
+end)
+
+-- Click the text in the main pad's rows, true when something took it
+local function click_text(text)
+    for y, row in pairs(main_rows()) do
+        local x = row:find(text, 1, true)
+        if x then
+            return T.require 'hub.ui.clicks'.hit(y, utf8.len(row, 1, x) - 1, false)
+        end
+    end
+    error('no ' .. text)
+end
+
+T.case("a ban's mask stages removing it while it is active", function()
+    local c = boot()
+    ban_notices(c)
+    local control = T.require 'hub.ui.control'
+    local oper = T.require 'hub.features.oper'
+    control.set_view 'bans'
+
+    T.eq(click_text '*@192.0.2.9 ', true, 'an active K-Line')
+    T.eq(c:take(), {'TESTLINE *@192.0.2.9'}, 'checked with TESTLINE')
+    c:recv ':srv 725 me k 60 *@192.0.2.9 :spam'
+    T.ok(action_bar():find('[UNKLINE * *@192.0.2.9]', 1, true), 'staged: ' .. action_bar())
+    oper.cancel 'test'
+
+    T.eq(click_text '198.51.100.0/24', true, 'a D-Line')
+    T.ok(action_bar():find('[UNDLINE 198.51.100.0/24]', 1, true), 'staged: ' .. action_bar())
+    oper.cancel 'test'
+
+    -- a kill, a removal and a K-Line that has ended stage nothing
+    for _, text in ipairs {' v ', 'removed *@192.0.2.12', '*@192.0.2.8 '} do
+        local mask = text:match '(%S+)%s*$'
+        local y
+        for row_y, row in pairs(main_rows()) do
+            if row:find(text, 1, true) then y = row_y end
+        end
+        T.ok(y, 'a row with ' .. text)
+        local row = main_rows()[y]
+        local x = utf8.len(row, 1, row:find(mask, 1, true)) - 1
+        T.eq(T.require 'hub.ui.clicks'.hit(y, x, false), false, 'no click on ' .. mask)
+    end
+    T.eq(oper.get('test').staged, nil, 'nothing staged')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('without the oper feature, a ban stages nothing when clicked', function()
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test', features = {oper = false, admin = false, topology = false},
+        socket = {host = 'test.example', port = 6667},
+        identity = {nick = 'me'},
+    }}}}
+    local c = fake.last()
+    T.register(c)
+    c:recv ':srv 221 me +o'
+    ban_notices(c)
+    T.require 'hub.ui.control'.set_view 'bans'
+    T.eq(click_text '*@192.0.2.9 ', false, 'an active K-Line')
+    T.eq(click_text '198.51.100.0/24', false, 'a D-Line')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case("a ban's mask is clickable over the cells it is drawn in", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
