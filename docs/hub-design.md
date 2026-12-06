@@ -415,7 +415,7 @@ check.
 | --- | --- | --- |
 | snotice | | From server notices, keeps recent connections, exits, bans, new channels, per-second load trackers, address-range counts and watches; emits `snote` and `snote.<name>`, and `notify.alert` on a watch's hit, which the UI answers with the watch's beep or flash. |
 | topology | snotice | Populations from MAP, links and upstream from LINKS, versions, uptimes, user shedding, DNS rotations. Asks for MAP and LINKS at registration, on becoming an operator and on netsplits and netjoins. |
-| oper | snotice | Libera ban masks; staging a K-Line, unkline or undline with a TESTMASK count; sending it only on confirmation; operator commands, among them the bans as typed (unkline, D-Lines, X-Lines, RESVs) and wallops. |
+| oper | snotice | Libera ban masks; staging a K-Line with a TESTMASK count, or an unkline, undline, unxline or unresv; sending it only on confirmation; operator commands, among them the bans as typed (unkline, D-Lines, X-Lines, RESVs) and wallops. |
 | admin | oper | Running the servers: Solanum's modules, CONNECT, SQUIT, REHASH, DIE, RESTART, and Solanum's GRANT, DEHELPER and SHEDDING. For operators with these privileges. On OFTC hybrid, hub refuses those it lacks. |
 | chat | | Buffers per network and target, routing (WALLOPS and broadcasts to the sender's buffer; our own lines never mentions or unseen), mentions, hide rules, typing notices, chat history, MONITOR for private buffers, paced CTCP replies, quiets, bans and kicks with Libera channel ban masks. |
 

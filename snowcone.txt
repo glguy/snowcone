@@ -56,13 +56,14 @@ USING HUB
   /quote @oftc WHOIS someone.
 
   Many things on screen can be clicked: a network, a column title to
-  sort by it, a connection to stage a K-Line for it, a message to inspect
-  it in the detail pane, or a [+N more] button to expand a list.
+  sort by it, a connection to stage a K-Line for it, a message or a ban to
+  inspect it in the detail pane, or a [+N more] button to expand a list.
 
   The detail pane opens above the view to show one thing in full: a
   message, a /who, /stats or trace table, a /whois or /whowas reply, a
   channel's topic, modes and members (/chaninfo), or what is known of a
-  nick (/nickinfo) or a server (/serverinfo). Clicking a buffer's name in
+  nick (/nickinfo) or a server (/serverinfo), or a ban from the bans
+  view, with the users it hit and chips to test and remove it. Clicking a buffer's name in
   the status bar, or i in the buffer view, opens a channel's, a nick's or
   a server's information. A status line that starts with ▸
   opens what it summarizes. While the pane is open it takes the

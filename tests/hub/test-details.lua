@@ -3007,4 +3007,180 @@ T.case('? or M-? lists the keys that act here, over the pane it replaced, and ag
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+-- The ban pane ======================================================
+
+local function snotice(c, server, text)
+    c:recv(':' .. server .. ' NOTICE * :*** Notice -- ' .. text)
+end
+
+-- The ban pane's rows, drawn now
+local function pane_rows()
+    HUB.current.routes['ui.draw']()
+    return rows_of(detail_pad())
+end
+
+-- Open the ban pane on the store's entry under a ban_key
+local function show_ban(ban_key)
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    local entry = T.require 'hub.lib.OrderedMap'.lookup(S.klines, ban_key)
+    T.ok(entry, 'an entry ' .. ban_key)
+    T.require 'hub.ui.control'.open_detail('ban', 'test', {entry = entry})
+    return entry
+end
+
+T.case('the ban pane shows a ban and the users it hit, live', function()
+    local c = boot()
+    snotice(c, 'a.example', 'Client connecting: n1 (~u@h1) [192.0.2.9] {users} <*> [g]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]')
+    snotice(c, 'a.example', 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)')
+    show_ban 'kline *@192.0.2.9'
+    local text = detail_text()
+    T.ok(text:find('K-Line *@192.0.2.9', 1, true), text)
+    for _, row in ipairs {
+        '^ +state: in force$',
+        '^ +by: op %(op!o@staff/op%)$',
+        '^ +reported: a%.example$',
+        '^ +duration: 1%.0 h$',
+        '^ +reason: spam$',
+        '^hit 1 user, 1 time$',
+        '^  n1      ~u@h1$',
+    } do
+        T.ok(has_row(pane_rows(), row), row .. ' in ' .. text)
+    end
+
+    snotice(c, 'b.example', 'Rejecting K-Lined user n2[~u@h2] [192.0.2.9] (*@192.0.2.9)')
+    snotice(c, 'b.example', 'Rejecting K-Lined user n2[~u@h2] [192.0.2.9] (*@192.0.2.9)')
+    local rows = pane_rows()
+    T.ok(has_row(rows, '^hit 2 users, 3 times$'), 'a later hit shows')
+    T.ok(has_row(rows, '^  n2   ×2 ~u@h2  192%.0%.2%.9$'), 'most hits first, with the address apart')
+
+    snotice(c, 'a.example', 'op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.9]')
+    T.ok(has_row(pane_rows(), '^ +state: removed  by op %(op!o@staff/op%)$'), 'and its end')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case("the ban pane stages its ban's removal, and cancels or sends it", function()
+    local c = boot()
+    local oper = T.require 'hub.features.oper'
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added D-Line for [198.51.100.0/24] [x]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. X-Line for [*bot*] [bots]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added RESV for [#spam] [spam]')
+    c:take()
+
+    show_ban 'kline *@192.0.2.9'
+    click_detail '[unkline]'
+    T.eq(c:take(), {'TESTKLINE *@192.0.2.9'}, 'checked with TESTKLINE')
+    c:recv ':srv 725 me k 60 *@192.0.2.9 :spam'
+    local text = detail_text()
+    T.ok(text:find('[CANCEL UNKLINE] [UNKLINE *@192.0.2.9]', 1, true), text)
+    click_detail '[CANCEL UNKLINE]'
+    T.eq(oper.get('test').staged, nil, 'canceled')
+    T.ok(detail_text():find('[unkline]', 1, true), 'to stage again')
+
+    for _, case in ipairs {
+        {'kline *@192.0.2.9', 'unkline', 'UNKLINE *@192.0.2.9'},
+        {'dline 198.51.100.0/24', 'undline', 'UNDLINE 198.51.100.0/24'},
+        {'xline *bot*', 'unxline', 'UNXLINE *bot*'},
+        {'resv #spam', 'unresv', 'UNRESV #spam'},
+    } do
+        local ban_key, chip, line = case[1], case[2], case[3]
+        show_ban(ban_key)
+        click_detail('[' .. chip .. ']')
+        c:take()
+        click_detail('[' .. line .. ']')
+        T.eq(c:take(), {line}, 'sent: ' .. line)
+        T.eq(oper.get('test').staged, nil, 'and no longer staged')
+    end
+
+    -- a ban that has ended has nothing to remove
+    snotice(c, 'a.example', 'Temporary X-line for [*bot*] expired')
+    show_ban 'xline *bot*'
+    click_detail '[unxline]'
+    T.eq({oper.get('test').staged, c:take()}, {nil, {}}, 'disabled once ended')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('the ban pane tests a ban as its kind is tested, and comes back', function()
+    local c = boot()
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added D-Line for [198.51.100.0/24] [x]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. X-Line for [*bot*] [bots]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added RESV for [#spam] [spam]')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added RESV for [spambot] [spam]')
+    c:take()
+    local control = T.require 'hub.ui.control'
+
+    show_ban 'kline *@192.0.2.9'
+    click_detail '[test]'
+    T.eq(c:take(), {'TESTKLINE *@192.0.2.9'}, 'a K-Line by TESTKLINE')
+    c:recv ':srv 725 me k 60 *@192.0.2.9 :spam'
+    T.eq(HUB.state.ui.detail.kind, 'listing', 'the reply')
+    T.ok(control.can_go_back(), 'followed from the pane')
+
+    for ban_key, line in pairs {
+        ['dline 198.51.100.0/24'] = 'TESTKLINE 198.51.100.0/24',
+        ['xline *bot*'] = 'TESTGECOS *bot*',
+        ['resv #spam'] = 'TESTLINE #spam',
+        ['resv spambot'] = 'TESTLINE spambot!*@*',
+    } do
+        show_ban(ban_key)
+        click_detail '[test]'
+        T.eq(c:take(), {line}, ban_key)
+        c:recv ':srv 726 me x :No matches'
+    end
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case("the ban pane's →cliexit shows the users the ban disconnected", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    snotice(c, 'a.example', 'Client connecting: n1 (~u@h1) [192.0.2.9] {users} <*> [g]')
+    snotice(c, 'a.example', 'Client connecting: n2 (~u@h2) [192.0.2.8] {users} <*> [g]')
+    snotice(c, 'a.example', "op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [it's spam]")
+    snotice(c, 'a.example', 'Disconnecting K-Lined user n1[~u@h1] (*@192.0.2.9)')
+    snotice(c, 'a.example', 'Client exiting: n1 (~u@h1) [K-Lined] [192.0.2.9]')
+    snotice(c, 'a.example', 'Client exiting: n2 (~u@h2) [Quit: bye] [192.0.2.8]')
+    show_ban 'kline *@192.0.2.9'
+    click_detail '→cliexit'
+    T.eq(HUB.state.ui.view, 'cliexit', 'cliexit')
+    local query = control.view_state('cliexit').prefilter
+    T.eq(query, "ban 'kline *@192.0.2.9'", 'prefiltered by the ban')
+    local matches = T.require 'hub.lib.matchdsl'(query)
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local shown = {}
+    for exit in OrderedMap.each(T.require 'hub.features.snotice.stores'.get('test').exits) do
+        if matches(exit) then table.insert(shown, exit.nick) end
+    end
+    T.eq(shown, {'n1'}, 'the user it disconnected, not the other')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('the ban pane shows a kill, and has nothing to stage without oper', function()
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {{
+        id = 'test', features = {oper = false, admin = false, topology = false},
+        socket = {host = 'test.example', port = 6667},
+        identity = {nick = 'me'},
+    }}}}
+    local c = fake.last()
+    T.register(c)
+    c:recv ':srv 221 me +o'
+    snotice(c, 'a.example', 'Received KILL message for v!u@h.example. From killer Path: x!killer (go away)')
+    snotice(c, 'a.example', 'op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.9] [spam]')
+    c:take()
+
+    show_ban 'kill v'
+    local rows = pane_rows()
+    T.ok(has_row(rows, '^ +by: killer$') and has_row(rows, '^ +user: v!u@h%.example$')
+        and has_row(rows, '^ +reason: go away$'), detail_text())
+    T.eq(detail_text():find('[test]', 1, true), nil, 'no chips for a kill')
+
+    show_ban 'kline *@192.0.2.9'
+    click_detail '[unkline]'
+    click_detail '[test]'
+    T.eq(c:take(), {}, 'disabled without oper')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.run()

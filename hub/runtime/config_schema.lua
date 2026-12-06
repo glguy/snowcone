@@ -345,7 +345,8 @@ M.features = {'snotice', 'oper', 'admin', 'topology', 'chat'}
 local feature_docs <const> = {
     chat     = 'Chat buffers, talk mode, mentions, chat history and the chat commands.',
     snotice  = 'Parses server notices into the connection, exit, ban, channel, address-range and watch views',
-    oper     = 'The K-Line workflow (stage, test and send K-Lines, unklines and undlines)',
+    oper     = 'The K-Line workflow (stage, test and send K-Lines, and the unklines, undlines, unxlines '
+        .. "and unresvs a ban's pane in the bans view stages)",
     admin    = 'Commands for running the servers',
     topology = 'Server populations from MAP, links from LINKS, versions, uptimes and DNS rotations, '
         .. 'shown in the load views.',

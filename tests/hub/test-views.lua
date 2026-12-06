@@ -1768,80 +1768,51 @@ local function click_text(text)
     error('no ' .. text)
 end
 
-T.case("a ban's mask stages removing it while it is active", function()
+T.case("a click anywhere on a ban's row shows its entry in the pane", function()
     local c = boot()
     ban_notices(c)
     local control = T.require 'hub.ui.control'
-    local oper = T.require 'hub.features.oper'
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
     control.set_view 'bans'
 
-    T.eq(click_text '*@192.0.2.9 ', true, 'an active K-Line')
-    T.eq(c:take(), {'TESTKLINE *@192.0.2.9'}, 'checked with TESTKLINE')
-    c:recv ':srv 725 me k 60 *@192.0.2.9 :spam'
-    T.ok(action_bar():find('[UNKLINE * *@192.0.2.9]', 1, true), 'staged: ' .. action_bar())
-    oper.cancel 'test'
-
-    T.eq(click_text '198.51.100.0/24', true, 'a D-Line')
-    T.ok(action_bar():find('[UNDLINE 198.51.100.0/24]', 1, true), 'staged: ' .. action_bar())
-    oper.cancel 'test'
-
-    -- a kill, a removal and the K-Lines that have ended stage nothing
-    -- nor does an X-Line or RESV, which /unxline and /unresv remove
-    for _, text in ipairs {' v ', 'removed *@192.0.2.12', 'unkline *@192.0.2.12', '*@192.0.2.8 ', '*bot*'} do
-        local mask = text:match '(%S+)%s*$'
-        local y
-        for row_y, row in pairs(main_rows()) do
-            if row:find(text, 1, true) then y = row_y end
-        end
-        T.ok(y, 'a row with ' .. text)
-        local row = main_rows()[y]
-        local x = utf8.len(row, 1, row:find(mask, 1, true)) - 1
-        T.eq(T.require 'hub.ui.clicks'.hit(y, x, false), false, 'no click on ' .. mask)
+    local function shown() return HUB.state.ui.detail and HUB.state.ui.detail.data.entry end
+    for text, ban_key in pairs {
+        ['*@192.0.2.9 '] = 'kline *@192.0.2.9',
+        ['spam'] = 'kline *@192.0.2.9',
+        ['198.51.100.0/24'] = 'dline 198.51.100.0/24',
+        ['go away'] = 'kill v',
+        ['unresv #spam'] = 'unresv #spam',
+    } do
+        control.close_detail()
+        T.eq(click_text(text), true, 'a click on ' .. text)
+        T.eq(HUB.state.ui.detail.kind, 'ban', 'the ban pane')
+        T.ok(shown() == OrderedMap.lookup(S.klines, ban_key), 'its entry: ' .. ban_key)
     end
-    T.eq(oper.get('test').staged, nil, 'nothing staged')
+
+    -- the entry itself, not its ban_key's newest: a ban that ended keeps its own
+    control.close_detail()
+    T.eq(click_text 'expired *@192.0.2.8', true, 'an expired K-Line')
+    T.eq(shown().ended, 'expired', 'that one')
     T.eq(c:take(), {}, 'nothing sent')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('without the oper feature, a ban stages nothing when clicked', function()
-    local fake = FakeTransport.new()
-    T.boot {ui = true, transport = fake, config = {networks = {{
-        id = 'test', features = {oper = false, admin = false, topology = false},
-        socket = {host = 'test.example', port = 6667},
-        identity = {nick = 'me'},
-    }}}}
-    local c = fake.last()
-    T.register(c)
-    c:recv ':srv 221 me +o'
-    ban_notices(c)
-    T.require 'hub.ui.control'.set_view 'bans'
-    T.eq(click_text '*@192.0.2.9 ', false, 'an active K-Line')
-    T.eq(click_text '198.51.100.0/24', false, 'a D-Line')
-    T.eq(c:take(), {}, 'nothing sent')
-    T.eq(T.log_lines 'error', {}, 'no errors')
-end)
-
-T.case("a ban's mask is clickable over the cells it is drawn in", function()
+T.case("a ban's mask takes its cells, so the columns after it line up", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
-    local clicks = T.require 'hub.ui.clicks'
     -- é is two bytes in one cell
     c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@é.example] [wide]'
     c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@e.example] [narrow]'
     control.set_view 'bans'
-    local function find(text)
-        for y, row in pairs(main_rows()) do
+    local function column(text)
+        for _, row in pairs(main_rows()) do
             local x = row:find(text, 1, true)
-            if x then return y, utf8.len(row, 1, x) - 1 end
+            if x then return utf8.len(row, 1, x) - 1 end
         end
         error('no ' .. text)
     end
-    local y, x = find '*@é.example'
-    local _, wide = find 'wide'
-    local _, narrow = find 'narrow'
-    T.eq(wide, narrow, 'the reason in the same column after either mask')
-    T.eq(clicks.hit(y, x + utf8.len '*@é.example', false), false, 'nothing past the mask')
-    T.eq(clicks.hit(y, x + utf8.len '*@é.example' - 1, false), true, 'its last cell stages')
+    T.eq(column 'wide', column 'narrow', 'the reason in the same column after either mask')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

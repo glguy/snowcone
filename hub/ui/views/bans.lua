@@ -4,14 +4,12 @@
 -- duration, and its mask is muted; a removal also has a row of its own,
 -- unkline, undline, unxline or unresv, where it happened in the stream.
 --
--- Click an active K-Line's mask to stage removing it (TESTKLINE checks
--- it still applies), or a D-Line's to stage an undline. X-Lines and
--- RESVs are removed with /unxline and /unresv.
+-- Click a row to show its entry in the detail pane
+-- (ui/details/ban.lua), where a ban in force is removed.
 
 local control    <const> = require 'hub.ui.control'
 local dashboard  <const> = require 'hub.ui.dashboard'
 local draw       <const> = require 'hub.ui.draw'
-local manager    <const> = require 'hub.net.manager'
 local oper       <const> = require 'hub.features.oper'
 local scrub      <const> = require 'hub.lib.scrub'
 local stores     <const> = require 'hub.features.snotice.stores'
@@ -29,6 +27,10 @@ local palette <const> = {
 }
 
 local function draw_entry(ctx, win, entry)
+    -- the whole row, time and all, shows the entry in the pane
+    local y = ncurses.getyx(win)
+    ctx.add_click(y, 0, ctx.cols, function() control.open_detail('ban', ctx.net, {entry = entry}) end)
+
     local oper_name
     if entry.oper and entry.oper:find '%.' then
         draw.yellow(win)
@@ -50,9 +52,9 @@ local function draw_entry(ctx, win, entry)
         win:waddstr(string.format('%7.7s ', entry.undoes and 'un' .. entry.undoes or entry.kind))
     end
 
-    -- the mask's span is where the cursor went drawing it, as scrubbing
+    -- the mask's width is where the cursor went drawing it, as scrubbing
     -- and wide characters make its cells differ from its bytes
-    local y, x = ncurses.getyx(win)
+    local _, x = ncurses.getyx(win)
     if entry.ended then
         draw.muted(win)
     else
@@ -61,14 +63,6 @@ local function draw_entry(ctx, win, entry)
     win:waddstr(scrub(entry.mask))
     local _, x2 = ncurses.getyx(win)
     win:waddstr(string.rep(' ', math.max(0, 30 - (x2 - x))) .. ' ')
-
-    -- staging belongs to the oper feature, which shows what it stages
-    local can_stage = not entry.ended and manager.enabled(ctx.net, 'oper')
-    if can_stage and entry.kind == 'kline' then
-        ctx.add_click(y, x, x2, function() oper.stage_unkline(ctx.net, entry.mask) end)
-    elseif can_stage and entry.kind == 'dline' then
-        ctx.add_click(y, x, x2, function() oper.stage_undline(ctx.net, entry.mask) end)
-    end
 
     local hits = entry.hits
     if hits then

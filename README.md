@@ -208,6 +208,10 @@ An address range matches the addresses in it, as TESTMASK and MASKTRACE
 count them: `/prefilter ip 192.0.2.0/24 and not account "*"`. A range's
 →cliconn in the netcount view sets one.
 
+`ban` is the ban that disconnected a user, as the bans view keys it:
+`/prefilter ban 'kline *@192.0.2.9'`. A ban's →cliexit in the detail
+pane sets one.
+
 To reset the filter use an empty `/prefilter`
 
 ```

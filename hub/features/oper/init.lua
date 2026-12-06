@@ -18,6 +18,7 @@ local listing    <const> = require 'hub.features.queries.listing'
 local log        <const> = require 'hub.runtime.log'
 local lookup     <const> = require 'hub.features.queries.lookup'
 local manager    <const> = require 'hub.net.manager'
+local irc_model  <const> = require 'hub.net.irc'
 local masks      <const> = require 'hub.features.oper.masks'
 local N          <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -35,7 +36,7 @@ M.durations = {'4h', '1d', '3d'}
 
 --- A staged ban. count comes from TESTMASK.
 ---@class hub.Staged
----@field action 'kline'|'unkline'|'undline'
+---@field action 'kline'|'unkline'|'undline'|'unxline'|'unresv'
 ---@field mask string|nil
 ---@field nick string|nil
 ---@field user string|nil
@@ -316,6 +317,58 @@ function M.stage_undline(net, mask)
     stage(net, {action = 'undline', mask = mask})
 end
 
+--- Stage removing a ban of a kind the bans store keeps (kline, dline,
+--- xline or resv) by its mask.
+---@param net string
+---@param kind string
+---@param mask string
+function M.stage_unban(net, kind, mask)
+    if kind == 'kline' then
+        M.stage_unkline(net, mask)
+    elseif kind == 'dline' or kind == 'xline' or kind == 'resv' then
+        stage(net, {action = 'un' .. kind, mask = mask})
+    else
+        error('no unban for ' .. tostring(kind), 2)
+    end
+end
+
+--- Whether a ban of a kind the bans store keeps can be asked about with
+--- test_ban: OFTC hybrid has no TESTGECOS for an X-Line.
+---@param net string
+---@param kind string
+---@return boolean
+function M.can_test_ban(net, kind)
+    if kind == 'xline' then return not ircd.hybrid(net) end
+    return kind == 'kline' or kind == 'dline' or kind == 'resv'
+end
+
+--- Ask the server what it holds of a ban, shown as /testkline and the
+--- rest show it: TESTKLINE a K-Line's or D-Line's mask (TESTLINE on OFTC
+--- hybrid), TESTGECOS an X-Line's, TESTLINE a RESV's channel, or its nick
+--- as nick!*@*, which is how TESTLINE looks for one.
+---@param net string
+---@param kind string
+---@param mask string
+---@return hub.Task
+function M.test_ban(net, kind, mask)
+    local opts = {net = net, owner = M.name}
+    if kind == 'kline' or kind == 'dline' then
+        if ircd.hybrid(net) then
+            return task.spawn('testline', opts, listing.testline, mask)
+        end
+        return task.spawn('testkline', opts, listing.testkline, mask)
+    elseif kind == 'xline' then
+        return task.spawn('testgecos', opts, listing.testgecos, mask)
+    elseif kind == 'resv' then
+        local rec = HUB.state.nets[net]
+        if not irc_model.is_channel_name(rec and rec.irc, mask) then
+            mask = mask .. '!*@*'
+        end
+        return task.spawn('testline', opts, listing.testline, mask)
+    end
+    error('no test for ' .. tostring(kind), 2)
+end
+
 function M.cancel(net)
     M.get(net).staged = nil
 end
@@ -371,6 +424,10 @@ function M.commit(net)
         send.send(net, 'UNKLINE', staged.mask)
     elseif staged.action == 'undline' then
         send.send(net, 'UNDLINE', staged.mask)
+    elseif staged.action == 'unxline' then
+        send.send(net, 'UNXLINE', staged.mask)
+    elseif staged.action == 'unresv' then
+        send.send(net, 'UNRESV', staged.mask)
     end
     O.staged = nil
 end

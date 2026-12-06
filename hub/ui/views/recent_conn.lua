@@ -9,8 +9,8 @@
 -- server, live and mark filters and the highlight. /prefilter sets a
 -- query (lib/matchdsl.lua) these views keep until it is cleared.
 --
--- A ban staged from another view, as by /kline, shows cliconn, where it
--- is sent.
+-- A K-Line staged from another view, as by /kline, shows cliconn, where
+-- it is sent.
 --
 -- View state: scroll, filter, prefilter (a /prefilter query),
 -- server_filter, conn_filter, mark_filter, highlight (the mask staged),
@@ -219,11 +219,12 @@ return {
     make_view('cliconn', 'cliconn', 'users', 'conn'),
     make_view('cliexit', 'cliexit', 'exits', 'exit'),
 
-    -- a ban staged elsewhere, as by /kline, shows cliconn, where it's sent;
-    -- not for a network not shown, which cliconn wouldn't show it for
+    -- a K-Line staged elsewhere, as by /kline, shows cliconn, where it's
+    -- sent; not for a network not shown, which cliconn wouldn't show it
+    -- for. An unban is staged and sent from its ban's pane.
     subscribe = function(sub)
         sub.on('oper.staged', function(ev)
-            if ev.net == control.current_net() and manager.enabled(ev.net, 'snotice')
+            if ev.action == 'kline' and ev.net == control.current_net() and manager.enabled(ev.net, 'snotice')
                 and not action_views[HUB.state.ui.view] then
                 control.set_view 'cliconn'
             end

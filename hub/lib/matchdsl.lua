@@ -63,9 +63,12 @@ local matches <const> = {
     {'^.', function(x) return 'error', x end},
 }
 
+-- A field's name in a query, and the entry's field it reads; ban is the
+-- key of the ban that disconnected the user ('kline *@192.0.2.9')
 local fields <const> = {
     account = 'account',
     asn = 'asn',
+    ban = 'ban_key',
     class = 'class',
     gecos = 'gecos',
     host = 'host',
