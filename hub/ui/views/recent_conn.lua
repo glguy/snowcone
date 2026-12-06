@@ -54,10 +54,11 @@ local function make_view(id, title, store, tracker)
         end
     end
 
+    local function has_net(ctx) return ctx.net ~= nil end
     local keys = {
-        ['q'] = function(ctx) ctx.vs.conn_filter = true end,
-        ['w'] = function(ctx) ctx.vs.conn_filter = false end,
-        ['e'] = function(ctx) ctx.vs.conn_filter = nil end,
+        {key = 'q', help = 'live users only', when = has_net, run = function(ctx) ctx.vs.conn_filter = true end},
+        {key = 'w', help = 'exits only', when = has_net, run = function(ctx) ctx.vs.conn_filter = false end},
+        {key = 'e', help = 'live users and exits', when = has_net, run = function(ctx) ctx.vs.conn_filter = nil end},
     }
 
     local function draw_entry(ctx, win, entry)
@@ -184,13 +185,7 @@ local function make_view(id, title, store, tracker)
             dashboard.action_bar(ctx, win, ctx.rows - 1)
         end,
 
-        keypress = function(ctx, key)
-            local h = keys[key]
-            if h and ctx.net then
-                h(ctx)
-                return true
-            end
-        end,
+        keys = keys,
 
         reset = function(vs)
             vs.server_filter = nil

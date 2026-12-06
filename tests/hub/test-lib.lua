@@ -381,4 +381,60 @@ T.case('ratelimit allows a burst, then one line per interval', function()
     T.eq(ratelimit.take(t, now + 100, interval), now + 102, 'idle time refills the burst, no further')
 end)
 
+T.case('a key map runs the binding of a key, unless its when declines', function()
+    T.boot {}
+    local bindings = T.require 'hub.lib.bindings'
+    local got = {}
+    local open = true
+    local map = {
+        {key = 'a', help = 'one key', run = function(ctx, key) table.insert(got, {ctx, key}) end},
+        {key = {'f1', 'f2'}, label = 'F1..F2', help = 'two keys', run = function(_, key) table.insert(got, key) end},
+        {key = 'b', help = 'when open', when = function() return open end, run = function() table.insert(got, 'b') end},
+        {label = 'x-z', help = 'what keypress takes'},
+    }
+    local ctx = {}
+    T.eq(bindings.press(map, ctx, 'a'), true, 'a bound key')
+    T.eq(got[1][1], ctx, 'gets the context')
+    T.eq(got[1][2], 'a', 'and the key')
+    T.eq(bindings.press(map, nil, 'f2'), true, 'one of several keys')
+    T.eq(got[2], 'f2', 'by name')
+    T.eq(bindings.press(map, nil, 'x'), false, 'a described key is not bound')
+    T.eq(bindings.press(map, nil, 'b'), true, 'when allows')
+    open = false
+    T.eq(bindings.press(map, nil, 'b'), false, 'when declines: the key passes on')
+    T.eq(#got, 3, 'and nothing ran')
+    T.eq(bindings.press(nil, nil, 'a'), false, 'no map')
+
+    -- keys first, then keypress
+    local record = {keys = map, keypress = function(_, key) return key == 'x' end}
+    T.eq(bindings.offer(record, nil, 'a'), true, 'a key')
+    T.eq(bindings.offer(record, nil, 'x'), true, 'keypress')
+    T.eq(bindings.offer(record, nil, 'y'), false, 'neither')
+    T.eq(bindings.offer({}, nil, 'a'), false, 'a record without keys')
+end)
+
+T.case('a key map that is not well formed says where', function()
+    T.boot {}
+    local bindings = T.require 'hub.lib.bindings'
+    local run = function() end
+    for _, case in ipairs {
+        {'not a list', 'keys must be a list of bindings, not string'},
+        {{'a'}, 'key binding 1 is not a table'},
+        {{{key = 'a', run = run}}, 'key binding 1 has no help'},
+        {{{key = 'a', help = '', run = run}}, 'key binding 1 has no help'},
+        {{{key = 'a', help = 'h'}}, 'key binding 1 has no run: it describes keypress with a label and no key'},
+        {{{help = 'h', run = run}}, 'key binding 1 has no key'},
+        {{{key = {}, help = 'h', run = run}}, 'key binding 1 has no key'},
+        {{{key = 'a', help = 'h', run = 'no'}}, 'key binding 1: run is not a function'},
+        {{{key = {1}, help = 'h', run = run}}, 'key binding 1: a key is not a string'},
+        {{{key = 'a', label = 1, help = 'h', run = run}}, 'key binding 1: label is not a string'},
+        {{{key = 'a', help = 'h', run = run, when = true}}, 'key binding 1: when is not a function'},
+        {{{key = 'a', help = 'h', run = run}, {key = {'b', 'a'}, help = 'h', run = run}}, 'key binding 2: a is bound twice'},
+    } do
+        local ok, err = pcall(bindings.index, case[1])
+        T.eq(ok, false, case[2])
+        T.eq(err, case[2])
+    end
+end)
+
 T.run()

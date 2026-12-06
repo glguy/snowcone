@@ -602,24 +602,6 @@ T.case('lag is measured with a PING of our own', function()
     T.ok(c:take()[1]:match '^PING %d+$', 'measured again')
 end)
 
-T.case('the all-networks console interleaves traffic', function()
-    local fake = boot {network('a'), network('b')}
-    T.register(fake.conns[1])
-    T.register(fake.conns[2])
-    local OrderedMap = T.require 'hub.lib.OrderedMap'
-    OrderedMap.reset(HUB.state.console_all)
-
-    fake.conns[1]:recv ':x!u@h PRIVMSG me :one'
-    T.require 'hub.net.send'.send('b', 'PRIVMSG', 'y', 'two')
-    fake.conns[2]:recv ':y!u@h PRIVMSG me :three'
-
-    local seen = {}
-    for entry in OrderedMap.reveach(HUB.state.console_all) do
-        table.insert(seen, entry.net .. ' ' .. entry.msg.source .. ' ' .. entry.msg[2])
-    end
-    T.eq(seen, {'a x!u@h one', 'b >>> two', 'b y!u@h three'}, 'both networks, both directions')
-end)
-
 T.case('reload keeps connections and console, and new code handles messages', function()
     local marker = function(version)
         return {

@@ -388,7 +388,7 @@ T.case('editor: line breaks, hex input and history', function()
     T.eq(OrderedMap.get(ed.history, 8), {0x36}, 'the oldest held keeps its number')
     T.eq(OrderedMap.get(ed.history, 1008), nil, 'nothing past the newest')
     editor.oldest_history(ed)
-    T.eq({editor.content(ed), ed.at}, {'6', 8}, 'Meta-< to the oldest held')
+    T.eq({editor.content(ed), ed.at}, {'6', 8}, 'M-< to the oldest held')
 end)
 
 T.case('editor: recalling lines leaves history as it was', function()
@@ -493,7 +493,7 @@ T.case('editor: kills and word motion', function()
     T.eq(yanked(), 'two', 'so do C-u and C-w at the start')
     editor.move_to_end(ed)
     editor.kill_next_word(ed)
-    T.eq(yanked(), 'two', 'and Meta-d at the end')
+    T.eq(yanked(), 'two', 'and M-d at the end')
     editor.paste(ed)
     T.eq(editor.content(ed), 'one two', 'yanked back')
 
@@ -507,15 +507,15 @@ T.case('editor: kills and word motion', function()
     T.eq(yanked(), '#chan.x', 'C-w kills back to a space')
     editor.kill_prev_word(ed)
     editor.kill_prev_word(ed)
-    T.eq(editor.content(ed), 'hi nick_', 'Meta-Del stops at punctuation')
+    T.eq(editor.content(ed), 'hi nick_', 'M-Backspace stops at punctuation')
 
     typed 'dit café crème'
     editor.move_prev_word(ed)
-    T.eq(ed.cursor, 10, 'Meta-b to the start of crème')
+    T.eq(ed.cursor, 10, 'M-b to the start of crème')
     editor.move_prev_word(ed)
     T.eq(ed.cursor, 5, 'and of café')
     editor.move_next_word(ed)
-    T.eq(ed.cursor, 9, 'Meta-f past café')
+    T.eq(ed.cursor, 9, 'M-f past café')
 end)
 
 T.case('editor: undo and the kill ring', function()
@@ -557,14 +557,14 @@ T.case('editor: undo and the kill ring', function()
     editor.paste(ed)
     T.eq(content(), '  one', 'C-y the newest')
     editor.paste_older(ed)
-    T.eq(content(), '  two', 'Meta-y the one before')
+    T.eq(content(), '  two', 'M-y the one before')
     editor.paste_older(ed)
     editor.paste_older(ed)
     T.eq({content(), ed.cursor}, {'  one', 6}, 'round to the newest')
     editor.undo(ed)
-    T.eq(content(), '  three', 'undo steps back through Meta-y')
+    T.eq(content(), '  three', 'undo steps back through M-y')
     editor.paste_older(ed)
-    T.eq(content(), '  three', 'Meta-y only right after a yank')
+    T.eq(content(), '  three', 'M-y only right after a yank')
 
     editor.reset(ed)
     T.eq(OrderedMap.size(ed.undo), 0, 'a new line starts with no undo')
@@ -576,16 +576,16 @@ T.case('editor: undo and the kill ring', function()
     T.eq(OrderedMap.size(ed.kills), 60, 'so are kills')
     T.eq(OrderedMap.get(ed.kills, OrderedMap.last(ed.kills)), {0x30}, 'keeping the newest')
 
-    -- the oldest kill held is the 91st, '1'; Meta-y wraps from it to the newest
+    -- the oldest kill held is the 91st, '1'; M-y wraps from it to the newest
     editor.paste(ed)
     for _ = 1, 59 do editor.paste_older(ed) end
-    T.eq(content(), '1', 'Meta-y to the oldest kill held')
+    T.eq(content(), '1', 'M-y to the oldest kill held')
     editor.paste_older(ed)
     T.eq(content(), '0', 'then round to the newest')
 
     for _ = 1, 100 do editor.undo(ed) end
     T.eq(OrderedMap.size(ed.undo), 0, 'every change held undone')
-    -- the paste and 60 Meta-y, then 39 of the kills and typing before them
+    -- the paste and 60 M-y, then 39 of the kills and typing before them
     T.eq(content(), '1', 'back to before the oldest change held')
     editor.undo(ed)
     T.eq(content(), '1', 'and no further')
@@ -606,7 +606,7 @@ T.case('editor: transposing words, case and the ends of history', function()
 
     at('one, two three', 6)
     editor.swap_words(ed)
-    T.eq(editor.content(ed), 'two, one three', 'Meta-t swaps around the cursor')
+    T.eq(editor.content(ed), 'two, one three', 'M-t swaps around the cursor')
     T.eq(ed.cursor, 9, 'and moves past them')
     typed 'one two  '
     editor.swap_words(ed)
@@ -617,13 +617,13 @@ T.case('editor: transposing words, case and the ends of history', function()
 
     at('hello wORLD', 1)
     editor.upcase_word(ed)
-    T.eq({editor.content(ed), ed.cursor}, {'HELLO wORLD', 6}, 'Meta-u')
+    T.eq({editor.content(ed), ed.cursor}, {'HELLO wORLD', 6}, 'M-u')
     editor.capitalize_word(ed)
-    T.eq(editor.content(ed), 'HELLO World', 'Meta-c')
+    T.eq(editor.content(ed), 'HELLO World', 'M-c')
     at('ABC dÉF', 2)
     editor.downcase_word(ed)
     editor.downcase_word(ed)
-    T.eq(editor.content(ed), 'Abc dÉf', 'Meta-l from the cursor, ASCII only')
+    T.eq(editor.content(ed), 'Abc dÉf', 'M-l from the cursor, ASCII only')
 
     for _, line in ipairs {'first', 'second', 'third'} do
         typed(line)
@@ -631,9 +631,9 @@ T.case('editor: transposing words, case and the ends of history', function()
     end
     typed 'draft'
     editor.oldest_history(ed)
-    T.eq(editor.content(ed), 'first', 'Meta-< to the oldest')
+    T.eq(editor.content(ed), 'first', 'M-< to the oldest')
     editor.newest_history(ed)
-    T.eq(editor.content(ed), 'draft', 'Meta-> back to the draft')
+    T.eq(editor.content(ed), 'draft', 'M-> back to the draft')
     T.eq(T.require 'hub.lib.OrderedMap'.size(ed.history), 3, 'history unchanged')
 end)
 

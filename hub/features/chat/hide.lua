@@ -1,5 +1,5 @@
 -- Hide rules ([[networks.hide]]): which messages the buffer view leaves
--- out until Meta-H shows them in their buffer, and which chat discards,
+-- out until M-h shows them in their buffer, and which chat discards,
 -- never placing them in a buffer (nor opening one for them), from chat
 -- history too. The console still shows what is discarded.
 --

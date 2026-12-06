@@ -40,23 +40,9 @@ local M = {}
 ---@field lines {raw: string, msg: hub.Message}[] in order
 ---@field timer integer|nil resource id of the pending drain
 
-M.console_all_size = 2000
-
-function M.init_state(S)
-    -- every network's traffic, interleaved: {net = id, msg = msg, time, timestamp}
-    S.console_all = S.console_all or OrderedMap.new(M.console_all_size)
-end
-
---- Record a message, sent or received, in its network's console and in the
---- all-networks console.
+--- Record a message, sent or received, in its network's console.
 function M.record(rec, msg)
     OrderedMap.insert(rec.console, true, msg)
-    OrderedMap.insert(HUB.state.console_all, nil, {
-        net = rec.id,
-        msg = msg,
-        time = msg.time,
-        timestamp = msg.timestamp,
-    })
 end
 
 --- Build the wire form of a command and its masked message record.

@@ -15,7 +15,7 @@
 --
 -- A fetched list shows its count, which folds its entries under it (▸)
 -- and opens them (▾), but for a search, which shows what it finds; [x]
--- removes an entry. The filter (Ctrl-S, /filter) shows only the members
+-- removes an entry. The filter (C-s, /filter) shows only the members
 -- and list entries that match, folded or not.
 --
 -- Detail data: {name}; the detail keeps the open lists in open_lists.

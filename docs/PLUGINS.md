@@ -206,7 +206,9 @@ An existing connection doesn't mean a registered one: during registration a send
 api.view('seen', {
     title = 'last seen',                -- default: the id
     render = function(ctx, win) ... end,
-    keypress = function(ctx, key) ... end,
+    keys = {
+        {key = 'r', help = 'refresh', run = function(ctx) ... end},
+    },
     status = function(ctx, win) ... end,
     modes = function(ctx) ... end,
     terminal_title = function(ctx) ... end,
@@ -216,7 +218,8 @@ api.view('seen', {
 | Field | Purpose |
 |---|---|
 | `render(ctx, win)` | Draws the view with `win:waddstr(text)` and the global `ncurses`. |
-| `keypress(ctx, key)` | Optional. Returns true when it took the key. |
+| `keys` | Optional list of key bindings; see **Keys** below. |
+| `keypress(ctx, key)` | Optional, for keys `keys` can't name. Asked after `keys`; returns true when it took the key. |
 | `status(ctx, win)` | Optional status bar data. Calls `ctx.fragment(win)` before each fragment it adds. |
 | `modes(ctx)` | Optional list of tags showing what alters the view from its default, each a string or `{tag, value}`. |
 | `terminal_title(ctx)` | Optional text for what the view shows, in the terminal's window title after the network. Default: `title`. |
@@ -225,9 +228,30 @@ api.view('seen', {
 
 `ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `add_chip(win, label, action, role)` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `chip_gap(win)` between two chips side by side (a space, or none when rounded caps already part them), `add_segments(win, segments)` for the choices of one setting (each `{label, action, on, disabled}`, the one in effect `on`), `add_disclosure(win, open, text, action)` for what folds rows under it (▸ before `text` when folded, ▾ when open), `add_button(win, text, action, plain)` for any other text, and `add_click(y, lo, hi, action)`. A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. The [design document](hub-design.md#7-user-interface) has more on views.
 
-`key` is a string. A single character is that character: `'a'`, `'A'`, `'é'`, `' '`. Any other key is a name: `'enter'`, `'tab'`, `'esc'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'pageup'`, `'pagedown'`, `'insert'`, `'delete'`, `'f1'` to `'f63'`, with modifiers before it in the order `M-C-S-`: `'C-a'`, `'M-a'`, `'M-enter'`, `'C-up'`, `'S-tab'`. Meta is Alt. Which function key a modifier makes is up to the terminal: in xterm Shift-F1 arrives as `'f13'` and Ctrl-F1 as `'f25'`. A key outside these arrives under ncurses' name for it (`'KEY_A1'`, or `'kUP9'` for an unusual modifier combination) or else as `'key-'` and its number; those vary from terminal to terminal, so don't count on them. A view sees keys before the global key map, so return true only for keys it uses.
+**Keys.** A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order a listing of keys shows them:
 
-**Opening a view.** A plugin's view has no command of its own and isn't in the Ctrl-N/Ctrl-P rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `api.show_view(id)`, for instance from a command:
+```lua
+keys = {
+    {key = 'r', help = 'refresh', run = function(ctx, key) ... end},
+    {key = {'+', '-'}, help = 'grow or shrink', run = function(ctx, key) ... end},
+    {key = 'd', help = 'drop the selected entry', run = drop, when = function(ctx) return ctx.vs.selected ~= nil end},
+    {label = 'a-z', help = 'the entry with that letter'},
+}
+```
+
+| Field | Purpose |
+|---|---|
+| `key` | A key name, or a list of them sharing the binding. |
+| `help` | What it does, in a few words. |
+| `run(ctx, key)` | Acts on the key. |
+| `label` | Optional: how a listing shows the keys, for a range such as `F1..F12`. |
+| `when(ctx)` | Optional: while it returns false, the key passes on to the next in line, as if unbound. |
+
+A key name is a string. A single character is that character: `'a'`, `'A'`, `'é'`, `' '`. Any other key is a name: `'enter'`, `'tab'`, `'esc'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'pageup'`, `'pagedown'`, `'insert'`, `'delete'`, `'f1'` to `'f12'`, with modifiers before it in the order `M-C-S-`: `'C-a'`, `'M-a'`, `'M-enter'`, `'C-up'`, `'S-tab'`, `'S-f1'`. Meta is Alt. A function key past F12 that the terminal doesn't send as a modified one keeps its number, `'f13'` to `'f63'`, and what it means depends on the terminal. A key outside these arrives under ncurses' name for it (`'KEY_A1'`, or `'kUP9'` for an unusual modifier combination) or else as `'key-'` and its number; those vary from terminal to terminal, so don't count on them.
+
+`keypress(ctx, key)` takes the keys a list can't name, such as one letter per entry; it is asked after `keys`. An entry with only `label` and `help` describes what it takes. A key may appear once in a list. A list that is not well formed is reported as the plugin's error when it adds the view or kind, which is not added.
+
+**Opening a view.** A plugin's view has no command of its own and isn't in the C-n/C-p rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `api.show_view(id)`, for instance from a command:
 
 ```lua
 api.command('showseen', '', function()
@@ -292,7 +316,7 @@ end, 'Show when a nick last spoke, in the detail pane', 'nick')
 |---|---|
 | `render(ctx, win)` | Draws the content. Rows wrap at the terminal's width, and the pane scrolls when they don't fit. |
 | `title(detail)` | Optional text for the pane's rule. Default: the kind's name. |
-| `keypress(ctx, key)` | Optional. Returns true when it took the key. It comes before the view's. |
+| `keys`, `keypress(ctx, key)` | Optional, as for a [view](#views). They come before the view's. |
 | `modes(detail)` | Optional list of strings to show on the rule. |
 | `wide` | True for rows that don't wrap; Left and Right scroll them. |
 

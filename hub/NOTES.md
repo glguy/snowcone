@@ -329,7 +329,7 @@ what someone might otherwise undo, not the history of what changed.
   and nothing a user types literally (`*`, `_`) changes meaning. The input
   line draws the formatting with a glyph per code, so every code point
   keeps one cell; the filter is a pattern and stays plain. The palette
-  (Meta-P, a detail kind) changes a color code right before the cursor
+  (M-p, a detail kind) changes a color code right before the cursor
   rather than adding another, so text and background make one code. It
   writes colors with two digits and adds the other color before a comma,
   so text typed after a code stays text. It
@@ -352,7 +352,7 @@ what someone might otherwise undo, not the history of what changed.
 - **Closing the shown buffer** moves to one with a mention, else back to
   the previous one, else one with activity, else the next by name. The
   previous buffer beats plain activity so that closing a query visited
-  with Meta-A returns to the channel you were in, rather than whichever
+  with M-a returns to the channel you were in, rather than whichever
   busy channel comes first.
 - **Closing a channel's buffer parts it,** and there is no `/part`:
   staying in a channel without its buffer would reopen the buffer at the

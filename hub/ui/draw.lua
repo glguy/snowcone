@@ -272,7 +272,7 @@ end
 -- to the pin, for the scroll limit.
 --
 -- The divider follows the map's ticker, shifted by the view's offset for
--- that map (vs.rotation, weak-keyed by map). vs.realign, set by Ctrl-L
+-- that map (vs.rotation, weak-keyed by map). vs.realign, set by C-l
 -- (ui/keymap.lua), chooses the offset that puts the oldest shown entry on
 -- the first row and the newest just above the divider, so new entries
 -- finish the screen and then write over it from the top.

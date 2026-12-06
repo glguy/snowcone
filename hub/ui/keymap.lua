@@ -1,30 +1,15 @@
--- The key handler tables. A key goes, in order, to the input mode (text
--- into the line, then M.input), the detail pane's kind, the view, and
--- last M.global (ui/init.lua).
+-- The input and global key maps (lib/bindings.lua). A key goes, in order,
+-- to the input mode (text into the line, then M.input), the detail pane's
+-- kind, the view, and last M.global (ui/init.lua).
 --
 -- M.input, while an input mode is active: editing, history, completion
 -- and spelling suggestions, and Enter, which acts as the mode says.
--- Commands and talking take several lines (M.takes_lines): Meta-Enter
+-- Commands and talking take several lines (M.takes_lines): M-Enter
 -- breaks the line, and Enter acts on the first line, leaving the rest,
 -- and the mode, for the next Enter.
 --
--- M.global:
---
---   Esc                 dismiss the log line; then abort a prompt, or
---                       close the detail pane (outside input modes), or
---                       end the input mode and reset the view: scroll,
---                       filter and its own reset
---   / and Ctrl-S        command and filter modes
---   Ctrl-N, Ctrl-P      next and previous view of the rotation
---   F1..F12, Meta-1..9  a view of the rotation, a network as the status
---                       bar shows them
---   Meta-A, Meta-S      the next buffer with unseen messages (mentions
---                       first), and back to the previous one
---   Meta-P              the formatting palette
---   Page Up/Down, arrows  scroll; Left and Right a wide view or detail
---   Home, End           scroll to the top or oldest, the bottom or newest
---   Ctrl-L              redraw, a rolling log laid out afresh
---   Ctrl-C, Ctrl-Z      quit, suspend
+-- M.global: leaving modes and the detail pane (Esc), command and filter
+-- modes, choosing views and networks, scrolling, and the screen itself.
 
 local chat      <const> = require 'hub.features.chat'
 local cmdline   <const> = require 'hub.ui.cmdline'
@@ -162,7 +147,7 @@ local function names_like(seed)
     return t
 end
 
--- Where the cycle over sorted candidates starts: Shift-Tab at the last
+-- Where the cycle over sorted candidates starts: S-Tab at the last
 local function cycle_end(t, dir)
     return dir == 1 and 1 or #t
 end
@@ -207,7 +192,7 @@ local function do_tab(dir)
     end)
 end
 
--- Meta-$ while talking: the next spelling of the misspelled word at the
+-- M-$ while talking: the next spelling of the misspelled word at the
 -- cursor, or else the last one before it, as the line underlines them
 local function do_spell(dir)
     local net = control.current_net()
@@ -232,62 +217,60 @@ end
 
 -- Keys while an input mode is active
 M.input = {
-    ['backspace'  ] = with_editor(editor.backspace),
-    ['C-h'        ] = with_editor(editor.backspace),
-    ['C-d'        ] = with_editor(editor.delete),
-    ['enter'      ] = function()
+    {key = 'enter', help = 'act on the first line, as the mode says', run = function()
         local f = execute[HUB.state.ui.input.mode]
         if f then f() end
-    end,
-    ['M-enter'    ] = function()
+    end},
+    {key = 'M-enter', help = 'break the line, in a mode that takes several', run = function()
         if M.takes_lines[HUB.state.ui.input.mode] then
             editor.insert(control.editor(), '\n')
         end
-    end,
-    ['C-u'        ] = with_editor(editor.kill_to_beg),
-    ['C-k'        ] = with_editor(editor.kill_to_end),
-    ['C-a'        ] = with_editor(editor.move_to_beg),
-    ['C-e'        ] = with_editor(editor.move_to_end),
-    ['C-w'        ] = with_editor(editor.kill_prev_spaced_word),
-    ['M-d'        ] = with_editor(editor.kill_next_word),
-    ['M-backspace'] = with_editor(editor.kill_prev_word),
-    ['M-C-h'      ] = with_editor(editor.kill_prev_word),
-    ['C-b'        ] = with_editor(editor.move_left),
-    ['C-f'        ] = with_editor(editor.move_right),
-    ['C-y'        ] = function()
-        editor.paste(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
-    end,
-    ['M-y'        ] = with_editor(editor.paste_older),
-    ['C-_'        ] = with_editor(editor.undo), -- also C-/
-    ['C-t'        ] = with_editor(editor.swap),
-    ['M-f'        ] = with_editor(editor.move_next_word),
-    ['M-b'        ] = with_editor(editor.move_prev_word),
-    ['M-k'        ] = with_editor(editor.hexinput),
-    ['M-t'        ] = with_editor(editor.swap_words),
-    ['M-u'        ] = with_editor(editor.upcase_word),
-    ['M-l'        ] = with_editor(editor.downcase_word),
-    ['M-c'        ] = with_editor(editor.capitalize_word),
-    ['M-<'        ] = with_editor(editor.oldest_history),
-    ['M->'        ] = with_editor(editor.newest_history),
-    ['M-$'        ] = function() do_spell(1) end,
+    end},
     -- abandons the line or prompt, but not the view's scroll and filter
-    ['C-g'        ] = function()
+    {key = 'C-g', help = 'abandon the line or prompt, keeping the view as it is', run = function()
         if control.current_prompt() then
             control.answer_prompt(nil)
             return
         end
         editor.reset(control.editor())
         control.set_input_mode()
-    end,
-    ['left'       ] = with_editor(editor.move_left),
-    ['right'      ] = with_editor(editor.move_right),
-    ['home'       ] = with_editor(editor.move_to_beg),
-    ['end'        ] = with_editor(editor.move_to_end),
-    ['delete'     ] = with_editor(editor.delete),
-    ['up'         ] = with_editor(editor.older_history),
-    ['down'       ] = with_editor(editor.newer_history),
-    ['tab'        ] = function() do_tab(1) end,
-    ['S-tab'      ] = function() do_tab(-1) end,
+    end},
+    {key = 'tab', help = 'complete, the next candidate', run = function() do_tab(1) end},
+    {key = 'S-tab', help = 'complete, the previous candidate', run = function() do_tab(-1) end},
+    {key = 'M-$', help = 'the next spelling of the misspelled word', run = function() do_spell(1) end},
+
+    {key = {'left', 'C-b'}, help = 'back a character', run = with_editor(editor.move_left)},
+    {key = {'right', 'C-f'}, help = 'forward a character', run = with_editor(editor.move_right)},
+    {key = 'M-b', help = 'back a word', run = with_editor(editor.move_prev_word)},
+    {key = 'M-f', help = 'forward a word', run = with_editor(editor.move_next_word)},
+    {key = {'home', 'C-a'}, help = 'to the start of the line', run = with_editor(editor.move_to_beg)},
+    {key = {'end', 'C-e'}, help = 'to the end of the line', run = with_editor(editor.move_to_end)},
+
+    {key = {'backspace', 'C-h'}, help = 'delete the character before', run = with_editor(editor.backspace)},
+    {key = {'delete', 'C-d'}, help = 'delete the character after', run = with_editor(editor.delete)},
+    {key = 'C-w', help = 'kill back to a space', run = with_editor(editor.kill_prev_spaced_word)},
+    {key = {'M-backspace', 'M-C-h'}, help = 'kill the word before', run = with_editor(editor.kill_prev_word)},
+    {key = 'M-d', help = 'kill the word after', run = with_editor(editor.kill_next_word)},
+    {key = 'C-u', help = 'kill to the start of the line', run = with_editor(editor.kill_to_beg)},
+    {key = 'C-k', help = 'kill to the end of the line', run = with_editor(editor.kill_to_end)},
+    {key = 'C-y', help = 'paste the last kill', run = function()
+        editor.paste(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
+    end},
+    {key = 'M-y', help = 'paste an older kill in its place', run = with_editor(editor.paste_older)},
+    {key = 'C-_', label = 'C-_, C-/', help = 'undo', run = with_editor(editor.undo)},
+
+    {key = 'C-t', help = 'swap characters', run = with_editor(editor.swap)},
+    {key = 'M-t', help = 'swap words', run = with_editor(editor.swap_words)},
+    {key = 'M-u', help = 'upper-case the word', run = with_editor(editor.upcase_word)},
+    {key = 'M-l', help = 'lower-case the word', run = with_editor(editor.downcase_word)},
+    {key = 'M-c', help = 'capitalize the word', run = with_editor(editor.capitalize_word)},
+    {key = 'M-k', help = 'turn ^X or x and hex digits before the cursor into that character',
+        run = with_editor(editor.hexinput)},
+
+    {key = 'up', help = 'older history', run = with_editor(editor.older_history)},
+    {key = 'down', help = 'newer history', run = with_editor(editor.newer_history)},
+    {key = 'M-<', help = 'oldest history', run = with_editor(editor.oldest_history)},
+    {key = 'M->', help = 'newest history', run = with_editor(editor.newest_history)},
 }
 
 -- What the scrolling keys move, the detail pane when `detail` and it is
@@ -359,127 +342,140 @@ local function hscroll(direction)
     vs.hscroll = math.max(0, math.min(pads.width - tty_width, (vs.hscroll or 0) + direction * unit))
 end
 
--- Keys when neither an input mode nor the view handled them
-M.global = {
-    ['esc'] = function()
-        log.dismiss()
-        if control.current_prompt() then
-            control.answer_prompt(nil) -- aborts the task's prompt
-            return
-        end
-        -- outside input modes the detail pane closes first
-        local input = HUB.state.ui.input
-        if control.detail() and not input.mode then
-            control.close_detail()
-            return
-        end
-        -- filtering the pane, Esc clears its filter and leaves the view's
-        if input.mode == 'filter' and input.filter_target == 'detail' then
-            editor.reset(control.editor())
-            control.set_input_mode()
-            control.set_filter('detail', nil)
-            return
-        end
+-- Escape: dismiss the log line; then abort a prompt, or close the detail
+-- pane (outside input modes), or end the input mode and reset the view:
+-- scroll, filter and its own reset
+local function escape()
+    log.dismiss()
+    if control.current_prompt() then
+        control.answer_prompt(nil) -- aborts the task's prompt
+        return
+    end
+    -- outside input modes the detail pane closes first
+    local input = HUB.state.ui.input
+    if control.detail() and not input.mode then
+        control.close_detail()
+        return
+    end
+    -- filtering the pane, Esc clears its filter and leaves the view's
+    if input.mode == 'filter' and input.filter_target == 'detail' then
         editor.reset(control.editor())
         control.set_input_mode()
-        local view = control.current_view()
+        control.set_filter('detail', nil)
+        return
+    end
+    editor.reset(control.editor())
+    control.set_input_mode()
+    local view = control.current_view()
+    local vs = control.view_state(view.id)
+    vs.scroll = 0
+    vs.hscroll = 0
+    vs.filter = nil
+    if view.reset then view.reset(vs) end
+end
+
+-- Redraw the screen, and return a rolling log to its newest entries laid
+-- out from the top: oldest on the first row, newest above the divider at
+-- the bottom (ui/draw.lua)
+local function redraw()
+    ncurses.clear()
+    local view = control.current_view()
+    if not view.document then
         local vs = control.view_state(view.id)
         vs.scroll = 0
-        vs.hscroll = 0
-        vs.filter = nil
-        if view.reset then view.reset(vs) end
-    end,
+        vs.realign = true
+    end
+end
 
-    ['pageup'] = scroll(1, 0),
-    ['pagedown'] = scroll(-1, 0),
-    ['up'] = scroll(0, 1),
-    ['down'] = scroll(0, -1),
-    ['home'] = scroll_to_end(true),
-    ['end'] = scroll_to_end(false),
+-- The next buffer of the current network with unseen messages, mentions
+-- first
+local function next_active()
+    local net = control.current_net()
+    if not (net and manager.enabled(net, 'chat')) then return end
+    local best = talk.next_active(net)
+    if best then
+        talk.set_target(net, best.name)
+        control.set_view 'buffer'
+    end
+end
 
-    -- redraws the screen, and a rolling log returns to its newest
-    -- entries laid out from the top: oldest on the first row, newest above
-    -- the divider at the bottom (ui/draw.lua)
-    ['C-l'] = function()
-        ncurses.clear()
-        local view = control.current_view()
-        if not view.document then
-            local vs = control.view_state(view.id)
-            vs.scroll = 0
-            vs.realign = true
-        end
-    end,
-    ['C-n'] = control.next_view,
-    ['C-p'] = control.prev_view,
+-- Back to the previous buffer, or to the buffer view
+local function previous_buffer()
+    local net = control.current_net()
+    if not net then return end
+    local vs = control.view_state 'buffer'
+    local previous = vs.previous and vs.previous[net]
+    if HUB.state.ui.view == 'buffer' and previous then
+        talk.set_target(net, previous)
+    elseif talk.target(net) then
+        control.set_view 'buffer'
+    end
+end
 
-    ['C-c'] = function() dispatch.route 'app.quit' () end,
-    ['C-z'] = function() snowcone.raise(snowcone.SIGTSTP) end,
+-- The formatting palette, for the line being typed
+local function palette()
+    local detail = control.detail()
+    if detail and detail.kind == 'format' then
+        control.close_detail()
+    else
+        control.open_detail('format', nil, {})
+    end
+end
 
-    ['/'] = function()
+-- prefix1 .. prefix<n>
+local function numbered(prefix, n)
+    local keys = {}
+    for i = 1, n do keys[i] = prefix .. i end
+    return keys
+end
+
+-- F<i>: the i-th view of the current rotation
+local function select_view(_, key)
+    local id = control.rotation()[tonumber(key:sub(2))]
+    if id then control.set_view(id) end
+end
+
+-- M-<i>: the i-th network, as the status bar shows them
+local function select_net(_, key)
+    local id = control.bar_net_ids()[tonumber(key:sub(3))]
+    if id then control.set_current_net(id) end
+end
+
+-- Keys when neither an input mode nor the view handled them
+M.global = {
+    {key = 'esc', help = 'leave the prompt, the detail pane or the input mode; then reset the view', run = escape},
+    {key = '/', help = 'type a command', run = function()
         editor.reset(control.editor())
         control.set_input_mode 'command'
-    end,
-
-    ['C-s'] = function()
-        -- a prompt is answered or aborted, not left behind
-        if control.current_prompt() then return end
+    end},
+    {key = 'C-s', help = 'filter the detail pane or the view', run = function()
+        -- a prompt is answered or aborted, not left behind, and a line
+        -- being typed to someone is sent or abandoned, not lost
+        if control.current_prompt() or talk.modes[HUB.state.ui.input.mode] then return end
         editor.reset(control.editor())
         control.start_filter(details.filter_target())
-    end,
+    end},
 
-    -- the next buffer of the current network with unseen messages,
-    -- mentions first
-    ['M-a'] = function()
-        local net = control.current_net()
-        if not (net and manager.enabled(net, 'chat')) then return end
-        local best = talk.next_active(net)
-        if best then
-            talk.set_target(net, best.name)
-            control.set_view 'buffer'
-        end
-    end,
+    {key = 'C-n', help = 'the next view', run = control.next_view},
+    {key = 'C-p', help = 'the previous view', run = control.prev_view},
+    {key = numbered('f', 12), label = 'F1..F12', help = 'a view, as the rotation orders them', run = select_view},
+    {key = numbered('M-', 9), label = 'M-1..M-9', help = 'a network, as the status bar shows them', run = select_net},
+    {key = 'M-a', help = 'the next buffer with unseen messages, mentions first', run = next_active},
+    {key = 'M-s', help = 'back to the previous buffer', run = previous_buffer},
+    {key = 'M-p', help = 'the formatting palette', run = palette},
 
-    -- back to the previous buffer, or to the buffer view
-    ['M-s'] = function()
-        local net = control.current_net()
-        if not net then return end
-        local vs = control.view_state 'buffer'
-        local previous = vs.previous and vs.previous[net]
-        if HUB.state.ui.view == 'buffer' and previous then
-            talk.set_target(net, previous)
-        elseif talk.target(net) then
-            control.set_view 'buffer'
-        end
-    end,
+    {key = 'pageup', help = 'scroll up a page', run = scroll(1, 0)},
+    {key = 'pagedown', help = 'scroll down a page', run = scroll(-1, 0)},
+    {key = 'up', help = 'scroll up a line', run = scroll(0, 1)},
+    {key = 'down', help = 'scroll down a line', run = scroll(0, -1)},
+    {key = 'home', help = 'scroll to the top, or the oldest', run = scroll_to_end(true)},
+    {key = 'end', help = 'scroll to the bottom, or the newest', run = scroll_to_end(false)},
+    {key = 'left', help = 'scroll a wide view or detail left', run = function() hscroll(-1) end},
+    {key = 'right', help = 'scroll a wide view or detail right', run = function() hscroll(1) end},
 
-    -- the formatting palette, for the line being typed
-    ['M-p'] = function()
-        local detail = control.detail()
-        if detail and detail.kind == 'format' then
-            control.close_detail()
-        else
-            control.open_detail('format', nil, {})
-        end
-    end,
-
-    ['right'] = function() hscroll(1) end,
-    ['left'] = function() hscroll(-1) end,
+    {key = 'C-l', help = 'redraw the screen', run = redraw},
+    {key = 'C-c', help = 'quit', run = function() dispatch.route 'app.quit' () end},
+    {key = 'C-z', help = 'suspend', run = function() snowcone.raise(snowcone.SIGTSTP) end},
 }
-
--- Meta-1..9 select networks as the status bar shows them
-for i = 1, 9 do
-    M.global['M-' .. i] = function()
-        local id = control.bar_net_ids()[i]
-        if id then control.set_current_net(id) end
-    end
-end
-
--- F1.. select the views of the current rotation
-for i = 1, 12 do
-    M.global['f' .. i] = function()
-        local id = control.rotation()[i]
-        if id then control.set_view(id) end
-    end
-end
 
 return M

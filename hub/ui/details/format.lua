@@ -1,4 +1,4 @@
--- The formatting palette in the detail pane (Meta-P): buttons that put
+-- The formatting palette in the detail pane (M-p): buttons that put
 -- IRC formatting codes into the line being typed, at the cursor, so no
 -- one has to remember control characters or color numbers. Styles
 -- toggle; a color sets the text or the background, as the switch says,

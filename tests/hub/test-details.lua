@@ -1568,7 +1568,7 @@ T.case('← in the status bar goes back to the previous buffer', function()
     click_status '←'
     T.eq(talk.target 'test', '#a', 'back')
     click_status '←'
-    T.eq(talk.target 'test', '#b', 'and back again, as Meta-S goes')
+    T.eq(talk.target 'test', '#b', 'and back again, as M-s goes')
 end)
 
 T.case('each event a detail kind names opens it, once, after a reload too', function()
@@ -2206,7 +2206,7 @@ T.case('the filter searches a /quote reply live, and leaves the view alone', fun
     c:recv ':srv BATCH :-q'
     T.ok(detail_text():find 'carol', 'every reply')
 
-    -- Ctrl-S filters the pane as the pattern is typed
+    -- C-s filters the pane as the pattern is typed
     key('C-s')
     T.eq(HUB.state.ui.input.filter_target, 'detail', 'the pane takes the filter')
     type_text 'admin'

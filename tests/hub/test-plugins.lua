@@ -23,6 +23,7 @@ local file = require 'pl.file'
 ---@field test_cancel fun(id: integer)
 ---@field test_open fun(kind: string, net: string|nil, data: any)
 ---@field test_drawn string|nil
+---@field test_keys string[]
 ---@field test_calls integer
 
 -- A directory of plugin files for these tests
@@ -269,6 +270,50 @@ end
         T.eq(T.log_lines 'error', {}, 'canceling one that is done does nothing')
     end)
     os.remove(path.join(dir, 'timers.lua'))
+    if not ok then error(err, 0) end
+end)
+
+T.case('a plugin view and kind take keys by binding, then keypress; a bad key map is not added', function()
+    assert(file.write(path.join(dir, 'keyed.lua'), [[
+return function(api)
+    HUB.test_keys = {}
+    local function note(what) return function(_, key) table.insert(HUB.test_keys, what .. ' ' .. key) end end
+    api.view('keyed', {
+        render = function() end,
+        keys = {{key = 'x', help = 'x', run = note 'view'}},
+        keypress = function(_, key)
+            if key == 'y' then table.insert(HUB.test_keys, 'view keypress y') return true end
+        end,
+    })
+    api.detail('keyed_kind', {
+        render = function() end,
+        keys = {{key = 'x', help = 'x', run = note 'kind'}},
+    })
+    api.view('badkeys', {render = function() end, keys = {{key = 'x', run = note 'bad'}}})
+    api.detail('badkind', {render = function() end, keys = {{key = 'x', help = 'x', run = 1}}})
+    api.command('openkind', '', function() api.open_detail('keyed_kind', nil, {}) end)
+end
+]]))
+    local ok, err = pcall(function()
+        T.boot {strict = false, ui = true, config = {plugins = {directory = dir, modules = {'keyed'}}, networks = {}}}
+        local control = T.require 'hub.ui.control'
+        local function key(k) HUB.current.routes['ui.entry']('on_key', k) end
+        local logged = table.concat(T.log_lines 'error', '\n')
+        T.ok(logged:find('plugin keyed view badkeys: key binding 1 has no help', 1, true), logged)
+        T.ok(logged:find('plugin keyed detail badkind: key binding 1: run is not a function', 1, true), logged)
+        T.eq(HUB.current.views.badkeys, nil, 'the view is not added')
+        T.eq(T.require 'hub.ui.details'.kinds.badkind, nil, 'nor the kind')
+
+        control.set_view 'keyed'
+        key 'x'
+        key 'y'
+        T.command 'openkind'
+        key 'x'
+        key 'y'
+        T.eq(HUB.test_keys, {'view x', 'view keypress y', 'kind x', 'view keypress y'},
+            'the kind before the view, which takes what the kind does not')
+    end)
+    os.remove(path.join(dir, 'keyed.lua'))
     if not ok then error(err, 0) end
 end)
 

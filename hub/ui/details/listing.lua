@@ -18,7 +18,7 @@
 --
 -- The rows, their cells and the tables are worked out once and kept on
 -- the listing, for its list of messages: a STATS can have tens of
--- thousands of rows, and only those shown are drawn. The filter (Ctrl-S,
+-- thousands of rows, and only those shown are drawn. The filter (C-s,
 -- /filter) shows the rows with a cell that matches. Click a column's
 -- header to sort its table by it; a listing may say which column its
 -- tables are sorted by until then (hub.ListingSort).

@@ -13,7 +13,7 @@ local manager  <const> = require 'hub.net.manager'
 
 local M = {}
 
--- Main view rotation for Ctrl-N/Ctrl-P per profile. Views that aren't
+-- Main view rotation for C-n/C-p per profile. Views that aren't
 -- loaded, or need a feature the current network lacks, are skipped.
 M.profiles = {
     dashboard = {
@@ -166,7 +166,7 @@ function M.usable(view, net)
 end
 
 --- The views of the current profile's rotation that exist and that the
---- current network has the features for, for Ctrl-N/Ctrl-P and the
+--- current network has the features for, for C-n/C-p and the
 --- function keys (which renumber with the network).
 ---@return string[]
 function M.rotation()
@@ -271,7 +271,7 @@ end
 ---@field max_scroll integer|nil set by the renderer
 ---@field pin integer|nil entry number that holds a rotating log still (ui/draw.lua)
 ---@field rotation table<hub.OrderedMap, integer>|nil divider offset by map, weak-keyed (ui/draw.lua)
----@field realign boolean|nil Ctrl-L asks the next frame to lay the log out from the top
+---@field realign boolean|nil C-l asks the next frame to lay the log out from the top
 ---@field filter string|nil the saved filter
 ---@field expanded table<string, boolean>|nil open lists (ui/fields.lua)
 ---@field [string] any

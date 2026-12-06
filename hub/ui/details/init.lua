@@ -2,9 +2,10 @@
 -- the pane's frame: its content scrolled to fit, over the rule.
 --
 -- A renderer is {kind, render(ctx, win), title(detail), modes(detail),
--- keypress(ctx, key), filter, wide}; ctx.vs is the detail record. It may
+-- keys, keypress(ctx, key), filter, wide}, keys and keypress as a view's
+-- (lib/bindings.lua); ctx.vs is the detail record. It may
 -- also have awaits and subscribe (see M.subscribe, under Events). One with
--- `filter` set takes the filter (Ctrl-S, /filter) while it is shown, and
+-- `filter` set takes the filter (C-s, /filter) while it is shown, and
 -- reads it with control.filter(ctx.id), as a view does. A `wide` one draws
 -- rows that don't wrap, which Left and Right scroll; the rest wrap at the
 -- terminal's width (ctx.cols), as document views do.

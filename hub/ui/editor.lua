@@ -420,7 +420,7 @@ local hexdigits = {
 }
 
 -- Look for sequences of 'x' and then hex digits just before the cursor.
--- A line break is allowed, and separates lines as Meta-Enter does. NUL
+-- A line break is allowed, and separates lines as M-Enter does. NUL
 -- is not, since text goes through C strings.
 ---@param self hub.Editor
 function M.hexinput(self)

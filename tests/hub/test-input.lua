@@ -85,7 +85,7 @@ T.case('keys reach input modes, views and commands', function()
     key('esc')
     T.eq(HUB.state.ui.input.mode, nil, 'Esc leaves input mode')
 
-    -- Shift-Tab completes from the last candidate
+    -- S-Tab completes from the last candidate
     c:recv ':srv 353 me = #chan :alfred'
     key('t')
     type_text 'al'
@@ -94,7 +94,7 @@ T.case('keys reach input modes, views and commands', function()
     key('S-tab')
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alfred', 'then backward')
 
-    -- Meta-Del kills a word, C-d deletes forward
+    -- M-Backspace kills a word, C-d deletes forward
     type_text ' and bob'
     key('M-backspace')
     key('C-a')
@@ -104,7 +104,7 @@ T.case('keys reach input modes, views and commands', function()
     T.eq(T.require 'hub.ui.editor'.content(control.editor()), 'alfred and ', 'C-_ undoes')
     key('esc')
 
-    -- Meta-A jumps to a buffer with activity
+    -- M-a jumps to a buffer with activity
     c:recv ':bob!b@h PRIVMSG me :ping'
     control.set_view 'console'
     key('M-a')
@@ -126,7 +126,7 @@ T.case('keys reach input modes, views and commands', function()
     T.ok(HUB.state.ui.view ~= 'buffer', 'C-n leaves the buffer view')
     control.set_view 'buffer'
 
-    -- Meta-H shows the hidden messages of the buffer shown, and again
+    -- M-h shows the hidden messages of the buffer shown, and again
     -- hides them
     c:recv ':carol!c@h JOIN #chan'
     local chan = T.require 'hub.features.chat'.buffer('test', talk.target 'test')
@@ -143,7 +143,7 @@ T.case('keys reach input modes, views and commands', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('Meta-C-k closes the shown buffer, except while typing', function()
+T.case('M-c-k closes the shown buffer, except while typing', function()
     local c = boot()
     local chat = T.require 'hub.features.chat'
     local control = T.require 'hub.ui.control'
@@ -215,6 +215,26 @@ T.case('C-s leaves a prompt in place', function()
     T.eq(input.prompts, {}, 'queue empty')
 end)
 
+T.case('C-s leaves a line being typed to someone in place', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local input = HUB.state.ui.input
+    for _, mode in ipairs {'talk', 'quiet', 'action', 'notice'} do
+        control.set_input_mode(mode)
+        type_text 'half a thought'
+        key('C-s')
+        T.eq(input.mode, mode, mode .. ': still typing')
+        T.eq(editor.content(control.editor()), 'half a thought', mode .. ': the line kept')
+        key('C-g')
+    end
+    -- a command line still gives way to the filter
+    key('/')
+    type_text 'who'
+    key('C-s')
+    T.eq(input.mode, 'filter', 'a command gives way')
+end)
+
 T.case('talk and action modes tell the buffer we are typing; quiet talk mode does not', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
@@ -280,7 +300,7 @@ T.case('talk and action modes tell the buffer we are typing; quiet talk mode doe
     T.eq(c:take(), {'@+typing=active TAGMSG #chan', '@+typing=done TAGMSG #chan'}, 'action mode, ended by Esc')
 
     key('M-t')
-    T.eq(HUB.state.ui.input.mode, 'quiet', 'Meta-T')
+    T.eq(HUB.state.ui.input.mode, 'quiet', 'M-t')
     type_text 'shh'
     key('enter')
     key('T')
@@ -471,10 +491,10 @@ T.case('pastes keep their lines where the text takes them; an oversized one is r
     T.eq(editor.content(ed), 'nick other', 'nothing went into history')
     key('esc')
 
-    -- a filter takes no line breaks, from Meta-Enter or a yank
+    -- a filter takes no line breaks, from M-Enter or a yank
     key('C-s')
     key('M-enter')
-    T.eq(editor.content(ed), '', 'Meta-Enter does nothing in a filter')
+    T.eq(editor.content(ed), '', 'M-Enter does nothing in a filter')
     key('esc')
     key('/')
     HUB.current.routes['ui.entry']('on_paste', 'a\nb')
@@ -522,7 +542,7 @@ T.case('several lines go one per Enter', function()
     T.eq({ed.lines_before, ed.before_cursor, ed.lines_after}, {'', 'second', '\nthird'},
         'the cursor at the end of the next')
 
-    -- Meta-Enter breaks a line
+    -- M-Enter breaks a line
     type_text ' half'
     key('M-enter')
     type_text 'way'
@@ -788,7 +808,7 @@ T.case('the formatting palette puts codes in at the cursor', function()
     control.set_view 'buffer'
 
     key('M-p')
-    T.eq(control.detail() and control.detail().kind, 'format', 'Meta-P opens it')
+    T.eq(control.detail() and control.detail().kind, 'format', 'M-p opens it')
     local function click(label)
         local y = 0
         for row in detail_text():gmatch '[^\n]*' do
@@ -848,7 +868,7 @@ T.case('the formatting palette puts codes in at the cursor', function()
     T.ok(fake_ncurses.row(textbox, 0):find('␂,x␃045 apples', 1, true), 'shown with its glyphs')
 
     key('M-p')
-    T.eq(control.detail(), nil, 'Meta-P closes it')
+    T.eq(control.detail(), nil, 'M-p closes it')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

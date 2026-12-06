@@ -151,7 +151,7 @@ function M.set_target(net, target)
     dispatch.dirty()
 end
 
---- The buffer with activity to move to on a network (Meta-A), or nil.
+--- The buffer with activity to move to on a network (M-a), or nil.
 --- Not the one on screen, which can have activity still to be drawn.
 ---@param net string
 ---@return hub.ChatBuffer|nil
@@ -164,7 +164,7 @@ end
 
 --- Follow a buffer's rename (chat.rename): the shown and previous buffers
 --- that named it by its old name name it by its new one. Unlike a move to
---- another buffer, it changes nothing Meta-S goes back to.
+--- another buffer, it changes nothing M-s goes back to.
 ---@param net string
 ---@param from string
 ---@param to string

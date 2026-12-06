@@ -1,7 +1,7 @@
 -- The labeled reply to a /quote (hub.QuoteReply, commands/core.lua) in
 -- the detail pane: the line sent, then one row per reply message. Click a
 -- sender to inspect that message, as in a buffer or the console; [BACK]
--- returns here, scrolled as it was. The filter (Ctrl-S, /filter) shows
+-- returns here, scrolled as it was. The filter (C-s, /filter) shows
 -- only the messages that match.
 --
 -- `table`, of the table|raw control, shows the reply as tables instead

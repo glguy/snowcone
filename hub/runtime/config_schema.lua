@@ -453,12 +453,12 @@ M.file = table_ {
     ui = table_({
         -- the view rotations of ui/control.lua, which a test keeps in step
         profile    = {type = 'string', values = {dashboard = true, chat = true, all = true}, default = 'all',
-                      doc = 'The view rotation for Ctrl-N/Ctrl-P'},
+                      doc = 'The view rotation for C-n/C-p'},
         theme      = {type = 'string', values = {modern = true, classic = true}, default = 'modern',
                       doc = "The look of the screen's chrome."},
         separators = {type = 'string', values = {powerline = true, rounded = true, slant = true, plain = true},
                       default = 'powerline', doc = "The glyphs between the status bar's fragments"},
-    }, 'How the screen looks, and which views Ctrl-N and Ctrl-P go through.'),
+    }, 'How the screen looks, and which views C-n and C-p go through.'),
     networks = with(array(M.network, 'Each `[[networks]]` entry is one network that hub keeps a connection to.'),
                     {name_by = 'id'}),
     plugins = table_({

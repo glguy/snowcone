@@ -319,7 +319,7 @@ connections.
   lag; 60 s of silence closes the connection, as does a connection not
   made in 60 s. All timeouts belong to Lua; the C++ side has none.
 - **Shelved:** a network set aside, `shelved` on its record, is left out
-  of the status bar (and its Meta-digit) unless it is current. It starts
+  of the status bar (and its M-digit) unless it is current. It starts
   so without `autoconnect`; `manager.shelve` (`/shelve`) disconnects it
   and sets it, emitting `net.shelved` so the UI moves off it, and any
   `manager.connect` clears it. It lasts only as long as the process.
@@ -384,7 +384,7 @@ connections.
 
 - `send.send(net, cmd, ...)` checks arguments, masks `{content, secret}`
   arguments in logs, and records every line, in or out, in the network's
-  console and the all-networks console.
+  console.
 - **Rate limit:** a network's `rate_limit` paces outgoing lines with a
   token bucket kept as a single time (`lib/ratelimit.lua`). A line that
   can't go yet waits in `rec.sendq`, in order, and a timer drains it. It
@@ -459,7 +459,8 @@ A view is a record:
 | `id`, `title` | Its name and heading. |
 | `scope` | `net` for a view of the current network. |
 | `render(ctx, win)` | Draws it. |
-| `keypress(ctx, key)` | Optional; true when it took the key. |
+| `keys` | Optional key map, a list of bindings ([Input](#input)). |
+| `keypress(ctx, key)` | Optional, for keys a list can't name; asked after `keys`, true when it took the key. |
 | `status(ctx, win)` | Optional status bar fragments: data, such as loads. |
 | `modes(ctx)` | Optional tags of what alters it from its default, each a string or `{tag, value}`. |
 | `terminal_title(ctx)` | Optional; what it shows, for the terminal's title. Default: `title`. |
@@ -511,7 +512,7 @@ A kind is a record:
 | `render(ctx, win)` | Draws the content, wrapped like a document. |
 | `rows(ctx)` | In place of `render`, for content that can be long: returns the count of rows and `draw(win, i)`, which draws row `i` at the cursor, and optionally `pinned(i)`, which gives a function drawing the row to keep above row `i` once scrolled (a table's header), or nil. Only the rows shown are drawn. |
 | `title(detail)`, `modes(detail)` | Optional, for the rule. |
-| `keypress(ctx, key)` | Optional; comes before the view's. |
+| `keys`, `keypress(ctx, key)` | Optional, as a view's; they come before the view's. |
 | `filter` | It takes the filter while shown, and reads it with `control.filter(ctx.id)`. |
 | `wide` | Its rows don't wrap; it scrolls sideways across the pad's width. |
 | `events` | Optional map from a topic to `fn(ev)` returning the detail's `net` and `data`; the pane opens the kind on that event. |
@@ -630,7 +631,7 @@ The input modes are command, filter (live, per view or for the detail
 pane), talk, and password. A prompt from a task has its own editor, so a
 half-typed command survives and secrets stay out of history.
 
-Talk and command modes take several lines, from a paste or Meta-Enter:
+Talk and command modes take several lines, from a paste or M-Enter:
 Enter sends the first, and the rest wait, counted beside the mode, which
 stays on until none are left. Empty lines are never sent, and a paste
 drops blank ones. Only the cursor's line is drawn with its formatting;
@@ -639,6 +640,17 @@ move within the cursor's line and then on to the next one over; C-u and
 C-k kill what they move over. Talk settings (a STATUSMSG prefix, a
 whisper, a reply) last until the last line goes. A yank into a filter or
 password line turns line breaks into spaces.
+
+**Keys.** A key goes to the input mode (a character into the line, then
+`keymap.input`), the detail pane's kind, the view, and last
+`keymap.global`; the first to take it ends its way. Each of these is a key
+map (`lib/bindings.lua`): a list of bindings `{key, help, run}`, `key` one
+key name or a list of them, `label` optional for how a listing shows a
+range, and `when(ctx)` optional, to pass the key on while it returns
+false. A binding without `run` only describes, with its `label` and
+`help`, the keys a view's or kind's `keypress` takes, for those no list
+can name (the jump pane's labels). A key is bound once per map; a map is
+checked when a plugin adds it, and the built-in ones by a test.
 
 A line in talk mode that is too long for the server to relay whole shows a
 `|` where it would be cut, and beside the mode the bytes the first line,
@@ -658,7 +670,7 @@ hub relies on these parts of the `snowcone` table (see `client/`):
 | `dnslookup(name, fn)` | `fn(err)` or `fn(nil, addr...)`. Returns a handle whose `cancel()` keeps `fn` from running; dropping the handle doesn't cancel. |
 | `execute(cmd, args, fn, opts?)` | `fn(code, stdout, stderr)` or `fn(nil, err)`. Options: `input` (without it the child has the terminal), `group` (own process group, needs `input`), `max_output` (per stream, 16 MiB default; past it the child is killed). Returns a handle whose `cancel()` kills the child (or its group) and keeps `fn` from running; dropping the handle doesn't cancel. |
 | `time()`, `monotime()` | Wall clock (seconds, nanoseconds); monotonic seconds. |
-| `setmodule(fn)` | The single entry for keyboard, paste, mouse, focus, resize, signals and print. A key arrives as `on_key(name)`: one character is itself (`'a'`, `'é'`), any other key a name with its modifiers first, `M-C-S-` (`'enter'`, `'C-a'`, `'M-backspace'`, `'C-up'`, `'f1'`; [PLUGINS.md](PLUGINS.md) lists them). The terminal gaining or losing focus arrives as `on_focus(focused)`. A bracketed paste arrives whole as `on_paste(text)`, raw (escape sequences intact); one over 64 KiB is discarded and arrives as `on_paste(nil, size)`. A left click arrives as `on_mouse(y, x, shifted)` and a turn of the wheel as `on_wheel(y, x, delta)`, 1 up and -1 down. |
+| `setmodule(fn)` | The single entry for keyboard, paste, mouse, focus, resize, signals and print. A key arrives as `on_key(name)`: one character is itself (`'a'`, `'é'`), any other key a name with its modifiers first, `M-C-S-` (`'enter'`, `'C-a'`, `'M-backspace'`, `'C-up'`, `'f1'`, `'S-f1'`; [PLUGINS.md](PLUGINS.md) lists them). The terminal gaining or losing focus arrives as `on_focus(focused)`. A bracketed paste arrives whole as `on_paste(text)`, raw (escape sequences intact); one over 64 KiB is discarded and arrives as `on_paste(nil, size)`. A left click arrives as `on_mouse(y, x, shifted)` and a turn of the wheel as `on_wheel(y, x, delta)`, 1 up and -1 down. |
 | `start_ui()` | Takes over the terminal (ncurses, bracketed paste, keyboard input, signal handling, the window title and icon name, saved to restore at exit) and defines `ncurses`, `tty_width` and `tty_height`. Without it a program has no terminal and `print` writes to stdout; tests never call it. One-way; does nothing on a reload. hub's `init.lua` calls it when run as the program. |
 | `catch_signals(on)` | SIGINT, SIGTERM and SIGHUP arrive as `on_signal(name)`; otherwise the terminal is restored and the default action taken. `shutdown()` restores the terminal and the defaults for good, so a ^C then ends a process that fails to exit. ^Z (SIGTSTP) is handled natively: the terminal is restored, the process group stops, and SIGCONT redraws through `on_resize`. |
 | `write_private(path, content)` | Creates a file only its owner can read and write; an existing file is left alone and is an error. Returns true, or nil and a message. |

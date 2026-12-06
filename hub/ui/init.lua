@@ -4,6 +4,7 @@
 -- Windows are handles, not data, so each generation makes its own when it
 -- becomes current and on every resize.
 
+local bindings  <const> = require 'hub.lib.bindings'
 local chat      <const> = require 'hub.features.chat'
 local clicks    <const> = require 'hub.ui.clicks'
 local completion <const> = require 'hub.lib.complete'
@@ -227,33 +228,25 @@ local function keyboard(key)
         return
     end
 
-    if mode then
-        local f = keymap.input[key]
-        if f then
-            f()
-            return
-        end
-    end
+    if mode and bindings.press(keymap.input, nil, key) then return end
 
-    -- then the detail pane, and the view, before the global keys; true
-    -- consumes the key
+    -- then the detail pane, and the view, before the global keys
     local detail = control.detail()
     local kind = detail and details.kinds[detail.kind]
-    -- a kind comes from the detail, so detail is set when kind is
-    if kind and kind.keypress
-        ---@diagnostic disable-next-line: param-type-mismatch
-        and control.attempt(control.key_failed, kind, kind.keypress, details.context(detail, layout.detail_rows), key)
+    if kind and (kind.keys or kind.keypress) then
+        ---@cast detail -nil a kind comes from the detail
+        local ctx = details.context(detail, layout.detail_rows)
+        if control.attempt(control.key_failed, kind, bindings.offer, kind, ctx, key) then return end
+    end
+
+    local view = control.current_view()
+    if (view.keys or view.keypress)
+        and control.attempt(control.key_failed, view, bindings.offer, view, view_context(view), key)
     then
         return
     end
 
-    local view = control.current_view()
-    if view.keypress and control.attempt(control.key_failed, view, view.keypress, view_context(view), key) then
-        return
-    end
-
-    local f = keymap.global[key]
-    if f then f() end
+    bindings.press(keymap.global, nil, key)
 end
 
 function entry.on_key(key)

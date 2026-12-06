@@ -1,5 +1,5 @@
 -- Spell checking ([spell]): the words of a line, misspellings underlined
--- while talking, Meta-$ and /spell. Needs snowcone built with hunspell,
+-- while talking, M-$ and /spell. Needs snowcone built with hunspell,
 -- and skips without it.
 --
 -- Run with:  snowcone tests/hub/test-spell.lua
@@ -140,7 +140,7 @@ T.case('talking underlines misspellings; commands do not', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('Meta-$ cycles suggestions and undoes at once', function()
+T.case('M-$ cycles suggestions and undoes at once', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     c:recv ':me!u@h JOIN #chan'
@@ -174,7 +174,7 @@ T.case('Meta-$ cycles suggestions and undoes at once', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('Meta-$ replaces only the underlined word', function()
+T.case('M-$ replaces only the underlined word', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     c:recv ':me!u@h JOIN #chan'
@@ -336,7 +336,7 @@ T.case('formatting inside a word leaves it one word', function()
     check('the \x0304qui\x03ck fox', {'the', 'quick', 'fox'}, {}, 'color')
     check('the \x02br\x1fwo\x0fn', {'the', 'brwon'}, {'br', 'wo', 'n'}, 'a misspelling in pieces')
     check('\x04ff0000qu\x04ick', {'quick'}, {}, 'hex color')
-    -- Meta-$ replaces the whole of it, formatting and all
+    -- M-$ replaces the whole of it, formatting and all
     local w = spell.pick('the \x02br\x02won', 13)
     T.eq(w and w.word, 'brwon', 'picked')
     T.eq(w and {w.lo, w.hi}, {6, 11}, 'from its first letter to its last, with the code between')
@@ -413,7 +413,7 @@ T.case('the binding refuses what is not a dictionary', function()
     T.eq(h:encoding(), 'UTF-8', 'encoding')
 end)
 
-T.case('Tab between Meta-$ presses keeps the spellings', function()
+T.case('Tab between M-$ presses keeps the spellings', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     c:recv ':me!u@h JOIN #chan'
@@ -430,7 +430,7 @@ T.case('Tab between Meta-$ presses keeps the spellings', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('Meta-$ leaves a word with formatting inside it alone', function()
+T.case('M-$ leaves a word with formatting inside it alone', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local editor = T.require 'hub.ui.editor'

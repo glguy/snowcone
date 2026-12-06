@@ -18,9 +18,9 @@
 --                                    built-in commands; usage such as
 --                                    'nick [count]'; opts {net = true} makes
 --                                    it act on a network (ctx.net, /x@net)
---   api.view(id, {title, render, keypress, status, modes})
+--   api.view(id, {title, render, keys, keypress, status, modes})
 --   api.show_view(id)                show a view, the plugin's or another
---   api.detail(kind, {title, render, keypress, modes, wide})
+--   api.detail(kind, {title, render, keys, keypress, modes, wide})
 --   api.open_detail(kind, net, data) show something in the detail pane
 --   api.send(net, cmd, ...)  api.log(fmt, ...)
 --   api.task(name, fn, ...)          a task, fn(t, ...)
@@ -37,6 +37,7 @@
 --   api.load() -> the value last saved, or nil; api.save(value) writes it
 --             to <name>.dat (pretty-printed Lua), so it survives restarts
 
+local bindings  <const> = require 'hub.lib.bindings'
 local clock     <const> = require 'hub.runtime.clock'
 local file      <const> = require 'pl.file'
 local path      <const> = require 'pl.path'
@@ -100,6 +101,13 @@ local function guard(name, what, f, ...)
     local ok, err = xpcall(f, traceback, ...)
     if not ok then report(name, what, err) end
     return ok, err
+end
+
+-- add(...) for a view or detail kind record whose keys, if any, are a
+-- key map (lib/bindings.lua)
+local function add_with_keys(record, add, ...)
+    if record.keys ~= nil then bindings.index(record.keys) end
+    return add(...)
 end
 
 -- fn, reporting its errors as the plugin's. A canceled task's quiet end
@@ -168,7 +176,7 @@ local function make_api(name, entry, current)
         view.title = view.title or id
         view.scope = view.scope or 'global'
         view.origin = 'plugin ' .. name .. ' view ' .. id
-        if guard(name, 'view ' .. id, current.add_view, owner(name), view) then
+        if guard(name, 'view ' .. id, add_with_keys, view, current.add_view, owner(name), view) then
             table.insert(entry.views, id)
         end
     end
@@ -176,7 +184,7 @@ local function make_api(name, entry, current)
     function api.detail(kind, record)
         record.kind = kind
         record.origin = 'plugin ' .. name .. ' detail ' .. kind
-        if guard(name, 'detail ' .. kind, dispatch.add_detail_kind, record) then
+        if guard(name, 'detail ' .. kind, add_with_keys, record, dispatch.add_detail_kind, record) then
             table.insert(entry.details, kind)
         end
     end

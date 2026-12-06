@@ -1,10 +1,10 @@
 -- Raw IRC traffic of the current network.
 --
 -- Click a sender to inspect the message in the detail pane
--- (ui/details/message.lua), as in a buffer. Meta-H hides server notices and
--- PING/PONG/AWAY; Meta-G switches between the current network and all
--- networks interleaved, with a network column.
--- View state: scroll, hscroll, filter, hide_snow, all, reveal (a message
+-- (ui/details/message.lua), as in a buffer. Server notices and
+-- PING/PONG/AWAY are hidden, as a buffer hides what its hide rules do:
+-- M-h shows them, and the mode reads `show` meanwhile.
+-- View state: scroll, hscroll, filter, show_snow, reveal (a message
 -- to scroll to on the next frame; ui/details/message.lua's [console]).
 
 local addircstr     <const> = require 'hub.ui.irc_formatting'
@@ -12,7 +12,6 @@ local command_color <const> = require 'hub.ui.command_color'
 local control       <const> = require 'hub.ui.control'
 local draw          <const> = require 'hub.ui.draw'
 local matching      <const> = require 'hub.lib.matching'
-local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local scrub         <const> = require 'hub.lib.scrub'
 local snote         <const> = require 'hub.net.snote'
 
@@ -86,7 +85,7 @@ local squelch_commands <const> = {
     AWAY = true,
 }
 
--- What Meta-H hides: notices to *, and server notices however their
+-- What the console hides unless M-h shows it: notices to *, and server notices however their
 -- server sends them (OFTC hybrid's go to our nick)
 local function snow(net, msg)
     return msg.command == 'NOTICE' and msg[1] == '*'
@@ -102,22 +101,15 @@ local function haystack(msg)
     return table.concat(parts, ' ')
 end
 
--- The ring to show. In all-networks mode entries are {net, msg}; the
--- per-network rings hold messages directly.
 local function console_of(ctx)
-    if ctx.vs.all then
-        return HUB.state.console_all
-    end
     local rec = ctx.net and HUB.state.nets[ctx.net]
     return rec and rec.console
 end
 
 local keys = {
-    ['M-h'] = function(ctx) ctx.vs.hide_snow = not ctx.vs.hide_snow end,
-    ['M-g'] = function(ctx)
-        ctx.vs.all = not ctx.vs.all
-        ctx.vs.scroll = 0
-    end,
+    {key = 'M-h', help = 'show server notices, PING, PONG and AWAY', run = function(ctx)
+        ctx.vs.show_snow = not ctx.vs.show_snow or nil
+    end},
 }
 
 return {
@@ -128,8 +120,7 @@ return {
     modes = function(ctx)
         local vs = ctx.vs
         local modes = {}
-        if vs.hide_snow then table.insert(modes, 'hide') end
-        if vs.all then table.insert(modes, 'all') end
+        if vs.show_snow then table.insert(modes, 'show') end
         return modes
     end,
 
@@ -140,58 +131,29 @@ return {
             return
         end
 
-        -- a message to bring into view clears what could hide it, and
-        -- leaves all networks when that ring no longer holds it
+        -- a message to bring into view clears what could hide it
         local reveal = ctx.vs.reveal
         if reveal then
             control.set_filter(ctx.id, nil)
-            if snow(ctx.net, reveal) then ctx.vs.hide_snow = nil end
-            if ctx.vs.all and not OrderedMap.find(data, function(entry) return entry.msg == reveal end) then
-                ctx.vs.all = nil
-                data = console_of(ctx)
-                ---@cast data -nil the network's ring, as the all ring was there
-            end
+            if snow(ctx.net, reveal) then ctx.vs.show_snow = true end
         end
 
-        local all = ctx.vs.all
         local pattern = control.filter(ctx.id)
         local show
         if pattern then
-            show = function(msg)
-                local text = haystack(msg)
-                if all then text = msg.net .. ' ' .. haystack(msg.msg) end
-                return matching.safematch(text, pattern)
-            end
-        elseif ctx.vs.hide_snow then
-            show = function(msg)
-                if all then return not snow(msg.net, msg.msg) end
-                return not snow(ctx.net, msg)
-            end
+            show = function(msg) return matching.safematch(haystack(msg), pattern) end
+        elseif not ctx.vs.show_snow then
+            show = function(msg) return not snow(ctx.net, msg) end
         end
         if reveal then
             ctx.vs.reveal = nil
-            draw.scroll_to(ctx.vs, ctx.rows, data, show, function(entry)
-                return (all and entry.msg or entry) == reveal
-            end)
+            draw.scroll_to(ctx.vs, ctx.rows, data, show, function(msg) return msg == reveal end)
         end
 
-        draw.draw_rotation(win, ctx.vs, 0, ctx.rows, data, show, function(w, entry)
-            local net = ctx.net
-            if all then
-                draw.bold(w)
-                w:waddstr(string.format(' %-8.8s', entry.net))
-                draw.normal(w)
-                net, entry = entry.net, entry.msg
-            end
-            render_msg(ctx, w, net, entry)
+        draw.draw_rotation(win, ctx.vs, 0, ctx.rows, data, show, function(w, msg)
+            render_msg(ctx, w, ctx.net, msg)
         end)
     end,
 
-    keypress = function(ctx, key)
-        local h = keys[key]
-        if h then
-            h(ctx)
-            return true
-        end
-    end,
+    keys = keys,
 }

@@ -111,18 +111,17 @@ Some things to know:
 
 - The status bar lists the networks in use, colored by state, with `+` or
   `!` for unseen chat and then your oper modes there (`o`, or the `a`,
-  `h`, `p` of Solanum or the `a`, `S` of OFTC hybrid you have); click one, use Meta-1..9, or `/net <id>` to choose
+  `h`, `p` of Solanum or the `a`, `S` of OFTC hybrid you have); click one, use M-1..9, or `/net <id>` to choose
   the current network. A network without `autoconnect` stays off it until
   `/connect`, and `/shelve` disconnects one and takes it off again,
   discarding its buffers; `/disconnect` keeps them.
   `/networks` shows them all. In the buffer view, `←` before the buffer's
-  name goes back to the previous buffer, as Meta-S does.
+  name goes back to the previous buffer, as M-s does.
 - Commands that act on a network can name one after the command:
   `/quote@oftc WHOIS someone`. `/quote` sends tags as typed:
   `/quote @+draft/react=👍;+draft/reply=abc TAGMSG #chan`.
 - Every scrolling list is a rolling buffer: new lines replace the oldest
   above the divider, so nothing moves under the mouse.
-- The console's Meta-G shows all networks interleaved.
 - In a chat buffer, a magenta ▸ marks a message that mentions you, and a
   yellow ▸ marks the one that made the buffer unseen, telling the new
   messages from chat history before them. It is taken when you switch to
@@ -135,10 +134,10 @@ Some things to know:
   configuration file, which later reloads keep reading.
 - Page Up/Down, the arrows, and Home/End (all the way) scroll every
   list the same way; scrolling back pins it. Esc clears a view's scroll
-  and filter. Ctrl-L redraws and lays the list out afresh from the top,
+  and filter. C-l redraws and lays the list out afresh from the top,
   newest at the bottom, so new lines finish the screen and then start
   again from the top.
-- Ctrl-N/Ctrl-P and the function keys move through the views of
+- C-n/C-p and the function keys move through the views of
   `[ui] profile`; the function keys renumber when the current network
   changes, since views of features it lacks are left out. A network's
   view can be shown by name: `/cliconn@oftc`.
@@ -156,7 +155,7 @@ Some things to know:
 - While the pane is open, Esc closes it first (outside input modes), the
   paging keys and the wheel over it scroll it, and Left and Right scroll
   a wide one (`/quote` replies, `/eval` values, the WHO, STATS, trace,
-  MOTD, INFO, HELP, LUSERS, PRIVS, SCAN and MODLIST tables, whose headers stay at the top as their rows scroll). Ctrl-S and `/filter` filter the channel, `/quote`, WHO,
+  MOTD, INFO, HELP, LUSERS, PRIVS, SCAN and MODLIST tables, whose headers stay at the top as their rows scroll). C-s and `/filter` filter the channel, `/quote`, WHO,
   WHOWAS, STATS, trace, MOTD, INFO, HELP, LUSERS, PRIVS, SCAN, MODLIST and ACCEPT panes instead of the view. A `/quote` reply's
   `table` (of `table|raw`) shows it as those tables, a column per field, and `raw` goes
   back. Click a column's header in any of these tables to sort by it, again
@@ -164,7 +163,7 @@ Some things to know:
 - `/accept` shows the nicks that may message you past +g, as the server
   last sent them, each with [x] to take it off; `/accept nick` and
   `/accept -nick` add and remove them, then show the list.
-- Meta-P opens the formatting palette.
+- M-p opens the formatting palette.
 
 Plugins are Lua files in `~/.config/snowcone/plugins/`, listed in
 `[plugins] modules`. A plugin returns a function that receives an api.

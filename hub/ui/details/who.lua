@@ -5,7 +5,7 @@
 -- duration, and "-" for a field the server left empty (ui/table.lua,
 -- which keeps its layout on the hub.Who). The table is wide, for Left and
 -- Right; click a column's header to sort by it, a nick or channel for its
--- pane; the filter (Ctrl-S, /filter) shows only the users with a field
+-- pane; the filter (C-s, /filter) shows only the users with a field
 -- that matches.
 
 local address_key <const> = require 'hub.lib.address_key'

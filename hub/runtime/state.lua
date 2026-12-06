@@ -13,8 +13,6 @@ local M = {}
 ---@field nets table<string, hub.Network> by network id (net/manager.lua)
 ---@field config table|nil the active, normalized configuration
 ---@field features hub.Features
----@field console_all hub.OrderedMap every network's traffic, interleaved
---- (net/send.lua)
 ---@field log hub.OrderedMap of hub.LogEntry
 ---@field log_last string|false the last log line, until dismissed
 ---@field clock {started: number}

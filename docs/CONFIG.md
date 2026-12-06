@@ -134,11 +134,11 @@ In TOML, tables such as `[networks.socket]` and `[[networks.layers]]` belong to 
 
 ### `[ui]`
 
-How the screen looks, and which views Ctrl-N and Ctrl-P go through.
+How the screen looks, and which views C-n and C-p go through.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `profile` | `'all'` | The view rotation for Ctrl-N/Ctrl-P: `'dashboard'`, `'chat'` or `'all'`. `/profile` changes it until the configured value next changes. |
+| `profile` | `'all'` | The view rotation for C-n/C-p: `'dashboard'`, `'chat'` or `'all'`. `/profile` changes it until the configured value next changes. |
 | `theme` | `'modern'` | The look of the screen's chrome. `'modern'`, on terminals of 256 colors or more, draws the status bar and the detail pane's rule as bands of dark gray (the rule with ✕ to close at the left), buttons as chips of color, the choices of one setting as one control with the one in effect lit, table headers in a soft blue and muted text in gray. `'classic'`, as on terminals of fewer colors, keeps the status bar on the terminal's background, the rule a line with [CLOSE], buttons in brackets in reverse video, and ANSI colors. |
 | `separators` | `'powerline'` | The glyphs between the status bar's fragments: `'powerline'` triangles, `'rounded'` half circles or `'slant'` diagonals, which need a Powerline or Nerd font, or `'plain'`, which needs none. |
 
@@ -172,7 +172,7 @@ Spell checking for the messages you type. It needs snowcone built with hunspell,
 | `dictionary` | | Required when the table is present. A hunspell dictionary without its extension: `'/usr/share/hunspell/en_US'` reads `en_US.aff` and `en_US.dic`; naming either file works too. |
 | `personal` | `words` in the configuration directory | Your own words, one per line, also accepted. `/spell_add` appends to it. |
 
-While you talk (not in commands, filters or prompts), misspelled words are underlined in red. The word you are still typing isn't flagged. Words with digits, URLs, channel names, and the nicks in the shown channel (with their possessives) are never checked. Meta-$ replaces the misspelled word at the cursor, or else the last one before it, with each suggestion in turn, and then the word as it was. Ctrl-_ undoes the whole run. A word with formatting codes inside it is left for you to fix by hand. `/spell WORD` shows whether a word is spelled right and offers suggestions. `/spell_add WORD` accepts it from now on.
+While you talk (not in commands, filters or prompts), misspelled words are underlined in red. The word you are still typing isn't flagged. Words with digits, URLs, channel names, and the nicks in the shown channel (with their possessives) are never checked. M-$ replaces the misspelled word at the cursor, or else the last one before it, with each suggestion in turn, and then the word as it was. C-_ undoes the whole run. A word with formatting codes inside it is left for you to fix by hand. `/spell WORD` shows whether a word is spelled right and offers suggestions. `/spell_add WORD` accepts it from now on.
 
 A dictionary that isn't UTF-8 (many `en_US` files are ISO8859-1) checks only words written entirely in ASCII. Words in a script the dictionary doesn't cover, such as Cyrillic against `en_US`, are all flagged.
 
@@ -596,7 +596,7 @@ Each `[[networks.buffers]]` entry names a channel or nick and sets how its buffe
 | `label` | the first free one | The buffer's key in the jump pane (`j` in the buffer view): one letter or digit. No other buffer gets that key, even while this buffer isn't open. Two entries can't have the same label. With `false`, the buffer has no key, but you can still click it. |
 | `hidden` | `false` | Leave the buffer out of the jump pane. It still has a label, and typing that label in the jump pane still goes to the buffer. With `label = false` as well, the buffer can't be reached from the jump pane at all. |
 
-Other people's messages mark their buffer unseen (`+`, yellow); joins, parts and your own lines don't. A mention marks it `!` in magenta instead: Meta-A goes to it first, and it can send a [notification](#notifications). In a channel, a mention is a message matching the [mention patterns](#mention). In a private buffer, a mention is a message addressed to your nick, other than a CTCP request such as VERSION (an action is a mention). A message to a broadcast mask, or to a nick you no longer have, is not. Whether a private buffer is marked doesn't depend on the network and top-level mention patterns.
+Other people's messages mark their buffer unseen (`+`, yellow); joins, parts and your own lines don't. A mention marks it `!` in magenta instead: M-a goes to it first, and it can send a [notification](#notifications). In a channel, a mention is a message matching the [mention patterns](#mention). In a private buffer, a mention is a message addressed to your nick, other than a CTCP request such as VERSION (an action is a mention). A message to a broadcast mask, or to a nick you no longer have, is not. Whether a private buffer is marked doesn't depend on the network and top-level mention patterns.
 
 In the buffer, a magenta ▸ marks each message whose text matches the buffer's mention patterns (its own, else the network's or the top-level ones), in private buffers too. A private message addressed to you marks its buffer, but not the message unless its text matches.
 
@@ -628,7 +628,7 @@ hidden = true
 
 ### Hide rules
 
-The buffer view leaves out the messages that hide rules hide. Meta-H shows them in the buffer shown, and again hides them. Each buffer keeps its own setting while you switch between buffers, and its mode reads `show` while it shows them. Bringing a hidden message into view, as a click on a reply does, shows them too. `/filter` searches every message, hidden or not.
+The buffer view leaves out the messages that hide rules hide. M-h shows them in the buffer shown, and again hides them. Each buffer keeps its own setting while you switch between buffers, and its mode reads `show` while it shows them. Bringing a hidden message into view, as a click on a reply does, shows them too. `/filter` searches every message, hidden or not.
 
 Each `[[networks.hide]]` entry is a rule. They are tried in order and the first that matches decides. After them come built-in rules that hide joins, parts, quits, nick changes, account changes and host changes. A rule with `action = 'show'` overrides the rules after it, the built-in ones included.
 
@@ -648,7 +648,7 @@ Each matching field takes one string or a list of them, and a list matches when 
 
 The text `pattern` and `regex` see has its IRC formatting removed, and an action (`/me`) is seen without its CTCP framing. They never match other commands, such as the reason of a PART or QUIT.
 
-A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new still opens a buffer for them, which shows nothing until Meta-H; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
+A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new still opens a buffer for them, which shows nothing until M-h; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
 
 ```toml
 [[networks.hide]]

@@ -10,7 +10,7 @@
  *   (NUL), and "C-a" to "C-z", "C-\\", "C-]", "C-^", "C-_" for the rest;
  *   a C1 control as "U+0085"
  * - the special keys: "up", "down", "left", "right", "home", "end",
- *   "pageup", "pagedown", "insert", "delete", "f1" to "f63", and "S-tab"
+ *   "pageup", "pagedown", "insert", "delete", "f1" to "f12", and "S-tab"
  * - modifiers before the name, always in the order "M-C-S-": "M-a",
  *   "M-enter", "C-up", "M-C-S-left". Meta is Alt, sent as Esc before the
  *   key, or encoded by the terminal with Ctrl and Shift for a special key.
@@ -19,10 +19,12 @@
  *   past the ones above; "key-" and its number when ncurses has no name.
  *   These depend on the terminal and the ncurses build.
  *
- * Some names say less than they seem to. The terminal, not this code,
- * decides which function key a modifier makes: xterm's Shift-F1 is "f13"
- * and its Ctrl-F1 "f25", and others differ. Only the modifiers listed
- * above become a prefix.
+ * A function key with modifiers is named by them, "S-f1" or "C-f5", when
+ * the sequence terminfo gives for it carries xterm's modifier parameter
+ * (of_function_sequence), whatever number ncurses gives the key: xterm's
+ * kf13 is S-F1. A function key past F12 that the terminal sends
+ * another way keeps its number, "f13", and what it means depends on the
+ * terminal. Only the modifiers listed above become a prefix.
  */
 
 #include <cstddef>
@@ -83,6 +85,11 @@ inline auto of_code_point(char32_t const c) -> std::string
     return text;
 }
 
+// xterm's modifier parameter, from 2: 1 + Shift(1) + Alt(2) + Ctrl(4)
+inline constexpr std::string_view modifier_prefixes[]{
+    "S-", "M-", "M-S-", "C-", "C-S-", "M-C-", "M-C-S-",
+};
+
 /// The name of a special key the terminal sent with modifiers, from the
 /// terminfo name ncurses gives it: xterm's "kUP5" is "C-up". nullopt for
 /// any other name.
@@ -98,10 +105,6 @@ inline auto of_extended(std::string_view const name) -> std::optional<std::strin
         {"kHOM", "home"}, {"kEND", "end"}, {"kPRV", "pageup"}, {"kNXT", "pagedown"},
         {"kIC", "insert"}, {"kDC", "delete"},
     };
-    // xterm's modifier parameter, from 2: 1 + Shift(1) + Alt(2) + Ctrl(4)
-    static constexpr std::string_view modifiers[]{
-        "S-", "M-", "M-S-", "C-", "C-S-", "M-C-", "M-C-S-",
-    };
     if (name.size() < 2)
     {
         return std::nullopt;
@@ -116,7 +119,86 @@ inline auto of_extended(std::string_view const name) -> std::optional<std::strin
     {
         if (base == terminfo)
         {
-            return std::string{modifiers[digit - '2']} + std::string{key};
+            return std::string{modifier_prefixes[digit - '2']} + std::string{key};
+        }
+    }
+    return std::nullopt;
+}
+
+/// The name of a function key from the sequence the terminal sends for
+/// it, when that sequence carries xterm's modifier parameter: "\x1b[1;2P"
+/// (terminfo's kf13 for xterm) is "S-f1", "\x1b[15;5~" is "C-f5". F1 to
+/// F4 come as "\x1b[1;<m>" or "\x1bO<m>" and P, Q, R or S, F5 to F12 as
+/// "\x1b[<n>;<m>~". nullopt for a sequence without a modifier, or of
+/// another form.
+inline auto of_function_sequence(std::string_view seq) -> std::optional<std::string>
+{
+    // the number before ;<m>~ for F1 to F12; 16 and 22 are skipped
+    static constexpr int tilde_codes[]{11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24};
+
+    // a run of digits at the front of seq, taken off it; nullopt for none
+    auto const number = [&seq]() -> std::optional<int> {
+        int n = 0;
+        std::size_t i = 0;
+        while (i < seq.size() && i < 3 && '0' <= seq[i] && seq[i] <= '9')
+        {
+            n = 10 * n + (seq[i] - '0');
+            ++i;
+        }
+        if (i == 0)
+        {
+            return std::nullopt;
+        }
+        seq.remove_prefix(i);
+        return n;
+    };
+    auto const named = [](int const f, int const modifier) -> std::optional<std::string> {
+        if (modifier < 2 || modifier > 8)
+        {
+            return std::nullopt;
+        }
+        return std::string{modifier_prefixes[modifier - 2]} + "f" + std::to_string(f);
+    };
+    auto const pqrs = [](char const c) { return 'P' <= c && c <= 'S' ? c - 'P' + 1 : 0; };
+
+    if (seq.starts_with("\x1bO"))
+    {
+        seq.remove_prefix(2);
+        auto const modifier = number();
+        if (modifier && seq.size() == 1 && pqrs(seq[0]))
+        {
+            return named(pqrs(seq[0]), *modifier);
+        }
+        return std::nullopt;
+    }
+    if (not seq.starts_with("\x1b["))
+    {
+        return std::nullopt;
+    }
+    seq.remove_prefix(2);
+    auto const code = number();
+    if (not code || not seq.starts_with(';'))
+    {
+        return std::nullopt;
+    }
+    seq.remove_prefix(1);
+    auto const modifier = number();
+    if (not modifier || seq.size() != 1)
+    {
+        return std::nullopt;
+    }
+    if (*code == 1 && pqrs(seq[0]))
+    {
+        return named(pqrs(seq[0]), *modifier);
+    }
+    if (seq[0] == '~')
+    {
+        for (int i = 0; i < 12; ++i)
+        {
+            if (tilde_codes[i] == *code)
+            {
+                return named(i + 1, *modifier);
+            }
         }
     }
     return std::nullopt;

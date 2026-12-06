@@ -3,7 +3,7 @@
 -- Keys:
 --
 --   t, a        talk and action modes, which tell the buffer we are typing
---   Meta-T      quiet talk mode, which doesn't
+--   M-t      quiet talk mode, which doesn't
 --   T           notice mode
 --   @, +        toggle sending the next line to a channel's ops or voiced
 --               users (STATUSMSG), shown before the channel's name in the
@@ -23,11 +23,11 @@
 --               (ui/details/jump.lua)
 --   i           open the shown buffer's information in the detail pane,
 --               as clicking its name in the status bar does
---   Meta-H      show the messages the hide rules hide (chat/hide.lua;
+--   M-h      show the messages the hide rules hide (chat/hide.lua;
 --               joins, parts, quits and identity changes unless configured
 --               otherwise) in the shown buffer, which keeps that until
---               Meta-H there again; the mode reads `show` meanwhile
---   Meta-Ctrl-K close the shown buffer, as /close does
+--               M-h there again; the mode reads `show` meanwhile
+--   M-C-k close the shown buffer, as /close does
 --   Esc         clear the talk settings
 --
 -- @, +, r and w only choose settings (ui/talk.lua) for t, a or T to send
@@ -35,7 +35,7 @@
 -- after the buffer's name. Each buffer keeps its own until a line is sent
 -- there, or Esc clears them; without a message inspected here, or the
 -- server's support, r and w do nothing. A server's buffer takes no lines:
--- there t, Meta-T, a, T, r and w only say so (a broadcast mask's does).
+-- there t, M-t, a, T, r and w only say so (a broadcast mask's does).
 --
 -- Messages: click a sender to inspect the message in the detail pane.
 -- Before the sender, ▸ marks each message whose text matched the mention
@@ -52,14 +52,14 @@
 -- asked for there; when it forwards the JOIN elsewhere, both buffers say
 -- so and the view follows.
 --
--- While the hide rules hide messages (no filter, Meta-H off), the divider
+-- While the hide rules hide messages (no filter, M-h off), the divider
 -- tells the newest hidden one, in its muted color: the sender (click to
 -- inspect it), what happened, and +N for the others hidden since the
 -- newest shown message. It goes when it would have scrolled off the
 -- screen were it shown.
 --
 -- Status bar: ← when there is a previous buffer, to click back to it as
--- Meta-S goes; the buffer's name; click a channel's for its information
+-- M-s goes; the buffer's name; click a channel's for its information
 -- (ui/details/channel.lua), a nick's or a server's for what we know of
 -- it (ui/details/nick.lua, ui/details/server.lua). Then the two who most
 -- recently started typing there (not those who paused), then up to four
@@ -523,43 +523,12 @@ local function takes_lines(ctx)
     return true
 end
 
-local keys = {
-    ['M-h'] = function(ctx)
-        local buffer = current_buffer(ctx)
-        if not buffer then return end
-        local set = showing(ctx.vs)
-        set[buffer] = not set[buffer] or nil
-    end,
-    ['n'] = function(ctx) step_buffer(ctx, true) end,
-    ['p'] = function(ctx) step_buffer(ctx, false) end,
-    ['j'] = function(ctx) control.open_detail('jump', ctx.net, {}) end,
-    ['i'] = function(ctx)
-        local buffer, target = current_buffer(ctx)
-        local open = talk.opener(ctx.net, buffer and buffer.name or target)
-        if open then open() end
-    end,
-    ['['] = function(ctx) step(ctx, true) end,
-    [']'] = function(ctx) step(ctx, false) end,
-    -- nothing without a message inspected here, or the capability
-    ['r'] = function(ctx)
-        local msg = takes_lines(ctx) and inspected_here(ctx)
-        if msg then talk.reply_to(ctx.net, msg) end
-    end,
-    ['w'] = function(ctx)
-        local msg = takes_lines(ctx) and inspected_here(ctx)
-        if msg then talk.whisper_to(ctx.net, msg) end
-    end,
-    ['M-C-k'] = function(ctx)
-        -- a line being typed stays with the buffer it was meant for
-        if HUB.state.ui.input.mode then return end
-        local target = talk.target(ctx.net)
-        if target then chat.close(ctx.net, target) end
-    end,
-}
+-- The keys act on the current network's buffer, and wait for one
+local function has_net(ctx) return ctx.net ~= nil end
 
--- the input modes, for a buffer that takes lines
-for k, mode in pairs {t = 'talk', ['M-t'] = 'quiet', a = 'action', T = 'notice'} do
-    keys[k] = function(ctx)
+-- Start an input mode, for a buffer that takes lines
+local function start_mode(mode)
+    return function(ctx)
         if not takes_lines(ctx) then return end
         editor.reset(control.editor())
         control.set_input_mode(mode)
@@ -582,9 +551,45 @@ local function toggle_statusmsg(ctx, prefix)
     end
 end
 
-for prefix in ('@+'):gmatch '.' do
-    keys[prefix] = function(ctx) toggle_statusmsg(ctx, prefix) end
-end
+local keys = {
+    {key = 't', help = 'talk', run = start_mode 'talk'},
+    {key = 'a', help = 'an action', run = start_mode 'action'},
+    {key = 'M-t', help = 'talk without typing notices', run = start_mode 'quiet'},
+    {key = 'T', help = 'a notice', run = start_mode 'notice'},
+    {key = {'@', '+'}, help = 'toggle sending to the channel\'s ops or voiced users', run = toggle_statusmsg},
+    -- nothing without a message inspected here, or the capability
+    {key = 'r', help = 'reply to the inspected message', run = function(ctx)
+        local msg = takes_lines(ctx) and inspected_here(ctx)
+        if msg then talk.reply_to(ctx.net, msg) end
+    end},
+    {key = 'w', help = 'whisper to the inspected message\'s sender', run = function(ctx)
+        local msg = takes_lines(ctx) and inspected_here(ctx)
+        if msg then talk.whisper_to(ctx.net, msg) end
+    end},
+    {key = '[', help = 'inspect the message before', run = function(ctx) step(ctx, true) end},
+    {key = ']', help = 'inspect the message after', run = function(ctx) step(ctx, false) end},
+    {key = 'n', help = 'the next buffer', run = function(ctx) step_buffer(ctx, true) end},
+    {key = 'p', help = 'the previous buffer', run = function(ctx) step_buffer(ctx, false) end},
+    {key = 'j', help = 'jump to a buffer by label', run = function(ctx) control.open_detail('jump', ctx.net, {}) end},
+    {key = 'i', help = 'the buffer\'s information', run = function(ctx)
+        local buffer, target = current_buffer(ctx)
+        local open = talk.opener(ctx.net, buffer and buffer.name or target)
+        if open then open() end
+    end},
+    {key = 'M-h', help = 'show the messages hide rules hide', run = function(ctx)
+        local buffer = current_buffer(ctx)
+        if not buffer then return end
+        local set = showing(ctx.vs)
+        set[buffer] = not set[buffer] or nil
+    end},
+    {key = 'M-C-k', help = 'close the buffer', run = function(ctx)
+        -- a line being typed stays with the buffer it was meant for
+        if HUB.state.ui.input.mode then return end
+        local target = talk.target(ctx.net)
+        if target then chat.close(ctx.net, target) end
+    end},
+}
+for _, binding in ipairs(keys) do binding.when = has_net end
 
 return {
     id = 'buffer',
@@ -601,7 +606,7 @@ return {
             win:waddstr(ctx.net .. ' does not have the chat feature\n')
             return
         end
-        -- with none chosen, show the one Meta-A would, else the first
+        -- with none chosen, show the one M-a would, else the first
         if not talk.target(ctx.net) then
             local best = chat.next_buffer(ctx.net, '')
             if best then talk.set_target(ctx.net, best.name) end
@@ -669,13 +674,7 @@ return {
         return ctx.net and talk.target(ctx.net)
     end,
 
-    keypress = function(ctx, key)
-        local h = keys[key]
-        if h and ctx.net then
-            h(ctx)
-            return true
-        end
-    end,
+    keys = keys,
 
     -- ← back to the previous buffer, the target behind its STATUSMSG
     -- prefix (red) and before its other talk settings (red), colored by whether we can reach it and in italics when
@@ -691,7 +690,7 @@ return {
 
         if target then
             ctx.fragment(win)
-            -- ← goes back to the previous buffer, as Meta-S does
+            -- ← goes back to the previous buffer, as M-s does
             local previous = ctx.vs.previous and ctx.vs.previous[net]
             if previous then
                 local _, x1 = ncurses.getyx(win)
@@ -810,8 +809,8 @@ return {
             end
         end)
         -- closing the shown buffer moves to one with a mention, else back
-        -- to the previous one (as after Meta-A into a query), else one
-        -- with activity, else the next by name; Meta-S no longer goes
+        -- to the previous one (as after M-a into a query), else one
+        -- with activity, else the next by name; M-s no longer goes
         -- back to a closed buffer
         sub.on('chat.buffer', function(ev)
             if ev.opened then return end

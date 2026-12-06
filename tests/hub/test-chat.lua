@@ -1300,7 +1300,7 @@ T.case('topic sets and clears, and Tab offers the current one to edit', function
     local function tab(typed)
         editor.reset(input.editor)
         for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
-        keymap.input['tab']()
+        T.require 'hub.lib.bindings'.press(keymap.input, nil, 'tab')
         return editor.content(input.editor)
     end
     T.eq(tab 'topic ', 'topic old topic', 'the current topic')
@@ -1433,7 +1433,7 @@ T.case('Tab after unban offers the ban list, fetching it first', function()
     local function tab(typed)
         editor.reset(input.editor)
         for _, ch in utf8.codes(typed) do editor.add(input.editor, ch) end
-        keymap.input['tab']()
+        T.require 'hub.lib.bindings'.press(keymap.input, nil, 'tab')
         return editor.content(input.editor)
     end
     T.eq(tab 'unban *', 'unban *', 'nothing yet')
@@ -1474,7 +1474,7 @@ T.case('Tab on a nick or channel argument gives the default, and nothing past it
     T.eq(T.complete_args('serverhelp ', 'b'), {}, 'and a help topic has none')
 end)
 
--- Tab and Shift-Tab on a line in talk mode, on the shown buffer #chan
+-- Tab and S-Tab on a line in talk mode, on the shown buffer #chan
 local function talk_tab()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
@@ -1485,7 +1485,7 @@ local function talk_tab()
     local input = HUB.state.ui.input
     input.mode = 'talk'
     local function press(key)
-        keymap.input[key]()
+        T.require 'hub.lib.bindings'.press(keymap.input, nil, key)
         return editor.content(input.editor)
     end
     return function(typed)
@@ -1542,7 +1542,7 @@ T.case('Tab starts at the last speaker who matches, within the sorted cycle', fu
     T.eq(tab(), 'halloy3', 'then on through the cycle')
     T.eq(tab(), 'hallie', 'wrapping round')
     T.eq(tab(), 'halloy1', 'to the rest')
-    T.eq(backtab 'hal', 'halloy2', 'Shift-Tab starts there too')
+    T.eq(backtab 'hal', 'halloy2', 'S-Tab starts there too')
     T.eq(tab '', 'zed', 'nothing typed: the last speaker of all')
 
     c:recv ':halloy1!u@h NOTICE #chan :a notice is speaking'

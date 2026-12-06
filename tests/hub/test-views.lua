@@ -16,6 +16,34 @@ T.case('the UI loads with every module', function()
     T.ok(HUB.current.commands.list, 'chat /list, not the view command')
 end)
 
+T.case('every built-in key map is well formed', function()
+    boot()
+    local bindings = T.require 'hub.lib.bindings'
+    local keymap = T.require 'hub.ui.keymap'
+    local maps = {input = keymap.input, global = keymap.global}
+    for id, view in pairs(HUB.current.views) do
+        if view.keys then maps['view ' .. id] = view.keys end
+    end
+    for name, kind in pairs(T.require 'hub.ui.details'.kinds) do
+        if kind.keys then maps['detail ' .. name] = kind.keys end
+    end
+    for name, map in pairs(maps) do
+        local ok, err = pcall(bindings.index, map)
+        T.ok(ok, name .. ': ' .. tostring(err))
+    end
+
+    -- a view or detail pane leaves the global keys as they are everywhere;
+    -- only typing takes some of them, to edit the line
+    local global = bindings.index(keymap.global)
+    for name, map in pairs(maps) do
+        if name ~= 'input' and name ~= 'global' then
+            for bound in pairs(bindings.index(map)) do
+                T.ok(not global[bound], name .. ' rebinds the global ' .. bound)
+            end
+        end
+    end
+end)
+
 T.case('every view draws after real traffic', function()
     local c = boot()
     for line in io.lines(here .. '/fixtures/snotes-live.log') do
@@ -227,7 +255,7 @@ T.case('closing the shown buffer moves to a mention, back, activity, then the ne
 
     close()
     T.eq(shown(), 'carol', 'a mention first')
-    T.eq(control.view_state 'buffer'.previous.test, '#b', 'Meta-S still goes back')
+    T.eq(control.view_state 'buffer'.previous.test, '#b', 'M-s still goes back')
     HUB.current.routes['ui.draw']()
     close()
     T.eq(shown(), '#b', 'then back to the previous one')
@@ -249,7 +277,7 @@ T.case('closing the shown buffer moves to a mention, back, activity, then the ne
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('closing a query visited with Meta-A goes back to the channel', function()
+T.case('closing a query visited with M-a goes back to the channel', function()
     local c = boot()
     local talk = T.require 'hub.ui.talk'
     local cmdline = T.require 'hub.ui.cmdline'
@@ -268,7 +296,7 @@ T.case('closing a query visited with Meta-A goes back to the channel', function(
     T.eq(talk.target 'test', '#chan', 'back where I was')
 end)
 
-T.case('Meta-A leaves the shown buffer, its activity not drawn yet', function()
+T.case('M-a leaves the shown buffer, its activity not drawn yet', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local talk = T.require 'hub.ui.talk'
@@ -441,7 +469,7 @@ T.case('a scrolled rolling view stays put, counting the entries it shows', funct
     T.eq(rotation(vs, om, 5), {'new 8', 'new 7', 'new 6', 'new 5'}, 'and unscrolled')
 end)
 
-T.case('Ctrl-L lays a rolling view out from the top', function()
+T.case('C-l lays a rolling view out from the top', function()
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om = OrderedMap.new(100)
@@ -506,7 +534,7 @@ local function document_pad()
     end
 end
 
-T.case('a shown query follows its nick, and Meta-S still goes back', function()
+T.case('a shown query follows its nick, and M-s still goes back', function()
     local c = boot()
     local talk = T.require 'hub.ui.talk'
     local cmdline = T.require 'hub.ui.cmdline'
@@ -573,7 +601,7 @@ T.case('j lists the buffers to jump to by labels they keep', function()
     key('j')
     T.eq(control.detail().kind, 'jump', 'opened')
     local rows = pane()
-    -- Meta-A goes to bob, the one with a mention; Meta-S back to #a
+    -- M-a goes to bob, the one with a mention; M-s back to #a
     T.ok(has_row(rows, '^0←#a  1 #b  2 #c  3→bob$'), table.concat(rows, '\n', 0, #rows))
 
     -- an unassigned label is taken and does nothing
@@ -681,7 +709,7 @@ T.case('a document view grows to its whole length and pages down from the top', 
     boot()
     local control = T.require 'hub.ui.control'
     control.set_view 'help'
-    key('M-a') -- every feature's commands: longer than a screen
+    key('M-g') -- every feature's commands: longer than a screen
     HUB.current.routes['ui.draw']()
     local vs = control.view_state 'help'
     local pad = document_pad()
@@ -761,13 +789,12 @@ T.case('the status bar shows the modes of the view as one fragment', function()
     local control = T.require 'hub.ui.control'
     local sep = T.require 'hub.ui.statusbar'.thin_separator
     control.set_view 'console'
-    T.ok(not status_bar():find 'hide', 'none by default')
+    T.ok(not status_bar():find 'show', 'none by default')
 
     key('M-h')
-    key('M-g')
     control.view_state 'console'.scroll = 3
     control.view_state 'console'.filter = 'x'
-    T.ok(status_bar():find(' hide all scroll 3 filter "x" ' .. sep, 1, true), 'in order, together')
+    T.ok(status_bar():find(' show scroll 3 filter "x" ' .. sep, 1, true), 'in order, together')
 
     control.view_state 'console'.hscroll = 16
     T.ok(status_bar():find(' scroll 3,+16 ', 1, true), 'horizontal scroll')
@@ -1369,7 +1396,7 @@ T.case('the divider tells a hidden message while it would be on screen were it s
     T.ok(lines > 1 and lines <= 100, 'gone after a screenful')
 end)
 
-T.case('hide rules leave messages out of the buffer view until Meta-H shows them there', function()
+T.case('hide rules leave messages out of the buffer view until M-h shows them there', function()
     local c = boot({}, {
         {buffer = '#audit', nick = 'OperServ', pattern = '^KLINE:EXPIRE:'},
         {buffer = '#small', command = 'JOIN', action = 'show'},
@@ -1398,7 +1425,7 @@ T.case('hide rules leave messages out of the buffer view until Meta-H shows them
         'the divider tells the newest hidden, aligned as shown messages are')
 
     key('M-h')
-    T.ok(on_main '192.0.2.1' and on_main 'alice', 'Meta-H shows them')
+    T.ok(on_main '192.0.2.1' and on_main 'alice', 'M-h shows them')
     T.ok(not divider_row():find('alice', 1, true), 'and the divider no longer tells it')
     T.ok(status_bar():find('show', 1, true), 'the mode reads show')
 
@@ -1659,7 +1686,7 @@ T.case('a ban staged from another view shows cliconn, where it is sent', functio
     T.eq(HUB.state.ui.view, 'console', 'nothing staged, nothing shown')
 end)
 
-T.case('Meta-H hides OFTC hybrid server notices in the console', function()
+T.case('the console hides OFTC hybrid server notices until M-h', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
@@ -1672,15 +1699,21 @@ T.case('Meta-H hides OFTC hybrid server notices in the console', function()
     c:recv ':bob!b@h PRIVMSG me :visible line'
     local control = T.require 'hub.ui.control'
     control.set_view 'console'
-    control.view_state('console').hide_snow = true
-    HUB.current.routes['ui.draw']()
-    local rows = {}
-    for _, win in ipairs(fake_ncurses.windows) do
-        for y = 0, win.h - 1 do table.insert(rows, fake_ncurses.row(win, y)) end
+    local function shown()
+        HUB.current.routes['ui.draw']()
+        local rows = {}
+        for _, win in ipairs(fake_ncurses.windows) do
+            for y = 0, win.h - 1 do table.insert(rows, fake_ncurses.row(win, y)) end
+        end
+        return table.concat(rows, '\n')
     end
-    local text = table.concat(rows, '\n')
+    local text = shown()
     T.ok(text:find('visible line', 1, true), 'other lines shown')
     T.ok(not text:find('Client connecting', 1, true), 'the notice hidden')
+    key('M-h')
+    T.ok(shown():find('Client connecting', 1, true), 'M-h shows it')
+    key('M-h')
+    T.ok(not shown():find('Client connecting', 1, true), 'and hides it again')
 end)
 
 T.case('/client counts the stores and what their entries hold', function()
@@ -1889,7 +1922,7 @@ T.case('a forwarded JOIN shows the buffer forwarded to', function()
     HUB.current.routes['ui.draw']()
     T.eq(T.log_lines 'error', {}, 'drawn')
     key('M-s')
-    T.eq(talk.target 'test', '#angularjs', 'Meta-S goes back')
+    T.eq(talk.target 'test', '#angularjs', 'M-s goes back')
     HUB.current.routes['ui.draw']()
 end)
 

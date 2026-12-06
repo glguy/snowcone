@@ -12,7 +12,7 @@
 -- name, so one long name widens only its own; names past name_cap cells
 -- are cut. Unseen messages color a name as in the status bar, yellow,
 -- or magenta for a mention; the shown buffer is underlined. After the
--- label, → marks where Meta-A goes, ← where Meta-S goes back, and ↔ a
+-- label, → marks where M-a goes, ← where M-s goes back, and ↔ a
 -- buffer that is both.
 --
 -- Labels live in the buffer view's state: labels[buffer] = label.
@@ -199,6 +199,10 @@ function M.render(ctx, win)
         win:waddstr '\n'
     end
 end
+
+M.keys = {
+    {label = '0-9, a-z, A-Z', help = 'the buffer with that label'},
+}
 
 -- Every label character is taken while the pane is shown, assigned or
 -- not, so a key never means something else for want of a buffer; a

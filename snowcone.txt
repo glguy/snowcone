@@ -47,9 +47,9 @@ USING HUB
   + or ! for unseen chat or a mention, and then, while you are an
   operator there, your oper modes: o, or those of a, h and p on Solanum
   and of a and S on OFTC hybrid that you have. Click a network, press
-  Meta-1 to Meta-9, or use /net to choose the current network. Views and commands
+  M-1 to M-9, or use /net to choose the current network. Views and commands
   act on the current network. In the buffer view the bar then starts with
-  ← while there is a buffer to go back to, as Meta-S goes.
+  ← while there is a buffer to go back to, as M-s goes.
 
   Commands start with / and are typed on the bottom line. A command that
   acts on a network can name another one with @id first, for example
@@ -83,9 +83,9 @@ KEYS
                scrolling
   C-n, C-p     Next and previous view of the rotation
   F1..F12      A view of the rotation
-  Meta-1..9    Choose a network
-  Meta-a       The next buffer with unseen messages, mentions first
-  Meta-p       The formatting palette: click styles and colors into the
+  M-1..9    Choose a network
+  M-a       The next buffer with unseen messages, mentions first
+  M-p       The formatting palette: click styles and colors into the
                line being typed
   PgUp, PgDn   Scroll by a page; Up and Down by a line (the detail pane
                while it is open)
@@ -93,22 +93,22 @@ KEYS
   C-c          Quit; a second C-c exits at once
 
   While typing, the usual Emacs editing keys work: C-a, C-e, C-k, C-u,
-  C-w, C-y, Meta-f, Meta-b. Up and Down step through command history.
+  C-w, C-y, M-f, M-b. Up and Down step through command history.
   The line shows its IRC formatting as it will be seen, with a glyph for
-  each formatting code; Meta-p's palette puts them in at the cursor.
+  each formatting code; M-p's palette puts them in at the cursor.
 
   A chat line too long for the server to relay whole shows a red | where it
   would be cut, and beside the mode the bytes it is over, as talk -37.
   Enter won't send it until it is shortened.
 
   With [spell] configured, misspelled words in a chat line are underlined
-  in red, and Meta-$ replaces the misspelled word at or before the cursor
+  in red, and M-$ replaces the misspelled word at or before the cursor
   with each suggestion in turn; C-_ undoes it. /spell_add word accepts a word.
 
 COMMANDS
   /help lists the commands you can use on the current network, grouped
   by what they are for, with the views as one row of names to click;
-  C-s searches it as you type, and Meta-a shows the commands of every
+  C-s searches it as you type, and M-g shows the commands of every
   feature. To begin with:
 
   /talk target      Open a buffer for a channel or nick, joining the channel

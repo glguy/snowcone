@@ -590,6 +590,19 @@ TEST_F(Input, ModifiedSpecialKeys)
     finish(term);
 }
 
+TEST_F(Input, ModifiedFunctionKeys)
+{
+    // terminfo numbers these past F12 (kf13, kf29, kf48); they are named by
+    // their modifiers, and an unmodified key by its number
+    term.send("\x1bOP");
+    term.send("\x1b[1;2P");
+    term.send("\x1b[15;5~");
+    term.send("\x1b[24;6~");
+    term.send("\x1b\x1b[1;2P"); // Esc before it
+    expect_events(term, {"key f1", "key S-f1", "key C-f5", "key C-S-f12", "key M-S-f1"});
+    finish(term);
+}
+
 TEST_F(Input, PlainEscape)
 {
     // Esc alone arrives once the escape delay passes

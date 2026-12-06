@@ -1,7 +1,7 @@
 -- Command list, by group: the views as a row of names to click, then
 -- the client's commands, the connection's, queries, and each feature's
 -- and plugin's, in the order their modules list them, each with its usage
--- and help. Ctrl-S searches names, usage and help as you type; Meta-A
+-- and help. C-s searches names, usage and help as you type; M-g
 -- shows the commands of every feature, not just the current network's.
 
 local cmdline   <const> = require 'hub.ui.cmdline'
@@ -131,12 +131,11 @@ end
 
 return {
     id = 'help',
-    keypress = function(ctx, key)
-        if key == 'M-a' then
+    keys = {
+        {key = 'M-g', help = 'the commands of every feature, or just this network\'s', run = function(ctx)
             ctx.vs.all = not ctx.vs.all
-            return true
-        end
-    end,
+        end},
+    },
 
     modes = function(ctx)
         return {ctx.vs.all and 'all' or nil}
@@ -151,7 +150,7 @@ return {
         draw.bold(win)
         win:waddstr 'Commands'
         draw.normal(win)
-        win:waddstr '   (C-s: search; Meta-A: all features; /name@net: on another network)\n'
+        win:waddstr '   (C-s: search; M-g: all features; /name@net: on another network)\n'
 
         local pattern = control.filter(ctx.id)
         local by_group = gather(ctx, pattern)

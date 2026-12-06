@@ -1,6 +1,6 @@
 -- A WHOWAS reply (hub.Whowas, features/queries/whowas.lua) in the detail
 -- pane: each past entry the server keeps, newest first, its nick clicked
--- for its nick pane. The filter (Ctrl-S, /filter) shows only the entries
+-- for its nick pane. The filter (C-s, /filter) shows only the entries
 -- with a field that matches.
 
 local control   <const> = require 'hub.ui.control'

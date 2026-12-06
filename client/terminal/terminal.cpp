@@ -19,8 +19,10 @@ extern "C" {
 #include <clocale>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cwchar>
 #include <exception>
+#include <memory>
 #include <string>
 #include <utility>
 #include <unistd.h>
@@ -117,6 +119,14 @@ auto special_key_name(int const key) -> std::string
     }
     if (KEY_F(1) <= key && key <= KEY_F(63))
     {
+        // the sequence terminfo gives for it says which modifiers made it
+        if (auto const seq = std::unique_ptr<char, decltype(&std::free)>{keybound(key, 0), &std::free})
+        {
+            if (auto named = keys::of_function_sequence(seq.get()))
+            {
+                return *std::move(named);
+            }
+        }
         return "f" + std::to_string(key - KEY_F0);
     }
     if (auto const name = keyname(key))

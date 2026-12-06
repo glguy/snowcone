@@ -2,7 +2,7 @@
 -- detail pane: the nicks as the server last sent them, with how long ago,
 -- each with [x] to take it off, and clicked for its nick pane. [↻] asks
 -- for the list again; taking a nick off does too, and shows the list as
--- it is then. The filter (Ctrl-S, /filter) shows only the nicks that
+-- it is then. The filter (C-s, /filter) shows only the nicks that
 -- match.
 
 local control   <const> = require 'hub.ui.control'
