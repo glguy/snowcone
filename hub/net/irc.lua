@@ -100,6 +100,9 @@ function M.client_tag_allowed(irc, name)
     return not (denied or all and not exempt)
 end
 
+-- Channel name sigils until ISUPPORT CHANTYPES says otherwise
+local default_chantypes <const> = '&#'
+
 ---@return hub.Irc # a new model for a connection that hasn't registered
 function M.new()
     ---@class hub.Irc
@@ -157,7 +160,7 @@ function M.new()
         users = {},
 
         linelen = 512, -- updated by ISUPPORT
-        chantypes = '&#', -- updated by ISUPPORT
+        chantypes = default_chantypes, -- updated by ISUPPORT
         monitor = nil, -- [folded nick] = {user = user or nil}, when MONITOR is supported
         max_chat_history = nil,
 
@@ -223,7 +226,7 @@ function isupport_logic.CASEMAPPING(irc, arg)
 end
 
 function isupport_logic.CHANTYPES(irc, arg)
-    irc.chantypes = arg or '&#'
+    irc.chantypes = arg or default_chantypes
 end
 
 function isupport_logic.LINELEN(irc, arg)
@@ -779,12 +782,15 @@ function M.member_modes(irc, name, nick)
     return modes
 end
 
----@param irc hub.Irc
+--- Whether a name is a channel's, by the connection's CHANTYPES; by the
+--- default sigils without a connection.
+---@param irc hub.Irc|nil
 ---@param name string
 ---@return boolean
 function M.is_channel_name(irc, name)
+    local chantypes = irc and irc.chantypes or default_chantypes
     local sigil = name:sub(1, 1)
-    return sigil ~= '' and string.find(irc.chantypes, sigil, 1, true) ~= nil
+    return sigil ~= '' and string.find(chantypes, sigil, 1, true) ~= nil
 end
 
 ---@param irc hub.Irc

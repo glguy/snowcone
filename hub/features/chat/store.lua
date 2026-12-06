@@ -68,16 +68,14 @@ function M.model(net)
     return rec and rec.irc
 end
 
---- Whether a name is a channel's: by the connection's CHANTYPES, or # and
---- & without a connection.
+--- Whether a name is a channel's: by the connection's CHANTYPES, or the
+--- default sigils without a connection.
 ---@param net string
 ---@param name string
 ---@return boolean
 function M.is_channel(net, name)
     local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
-    if irc then return irc_model.is_channel_name(irc, name) end
-    return name:find '^[#&]' ~= nil
+    return irc_model.is_channel_name(rec and rec.irc, name)
 end
 
 --- A buffer named for a server, which sends WALLOPS and messages to
