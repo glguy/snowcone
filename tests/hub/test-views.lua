@@ -945,6 +945,10 @@ T.case('a cell counts characters, not bytes, cutting and padding', function()
     T.eq(draw.cell('ab␛', 5), 'ab␛  ', 'padded on the right')
     T.eq(draw.cell('ab␛', 5, true), '  ab␛', 'and on the left')
     T.eq(draw.width '\xff\xfe', 2, 'a byte a cell of text that is not UTF-8')
+    -- stray continuation bytes are cells too, not part of a character
+    T.eq(draw.cut('ab\x80\x80\x80\x80cd', 4), 'ab\x80…', 'cut by bytes, to its cells')
+    T.eq(draw.cell('ab\x80\x80\x80\x80cd', 4), 'ab\x80…', 'and as a cell')
+    T.eq({draw.cut('abc', 0), draw.cut('\xffabc', 0), draw.cut('abc', -1)}, {'', '', ''}, 'no cells, no text')
 
     local win = ncurses.newpad(2, 20)
     win:waddstr '>'

@@ -400,13 +400,17 @@ function M.width(text)
     return utf8.len(text) or #text
 end
 
---- Text cut to n cells, ending in … when cut.
+--- Text cut to n cells, ending in … when cut. Text that isn't UTF-8 is
+--- cut by bytes, as width counts it: utf8.offset would skip its stray
+--- continuation bytes, and cut it late. No cells, no text.
 ---@param text string
 ---@param n integer
 ---@return string
 function M.cut(text, n)
+    if n <= 0 then return '' end
     if M.width(text) <= n then return text end
-    return text:sub(1, (utf8.offset(text, n) or #text + 1) - 1) .. '…'
+    local stop = utf8.len(text) and utf8.offset(text, n) or n
+    return text:sub(1, stop - 1) .. '…'
 end
 
 --- Text as a column's cell: cut to n cells, as cut does, and padded with

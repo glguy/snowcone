@@ -366,12 +366,8 @@ local function hidden_divider(ctx, buffer)
     return function(win)
         local attrs, pair = ncurses.attrget(win)
         local verb, rest = hidden_summary(msg)
-        rest = scrub(strip_formatting(rest))
-        -- bytes stand in for characters in text that isn't UTF-8
-        if draw.width(rest) > divider_text_limit then
-            local cut = utf8.offset(rest, divider_text_limit + 1) or divider_text_limit + 1
-            rest = rest:sub(1, cut - 1) .. '…'
-        end
+        -- the limit's characters, then … when there are more
+        rest = draw.cut(scrub(strip_formatting(rest)), divider_text_limit + 1)
         -- the marker's column, then the sender's, the ruler showing in its
         -- padding up to a space before the name
         local column = sender_column(msg)
