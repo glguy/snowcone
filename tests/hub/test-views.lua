@@ -1356,6 +1356,69 @@ local function on_main(text)
     return false
 end
 
+T.case('cliconn: a heading over its columns, naming what the info column shows; clicks on what is drawn', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local clicks = T.require 'hub.ui.clicks'
+    c:recv ':alpha.example NOTICE * :*** Notice -- Client connecting: alice (a@a.example) [192.0.2.1] {users} <*> [A]'
+    c:recv ':beta.example NOTICE * :*** Notice -- Client connecting: bob (b@b.example) [198.51.100.1] {users} <*> [B]'
+    control.set_view 'cliconn'
+    local rows = main_rows()
+    local function at(y, text)
+        local x = rows[y]:find(text, 1, true)
+        return x and utf8.len(rows[y], 1, x) - 1
+    end
+    local ya, yb
+    for y, row in pairs(rows) do
+        if row:find('alice!', 1, true) then ya = y end
+        if row:find('bob!', 1, true) then yb = y end
+    end
+    T.ok(rows[0]:find('^Time +# User'), 'the heading first: ' .. rows[0])
+    T.eq(at(ya, 'alice!'), at(0, 'User'), 'a mask under User')
+    T.eq(at(ya, '192.0.2.1'), at(0, 'Reason, organization or address'), 'an address under the info heading')
+    T.eq(at(ya, 'al '), at(0, 'Srv'), 'the alias under Srv')
+
+    bar_click 'REASON'
+    rows = main_rows()
+    T.eq(at(0, 'Organization or address'), at(ya, '192.0.2.1'), 'the heading follows the chip')
+
+    -- the mask clicks over its cells, not the padding after it
+    local mask_end = at(ya, 'alice!') + utf8.len 'alice!a@a.example'
+    T.eq(clicks.hit(ya, mask_end + 2, false), false, 'the padding takes no click')
+    T.eq(clicks.hit(ya, at(ya, 'al '), false), true, 'the server does')
+    T.eq(control.view_state 'cliconn'.server_filter, 'alpha.example', 'and shows only its entries')
+    T.ok(on_main 'alice!' and not on_main 'bob!', 'only alpha')
+    T.ok(yb, 'bob was shown before')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('cliconn on a terminal too short for its heading leaves it out, and keeps the bar off its rows', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':alpha.example NOTICE * :*** Notice -- Client connecting: alice (a@a.example) [192.0.2.1] {users} <*> [A]'
+    control.set_view 'cliconn'
+    local height = tty_height
+    local ok, err = pcall(function()
+        -- two rows: the stream's one, its divider, then the bar on its own
+        rawset(_G, 'tty_height', 3)
+        HUB.current.routes['ui.entry']('on_resize')
+        local rows = main_rows()
+        T.ok(not rows[0]:find('Time', 1, true), 'no heading')
+        T.ok(rows[1]:find('[REASON]', 1, true) and not rows[1]:find('····', 1, true), 'the bar not drawn over a row')
+        -- three: an entry and the divider, then the bar
+        rawset(_G, 'tty_height', 4)
+        HUB.current.routes['ui.entry']('on_resize')
+        rows = main_rows()
+        T.ok((rows[0] .. rows[1]):find('alice!', 1, true), 'an entry shown')
+        T.ok(not rows[0]:find('Time', 1, true), 'still no heading')
+    end)
+    rawset(_G, 'tty_height', height)
+    HUB.current.routes['ui.entry']('on_resize')
+    assert(ok, err)
+    T.ok(main_rows()[0]:find('^Time'), 'the heading back with room for it')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('/prefilter keeps a query for cliconn and cliexit, and a mark shows its own', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

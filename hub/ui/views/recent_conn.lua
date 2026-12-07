@@ -1,20 +1,29 @@
 -- Recent connections (cliconn) and exits (cliexit).
 --
+-- Under a heading, a row an entry: its time; how many times the nick has
+-- connected (muted the first), or its filter hits, then !; a ◆ in its
+-- watch's color when one matched; nick!user@host, green while connected
+-- and red once exited, bold while staged; its reason, organization, ASN
+-- or address (the action bar's first chip chooses, and the heading
+-- names it); its server's alias or the start of its name; its account
+-- (· for none) and real name. A terminal too short for the heading and
+-- two rows of entries leaves the heading out.
+--
 -- Clicks: a mask stages a K-Line (with the oper feature), or for a user
 -- a ban disconnected, shows the ban in the detail pane
 -- (ui/details/ban.lua), where it is removed: the bans view's entry, or
 -- for a K-Lined user it has none of, the K-Line the server finds; a
--- server shows only it; a ◆ shows only the entries with that mark. The action bar's first chip cycles what the reason
--- column shows: the reason, organization, ASN or address.
+-- server shows only its entries; a ◆ only the entries with that mark.
 --
 -- Keys: q shows live users only, w exits only, e both. Esc clears the
 -- server, live and mark filters and the highlight. /prefilter sets a
 -- query (lib/matchdsl.lua) these views keep until it is cleared.
 --
--- A K-Line staged from another view, as by /kline, shows cliconn, where
--- it is sent.
+-- The last row is the action bar (ui/dashboard.lua), with the oper
+-- feature. A K-Line staged from another view, as by /kline, shows
+-- cliconn, where it is sent.
 --
--- View state: scroll, filter, prefilter (a /prefilter query),
+-- View state: scroll, hscroll, filter, prefilter (a /prefilter query),
 -- server_filter, conn_filter, mark_filter, highlight (the mask staged),
 -- show_reasons.
 
@@ -43,6 +52,21 @@ local function prefilter_of(vs)
     return f or nil
 end
 
+-- Cells of the columns after the time
+local count_cells <const> = 4
+local mask_cells <const> = 64
+local info_cells <const> = 39
+local server_cells <const> = 3
+
+-- The info column's heading for what it shows (the action bar's first
+-- chip), each falling back to the next when an entry has none
+local info_headings <const> = {
+    reason = 'Reason, organization or address',
+    org = 'Organization or address',
+    asn = 'ASN, organization or address',
+    ip = 'Address',
+}
+
 local function make_view(id, title, store, tracker)
     local function show_entry(vs, pattern, prefilter)
         return function(entry)
@@ -69,15 +93,16 @@ local function make_view(id, title, store, tracker)
         local y = ncurses.getyx(win)
         local mask_color = entry.reason and draw.red or draw.green
 
-        -- filter hits or reconnect count
+        -- filter hits or connections
+        win:waddstr ' '
         if entry.filters then
             mask_color(win)
-            win:waddstr(string.format(' %3d!', entry.filters))
+            win:waddstr(draw.cell(entry.filters .. '!', count_cells, true))
         elseif entry.count then
             if entry.count < 2 then draw.muted(win) else draw.normal(win) end
-            win:waddstr(string.format(' %4d', entry.count))
+            win:waddstr(draw.cell(tostring(entry.count), count_cells, true))
         else
-            win:waddstr '     '
+            win:waddstr(string.rep(' ', count_cells))
         end
 
         if entry.mark then
@@ -88,9 +113,9 @@ local function make_view(id, title, store, tracker)
             win:waddstr ' '
         end
 
-        -- mask
+        -- nick!user@host, the host cut to the cells left
+        local _, mask_x = ncurses.getyx(win)
         if vs.highlight == entry.mask then draw.bold(win) end
-        win:wmove(y, 14)
         mask_color(win)
         win:waddstr(scrub(entry.nick))
         draw.muted(win)
@@ -100,10 +125,12 @@ local function make_view(id, title, store, tracker)
         draw.muted(win)
         win:waddstr '@'
         mask_color(win)
-        -- the host takes the cells left before column 79
         local _, x = ncurses.getyx(win)
-        win:waddstr(draw.cut(scrub(entry.host), math.max(1, 79 - x)))
+        win:waddstr(draw.cut(scrub(entry.host), math.max(1, mask_x + mask_cells - x)))
         draw.normal(win)
+        local _, mask_end = ncurses.getyx(win)
+        draw.pad_from(win, mask_x, mask_cells)
+        win:waddstr ' '
 
         -- address, organization or reason
         if not entry.reason then
@@ -113,30 +140,30 @@ local function make_view(id, title, store, tracker)
         else
             draw.magenta(win)
         end
-        win:wmove(y, 80)
         local shown = vs.show_reasons or 'reason'
+        local info
         if shown == 'reason' and entry.reason then
-            win:waddstr(draw.cut(scrub(entry.reason), 39))
+            info = scrub(entry.reason)
         elseif shown == 'asn' and entry.asn then
-            win:waddstr(string.format('AS%-6d ', entry.asn), draw.cell(scrub(entry.org or ''), 30))
+            info = string.format('AS%-6d ', entry.asn) .. scrub(entry.org or '')
         elseif shown ~= 'ip' and entry.org then
-            win:waddstr(draw.cut(scrub(entry.org), 39))
+            info = scrub(entry.org)
         elseif entry.ip then
-            win:waddstr(scrub(entry.ip))
+            info = scrub(entry.ip)
         else
-            win:waddstr '·'
+            info = '·'
         end
+        win:waddstr(draw.cell(info, info_cells), ' ')
 
-        -- server
+        -- server, which shows only its entries
         draw.blue(win)
-        win:wmove(y, 120)
-        local info = manager.servers(net).servers[entry.server] or {}
-        if info.alias then
-            win:waddstr(string.format('%-2.2s ', info.alias))
-        else
-            win:waddstr(string.format('%-3.3s ', scrub(entry.server)))
-        end
-        ctx.add_click(y, 120, 122, function() vs.server_filter = entry.server end)
+        local info_server = manager.servers(net).servers[entry.server] or {}
+        local _, server_x = ncurses.getyx(win)
+        local server = info_server.alias or scrub(entry.server)
+        win:waddstr(string.format('%-' .. server_cells .. '.' .. server_cells .. 's', server))
+        ctx.add_click(y, server_x, server_x + math.min(server_cells, draw.width(server)),
+            function() vs.server_filter = entry.server end)
+        win:waddstr ' '
 
         -- account and gecos
         draw.normal(win)
@@ -155,9 +182,9 @@ local function make_view(id, title, store, tracker)
         -- oper feature, which shows what it stages
         local ban = entry.ban
         if ban then
-            ctx.add_click(y, 14, 79, function() control.open_detail('ban', net, {entry = ban}) end)
+            ctx.add_click(y, mask_x, mask_end, function() control.open_detail('ban', net, {entry = ban}) end)
         elseif manager.enabled(net, 'oper') then
-            ctx.add_click(y, 14, 79, function()
+            ctx.add_click(y, mask_x, mask_end, function()
                 if entry.reason == 'K-Lined' then
                     oper.find_kline(net, entry)
                 else
@@ -166,6 +193,16 @@ local function make_view(id, title, store, tracker)
                 end
             end)
         end
+    end
+
+    -- The heading, over the columns draw_entry draws after the time
+    local function draw_heading(ctx, win)
+        local shown = ctx.vs.show_reasons or 'reason'
+        draw.heading(win)
+        win:waddstr(draw.cell('Time', 8), ' ', draw.cell('#', count_cells, true), ' ',
+            draw.cell('User', mask_cells), ' ', draw.cell(info_headings[shown], info_cells), ' ',
+            draw.cell('Srv', server_cells), ' Account, real name')
+        draw.normal(win)
     end
 
     return {
@@ -180,7 +217,15 @@ local function make_view(id, title, store, tracker)
             local data = S[store]
             local vs = ctx.vs
             local show = show_entry(vs, control.filter(id), prefilter_of(vs))
-            draw.draw_rotation(win, vs, 0, math.max(1, ctx.rows - 1), data, show, function(w, entry)
+            -- the heading's row, then the entries, then the action bar's;
+            -- the heading only with two rows left under it, an entry and
+            -- the divider
+            local start = 0
+            if ctx.rows >= 4 then
+                draw_heading(ctx, win)
+                start = 1
+            end
+            draw.draw_rotation(win, vs, start, math.max(1, ctx.rows - 1 - start), data, show, function(w, entry)
                 draw_entry(ctx, w, entry)
             end)
             dashboard.action_bar(ctx, win, ctx.rows - 1)
