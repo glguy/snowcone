@@ -48,8 +48,8 @@ local function make_layout()
     local cols = math.max(1, tty_width)
     replace('main_pad', ncurses.newpad, rows, pad_width)
 
-    -- the detail pane and document views wrap at the terminal's width
-    -- and grow downward
+    -- the detail pane and document views wrap at the terminal's width,
+    -- unless wide, and grow downward
     replace('detail_pad', ncurses.newpad, rows, cols)
     replace('document_pad', ncurses.newpad, rows, cols)
 
@@ -115,13 +115,17 @@ end
 -- Render a document view into its pad, shown from row vs.scroll on the
 -- screen rows from `at`. Once a heading the view keeps (ctx.keep_heading)
 -- has scrolled off, the last of them above the rows shown takes the top
--- row, over the rest, as a detail kind's pinned row does. Returns the
--- refresh to do.
+-- row, over the rest, as a detail kind's pinned row does. A wide view's
+-- rows don't wrap: it is drawn across the pad's width and shown from
+-- column vs.hscroll, its kept heading too. Returns the refresh to do.
 local function render_document(view, ctx, at)
     local pad, vs, rows = layout.document_pad, ctx.vs, ctx.rows
+    local width = view.wide and pad_width or tty_width
+    local hscroll = view.wide and math.max(0, math.min(vs.hscroll or 0, pad_width - tty_width)) or 0
+    vs.hscroll = hscroll
     local headings = {}
     ctx.keep_heading = function(win, row) table.insert(headings, row or (ncurses.getyx(win))) end
-    local used = pads.draw_grown(pad, tty_width, function(win)
+    local used = pads.draw_grown(pad, width, function(win)
         headings = {}
         view.render(ctx, win)
     end)
@@ -141,11 +145,11 @@ local function render_document(view, ctx, at)
         if pin == top then pin = nil end
     end
     local first = pin and at + 1 or at
-    clicks.place(top, pin and rows - 1 or rows, first)
+    clicks.place(top, pin and rows - 1 or rows, first, hscroll)
 
     return function()
-        if pin then pad:pnoutrefresh(pin, 0, at, 0, at, tty_width - 1) end
-        pad:pnoutrefresh(top, 0, first, 0, tty_height - 2, tty_width - 1)
+        if pin then pad:pnoutrefresh(pin, hscroll, at, 0, at, tty_width - 1) end
+        pad:pnoutrefresh(top, hscroll, first, 0, tty_height - 2, tty_width - 1)
     end
 end
 

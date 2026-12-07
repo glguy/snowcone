@@ -97,9 +97,10 @@ local function new_window(kind, h, w)
         elseif name == 'wresize' then
             return function(self, rows, cols) self.h, self.w = rows, cols end
         elseif name == 'pnoutrefresh' then
-            -- the pad row last shown at each screen row it was shown from
-            return function(self, top, _, at)
-                self.top = top
+            -- the pad row last shown at each screen row it was shown from,
+            -- and the column the last refresh showed from
+            return function(self, top, left, at)
+                self.top, self.left = top, left
                 self.shown[at] = top
             end
         elseif is_method[name] then

@@ -525,12 +525,14 @@ T.case('choosing another network unscrolls its views', function()
     T.eq(status.scroll, 2, 'a global view kept')
 end)
 
--- The pad document views draw into: the newest one as wide as the screen
--- (the detail pane's is made before it)
+-- The pad document views draw into: the newest one as wide as the screen,
+-- or for a wide view as the main pad (the detail pane's and the main pad
+-- are made before it)
 local function document_pad()
+    local wide = T.require 'hub.ui.pads'.width
     for i = #fake_ncurses.windows, 1, -1 do
         local win = fake_ncurses.windows[i]
-        if win.kind == 'newpad' and win.w == tty_width then return win end
+        if win.kind == 'newpad' and (win.w == tty_width or win.w == wide) then return win end
     end
 end
 

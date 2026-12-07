@@ -466,6 +466,7 @@ A view is a record:
 | `terminal_title(ctx)` | Optional; what it shows, for the terminal's title. Default: `title`. |
 | `reset(vs)` | Optional; clears what else it keeps when its scroll and filter are cleared. |
 | `document` | Drawn whole into a pad and paged, rather than a stream. A row it marks with `ctx.keep_heading(win, row)` (the cursor's without `row`), a table's heading or a section's from `fields.heading`, which returns its row, is kept on the top row while the rows under it scroll, as a detail kind's `pinned` row. |
+| `wide` | A document whose rows don't wrap: drawn across the pad's width and scrolled sideways with ← and →, its kept heading too, as a wide detail kind. |
 | `command` | False for no command of its name; every other built-in view gets one. A plugin's view gets none, and opens with `api.show_view`. |
 | `feature` | The feature it belongs to. |
 
