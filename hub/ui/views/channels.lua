@@ -13,10 +13,14 @@ local CREATE, FLOODER, SPAMBOT <const> = stores.CREATE, stores.FLOODER, stores.S
 -- The nicks of the rows drawn last, for Tab to offer
 local shown = {}
 
--- each shown channel clicks for its pane, as /chaninfo shows it
+-- the nick and each shown channel click for their panes, as /nickinfo
+-- and /chaninfo show them
 local function draw_entry(ctx, win, entry)
     draw.green(win)
-    win:waddstr(string.format(' %-16.16s', scrub(entry.nick)))
+    win:waddstr ' '
+    local nick = string.format('%.16s', scrub(entry.nick))
+    talk.draw_name(ctx, win, ctx.net, entry.nick, nick)
+    win:waddstr(string.rep(' ', 16 - #nick))
 
     local channels, flags = entry.channels, entry.flags
     local n = #channels
