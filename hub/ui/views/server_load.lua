@@ -340,9 +340,7 @@ local function make_view(spec)
                 render_row(ctx, win, row, cells, topo, servers, columns)
             end
             if not rows[1] then
-                draw.muted(win)
-                win:waddstr(spec.empty, '\n')
-                draw.normal(win)
+                dashboard.empty(ctx, win, spec.empty)
             end
         end,
 

@@ -1,7 +1,9 @@
--- Drawing shared by the dashboard views: load averages, populations, the
--- action bar for K-Line staging, and the load in the status bar.
+-- Drawing shared by the dashboard views: load averages, populations, a
+-- table's line when it has no rows, the action bar for K-Line staging,
+-- and the load in the status bar.
 
 local config_schema <const> = require 'hub.runtime.config_schema'
+local control  <const> = require 'hub.ui.control'
 local draw     <const> = require 'hub.ui.draw'
 local loadavg  <const> = require 'hub.lib.loadavg'
 local manager       <const> = require 'hub.net.manager'
@@ -76,6 +78,14 @@ function M.load_status(ctx, win, label, which)
     draw.magenta(win)
     win:waddstr(label .. ' ')
     M.draw_load(win, tracker.global)
+    draw.normal(win)
+end
+
+--- The line a table shows without rows: `text`, saying why it has none,
+--- or while the view's filter is on, that the filter matches nothing.
+function M.empty(ctx, win, text)
+    draw.muted(win)
+    win:waddstr(control.filter(ctx.id) and 'Nothing matches the filter' or text, '\n')
     draw.normal(win)
 end
 

@@ -130,9 +130,7 @@ return {
             render_nick(ctx, win, row)
         end
         if not nicks[1] then
-            draw.muted(win)
-            win:waddstr 'No nick connected more than once\n'
-            draw.normal(win)
+            dashboard.empty(ctx, win, 'No nick connected more than once')
         end
 
         win:waddstr '\n'
@@ -144,9 +142,7 @@ return {
             render_address(ctx, win, row)
         end
         if not addresses[1] then
-            draw.muted(win)
-            win:waddstr 'No address with more than one nick\n'
-            draw.normal(win)
+            dashboard.empty(ctx, win, 'No address with more than one nick')
         end
     end,
 

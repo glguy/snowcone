@@ -2493,7 +2493,8 @@ T.case('connload: a server a row, sorted by the heading clicked, its name openin
     control.set_filter('connload', 'US')
     T.ok(document_find 'beta ' and not document_find 'alpha ', 'the filter matches a region')
     control.set_filter('connload', 'nothing')
-    T.ok(document_find 'No server has reported a connection', 'none matched')
+    T.ok(document_find 'Nothing matches the filter' and not document_find 'No server has reported',
+        'none matched, which the filter is why')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -2652,7 +2653,8 @@ T.case('repeats: nicks that reconnected and addresses of several nicks, each →
     control.set_view 'repeats'
     control.set_filter('repeats', 'again')
     T.ok(document_find '    3  again' and not document_find "o'brien", 'the filter matches nicks')
-    T.ok(document_find 'No address with more than one nick', 'and addresses')
+    T.ok(document_find 'Nothing matches the filter' and not document_find 'No address with more than one nick',
+        'and addresses, none of which it matches')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -2734,6 +2736,9 @@ T.case('banload: the total, then operators by name, each →bans filtered by it'
     control.set_filter('banload', 'ze')
     T.ok(document_find 'zed ' and not document_find 'op  ', 'the filter matches a name')
     T.ok(document_find 'all K-Lines', 'the total stays')
+    control.set_filter('banload', 'nobody')
+    T.ok(document_find 'Nothing matches the filter' and not document_find 'No operator has set',
+        'none matched, which the filter is why')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

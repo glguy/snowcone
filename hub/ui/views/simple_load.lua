@@ -94,9 +94,7 @@ local function make_view(spec)
                 win:waddstr '\n'
             end
             if not names[1] then
-                draw.muted(win)
-                win:waddstr(spec.empty, '\n')
-                draw.normal(win)
+                dashboard.empty(ctx, win, spec.empty)
             end
         end,
 
