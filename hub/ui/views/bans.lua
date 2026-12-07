@@ -12,8 +12,12 @@
 -- row before or after it, as the filter shows them, scrolled into view
 -- when it is off screen ([ with none shown starts at the newest).
 --
--- View state: scroll, filter, reveal (an entry to scroll to on the next
--- frame, unless it is on screen).
+-- q, w, e and r show bans in force, ended bans and removals, every kind,
+-- or kills, with the filter or without.
+--
+-- View state: scroll, filter, kind_filter ('active', 'ended', 'kills' or
+-- nil for all), reveal (an entry to scroll to on the next frame, unless
+-- it is on screen).
 
 local control    <const> = require 'hub.ui.control'
 local dashboard  <const> = require 'hub.ui.dashboard'
@@ -45,11 +49,27 @@ local function shown_entry()
     return detail and detail.kind == 'ban' and detail.data.entry or nil
 end
 
--- Which entries the view shows: all, or those the filter matches
+-- What each kind filter shows: bans in force; ended bans and the rows of
+-- their removals; kills
+local kinds <const> = {
+    active = function(entry)
+        return not entry.ended and entry.kind ~= 'kill' and entry.kind ~= 'removed'
+    end,
+    ended = function(entry) return entry.ended ~= nil or entry.kind == 'removed' end,
+    kills = function(entry) return entry.kind == 'kill' end,
+}
+
+-- Which entries the view shows: those of the kind filter, if set, that
+-- the filter matches, if set
 local function shown_filter(ctx)
     local pattern = control.filter(ctx.id)
-    if pattern then
+    local kind = kinds[ctx.vs.kind_filter]
+    if pattern and kind then
+        return function(entry) return kind(entry) and stores.ban_matches(entry, pattern) end
+    elseif pattern then
         return function(entry) return stores.ban_matches(entry, pattern) end
+    else
+        return kind
     end
 end
 
@@ -83,7 +103,15 @@ local function has_store(ctx)
     return ctx.net ~= nil and manager.enabled(ctx.net, 'snotice')
 end
 
+local function kind_key(key, kind, help)
+    return {key = key, help = help, when = has_store, run = function(ctx) ctx.vs.kind_filter = kind end}
+end
+
 local keys <const> = {
+    kind_key('q', 'active', 'bans in force only'),
+    kind_key('w', 'ended', 'ended bans and removals only'),
+    kind_key('e', nil, 'every kind'),
+    kind_key('r', 'kills', 'kills only'),
     {key = '[', help = 'show the entry before in the pane', when = has_store, run = function(ctx) step(ctx, true) end},
     {key = ']', help = 'show the entry after in the pane', when = has_store, run = function(ctx) step(ctx, false) end},
 }
@@ -226,6 +254,15 @@ return {
     end,
 
     keys = keys,
+
+    reset = function(vs)
+        vs.kind_filter = nil
+    end,
+
+    modes = function(ctx)
+        local names = {active = 'in force', ended = 'ended', kills = 'kills'}
+        return {names[ctx.vs.kind_filter]}
+    end,
 
     status = function(ctx, win)
         dashboard.load_status(ctx, win, 'cliconn', 'conn')

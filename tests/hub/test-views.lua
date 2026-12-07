@@ -1774,6 +1774,40 @@ T.case('the bans filter shows the entries it matches', function()
     }, 'the kill alone')
 end)
 
+T.case('q, w, e and r choose the kinds of entry the bans view shows', function()
+    local c = boot()
+    ban_notices(c)
+    local control = T.require 'hub.ui.control'
+    control.set_view 'bans'
+    -- the mask column of each row
+    local function masks()
+        local xs = {}
+        for i, row in ipairs(ban_rows()) do
+            if i > 1 then table.insert(xs, (row:sub(32):match '^(%S+)')) end
+        end
+        return xs
+    end
+
+    key 'q'
+    T.eq(masks(), {'*@192.0.2.9', '*@192.0.2.10', '*@192.0.2.11', '198.51.100.0/24', '*bot*'}, 'bans in force')
+    T.ok(status_bar():find('in force', 1, true), 'its mode')
+    key 'w'
+    T.eq(masks(), {'*@192.0.2.12', '*@192.0.2.12', '*@192.0.2.8', '#spam', '#spam'}, 'ended bans and removals')
+    key 'r'
+    T.eq(masks(), {'v'}, 'kills')
+    key 'e'
+    T.eq(#masks(), 11, 'every kind')
+    T.ok(not status_bar():find('kills', 1, true), 'no mode')
+
+    -- with the filter, both
+    key 'q'
+    control.set_filter('bans', 'bots')
+    T.eq(masks(), {'*@192.0.2.10', '*bot*'}, 'in force, and matching')
+    key 'esc'
+    T.eq(control.view_state 'bans'.kind_filter, nil, 'Esc clears it')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 -- Click the text in the main pad's rows, true when something took it
 local function click_text(text)
     for y, row in pairs(main_rows()) do
