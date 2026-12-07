@@ -71,14 +71,6 @@ local function net_irc(ctx)
     return rec and rec.irc
 end
 
--- A label in the label column, `width` wide (10, the message level's, by
--- default), leaving the color normal for its value
-local function field(win, label, width)
-    draw.blue(win)
-    win:waddstr(string.format('%' .. (width or 10) .. 's: ', label))
-    draw.normal(win)
-end
-
 -- What the rate limit did with our line, and its color; nil when it never
 -- held it back
 local function delivery_text(msg)
@@ -109,7 +101,7 @@ local summary_width <const> = 8
 -- without a part.
 local function line(ctx, win, label, parts)
     if #parts == 0 then return end
-    field(win, label, summary_width)
+    fields.label(win, label, summary_width)
     for i, part in ipairs(parts) do
         if part[2] then part[2](win) end
         local y1, x1 = ncurses.getyx(win)
@@ -149,7 +141,7 @@ end
 
 -- Text with its formatting under a label, wrapping under its column
 local function formatted(ctx, win, label, text)
-    field(win, label, summary_width)
+    fields.label(win, label, summary_width)
     fields.text(ctx, win, text, summary_width + 2)
     win:waddstr '\n'
 end
@@ -452,7 +444,7 @@ function summaries.MODE(ctx, win, msg)
     for i, change in ipairs(irc_model.mode_changes(chan_irc, msg[2] or '', msg, 3)) do
         local sign, flag, arg = change.sign, change.flag, change.arg
         if i == 1 then
-            field(win, 'modes', summary_width)
+            fields.label(win, 'modes', summary_width)
         else
             win:waddstr(string.rep(' ', summary_width + 2))
         end
@@ -599,11 +591,11 @@ end
 local function message_level(ctx, win, msg, show_raw)
     local net = ctx.net
     if next(msg.tags) then
-        draw.blue(win)
-        win:waddstr '      tags:'
+        fields.label(win, 'tags')
+        -- each tag on its row, in the value column
         for k, v in tablex.sort(msg.tags) do
             draw.cyan(win)
-            win:wmove(ncurses.getyx(win), 12)
+            win:wmove(ncurses.getyx(win), fields.width + 2)
             win:waddstr(show_raw and rawstr(k) or scrub(k))
             if v == '' or v == true then
                 win:waddstr '\n'
@@ -616,20 +608,20 @@ local function message_level(ctx, win, msg, show_raw)
     end
 
     if msg.source then
-        field(win, 'source')
+        fields.label(win, 'source')
         win:waddstr(scrub(msg.source), '\n')
     end
 
     for _, row in ipairs {{'delivery', delivery_text(msg)}, {'receipt', receipt_text(msg)}} do
         if row[2] then
-            field(win, row[1])
+            fields.label(win, row[1])
             if row[3] then row[3](win) end
             win:waddstr(row[2], '\n')
             draw.normal(win)
         end
     end
 
-    field(win, 'command')
+    fields.label(win, 'command')
     local cmd_color = command_color(net, msg.command)
     if cmd_color then cmd_color(win) end
     draw.bold(win)
@@ -644,9 +636,7 @@ local function message_level(ctx, win, msg, show_raw)
     win:waddstr '\n'
 
     for i, v in ipairs(msg) do
-        draw.blue(win)
-        win:waddstr(string.format('%10d: ', i))
-        draw.normal(win)
+        fields.label(win, tostring(i))
         if show_raw then
             draw.wrap_text(win, rawstr(v), ctx.cols, fields.width + 2)
         else

@@ -1,4 +1,13 @@
--- A WHOIS reply (hub.Whois, features/queries/whois.lua) in the detail pane.
+-- A WHOIS reply (hub.Whois, features/queries/whois.lua) in the detail
+-- pane, under the nick!user@host it names: its real name; its account,
+-- operator status and privset, helpop and bot; the mask the server
+-- reports, with its address, ASN and organization; whether it is
+-- connected securely, the cipher and certificate fingerprint; its
+-- channels, those only operspy shows in magenta, then green where it is
+-- an operator and yellow where it has another prefix; when it was last
+-- active and signed on, each with how long before the reply; its away
+-- message, the server's special lines, and its server.
+--
 -- Click its nick, or one of its channels, for that one's pane; ← comes
 -- back.
 

@@ -46,10 +46,15 @@ function M.heading(win, text, action, cells)
     return row
 end
 
---- Start a row.
-function M.label(win, text)
+--- Start a row: its label right-aligned in a column `width` wide
+--- (M.width by default), then ": ", leaving the color normal for its
+--- value.
+---@param win ncurses.Window
+---@param text string
+---@param width integer|nil
+function M.label(win, text, width)
     draw.blue(win)
-    win:waddstr(string.format('%' .. M.width .. 's: ', text))
+    win:waddstr(string.format('%' .. (width or M.width) .. 's: ', text))
     draw.normal(win)
 end
 

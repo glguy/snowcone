@@ -1,9 +1,10 @@
 -- The certificates of a network's TLS layers in the detail pane, from
 -- /certs (hub.Certs, net/certs.lua): for each established layer, the
--- algorithms its handshake negotiated, the server's certificate and then the layer's client certificate, if any,
--- each with pins of its public key (lib/pin.lua: its SHA-256, and its
--- digest with the layer's pin's digest when that is another) and what
--- OpenSSL prints of it. A snapshot: a reconnect doesn't change it.
+-- algorithms its handshake negotiated, the server's certificate and then
+-- the layer's client certificate, if any, each with pins of its public
+-- key (lib/pin.lua: its SHA-256, and its digest with the layer's pin's
+-- digest when that is another) and what OpenSSL prints of it. A
+-- snapshot: a reconnect doesn't change it.
 
 local draw   <const> = require 'hub.ui.draw'
 local fields <const> = require 'hub.ui.fields'

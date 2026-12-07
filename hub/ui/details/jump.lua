@@ -124,7 +124,9 @@ end
 function M.render(ctx, win)
     local net = ctx.net
     if not (net and manager.enabled(net, 'chat')) then
+        draw.muted(win)
         win:waddstr 'No buffers\n'
+        draw.normal(win)
         return
     end
     local list = {}
@@ -132,7 +134,9 @@ function M.render(ctx, win)
         if not entry[4] then table.insert(list, entry) end
     end
     if #list == 0 then
+        draw.muted(win)
         win:waddstr 'No buffers: /talk <target>\n'
+        draw.normal(win)
         return
     end
 
