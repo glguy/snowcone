@@ -2448,6 +2448,64 @@ T.case('repeats: a table scrolled under its heading keeps it on the top row', fu
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('banload: the total, then operators by name, each →bans filtered by it', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local stores = T.require 'hub.features.snotice.stores'
+    control.set_view 'banload'
+    T.ok(document_find 'No operator has set a K-Line', 'none yet')
+
+    local function kline(oper, mask)
+        c:recv(':a.example NOTICE * :*** Notice -- ' .. oper .. '!o@staff/' .. oper .. '{' .. oper
+            .. '} added global 60 min. K-Line for [' .. mask .. '] [spam]')
+    end
+    kline('zed', '*@192.0.2.1')
+    kline('op', '*@192.0.2.2')
+    kline('op', '*@192.0.2.3')
+    stores.tick()
+
+    local yh, _, heading = document_find 'Operator'
+    T.ok(heading:find('Operator       1m    5m   15m Last minute', 1, true), 'the heading: ' .. heading)
+    local yt = document_find 'all K-Lines  0.05'
+    local yo = document_find 'op           0.03'
+    local yz = document_find 'zed          0.02'
+    T.ok(yh < yt and yt < yo and yo < yz, 'the total, then by name')
+    T.ok(not document_find 'No operator', 'no empty line')
+
+    local _, bx = document_find '→bans'
+    click(yz, bx)
+    T.eq({HUB.state.ui.view, control.filter 'bans'}, {'bans', '^zed$'}, 'bans filtered by the operator')
+    local text = table.concat(main_rows(), "\n", 0)
+    T.ok(text:find('192.0.2.1', 1, true) and not text:find('192.0.2.2', 1, true), 'only its bans')
+
+    control.set_view 'banload'
+    control.set_filter('banload', 'ze')
+    T.ok(document_find 'zed ' and not document_find 'op  ', 'the filter matches a name')
+    T.ok(document_find 'all K-Lines', 'the total stays')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case("spamload: servers by name, each opening the server's pane", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local stores = T.require 'hub.features.snotice.stores'
+    control.set_view 'spamload'
+    T.ok(document_find 'No server has reported a filter hit', 'none yet')
+
+    c:recv ':b.example NOTICE * :*** Notice -- FILTER: bob!b@h.example [192.0.2.1]'
+    c:recv ':a.example NOTICE * :*** Notice -- FILTER: eve!e@h.example [192.0.2.2]'
+    stores.tick()
+    local _, _, heading = document_find 'Server'
+    T.ok(not heading:find('Actions', 1, true), 'no actions column')
+    local ya, ax = document_find 'a.example'
+    local yb = document_find 'b.example'
+    T.ok(document_find 'all filter hits  0.03' and ya < yb, 'the total, then by name')
+    click(ya, ax)
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'server', 'a.example'}, 'its pane')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('the watches view lists watches, and x removes one', function()
     boot()
     local control = T.require 'hub.ui.control'
