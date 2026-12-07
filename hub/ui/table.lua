@@ -28,7 +28,6 @@ local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
 local strip     <const> = require 'hub.lib.strip_formatting'
-local theme     <const> = require 'hub.ui.theme'
 
 local M = {}
 
@@ -178,16 +177,10 @@ local function sort_by(holder, index)
 end
 
 --- Draw the header row, each column's a button to sort the holder's table
---- by it, with ▲ or ▼ in the gap after the one it is sorted by: bold in the heading color on the modern theme,
---- blue on the classic.
+--- by it, with ▲ or ▼ in the gap after the one it is sorted by, as
+--- draw.heading draws a heading.
 function M.draw_header(win, layout, holder)
-    local heading = theme.text 'heading'
-    if heading then
-        ncurses.colorset(heading, select(2, draw.base(win)), win)
-        draw.bold(win)
-    else
-        draw.blue(win)
-    end
+    draw.heading(win)
     for i, c in ipairs(layout) do
         local header, sort = c.col.header, holder.sort
         local text = header

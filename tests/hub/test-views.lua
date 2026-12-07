@@ -1013,6 +1013,31 @@ T.case('wrapped text continues under its column, breaking a word too long for a 
         {'label: aaaa abcdef', '       gggggggg'}, 'measured as drawn')
 end)
 
+-- The text the current view drew: a document view's pad, or the main
+-- pad, which the layout makes just before the detail pane's (a wide
+-- document's pad is as wide as it, but made after)
+local function view_text()
+    HUB.current.routes['ui.draw']()
+    local win
+    if T.require 'hub.ui.control'.current_view().document then
+        win = document_pad()
+    else
+        local wide = T.require 'hub.ui.pads'.width
+        for i = #fake_ncurses.windows - 1, 1, -1 do
+            local w, after = fake_ncurses.windows[i], fake_ncurses.windows[i + 1]
+            if w.kind == 'newpad' and w.w == wide and after.kind == 'newpad' and after.w == tty_width then
+                win = w
+                break
+            end
+        end
+    end
+    if win then
+        local rows = rows_of(win)
+        return table.concat(rows, '\n', 0, #rows)
+    end
+    error 'no main pad'
+end
+
 T.case('a network that is down says why in /session and /networks', function()
     local c = boot()
     c:recv 'ERROR :Closing Link: 192.0.2.1 (Excess Flood)'
@@ -1020,8 +1045,7 @@ T.case('a network that is down says why in /session and /networks', function()
     local control = T.require 'hub.ui.control'
     for _, view in ipairs {'session', 'networks'} do
         control.set_view(view)
-        HUB.current.routes['ui.draw']()
-        local text = table.concat(rows_of(document_pad()), '\n')
+        local text = view_text()
         T.ok(text:find('server: Closing Link: 192.0.2.1 (Excess Flood)', 1, true), view .. ' shows the reason')
         T.ok(not text:find('server server:', 1, true), view .. ' without its kind')
     end
@@ -1034,10 +1058,34 @@ T.case('a connecting network shows its step in /session and /networks', function
     HUB.state.nets.test.step = 'TLS with irc.example'
     for _, view in ipairs {'session', 'networks'} do
         control.set_view(view)
-        HUB.current.routes['ui.draw']()
-        local text = table.concat(rows_of(document_pad()), '\n')
-        T.ok(text:find('TLS with irc.example', 1, true), view .. ' shows the step')
+        T.ok(view_text():find('TLS with irc.example', 1, true), view .. ' shows the step')
     end
+end)
+
+T.case('/networks: the filter matches a network\'s name, phase or nick', function()
+    T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {
+        {id = 'alpha', socket = {host = 'a.example', port = 6667}, identity = {nick = 'me'}},
+        {id = 'beta', socket = {host = 'b.example', port = 6667}, identity = {nick = 'me'}, autoconnect = false},
+    }}}
+    local control = T.require 'hub.ui.control'
+    -- after a wide document, whose pad is as wide as the main pad
+    control.set_view 'connload'
+    HUB.current.routes['ui.draw']()
+    control.set_view 'networks'
+    T.ok(view_text():find('Phase', 1, true), 'the main pad read, not the document pad')
+    local function shown()
+        local text = view_text()
+        return {text:find('alpha ', 1, true) ~= nil, text:find('beta ', 1, true) ~= nil}
+    end
+    T.eq(shown(), {true, true}, 'both, unfiltered')
+    T.ok(view_text():find('Network', 1, true), 'under the heading')
+    control.set_filter('networks', 'beta')
+    T.eq(shown(), {false, true}, 'by name')
+    control.set_filter('networks', 'shelved')
+    T.eq(shown(), {false, true}, 'by phase')
+    control.set_filter('networks', 'nothing')
+    T.eq(shown(), {false, false}, 'none')
+    T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
 T.case('/session opens the pane of a channel clicked', function()
@@ -1837,7 +1885,7 @@ T.case('the bans view draws a row per ban, unban and kill, oldest first', functi
     ban_notices(c)
     T.require 'hub.ui.control'.set_view 'bans'
     T.eq(ban_rows(), {
-        'time     operator     kind    duration  mask                           affected users and reason',
+        'Time     Operator     Kind    Duration  Mask                           Affected users and reason',
         'op           K-Line  1.0 h     *@192.0.2.9                    n1:2 n2 spam',
         'op           K-Line  3.0 d     *@192.0.2.10                   10 nicks 10 hits bots',
         'op           K-Line  1.0 h     *@192.0.2.11                   many affected botnet',
@@ -1860,7 +1908,7 @@ T.case('the bans filter shows the entries it matches', function()
     control.set_view 'bans'
     control.set_filter('bans', '^kill$')
     T.eq(ban_rows(), {
-        'time     operator     kind    duration  mask                           affected users and reason',
+        'Time     Operator     Kind    Duration  Mask                           Affected users and reason',
         'services     kill              v                              go away',
     }, 'the kill alone')
 end)

@@ -143,7 +143,7 @@ local mask_cells <const> = 30
 
 local header <const> = string.format('%-8s %-' .. oper_cells .. 's %-' .. kind_cells .. 's %-'
     .. duration_cells .. 's %-' .. mask_cells .. 's %s',
-    'time', 'operator', 'kind', 'duration', 'mask', 'affected users and reason')
+    'Time', 'Operator', 'Kind', 'Duration', 'Mask', 'Affected users and reason')
 
 -- Text cut to the cells left on the row
 local function clipped(ctx, win, text)
