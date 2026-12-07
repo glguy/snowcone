@@ -1089,6 +1089,20 @@ T.case('/networks: the filter matches a network\'s name, phase or nick', functio
     T.eq(shown(), {false, true}, 'by phase')
     control.set_filter('networks', 'nothing')
     T.eq(shown(), {false, false}, 'none')
+
+    -- a phase headed elsewhere has a →, padded by cells, not bytes
+    control.set_filter('networks', nil)
+    HUB.state.nets.alpha.target = 'idle'
+    local rows = {}
+    for line in (view_text() .. '\n'):gmatch '(.-)\n' do table.insert(rows, line) end
+    local function ends(row, text)
+        local i = row:find(text, 1, true)
+        return i and utf8.len(row, 1, i + #text - 1)
+    end
+    local row
+    for _, r in ipairs(rows) do if r:find('connecting→idle', 1, true) then row = r end end
+    T.ok(row, 'the phase shown')
+    T.eq(ends(row, ' 0s'), ends(rows[1], 'For'), 'the next column under its heading')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

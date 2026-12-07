@@ -63,7 +63,8 @@ return {
 
             local color = phase_color[rec.phase] or draw.yellow
             color(win)
-            win:waddstr(string.format('%-18.18s', phase))
+            -- by cells: a phase headed elsewhere has a →
+            win:waddstr(draw.cell(phase, 18))
             draw.normal(win)
 
             local retry = '-'

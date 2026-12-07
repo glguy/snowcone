@@ -117,11 +117,7 @@ end
 
 -- The title cut to fit room columns
 local function fit_title(title, room)
-    room = math.max(1, room)
-    if draw.width(title) > room then
-        title = title:sub(1, (utf8.offset(title, room) or #title + 1) - 1) .. '…'
-    end
-    return title
+    return draw.cut(title, math.max(1, room))
 end
 
 local function draw_tags(pad, tags)
