@@ -89,7 +89,7 @@ function resolve(t, entry)
             elseif exit_code then
                 error('command failed (' .. exit_code .. '): ' .. stderr, 0)
             else
-                error('execute failed: ' .. tostring(stdout), 0)
+                error(tostring(stdout), 0) -- already begins 'execute: '
             end
         elseif entry.prompt then
             local answer = t:prompt(entry.prompt)

@@ -57,6 +57,30 @@ auto check_spawn(int const error, char const* const what) -> void
     }
 }
 
+/// A signal's name, for the signals that commonly end a program; others
+/// by number
+auto signal_name(int const sig) -> std::string
+{
+    switch (sig)
+    {
+    case SIGABRT: return "SIGABRT";
+    case SIGALRM: return "SIGALRM";
+    case SIGBUS: return "SIGBUS";
+    case SIGFPE: return "SIGFPE";
+    case SIGHUP: return "SIGHUP";
+    case SIGILL: return "SIGILL";
+    case SIGINT: return "SIGINT";
+    case SIGKILL: return "SIGKILL";
+    case SIGPIPE: return "SIGPIPE";
+    case SIGQUIT: return "SIGQUIT";
+    case SIGSEGV: return "SIGSEGV";
+    case SIGTERM: return "SIGTERM";
+    case SIGUSR1: return "SIGUSR1";
+    case SIGUSR2: return "SIGUSR2";
+    default: return "signal " + std::to_string(sig);
+    }
+}
+
 /// A descriptor that is closed when it goes out of scope
 class UniqueFd
 {
@@ -224,6 +248,7 @@ struct Exec
 {
     lua_State* L; // main thread
     Callback callback;
+    std::string file_; // as given, for messages
 
     boost::asio::writable_pipe stdin_;
     boost::asio::readable_pipe stdout_;
@@ -242,12 +267,13 @@ struct Exec
     std::string stderr_text_;
 
     boost::system::error_code error_code_;
-    std::string failure_; // why stop() was called, when not canceled
+    std::string failure_; // why it failed: a launch error, a signal, or why stop() was called
 
     /// A process not yet started; four operations are counted with
     /// input (the stdin write) and three without
-    Exec(lua_State* const L, boost::asio::io_context& io_context, std::optional<std::string> input, bool const group, std::size_t const max_output)
+    Exec(lua_State* const L, boost::asio::io_context& io_context, std::string file, std::optional<std::string> input, bool const group, std::size_t const max_output)
         : L{L}
+        , file_{std::move(file)}
         , stdin_{io_context}
         , stdout_{io_context}
         , stderr_{io_context}
@@ -276,20 +302,26 @@ struct Exec
         stderr_.close(ignored);
     }
 
-    /// Record why the process failed, keeping the first reason given, and
-    /// stop() it
-    auto fail(std::string message) -> void
+    /// Record why the process failed, keeping the first reason given: a
+    /// child killed for its output was killed by a signal too
+    auto record_failure(std::string message) -> void
     {
         if (failure_.empty())
         {
             failure_ = std::move(message);
         }
+    }
+
+    /// Record why the process failed and stop() it
+    auto fail(std::string message) -> void
+    {
+        record_failure(std::move(message));
         stop();
     }
 
     /// Count one operation as finished. After the last, an armed process
-    /// calls back: callback(nil, reason) after a failure, else
-    /// callback(exit_code, stdout, stderr).
+    /// calls back: callback(nil, reason) after a failure (including a
+    /// child killed by a signal), else callback(exit_code, stdout, stderr).
     auto complete() -> void
     {
         if (--stage_ == 0 && callback.armed())
@@ -304,7 +336,7 @@ struct Exec
             else if (error_code_)
             {
                 luaL_pushfail(L);
-                push_string(L, describe_error(error_code_));
+                push_string(L, "execute: " + file_ + ": " + describe_error(error_code_));
                 safecall(L, "process failure callback", 2);
             }
             else
@@ -339,7 +371,7 @@ struct Exec
 /// Make the pipes, launch the child (looking file up in PATH when it has no
 /// directory) and start the stdin write, the output reads and the exit wait.
 /// A launch error is reported through a posted complete(), never inline.
-auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_context, std::string const& file, std::vector<std::string> const& args, bool const has_input) -> void
+auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_context, std::vector<std::string> const& args, bool const has_input) -> void
 {
     try {
         // The child's ends close when this scope ends, so the parent's
@@ -359,7 +391,7 @@ auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_contex
         self->stderr_.assign(err_parent.get());
         err_parent.release();
 
-        auto const pid = spawn_child(file, args, in_child.get(), out_child.get(), err_child.get(), self->group_);
+        auto const pid = spawn_child(self->file_, args, in_child.get(), out_child.get(), err_child.get(), self->group_);
         try {
             self->proc_ = process::process{io_context.get_executor(), pid};
         } catch (...) {
@@ -371,7 +403,9 @@ auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_contex
         }
     } catch (boost::system::system_error const& e) {
         self->stop();
-        self->error_code_ = e.code();
+        // The program's name, not the step: what went wrong is in the
+        // message ("No such file or directory" from posix_spawnp, say)
+        self->record_failure("execute: " + self->file_ + ": " + describe_error(e.code()));
         self->stage_ = 1;
         // Not inline: the caller hasn't returned to Lua yet
         boost::asio::post(io_context, [self] { self->complete(); });
@@ -398,6 +432,12 @@ auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_contex
         [self](boost::system::error_code const err, int const exit_code) {
             self->error_code_ = err;
             self->exit_code_ = exit_code;
+            // Boost reports a signal's number as the exit code; the raw
+            // status, stored before this runs, tells the two apart
+            if (auto const status = self->proc_.native_exit_code(); not err && WIFSIGNALED(status))
+            {
+                self->record_failure("execute: " + self->file_ + ": killed by " + signal_name(WTERMSIG(status)));
+            }
             self->complete();
         }
     );
@@ -519,6 +559,7 @@ auto l_execute(lua_State* const L) -> int
     auto const exec = std::make_shared<Exec>(
         main_thread(L),
         io_context,
+        std::string{file},
         input ? std::optional<std::string>{*input} : std::nullopt,
         group,
         static_cast<std::size_t>(max_output)
@@ -526,7 +567,7 @@ auto l_execute(lua_State* const L) -> int
     push_weak_handle<Exec>(L, exec, Methods);
     exec->callback.arm(L, 3);
 
-    start(exec, io_context, std::string{file}, args, input.has_value());
+    start(exec, io_context, args, input.has_value());
     return 1;
 }
 

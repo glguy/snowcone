@@ -85,6 +85,17 @@ co = coroutine.create(function()
     _, fail, err = run('sh', {'-c', 'head -c 2000 /dev/zero >&2'}, {max_output = 1000})
     assert(fail == nil and err == 'execute: output exceeded 1000 bytes', 'stderr: ' .. tostring(err))
 
+    -- an exit code is the program's own, never a signal's number
+    _, code = run('sh', {'-c', 'exit 9'})
+    assert(code == 9, 'exit 9: ' .. tostring(code))
+    _, fail, err = run('sh', {'-c', 'kill -SEGV $$'})
+    assert(fail == nil and err == 'execute: sh: killed by SIGSEGV', 'signaled: ' .. tostring(err))
+
+    -- a launch failure names the program
+    _, fail, err = run('snowcone-no-such-program', {})
+    assert(fail == nil and err:find('execute: snowcone-no-such-program: ', 1, true) == 1,
+        'missing program: ' .. tostring(err))
+
     -- A canceled child left running would keep the script waiting past
     -- ctest's 30 second timeout
     print 'ok'

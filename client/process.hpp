@@ -21,7 +21,10 @@
  *   raises, so convert objects with tostring first.
  * - `callback` (any callable): Invoked once, on completion or error.
  *     - On success: `callback(exit_code, stdout, stderr)`
- *     - On failure: `callback(nil, error_message)`
+ *     - On failure: `callback(nil, error_message)`. The program failing
+ *       to start, being killed by a signal, and passing `max_output` are
+ *       failures; the message names the program (`execute: sh: killed by
+ *       SIGSEGV`), or the limit. A program's own nonzero exit is not.
  * - `options` (optional table, read with raw access; unknown keys raise):
  *     - `input` (string): Data written to the process's stdin, which is
  *       then closed. Without `input`, the child inherits snowcone's stdin,
