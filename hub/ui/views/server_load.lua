@@ -1,17 +1,34 @@
 -- Connections (connload) and exits (exitload) per server, with the
 -- network's topology.
 --
--- Click a column title to sort by it, again to reverse. A yellow 4 or 6
--- marks an address in a DNS rotation; D a drain, S user shedding.
--- Versions run from green, the newest, through yellow to red, the oldest,
--- each against others of its kind.
--- View state: ordering, descending.
+-- A table under a heading kept on the top row, a server a row: its name
+-- before the first dot, which opens its pane (ui/details/server.lua);
+-- its 1, 5 and 15 minute averages and the last minute, newest first; a
+-- yellow 4 or 6 for an address in a DNS rotation (the main one, its
+-- region's, then the IPv4 and IPv6 ones); its users, the server it links
+-- through, its version and startup, the flags of the rotations it is in
+-- (red for one it is expected in and isn't), and D for a drain, S for
+-- user shedding. A server in the main rotation has its name in yellow.
+-- Versions run from green, the newest, through yellow to red, the
+-- oldest, each against others of its kind.
+--
+-- Its rows don't wrap: ← and → scroll it sideways, the heading too.
+--
+-- Click a column's heading to sort by it, again to reverse; ▲ or ▼
+-- follows the one sorted by. The filter matches a server's name, alias,
+-- region or version.
+--
+-- View state: scroll, hscroll, filter, ordering (a column, nil for the
+-- name), descending.
 
 local colors    <const> = require 'hub.ui.colors'
+local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local manager   <const> = require 'hub.net.manager'
+local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
+local talk      <const> = require 'hub.ui.talk'
 
 local palette <const> = {draw.red, draw.green, draw.yellow, draw.blue, draw.magenta, draw.cyan, draw.white}
 
@@ -117,27 +134,166 @@ local function orderings(topo, info)
     }
 end
 
-local function make_view(id, title, tracker_name, header_color)
-    local function add_column(ctx, win, text, name)
-        local vs = ctx.vs
-        local active = name == (vs.ordering or 'name')
-        if active then draw.bold(win) end
-        ctx.add_button(win, text, function()
-            if (vs.ordering or 'name') == name then
-                vs.descending = not vs.descending
-            else
-                vs.ordering = name
-                vs.descending = false
-            end
-        end, true)
-        if active then draw.bold_(win) end
+
+-- The cells of the columns after the averages
+local graph_cells <const> = 62
+local version_cells <const> = 18
+local startup_cells <const> = 19
+
+-- A server's name as its column shows it: before the first dot
+local function short_name(name)
+    return scrub((name:gsub('%..*', '', 1)))
+end
+
+-- Whether the filter matches a server: its name, alias, region or version
+local function matches(name, info, version, pattern)
+    if pattern == nil then return true end
+    for _, text in ipairs {name, info.alias or '', info.region or '', version or ''} do
+        if matching.safematch(text, pattern) then return true end
+    end
+    return false
+end
+
+-- A column's heading, a button that sorts by it, padded to its cells
+-- (right-aligned when `right`), then `gap` spaces, the first of them ▲ or
+-- ▼ when the rows are sorted by it
+local function sort_heading(ctx, win, text, cells, ordering, gap, right)
+    local vs = ctx.vs
+    local active = ordering == (vs.ordering or 'name')
+    ctx.add_button(win, draw.cell(text, cells, right), function()
+        if active then
+            vs.descending = not vs.descending
+        else
+            vs.ordering = ordering
+            vs.descending = false
+        end
+    end, true)
+    if active then
+        win:waddstr(vs.descending and '▼' or '▲', string.rep(' ', gap - 1))
+    else
+        win:waddstr(string.rep(' ', gap))
+    end
+end
+
+local function render_heading(ctx, win, spec, cells, has_versions, has_uptimes, has_flags)
+    draw.heading(win)
+    ctx.keep_heading(win)
+    sort_heading(ctx, win, 'Server', cells.name, 'name', 1)
+    sort_heading(ctx, win, '1m', 5, 'load1', 1, true)
+    sort_heading(ctx, win, '5m', 5, 'load5', 1, true)
+    sort_heading(ctx, win, '15m', 5, 'load15', 1, true)
+    win:waddstr(draw.cell(spec.graph, graph_cells), ' Mn  ')
+    sort_heading(ctx, win, 'Region', cells.region + 3, 'region', 2)
+    win:waddstr 'AF  '
+    sort_heading(ctx, win, 'Conns', 5, 'conns', 2, true)
+    -- two spaces before a version or startup, one before the flags
+    sort_heading(ctx, win, 'Up', 2, 'uplink', (has_versions or has_uptimes) and 2 or 1)
+    if has_versions then
+        sort_heading(ctx, win, 'Version', version_cells, 'version', has_uptimes and 2 or 1)
+    end
+    if has_uptimes then
+        sort_heading(ctx, win, 'Startup', startup_cells, 'uptime', 1)
+    end
+    if has_flags then win:waddstr 'Flags' end
+    win:waddstr '\n'
+    draw.normal(win)
+end
+
+local function render_row(ctx, win, row, cells, topo, servers, columns)
+    local name = row.name
+    local info = servers.servers[name] or {}
+
+    -- a server in the main rotation is yellow, its averages too
+    local _, x = ncurses.getyx(win)
+    if in_rotation(topo, 'MAIN', info.ipv4, info.ipv6) then draw.yellow(win) end
+    talk.draw_name(ctx, win, ctx.net, name, draw.cut(short_name(name), cells.name))
+    draw.pad_from(win, x, cells.name)
+    win:waddstr ' '
+    dashboard.draw_load(win, row.load)
+    draw.normal(win)
+    win:waddstr ' '
+
+    render_rotation(win, topo, 'MAIN', info.ipv4, '4')
+    render_rotation(win, topo, 'MAIN', info.ipv6, '6')
+    win:waddstr '  '
+
+    local region = info.region
+    if region then
+        local color = dashboard.color((servers.regions[region] or {}).color)
+        if color then color(win) end
+    end
+    win:waddstr(draw.cell(region and scrub(region) or '', cells.region), ' ')
+    draw.normal(win)
+    render_rotation(win, topo, region, info.ipv4, '4')
+    render_rotation(win, topo, region, info.ipv6, '6')
+    win:waddstr '  '
+
+    render_rotation(win, topo, 'IPV4', info.ipv4, '4')
+    render_rotation(win, topo, 'IPV6', info.ipv6, '6')
+    win:waddstr '  '
+
+    dashboard.add_population(win, topo.population[name])
+    win:waddstr '  '
+
+    local link = topo.upstream[name]
+    ;(columns.uplink_color[link or ''] or draw.normal)(win)
+    -- an alias, or the start of the name: two letters, not cut
+    local linktext = (servers.servers[link] or {}).alias or link or '?'
+    win:waddstr(string.format('%-2.2s', scrub(linktext)))
+    draw.normal(win)
+
+    if columns.has_versions then
+        local version = topo.versions[name]
+        ;(columns.version_color[version or ''] or draw.normal)(win)
+        win:waddstr('  ', draw.cell(scrub(version or '?'), version_cells))
+        draw.normal(win)
     end
 
+    if columns.has_uptimes then
+        win:waddstr('  ', draw.cell(topo.uptimes[name] or '?', startup_cells))
+    end
+
+    for _, flag in ipairs(servers.flags or {}) do
+        if in_rotation(topo, flag, info.ipv4, info.ipv6) then
+            local color = dashboard.color((servers.regions[flag] or {}).color)
+            if color then color(win) end
+            win:waddstr(' ' .. flag)
+            draw.normal(win)
+        else
+            for _, expected in ipairs(info.expect or {}) do
+                if expected == flag then
+                    draw.red(win)
+                    win:waddstr(' ' .. flag)
+                    draw.normal(win)
+                end
+            end
+        end
+    end
+
+    win:waddstr ' '
+    if topo.drains[name] then
+        draw.yellow(win)
+        draw.reversevideo(win)
+        win:waddstr 'D'
+        draw.normal(win)
+    end
+    if topo.sheds[name] then
+        draw.red(win)
+        draw.reversevideo(win)
+        win:waddstr 'S'
+        draw.normal(win)
+    end
+    win:waddstr '\n'
+end
+
+local function make_view(spec)
     return {
-        id = id,
-        title = id,
+        id = spec.id,
+        title = spec.id,
         scope = 'net',
         feature = 'snotice',
+        document = true,
+        wide = true,
 
         render = function(ctx, win)
             local S = dashboard.stores(ctx, win)
@@ -145,18 +301,25 @@ local function make_view(id, title, tracker_name, header_color)
             local topo = dashboard.topology(ctx)
             local servers = manager.servers(ctx.net)
             ---@cast servers -nil the stores exist, so the network does
-            local tracker = S.trackers[tracker_name]
+            local tracker = S.trackers[spec.tracker]
             local vs = ctx.vs
-
-            local has_versions = next(topo.versions) ~= nil
-            local has_uptimes = next(topo.uptimes) ~= nil
-            local version_color = version_colors(topo.versions)
-            local uplink_color = make_colors(topo.upstream)
+            local pattern = control.filter(ctx.id)
 
             local rows = {}
+            local cells = {name = 0, region = 3}
             for server, avg in pairs(tracker.detail) do
-                table.insert(rows, {name = server, load = avg})
+                local info = servers.servers[server] or {}
+                if matches(server, info, topo.versions[server], pattern) then
+                    table.insert(rows, {name = server, load = avg})
+                    cells.name = math.max(cells.name, draw.width(short_name(server)))
+                    if info.region then
+                        cells.region = math.max(cells.region, draw.width(scrub(info.region)))
+                    end
+                end
             end
+            -- the heading's ▲ fits in the gap after the name
+            cells.name = math.max(cells.name, draw.width 'Server')
+
             local by = orderings(topo, servers.servers)
             local order = by[vs.ordering or 'name'] or by.name
             if vs.descending then
@@ -165,112 +328,28 @@ local function make_view(id, title, tracker_name, header_color)
             end
             table.sort(rows, order)
 
-            local pad = math.max(ctx.rows - #rows - 1, 0)
-
-            header_color(win)
-            win:wmove(pad, 0)
-            add_column(ctx, win, '          Server', 'name')
-            add_column(ctx, win, '    1m', 'load1')
-            add_column(ctx, win, '    5m', 'load5')
-            add_column(ctx, win, '   15m', 'load15')
-            win:waddstr(string.format(' %-62s Mn', title))
-            add_column(ctx, win, '  Region', 'region')
-            win:waddstr ' AF'
-            add_column(ctx, win, '  Conns', 'conns')
-            add_column(ctx, win, '  Up', 'uplink')
-            if has_versions then add_column(ctx, win, '  Version           ', 'version') end
-            if has_uptimes then add_column(ctx, win, '  Startup           ', 'uptime') end
-            if servers.flags then win:waddstr '  Flags' end
-            draw.normal(win)
-
-            for i, row in ipairs(rows) do
-                if pad + i >= ctx.rows then break end
-                local name = row.name
-                local info = servers.servers[name] or {}
-
-                if in_rotation(topo, 'MAIN', info.ipv4, info.ipv6) then draw.yellow(win) end
-                win:wmove(pad + i, 0)
-                win:waddstr(string.format('%16s ', scrub(name:gsub('%..*', '', 1))))
-                dashboard.draw_load(win, row.load)
+            local columns = {
+                has_versions = next(topo.versions) ~= nil,
+                has_uptimes = next(topo.uptimes) ~= nil,
+                version_color = version_colors(topo.versions),
+                uplink_color = make_colors(topo.upstream),
+            }
+            render_heading(ctx, win, spec, cells, columns.has_versions, columns.has_uptimes,
+                servers.flags ~= nil)
+            for _, row in ipairs(rows) do
+                render_row(ctx, win, row, cells, topo, servers, columns)
+            end
+            if not rows[1] then
+                draw.muted(win)
+                win:waddstr(spec.empty, '\n')
                 draw.normal(win)
-                win:waddstr ' '
-
-                render_rotation(win, topo, 'MAIN', info.ipv4, '4')
-                render_rotation(win, topo, 'MAIN', info.ipv6, '6')
-
-                local region = info.region
-                if region then
-                    local color = dashboard.color((servers.regions[region] or {}).color)
-                    if color then color(win) end
-                    win:waddstr('  ' .. region .. ' ')
-                    draw.normal(win)
-                else
-                    win:waddstr '     '
-                end
-                render_rotation(win, topo, region, info.ipv4, '4')
-                render_rotation(win, topo, region, info.ipv6, '6')
-
-                win:waddstr '  '
-                render_rotation(win, topo, 'IPV4', info.ipv4, '4')
-                render_rotation(win, topo, 'IPV6', info.ipv6, '6')
-
-                win:waddstr '  '
-                dashboard.add_population(win, topo.population[name])
-
-                local link = topo.upstream[name]
-                ;(uplink_color[link or ''] or draw.normal)(win)
-                local linktext = (servers.servers[link] or {}).alias or link or '?'
-                win:waddstr(string.format('  %-2.2s', scrub(linktext)))
-                draw.normal(win)
-
-                if has_versions then
-                    local version = topo.versions[name]
-                    ;(version_color[version or ''] or draw.normal)(win)
-                    win:waddstr('  ', draw.cell(scrub(version or '?'), 18))
-                    draw.normal(win)
-                end
-
-                if has_uptimes then
-                    win:waddstr(string.format('  %-19.19s', topo.uptimes[name] or '?'))
-                end
-
-                for _, flag in ipairs(servers.flags or {}) do
-                    if in_rotation(topo, flag, info.ipv4, info.ipv6) then
-                        local color = dashboard.color((servers.regions[flag] or {}).color)
-                        if color then color(win) end
-                        win:waddstr(' ' .. flag)
-                        draw.normal(win)
-                    else
-                        for _, expected in ipairs(info.expect or {}) do
-                            if expected == flag then
-                                draw.red(win)
-                                win:waddstr(' ' .. flag)
-                                draw.normal(win)
-                            end
-                        end
-                    end
-                end
-
-                win:waddstr ' '
-                if topo.drains[name] then
-                    draw.yellow(win)
-                    draw.reversevideo(win)
-                    win:waddstr 'D'
-                    draw.normal(win)
-                end
-                if topo.sheds[name] then
-                    draw.red(win)
-                    draw.reversevideo(win)
-                    win:waddstr 'S'
-                    draw.normal(win)
-                end
             end
         end,
 
         status = function(ctx, win)
             -- as render: nothing to show without a network that has snotice
             if not (ctx.net and manager.enabled(ctx.net, 'snotice')) then return end
-            dashboard.load_status(ctx, win, id == 'connload' and 'cliconn' or 'cliexit', tracker_name)
+            dashboard.load_status(ctx, win, spec.id == 'connload' and 'cliconn' or 'cliexit', spec.tracker)
             local n = 0
             for _, v in pairs(dashboard.topology(ctx).population) do n = n + v end
             ctx.fragment(win)
@@ -282,6 +361,16 @@ local function make_view(id, title, tracker_name, header_color)
 end
 
 return {
-    make_view('connload', 'Connection History', 'conn', draw.green),
-    make_view('exitload', 'Disconnection History', 'exit', draw.red),
+    make_view {
+        id = 'connload',
+        tracker = 'conn',
+        graph = 'Connections in the last minute',
+        empty = 'No server has reported a connection',
+    },
+    make_view {
+        id = 'exitload',
+        tracker = 'exit',
+        graph = 'Exits in the last minute',
+        empty = 'No server has reported an exit',
+    },
 }

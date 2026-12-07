@@ -2310,6 +2310,122 @@ local function click(y, x)
     HUB.current.routes['ui.entry']('on_mouse', y, x, false)
 end
 
+T.case('connload: a server a row, sorted by the heading clicked, its name opening its pane', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local function connect(server)
+        c:recv(':' .. server .. ' NOTICE * :*** Notice -- Client connecting: n (~u@h.example) [198.18.0.1] {?} <*> [n]', false)
+    end
+    connect 'beta.example'
+    connect 'beta.example'
+    connect 'alpha.example'
+    c:recv ':alpha.example 351 me solanum-1.0(1.9) alpha.example :x'
+    HUB.current.routes['app.tick']()
+    control.set_view 'connload'
+
+    local function find(text)
+        local rows = rows_of(document_pad())
+        for y = 0, #rows do
+            local x = rows[y] and rows[y]:find(text, 1, true)
+            if x then return y, utf8.len(rows[y], 1, x) - 1 end
+        end
+    end
+    local function order()
+        HUB.current.routes['ui.draw']()
+        local ya, yb, yh = find 'alpha ', find 'beta ', find 'hub '
+        T.ok(ya and yb and yh, 'every server')
+        local list = {{'alpha', ya}, {'beta', yb}, {'hub', yh}}
+        table.sort(list, function(p, q) return p[2] < q[2] end)
+        return {list[1][1], list[2][1], list[3][1]}
+    end
+
+    local yh = document_find 'Server▲'
+    T.ok(yh, 'sorted by name, marked')
+    T.ok(document_find 'Connections in the last minute', 'what the graph counts')
+    T.eq(order(), {'alpha', 'beta', 'hub'}, 'by name')
+    local _, rx = find 'Region'
+    T.eq(select(2, find 'EU '), rx, 'a region under its heading')
+    local _, vx = find 'Version'
+    T.eq(select(2, find ' 1.9 ')+1, vx, 'a version under its heading')
+
+    local y1, x1 = find '1m'
+    click(y1, x1)
+    T.ok(document_find '1m▲', 'sorted by the last minute')
+    T.eq(order(), {'hub', 'alpha', 'beta'}, 'fewest first')
+    click(y1, x1)
+    T.ok(document_find '1m▼' and not document_find 'Server▲', 'reversed, the name unmarked')
+    T.eq(order(), {'beta', 'alpha', 'hub'}, 'most first')
+
+    local yb = find 'beta '
+    click(yb, 0)
+    local detail = control.detail()
+    T.eq({detail and detail.kind, detail and detail.data.name}, {'server', 'beta.example'}, 'its pane')
+
+    control.set_filter('connload', 'US')
+    T.ok(document_find 'beta ' and not document_find 'alpha ', 'the filter matches a region')
+    control.set_filter('connload', 'nothing')
+    T.ok(document_find 'No server has reported a connection', 'none matched')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('connload is wide: its rows never wrap, and Left and Right scroll them, the heading too', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv(':alpha.example NOTICE * :*** Notice -- Client connecting: n (~u@h.example) [198.18.0.1] {?} <*> [n]', false)
+    c:recv ':alpha.example 351 me solanum-1.0(1.9) alpha.example :x'
+    HUB.current.routes['app.tick']()
+    local width = tty_width
+    rawset(_G, 'tty_width', 80)
+    local ok, err = pcall(function()
+        HUB.current.routes['ui.entry']('on_resize')
+        control.set_view 'connload'
+        local y, _, row = document_find 'alpha '
+        T.ok(row:find(' 1.9 ', 1, true) and row:find(' + ', 1, true), 'the version and flags on its row')
+        T.eq(document_find 'Flags', y - 1, 'the heading one row, over it')
+
+        key('right')
+        HUB.current.routes['ui.draw']()
+        local pad = document_pad()
+        T.eq({control.view_state 'connload'.hscroll, pad.left}, {80 - 26, 80 - 26}, 'shown from further right')
+        key('left')
+        HUB.current.routes['ui.draw']()
+        T.eq(pad.left, 0, 'and back')
+
+        -- many rows, so the heading is kept on the top row when scrolled
+        for i = 1, 60 do
+            c:recv(string.format(':s%02d.example NOTICE * :*** Notice -- Client connecting: n (~u@h.example) [198.18.0.1] {?} <*> [n]', i), false)
+        end
+        HUB.current.routes['app.tick']()
+        control.view_state 'connload'.scroll = 10
+        key('right')
+        HUB.current.routes['ui.draw']()
+        T.eq(pad.shown[0], 0, 'the heading kept')
+        T.eq(pad.left, 80 - 26, 'and scrolled with the rows')
+
+        -- a document that wraps has nothing to the side
+        control.set_view 'session'
+        key('right')
+        HUB.current.routes['ui.draw']()
+        T.eq({control.view_state 'session'.hscroll, document_pad().left}, {0, 0}, 'session stays')
+    end)
+    rawset(_G, 'tty_width', width)
+    HUB.current.routes['ui.entry']('on_resize')
+    assert(ok, err)
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('exitload: a server a row, by name', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv(':alpha.example NOTICE * :*** Notice -- Client exiting: n (~u@h.example) [Quit: bye] [198.18.0.1]', false)
+    HUB.current.routes['app.tick']()
+    control.set_view 'exitload'
+    T.ok(document_find 'Exits in the last minute', 'what the graph counts')
+    local ya, yb = document_find 'alpha ', document_find 'beta '
+    T.ok(ya and yb and ya < yb, 'by name')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('netcount: a range has TRACE, and its →cliconn prefilters by it', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
