@@ -48,15 +48,6 @@ local M = {kind = 'config', wide = true}
 -- Cells of a value shown before it is cut
 local value_cells <const> = 60
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
-local function cut(text, n)
-    if width(text) <= n then return text end
-    return text:sub(1, (utf8.offset(text, n) or #text + 1) - 1) .. '…'
-end
-
 -- A key as TOML writes it: bare when it can be
 local function key_literal(k)
     if type(k) == 'string' and k:match '^[%w_-]+$' then return k end
@@ -313,7 +304,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         if type(v) == 'string' then
             win:waddstr ' '
             draw.green(win)
-            win:waddstr(scrub(cut(literal(v), value_cells)))
+            win:waddstr(scrub(draw.cut(literal(v), value_cells)))
             draw.normal(win)
             win:waddstr ' '
             ctx.add_chip(win, 'edit', function() prefill(path, literal(v)) end)
@@ -427,7 +418,8 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             -- its marker hung before it, as a setting's is
             win:waddstr(string.rep(' ', indent))
             if changed(entry, base_entry) then draw.yellow(win) end
-            ctx.add_disclosure(win, entry_open, scrub(cut(i .. ' ' .. entry_title(entry, alternative), value_cells)),
+            local title = scrub(draw.cut(i .. ' ' .. entry_title(entry, alternative), value_cells))
+            ctx.add_disclosure(win, entry_open, title,
                 function()
                     -- a named one is kept open by name from now on
                     if number_path ~= entry_path then vs.open[number_path] = nil end
@@ -486,7 +478,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             local item_path = path_text(append(keys, i))
             win:waddstr(string.rep(' ', indent + 2))
             if changed(item, type(base) == 'table' and base[i] or nil) then draw.yellow(win) else draw.green(win) end
-            win:waddstr(scrub(cut(i .. ' ' .. literal(item), value_cells)))
+            win:waddstr(scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
             draw.normal(win)
             win:waddstr ' '
             ctx.add_chip(win, 'edit', function() prefill(item_path, literal(item)) end)
@@ -520,7 +512,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     -- a value to type: shown as TOML writes it
     if v ~= nil then
         draw.green(win)
-        win:waddstr(scrub(cut(literal(v), value_cells)))
+        win:waddstr(scrub(draw.cut(literal(v), value_cells)))
         draw.normal(win)
     elseif s.default ~= nil then
         muted(win, scrub(literal(s.default)) .. ' default')

@@ -36,12 +36,6 @@ local function width(text)
     return utf8.len(text) or #text
 end
 
--- text cut to n cells, ending in … when cut
-local function cut(text, n)
-    if width(text) <= n then return text end
-    return text:sub(1, (utf8.offset(text, n) or #text + 1) - 1) .. '…'
-end
-
 --- The labels, weak in the buffers so a closed one's label is free.
 ---@return table<table, string>
 local function labels()
@@ -160,7 +154,7 @@ function M.render(ctx, win)
     local room = ctx.cols - 1
     local cap = math.max(1, math.min(name_cap, room - 2))
     for i, entry in ipairs(list) do
-        names[i] = cut(scrub(entry[2].name), cap)
+        names[i] = draw.cut(scrub(entry[2].name), cap)
         widths[i] = 2 + width(names[i])
     end
     local rows, columns = layout(widths, room)

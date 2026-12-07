@@ -1746,18 +1746,18 @@ T.case('the bans view draws a row per ban, unban and kill, oldest first', functi
     ban_notices(c)
     T.require 'hub.ui.control'.set_view 'bans'
     T.eq(ban_rows(), {
-        'time     operator    duration mask                           affected users and reason',
-        'op             1.0 h *@192.0.2.9                    n1:2 n2 spam',
-        'op             3.0 d *@192.0.2.10                   10 nicks 10 hits bots',
-        'op             1.0 h *@192.0.2.11                   many affected botnet',
-        'longopername   dline 198.51.100.0/24                x',
-        'services        kill v                              go away',
-        'op           removed *@192.0.2.12                   gone',
-        'op           unkline *@192.0.2.12',
-        'op           expired *@192.0.2.8                    old',
-        'op             1.0 h *bot*                          b1 bots',
-        'op           removed #spam                          spam',
-        'op            unresv #spam',
+        'time     operator     kind    duration  mask                           affected users and reason',
+        'op           K-Line  1.0 h     *@192.0.2.9                    n1:2 n2 spam',
+        'op           K-Line  3.0 d     *@192.0.2.10                   10 nicks 10 hits bots',
+        'op           K-Line  1.0 h     *@192.0.2.11                   many affected botnet',
+        'longopername D-Line  permanent 198.51.100.0/24                x',
+        'services     kill              v                              go away',
+        'op           K-Line  removed   *@192.0.2.12                   gone',
+        'op           unkline           *@192.0.2.12',
+        'op           K-Line  expired   *@192.0.2.8                    old',
+        'op           X-Line  1.0 h     *bot*                          b1 bots',
+        'op           RESV    removed   #spam                          spam',
+        'op           unresv            #spam',
     }, 'the rows, and no action bar')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -1769,8 +1769,8 @@ T.case('the bans filter shows the entries it matches', function()
     control.set_view 'bans'
     control.set_filter('bans', '^kill$')
     T.eq(ban_rows(), {
-        'time     operator    duration mask                           affected users and reason',
-        'services        kill v                              go away',
+        'time     operator     kind    duration  mask                           affected users and reason',
+        'services     kill              v                              go away',
     }, 'the kill alone')
 end)
 
@@ -1799,7 +1799,7 @@ T.case("a click anywhere on a ban's row shows its entry in the pane", function()
         ['spam'] = 'kline *@192.0.2.9',
         ['198.51.100.0/24'] = 'dline 198.51.100.0/24',
         ['go away'] = 'kill v',
-        ['unresv #spam'] = 'unresv #spam',
+        ['unresv'] = 'unresv #spam',
     } do
         control.close_detail()
         T.eq(click_text(text), true, 'a click on ' .. text)
@@ -1809,7 +1809,7 @@ T.case("a click anywhere on a ban's row shows its entry in the pane", function()
 
     -- the entry itself, not its ban_key's newest: a ban that ended keeps its own
     control.close_detail()
-    T.eq(click_text 'expired *@192.0.2.8', true, 'an expired K-Line')
+    T.eq(click_text 'expired', true, 'an expired K-Line')
     T.eq(shown().ended, 'expired', 'that one')
     T.eq(c:take(), {}, 'nothing sent')
     T.eq(T.log_lines 'error', {}, 'no errors')
@@ -1902,6 +1902,28 @@ T.case("a ban's mask takes its cells, so the columns after it line up", function
         error('no ' .. text)
     end
     T.eq(column 'wide', column 'narrow', 'the reason in the same column after either mask')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case("a ban's long mask and reason are cut to their cells", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local mask = '*@' .. string.rep('a', 40) .. '.example'
+    local reason = string.rep('r', 2 * tty_width)
+    c:recv(':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for ['
+        .. mask .. '] [' .. reason .. ']')
+    control.set_view 'bans'
+    local row
+    for _, r in pairs(main_rows()) do
+        if r:find('*@aaa', 1, true) then row = r end
+    end
+    ---@diagnostic disable-next-line: need-check-nil
+    local shown_mask = row:match '(%*@a+…)'
+    T.eq(shown_mask and utf8.len(shown_mask), 30, 'the mask cut to its column')
+    ---@diagnostic disable-next-line: need-check-nil
+    T.eq(utf8.len(row), tty_width, 'the row as wide as the window')
+    ---@diagnostic disable-next-line: need-check-nil
+    T.ok(row:find('r…$'), 'the reason cut at its edge')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

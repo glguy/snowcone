@@ -1,8 +1,10 @@
 -- Bans (K-Lines, D-Lines, X-Lines and RESVs), unbans and kills.
 --
--- A ban that has ended says how, expired or removed, in place of its
--- duration, and its mask is muted; a removal also has a row of its own,
--- unkline, undline, unxline or unresv, where it happened in the stream.
+-- A table: time, operator, kind, duration, mask, then the users hit and
+-- the reason, cut at the window's edge. A ban that has ended says how,
+-- expired or removed, in place of its duration, and its mask is muted; a
+-- removal also has a row of its own, unkline, undline, unxline or unresv,
+-- where it happened in the stream.
 --
 -- Click a row to show its entry in the detail pane
 -- (ui/details/ban.lua), where a ban in force is removed. The entry the
@@ -86,49 +88,82 @@ local keys <const> = {
     {key = ']', help = 'show the entry after in the pane', when = has_store, run = function(ctx) step(ctx, false) end},
 }
 
+-- The kind column's words, and the kinds that are permanent without a
+-- duration
+local kind_names <const> = {
+    kline = 'K-Line',
+    dline = 'D-Line',
+    xline = 'X-Line',
+    resv = 'RESV',
+    kill = 'kill',
+}
+
+-- Cells of the columns before the hits and reason, after the time
+local oper_cells <const> = 12
+local kind_cells <const> = 7
+local duration_cells <const> = 9
+local mask_cells <const> = 30
+
+local header <const> = string.format('%-8s %-' .. oper_cells .. 's %-' .. kind_cells .. 's %-'
+    .. duration_cells .. 's %-' .. mask_cells .. 's %s',
+    'time', 'operator', 'kind', 'duration', 'mask', 'affected users and reason')
+
+-- Text cut to the cells left on the row
+local function clipped(ctx, win, text)
+    local _, x = ncurses.getyx(win)
+    local n = ctx.cols - x
+    if n > 0 then win:waddstr(draw.cut(text, n)) end
+end
+
+-- Text padded with spaces to the cells it takes, which is where the
+-- cursor went drawing it, as scrubbing and wide characters make its cells
+-- differ from its bytes
+local function padded(win, text, cells, color, shown)
+    local _, x = ncurses.getyx(win)
+    color(win)
+    if shown then draw.reversevideo(win) end
+    win:waddstr(text)
+    if shown then draw.reversevideo_(win) end
+    local _, x2 = ncurses.getyx(win)
+    win:waddstr(string.rep(' ', math.max(0, cells - (x2 - x))) .. ' ')
+end
+
 local function draw_entry(ctx, win, entry)
     drawn[entry] = true
     -- the whole row, time and all, shows the entry in the pane
     local y = ncurses.getyx(win)
     ctx.add_click(y, 0, ctx.cols, function() control.open_detail('ban', ctx.net, {entry = entry}) end)
+    win:waddstr ' '
 
-    local oper_name
+    local oper_name, oper_color
     if entry.oper and entry.oper:find '%.' then
-        draw.yellow(win)
-        oper_name = entry.oper:match '^(.-)%.'
+        oper_name, oper_color = entry.oper:match '^(.-)%.', draw.yellow
     else
-        draw.green(win)
-        oper_name = entry.oper or ''
+        oper_name, oper_color = entry.oper or '', draw.green
     end
-    win:waddstr(string.format(' %-12.12s ', scrub(oper_name)))
+    padded(win, draw.cut(scrub(oper_name), oper_cells), oper_cells, oper_color)
+
+    if entry.undoes then
+        padded(win, 'un' .. entry.undoes, kind_cells, palette.removed)
+    else
+        padded(win, kind_names[entry.kind] or entry.kind, kind_cells, palette[entry.kind] or draw.normal)
+    end
 
     if entry.ended then
-        palette[entry.ended](win)
-        win:waddstr(string.format('%7s ', entry.ended))
+        padded(win, entry.ended, duration_cells, palette[entry.ended])
     elseif entry.duration then
-        draw.yellow(win)
-        win:waddstr(string.format('%7s ', oper.pretty_duration(entry.duration) or ''))
+        padded(win, oper.pretty_duration(entry.duration) or '', duration_cells, draw.yellow)
+    elseif kind_names[entry.kind] and entry.kind ~= 'kill' then
+        padded(win, 'permanent', duration_cells, draw.normal)
     else
-        draw.normal(win)
-        win:waddstr(string.format('%7.7s ', entry.undoes and 'un' .. entry.undoes or entry.kind))
+        padded(win, '', duration_cells, draw.normal)
     end
 
-    -- the mask's width is where the cursor went drawing it, as scrubbing
-    -- and wide characters make its cells differ from its bytes
-    local _, x = ncurses.getyx(win)
-    if entry.ended then
-        draw.muted(win)
-    else
-        (palette[entry.kind] or draw.normal)(win)
-    end
     -- the entry the pane shows, as the buffer view draws the inspected
     -- message's sender
-    local shown = entry == shown_entry()
-    if shown then draw.reversevideo(win) end
-    win:waddstr(scrub(entry.mask))
-    if shown then draw.reversevideo_(win) end
-    local _, x2 = ncurses.getyx(win)
-    win:waddstr(string.rep(' ', math.max(0, 30 - (x2 - x))) .. ' ')
+    padded(win, draw.cut(scrub(entry.mask), mask_cells), mask_cells,
+        entry.ended and draw.muted or palette[entry.kind] or draw.normal,
+        entry == shown_entry())
 
     local hits = entry.hits
     if hits then
@@ -140,26 +175,24 @@ local function draw_entry(ctx, win, entry)
             xs[i] = v > 1 and string.format('%s:%d', nick, v) or nick
             if i == 50 then break end
         end
-        if entry.more_hits then
+        if entry.more_hits or i >= 50 then
             -- more nicks than the entry keeps by name
             draw.magenta(win)
-            win:waddstr 'many affected '
+            clipped(ctx, win, 'many affected ')
         elseif i < 8 then
             draw.normal(win)
             table.sort(xs)
-            win:waddstr(scrub(table.concat(xs, ' ')) .. ' ')
-        elseif i < 50 then
-            draw.magenta(win)
-            win:waddstr(string.format('%d nicks %d hits ', i, n))
+            clipped(ctx, win, scrub(table.concat(xs, ' ')) .. ' ')
         else
             draw.magenta(win)
-            win:waddstr 'many affected '
+            clipped(ctx, win, string.format('%d nicks %d hits ', i, n))
         end
     end
 
-    draw.blue(win)
+    -- the reason in full is in the pane
     if entry.reason then
-        win:waddstr(scrub(entry.reason))
+        draw.blue(win)
+        clipped(ctx, win, scrub(entry.reason))
     end
 end
 
@@ -172,10 +205,9 @@ return {
     render = function(ctx, win)
         local S = dashboard.stores(ctx, win)
         if not S then return end
-        draw.bold(win)
-        draw.magenta(win)
-        win:waddstr 'time     operator    duration mask                           affected users and reason'
-        draw.bold_(win)
+        draw.heading(win)
+        clipped(ctx, win, header)
+        draw.normal(win)
 
         local vs = ctx.vs
         local show = shown_filter(ctx)

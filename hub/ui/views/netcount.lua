@@ -15,7 +15,6 @@ local draw      <const> = require 'hub.ui.draw'
 local nettrack  <const> = require 'hub.features.snotice.nettrack'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
-local theme     <const> = require 'hub.ui.theme'
 
 local function sorted_keys(t, less)
     local keys = {}
@@ -35,18 +34,6 @@ end
 -- Text padded on the right to a width
 local function pad(text, w)
     return text .. string.rep(' ', math.max(0, w - width(text)))
-end
-
--- Headers as a table's: bold in the heading color on the modern theme,
--- blue on the classic
-local function heading(win)
-    local color = theme.text 'heading'
-    if color then
-        ncurses.colorset(color, select(2, draw.base(win)), win)
-        draw.bold(win)
-    else
-        draw.blue(win)
-    end
 end
 
 -- The trackers by name, each with its ranges in order when expanded, and
@@ -129,7 +116,7 @@ return {
         end
 
         local rows, w = rows_of(S, vs.expanded)
-        heading(win)
+        draw.heading(win)
         win:waddstr(pad('  Network', w), '  Count  Actions\n')
         draw.normal(win)
 

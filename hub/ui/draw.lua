@@ -392,6 +392,28 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
     end
 end
 
+--- Text cut to n cells, ending in … when cut.
+---@param text string
+---@param n integer
+---@return string
+function M.cut(text, n)
+    if (utf8.len(text) or #text) <= n then return text end
+    return text:sub(1, (utf8.offset(text, n) or #text + 1) - 1) .. '…'
+end
+
+--- Draw what follows as a table's headers: bold in the heading color on
+--- the modern theme, blue on the classic.
+---@param win ncurses.Window
+function M.heading(win)
+    local color = theme.text 'heading'
+    if color then
+        ncurses.colorset(color, select(2, M.base(win)), win)
+        M.bold(win)
+    else
+        M.blue(win)
+    end
+end
+
 --- Scroll a rotating log so an entry is in the middle of its rows when it
 --- can be. Nothing when the map no longer holds it.
 ---@param vs hub.ViewState
