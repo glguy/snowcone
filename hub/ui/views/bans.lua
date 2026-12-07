@@ -2,15 +2,16 @@
 --
 -- A table: time, operator, kind, duration, mask, then the users hit and
 -- the reason, cut at the window's edge. A ban that has ended says how,
--- expired or removed, in place of its duration, and its mask is muted; a
--- removal also has a row of its own, unkline, undline, unxline or unresv,
--- where it happened in the stream.
+-- expired, removed or replaced (by another on its mask), in place of its
+-- duration, and its mask is muted; a removal also has a row of its own,
+-- unkline, undline, unxline or unresv, where it happened in the stream.
 --
 -- Click a row to show its entry in the detail pane
--- (ui/details/ban.lua), where a ban in force is removed. The entry the
--- pane shows has its mask drawn as a button would be; [ and ] show the
--- row before or after it, as the filter shows them, scrolled into view
--- when it is off screen ([ with none shown starts at the newest).
+-- (ui/details/ban.lua), where a ban in force is removed; a removal's
+-- shows the ban it removed, when the store had it. The row shown has its
+-- mask drawn as a button would be; [ and ] show the row before or after
+-- it, as the filter shows them, scrolled into view when it is off screen
+-- ([ with none shown starts at the newest).
 --
 -- q, w, e and r show bans in force, ended bans and removals, every kind,
 -- or kills, with the filter or without.
@@ -43,10 +44,18 @@ local palette <const> = {
 -- The entries drawn in the last frame, to scroll only to one that wasn't
 local drawn = setmetatable({}, {__mode = 'k'})
 
--- The entry the ban pane shows, if it does
-local function shown_entry()
+-- The row whose entry the ban pane shows, if it does: a removal's row
+-- shows the ban it removed
+local function shown_row()
     local detail = control.detail()
-    return detail and detail.kind == 'ban' and detail.data.entry or nil
+    if detail and detail.kind == 'ban' then
+        return detail.data.row or detail.data.entry
+    end
+end
+
+-- Show a row's entry in the pane
+local function show_row(ctx, row)
+    control.open_detail('ban', ctx.net, {entry = row.removes or row, row = row})
 end
 
 -- What each kind filter shows: bans in force; ended bans and the rows of
@@ -79,7 +88,7 @@ local function step(ctx, older)
     local S = ctx.net and stores.get(ctx.net)
     if not S then return end
     local show = shown_filter(ctx)
-    local current = shown_entry()
+    local current = shown_row()
     local list, at = {}, nil
     -- newest first
     for entry in OrderedMap.each(S.klines) do
@@ -95,7 +104,7 @@ local function step(ctx, older)
         pick = list[1]
     end
     if not pick then return end
-    control.open_detail('ban', ctx.net, {entry = pick})
+    show_row(ctx, pick)
     ctx.vs.reveal = pick
 end
 
@@ -160,7 +169,7 @@ local function draw_entry(ctx, win, entry)
     drawn[entry] = true
     -- the whole row, time and all, shows the entry in the pane
     local y = ncurses.getyx(win)
-    ctx.add_click(y, 0, ctx.cols, function() control.open_detail('ban', ctx.net, {entry = entry}) end)
+    ctx.add_click(y, 0, ctx.cols, function() show_row(ctx, entry) end)
     win:waddstr ' '
 
     local oper_name, oper_color
@@ -191,7 +200,7 @@ local function draw_entry(ctx, win, entry)
     -- message's sender
     padded(win, draw.cut(scrub(entry.mask), mask_cells), mask_cells,
         entry.ended and draw.muted or palette[entry.kind] or draw.normal,
-        entry == shown_entry())
+        entry == shown_row())
 
     local hits = entry.hits
     if hits then

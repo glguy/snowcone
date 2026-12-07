@@ -1833,7 +1833,9 @@ T.case("a click anywhere on a ban's row shows its entry in the pane", function()
         ['spam'] = 'kline *@192.0.2.9',
         ['198.51.100.0/24'] = 'dline 198.51.100.0/24',
         ['go away'] = 'kill v',
-        ['unresv'] = 'unresv #spam',
+        -- a removal's row, the ban it removed
+        ['unresv'] = 'resv #spam',
+        ['unkline'] = 'kline *@192.0.2.12',
     } do
         control.close_detail()
         T.eq(click_text(text), true, 'a click on ' .. text)
@@ -1845,6 +1847,12 @@ T.case("a click anywhere on a ban's row shows its entry in the pane", function()
     control.close_detail()
     T.eq(click_text 'expired', true, 'an expired K-Line')
     T.eq(shown().ended, 'expired', 'that one')
+
+    -- a removal of a ban the store didn't have shows itself
+    c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} has removed the global K-Line for: [*@192.0.2.99]'
+    control.close_detail()
+    T.eq(click_text 'unkline           *@192.0.2.99', true, 'an unkline of an unknown ban')
+    T.ok(shown() == OrderedMap.lookup(S.klines, 'unkline *@192.0.2.99'), 'the removal')
     T.eq(c:take(), {}, 'nothing sent')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -1869,18 +1877,46 @@ local function main_reversed()
     error 'no main pad'
 end
 
+T.case("a removal's row clicked is the one shown and stepped from, its ban in the pane", function()
+    local c = boot()
+    local function notice(text) c:recv(':a.example NOTICE * :*** Notice -- ' .. text) end
+    for _, mask in ipairs {'*@192.0.2.50', '*@192.0.2.51'} do
+        notice('alice!a@staff/alice{alice} added global 60 min. K-Line for [' .. mask .. '] [spam]')
+        notice('bob!b@staff/bob{bob} has removed the global K-Line for: [' .. mask .. ']')
+    end
+    local control = T.require 'hub.ui.control'
+    control.set_view 'bans'
+    -- the removals alone: the K-Lines, alice's, are hidden
+    control.set_filter('bans', 'bob')
+    T.eq(click_text 'unkline           *@192.0.2.51', true, 'the newer unkline row')
+    T.eq(HUB.state.ui.detail.data.entry.oper, 'alice', 'its K-Line in the pane')
+    T.eq(main_reversed(), {'*@192.0.2.51'}, 'the row clicked drawn as shown')
+    key '['
+    local data = HUB.state.ui.detail.data
+    T.eq({data.row.kind, data.row.mask}, {'removed', '*@192.0.2.50'}, 'stepped from it to the older unkline')
+    T.eq({data.entry.kind, data.entry.mask}, {'kline', '*@192.0.2.50'}, 'and its K-Line in the pane')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('[ and ] step the ban pane through the rows shown, the shown one drawn as a button', function()
     local c = boot()
     ban_notices(c)
     local control = T.require 'hub.ui.control'
     control.set_view 'bans'
+    -- the row shown, and the entry in the pane
     local function shown()
-        local entry = HUB.state.ui.detail and HUB.state.ui.detail.data.entry
-        return entry and entry.kind .. ' ' .. entry.mask
+        local data = HUB.state.ui.detail and HUB.state.ui.detail.data
+        local row = data and (data.row or data.entry)
+        return row and row.kind .. ' ' .. row.mask
+    end
+    local function pane()
+        local entry = HUB.state.ui.detail.data.entry
+        return entry.kind .. ' ' .. entry.mask
     end
 
     key '['
     T.eq(shown(), 'removed #spam', 'the newest first')
+    T.eq(pane(), 'resv #spam', 'a removal shows the ban it removed')
     T.eq(main_reversed(), {'#spam'}, 'its mask drawn as a button')
     key ']'
     T.eq(shown(), 'removed #spam', 'nothing after the newest')
