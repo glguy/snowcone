@@ -1,5 +1,5 @@
 -- Drawing shared by the dashboard views: load averages, populations, the
--- action bar for ban staging, and the load in the status bar.
+-- action bar for K-Line staging, and the load in the status bar.
 
 local config_schema <const> = require 'hub.runtime.config_schema'
 local draw     <const> = require 'hub.ui.draw'
@@ -95,8 +95,9 @@ local show_cycle <const> = {
 
 local show_labels <const> = {reason = 'REASON', org = ' ORG  ', asn = ' ASN  ', ip = '  IP  '}
 
---- The bottom row of the connection and ban views: what the reason column
---- shows, the ban settings, and the staged action with its buttons.
+--- The bottom row of the connection views: what the reason column shows,
+--- the K-Line settings, and a staged K-Line with its buttons. An unban is
+--- staged and sent from its ban's pane (ui/details/ban.lua).
 function M.action_bar(ctx, win, y)
     local net = ctx.net
     if not (net and manager.enabled(net, 'oper')) then return end
@@ -166,21 +167,6 @@ function M.action_bar(ctx, win, y)
         ctx.add_chip(win, scrub(text), function() oper.commit(net) end, 'danger')
         ctx.chip_gap(win)
         ctx.add_chip(win, 'TRACE', function() oper.trace(net) end, 'warn')
-    elseif staged and staged.action == 'unkline' and staged.mask then
-        draw.green(win)
-        ctx.add_chip(win, 'CANCEL UNKLINE', function()
-            oper.cancel(net)
-            vs.highlight = nil
-        end)
-        ctx.chip_gap(win)
-        ctx.add_chip(win, scrub(string.format('UNKLINE %s %s', staged.nick or '*', staged.mask)),
-            function() oper.commit(net) end, 'warn')
-    elseif staged and staged.action == 'undline' then
-        draw.green(win)
-        ctx.add_chip(win, 'CANCEL UNDLINE', function() oper.cancel(net) end)
-        ctx.chip_gap(win)
-        ctx.add_chip(win, scrub(string.format('UNDLINE %s', staged.mask)),
-            function() oper.commit(net) end, 'warn')
     end
 
     draw.normal(win)

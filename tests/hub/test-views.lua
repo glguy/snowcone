@@ -1271,7 +1271,7 @@ T.case('the action bar stages a K-Line from a click, sets it, and sends it', fun
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
-T.case('the action bar cancels a staging and sends an undline; a K-Lined user shows the ban', function()
+T.case('the action bar cancels a K-Line, and shows no unban; a K-Lined user shows the ban', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local oper = T.require 'hub.features.oper'
@@ -1314,12 +1314,9 @@ T.case('the action bar cancels a staging and sends an undline; a K-Lined user sh
     control.close_detail()
     control.set_view 'cliconn'
 
+    -- an unban is its ban pane's to show and send
     oper.stage_undline('test', '198.51.100.0/24')
-    bar_click 'CANCEL UNDLINE'
-    T.eq(oper.get('test').staged, nil, 'an undline canceled')
-    oper.stage_undline('test', '198.51.100.0/24')
-    bar_click 'UNDLINE 198.51.100.0/24'
-    T.eq(c:take(), {'UNDLINE 198.51.100.0/24'}, 'an undline sent')
+    T.eq(action_bar():find('UNDLINE', 1, true), nil, 'not in the action bar')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -1684,7 +1681,7 @@ T.case('the status bar shows our oper modes after the network and its marker', f
     T.ok(status_bar():find(' test S ', 1, true), "OFTC hybrid's ladder: a and S")
 end)
 
-T.case('a ban staged from another view shows cliconn, where it is sent', function()
+T.case('a K-Line staged from another view shows cliconn, where it is sent', function()
     boot()
     local control = T.require 'hub.ui.control'
     local cmdline = T.require 'hub.ui.cmdline'
@@ -1694,8 +1691,12 @@ T.case('a ban staged from another view shows cliconn, where it is sent', functio
     T.eq(HUB.state.ui.view, 'cliconn', '/kline shows cliconn')
 
     control.set_view 'bans'
+    cmdline.execute 'kline *@192.0.2.0/24'
+    T.eq(HUB.state.ui.view, 'cliconn', 'from bans, which has no action bar')
+
+    control.set_view 'bans'
     oper.stage_undline('test', '198.51.100.0/24')
-    T.eq(HUB.state.ui.view, 'bans', 'a view with the action bar stays')
+    T.eq(HUB.state.ui.view, 'bans', 'an unban, staged from its pane, shows nothing else')
 
     control.set_view 'console'
     cmdline.execute 'kline nick!u@h'
@@ -1731,7 +1732,7 @@ end
 local function ban_rows()
     local all = main_rows()
     local rows = {(all[0]:gsub('%s+$', ''))}
-    for y = 1, #all - 1 do
+    for y = 1, #all do
         local row = all[y]
         if row:find '%S' and not row:find('····', 1, true) then
             table.insert(rows, (row:sub(10):gsub('%s+$', '')))
@@ -1757,7 +1758,7 @@ T.case('the bans view draws a row per ban, unban and kill, oldest first', functi
         'op             1.0 h *bot*                          b1 bots',
         'op           removed #spam                          spam',
         'op            unresv #spam',
-    }, 'the rows')
+    }, 'the rows, and no action bar')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

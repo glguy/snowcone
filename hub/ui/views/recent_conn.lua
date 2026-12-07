@@ -218,8 +218,8 @@ local function make_view(id, title, store, tracker)
     }
 end
 
--- The views that show the action bar, where a staged ban is sent
-local action_views <const> = {cliconn = true, cliexit = true, bans = true}
+-- The views that show the action bar, where a staged K-Line is sent
+local action_views <const> = {cliconn = true, cliexit = true}
 
 return {
     make_view('cliconn', 'cliconn', 'users', 'conn'),

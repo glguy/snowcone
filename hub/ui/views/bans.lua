@@ -179,7 +179,7 @@ return {
 
         local vs = ctx.vs
         local show = shown_filter(ctx)
-        local rows = math.max(0, ctx.rows - 2)
+        local rows = math.max(0, ctx.rows - 1)
         local reveal = vs.reveal
         if reveal then
             vs.reveal = nil
@@ -191,7 +191,6 @@ return {
         draw.draw_rotation(win, vs, 1, rows, S.klines, show, function(w, entry)
             draw_entry(ctx, w, entry)
         end)
-        dashboard.action_bar(ctx, win, ctx.rows - 1)
     end,
 
     keys = keys,
