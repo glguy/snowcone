@@ -111,14 +111,14 @@ end
 -- Text of tags, by columns
 local function tags_width(tags)
     local n = 0
-    for _, tag in ipairs(tags) do n = n + (utf8.len(tag[1]) or #tag[1]) end
+    for _, tag in ipairs(tags) do n = n + draw.width(tag[1]) end
     return n
 end
 
 -- The title cut to fit room columns
 local function fit_title(title, room)
     room = math.max(1, room)
-    if (utf8.len(title) or #title) > room then
+    if draw.width(title) > room then
         title = title:sub(1, (utf8.offset(title, room) or #title + 1) - 1) .. '…'
     end
     return title

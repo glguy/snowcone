@@ -32,10 +32,6 @@ local alphabet <const> = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR
 local name_cap <const> = 24
 local gap <const> = 2
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
 --- The labels, weak in the buffers so a closed one's label is free.
 ---@return table<table, string>
 local function labels()
@@ -155,7 +151,7 @@ function M.render(ctx, win)
     local cap = math.max(1, math.min(name_cap, room - 2))
     for i, entry in ipairs(list) do
         names[i] = draw.cut(scrub(entry[2].name), cap)
-        widths[i] = 2 + width(names[i])
+        widths[i] = 2 + draw.width(names[i])
     end
     local rows, columns = layout(widths, room)
 

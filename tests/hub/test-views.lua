@@ -932,6 +932,27 @@ T.case('a list wraps under its value column, even when a word ends at the edge',
     end
 end)
 
+T.case('a cell counts characters, not bytes, cutting and padding', function()
+    boot()
+    local draw = T.require 'hub.ui.draw'
+    local scrub = T.require 'hub.lib.scrub'
+    -- ␛ is three bytes: %-4.4s would split it and pad short
+    local text = scrub 'ab\27cd'
+    T.eq(draw.width(text), 5, 'five characters')
+    T.eq(draw.cell(text, 4), 'ab␛…', 'cut to four cells, ending in …')
+    T.eq(draw.cell('ab␛', 5), 'ab␛  ', 'padded on the right')
+    T.eq(draw.cell('ab␛', 5, true), '  ab␛', 'and on the left')
+    T.eq(draw.width '\xff\xfe', 2, 'a byte a cell of text that is not UTF-8')
+
+    local win = ncurses.newpad(2, 20)
+    win:waddstr '>'
+    local _, x = ncurses.getyx(win)
+    win:waddstr('é', '␛')
+    draw.pad_from(win, x, 5)
+    win:waddstr '|'
+    T.eq(fake_ncurses.row(win, 0), '>é␛   |', 'padded from where the pieces began')
+end)
+
 T.case('a chip after wrapped text stays under the value column, even when the text ends at the edge', function()
     boot()
     local fields = T.require 'hub.ui.fields'

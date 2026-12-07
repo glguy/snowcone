@@ -226,7 +226,7 @@ local function make_view(id, title, tracker_name, header_color)
                 if has_versions then
                     local version = topo.versions[name]
                     ;(version_color[version or ''] or draw.normal)(win)
-                    win:waddstr(string.format('  %-18.18s', scrub(version or '?')))
+                    win:waddstr('  ', draw.cell(scrub(version or '?'), 18))
                     draw.normal(win)
                 end
 

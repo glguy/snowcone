@@ -89,7 +89,7 @@ local function wrap(win, text, indent, cols)
     local first = true
     for word in text:gmatch '%S+' do
         local _, x = ncurses.getyx(win)
-        local len = utf8.len(word) or #word
+        local len = draw.width(word)
         if not first and x + 1 + len >= cols then
             win:waddstr('\n', string.rep(' ', indent))
         elseif not first then
@@ -113,7 +113,7 @@ local function command_row(win, cmd, width, cols)
         draw.normal(win)
     end
     -- a long usage puts the help on the next row
-    local len = utf8.len(left) or #left
+    local len = draw.width(left)
     if len > width then
         win:waddstr('\n', string.rep(' ', width + 2))
     else
@@ -166,7 +166,7 @@ return {
         for _, list in pairs(by_group) do
             for _, cmd in ipairs(list) do
                 local left = '/' .. cmd.name .. (cmd.usage and ' ' .. cmd.usage or '')
-                local len = utf8.len(left) or #left
+                local len = draw.width(left)
                 if len <= max_width and len > width then width = len end
             end
         end

@@ -39,7 +39,7 @@ local function draw_message(ctx, win, msg)
     -- message
     draw.yellow(win)
     local source = msg.source and draw.source_name(msg.source) or ''
-    ctx.add_button(win, string.format('%16.16s', scrub(source)), function()
+    ctx.add_button(win, draw.cell(scrub(source), 16, true), function()
         control.follow_detail('message', ctx.net, msg)
     end, true)
     draw.normal(win)

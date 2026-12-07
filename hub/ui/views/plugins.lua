@@ -34,10 +34,6 @@ local words   <const> = fields.words
 
 local indent <const> = string.rep(' ', fields.width + 2)
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
 -- Buttons in a row, wrapping under the value column: each {text, action,
 -- color}, the color a draw function or nil
 local function buttons(ctx, win, list)
@@ -47,7 +43,7 @@ local function buttons(ctx, win, list)
     end
     for i, b in ipairs(list) do
         local _, x = ncurses.getyx(win)
-        if i > 1 and x + width(b[1]) + 1 >= ctx.cols then win:waddstr('\n', indent) end
+        if i > 1 and x + draw.width(b[1]) + 1 >= ctx.cols then win:waddstr('\n', indent) end
         if b[3] then b[3](win) end
         ctx.add_button(win, b[1], b[2], true)
         draw.normal(win)

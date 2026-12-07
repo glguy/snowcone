@@ -44,7 +44,7 @@ function M.render(ctx, win)
     -- the nick opens what we know of it; ← comes back here
     local nick = scrub(w.nick)
     heading(win, string.format('%s!%s@%s', nick, scrub(w.user or '?'), scrub(w.host or '?')),
-        talk.opener(ctx.net, w.nick, true), utf8.len(nick) or #nick)
+        talk.opener(ctx.net, w.nick, true), draw.width(nick))
 
     label(win, 'gecos')
     fields.text(ctx, win, w.gecos or '')

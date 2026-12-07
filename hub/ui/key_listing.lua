@@ -37,10 +37,6 @@ local function keys_text(binding)
     return key
 end
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
 -- The sections to show, {heading, rows}, each row {keys, help}; a map
 -- that is missing, or has no row the filter keeps, is left out
 local function sections(ctx)
@@ -78,7 +74,7 @@ local function wrap(win, text, indent, cols)
     local first = true
     for word in text:gmatch '%S+' do
         local _, x = ncurses.getyx(win)
-        local len = width(word)
+        local len = draw.width(word)
         if not first and x + 1 + len >= cols then
             win:waddstr('\n', string.rep(' ', indent))
         elseif not first then
@@ -100,7 +96,7 @@ function M.render(ctx, win)
     local column = 0
     for _, section in ipairs(list) do
         for _, row in ipairs(section[2]) do
-            local w = width(row[1])
+            local w = draw.width(row[1])
             if w <= max_width then column = math.max(column, w) end
         end
     end
@@ -113,7 +109,7 @@ function M.render(ctx, win)
             win:waddstr(row[1])
             draw.normal(win)
             -- long keys put the help on the next row
-            local w = width(row[1])
+            local w = draw.width(row[1])
             if w > column then
                 win:waddstr('\n', string.rep(' ', column + 4))
             else

@@ -248,7 +248,7 @@ local function sender_column(msg)
     if msg.context == '<' then
         source = (source:match '^(.-)>>>$' or '') .. (msg[1] or '?')
     end
-    return string.format('%16.16s', scrub(source)), color
+    return draw.cell(scrub(source), 16, true), color
 end
 
 -- Whether the inspected message is `msg`, whose sender is then drawn as a
@@ -368,7 +368,7 @@ local function hidden_divider(ctx, buffer)
         local verb, rest = hidden_summary(msg)
         rest = scrub(strip_formatting(rest))
         -- bytes stand in for characters in text that isn't UTF-8
-        if (utf8.len(rest) or #rest) > divider_text_limit then
+        if draw.width(rest) > divider_text_limit then
             local cut = utf8.offset(rest, divider_text_limit + 1) or divider_text_limit + 1
             rest = rest:sub(1, cut - 1) .. '…'
         end

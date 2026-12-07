@@ -595,6 +595,11 @@ each:
   found. Only those that belong to content (DISCARD, a staged K-Line, an
   entry's [x]) come and go.
 
+**Cells.** A column's text is cut and padded by characters: `draw.cell`,
+or `draw.pad_from` after text drawn in pieces or as a button. A byte
+count, as `%-16.16s` gives, splits a character `scrub` drew (`␛`) or a
+nick's, and pads it short.
+
 **Failures.** A view or kind that fails to draw (`render`, `status`,
 `modes`, `title`) is disabled until the next reload, and reported once to
 the status view. A stand-in takes its record's place in `current.views` or

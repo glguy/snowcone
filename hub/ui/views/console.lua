@@ -32,7 +32,7 @@ local function source_button(ctx, win, msg, inspect, plain)
             draw.yellow(win)
         end
     end
-    ctx.add_button(win, string.format(' %16.16s', scrub(source or '')), inspect, plain)
+    ctx.add_button(win, ' ' .. draw.cell(scrub(source or ''), 16, true), inspect, plain)
     draw.normal(win)
     win:waddstr ' '
 end

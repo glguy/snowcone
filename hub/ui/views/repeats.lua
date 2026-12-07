@@ -31,12 +31,6 @@ local function literal(text)
     return "'" .. text:gsub("[\\']", '\\%0') .. "'"
 end
 
--- Pad with spaces to the cells after x, where the row's text began
-local function pad_from(win, x, cells)
-    local _, x2 = ncurses.getyx(win)
-    win:waddstr(string.rep(' ', math.max(0, cells - (x2 - x))))
-end
-
 local function by_count(x, y)
     if x.count ~= y.count then return x.count > y.count end
     if (x.conns or 0) ~= (y.conns or 0) then return (x.conns or 0) > (y.conns or 0) end
@@ -93,7 +87,7 @@ local function render_nick(ctx, win, row)
     if entry.reason then draw.red(win) else draw.green(win) end
     talk.draw_name(ctx, win, ctx.net, entry.nick, draw.cut(scrub(entry.nick), nick_cells))
     draw.normal(win)
-    pad_from(win, x, nick_cells)
+    draw.pad_from(win, x, nick_cells)
     win:waddstr '  '
     cliconn_button(ctx, win, 'nick ' .. literal(entry.nick))
     win:waddstr '\n'
@@ -105,7 +99,7 @@ local function render_address(ctx, win, row)
     draw.yellow(win)
     win:waddstr(draw.cut(scrub(row.name), address_cells))
     draw.normal(win)
-    pad_from(win, x, address_cells)
+    draw.pad_from(win, x, address_cells)
     win:waddstr '  '
     cliconn_button(ctx, win, 'ip ' .. literal(row.name))
     if row.org then

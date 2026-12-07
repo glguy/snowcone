@@ -15,16 +15,12 @@ local M = {}
 M.width = 10
 local indent <const> = string.rep(' ', M.width + 2)
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
 -- A word, or a {key, value} pair shown as key=value
 local function word_width(word)
     if type(word) == 'table' then
-        return width(word[1]) + 1 + width(word[2])
+        return draw.width(word[1]) + 1 + draw.width(word[2])
     end
-    return width(word)
+    return draw.width(word)
 end
 
 --- Start a section, after a blank line unless it is the first. With
@@ -45,7 +41,7 @@ function M.heading(win, text, action, cells)
     draw.bold(win)
     local row, at = ncurses.getyx(win)
     win:waddstr(text, '\n')
-    if action then clicks.add(row, at, at + (cells or utf8.len(text) or #text), action) end
+    if action then clicks.add(row, at, at + (cells or draw.width(text)), action) end
     draw.normal(win)
     return row
 end

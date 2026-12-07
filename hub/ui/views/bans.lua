@@ -152,17 +152,16 @@ local function clipped(ctx, win, text)
     if n > 0 then win:waddstr(draw.cut(text, n)) end
 end
 
--- Text padded with spaces to the cells it takes, which is where the
--- cursor went drawing it, as scrubbing and wide characters make its cells
--- differ from its bytes
+-- A cell of text in a color, reversed when `shown`, and the space after
+-- it; only the text is reversed
 local function padded(win, text, cells, color, shown)
     local _, x = ncurses.getyx(win)
     color(win)
     if shown then draw.reversevideo(win) end
     win:waddstr(text)
     if shown then draw.reversevideo_(win) end
-    local _, x2 = ncurses.getyx(win)
-    win:waddstr(string.rep(' ', math.max(0, cells - (x2 - x))) .. ' ')
+    draw.pad_from(win, x, cells)
+    win:waddstr ' '
 end
 
 local function draw_entry(ctx, win, entry)

@@ -129,10 +129,6 @@ local function line(ctx, win, label, parts)
     win:waddstr '\n'
 end
 
-local function cells(text)
-    return utf8.len(text) or #text
-end
-
 -- A part naming channels or nicks, each clicked for its pane (← comes
 -- back here): pieces are text between the names, and {name} for a name;
 -- a name that opens nothing (a broadcast mask's) is only text
@@ -142,7 +138,7 @@ local function named(net, pieces, color)
         if type(piece) == 'table' then
             local shown = scrub(piece[1])
             local open = talk.opener(net, piece[1], true)
-            if open then table.insert(links, {cells(text), cells(shown), open}) end
+            if open then table.insert(links, {draw.width(text), draw.width(shown), open}) end
             text = text .. shown
         else
             text = text .. piece

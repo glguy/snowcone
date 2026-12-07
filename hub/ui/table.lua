@@ -32,10 +32,6 @@ local theme     <const> = require 'hub.ui.theme'
 
 local M = {}
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
 -- A cell's text as it is drawn
 local function shown(col, text)
     return col.formatted and scrub(strip(text)) or scrub(text)
@@ -54,11 +50,11 @@ function M.layout(columns, rows)
             local text = col.text(row)
             if text then
                 any = true
-                cell = math.max(cell, width(shown(col, text)))
+                cell = math.max(cell, draw.width(shown(col, text)))
             end
         end
         if any or not col.optional then
-            table.insert(out, {col = col, index = index, width = math.max(cell, width(col.header), 1)})
+            table.insert(out, {col = col, index = index, width = math.max(cell, draw.width(col.header), 1)})
         end
     end
     return out
@@ -200,13 +196,13 @@ function M.draw_header(win, layout, holder)
         -- a button that wraps can't be clicked
         local _, x = ncurses.getyx(win)
         local room = select(2, ncurses.getmaxyx(win)) - x - 1
-        if width(text) > room then break end
-        local padding = math.min(c.width, room) - width(text)
+        if draw.width(text) > room then break end
+        local padding = math.min(c.width, room) - draw.width(text)
         clicks.button(win, text .. string.rep(' ', padding),
             function() sort_by(holder, c.index) end, true)
         if c.width >= room then break end
         -- a mark may have taken the gap
-        if i < #layout and width(text) <= c.width then win:waddstr ' ' end
+        if i < #layout and draw.width(text) <= c.width then win:waddstr ' ' end
     end
     draw.normal(win)
 end
@@ -233,7 +229,7 @@ function M.draw_row(win, layout, row, net)
             else
                 win:waddstr(scrub(text))
             end
-            used = width(shown(col, text))
+            used = draw.width(shown(col, text))
             local action = col.click and col.click(row, net)
             if action then clicks.add(y, x1, x1 + used, action) end
         end

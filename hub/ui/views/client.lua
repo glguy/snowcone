@@ -29,7 +29,7 @@ local function ring(om)
     return string.format('%d/%d', OrderedMap.size(om), om.max)
 end
 
--- What a task is waiting for, in a few words
+-- What a task is waiting for, in a few words; its column cuts it
 local function waiting_on(t)
     if t.wait == 'irc' then
         local names = {}
@@ -37,9 +37,7 @@ local function waiting_on(t)
             table.insert(names, numeric_names[command] or tostring(command))
         end
         table.sort(names)
-        local text = table.concat(names, ' ')
-        if #text > 40 then text = text:sub(1, 39) .. '…' end
-        return 'irc ' .. text
+        return 'irc ' .. table.concat(names, ' ')
     elseif t.wait == 'event' then
         return 'event ' .. tostring(t.topic)
     end
@@ -212,9 +210,9 @@ return {
         table.sort(tasks, function(a, b) return (a.wait_since or now) < (b.wait_since or now) end)
         ctx.keep_heading(win, heading(win, string.format('Tasks (%d)', #tasks)))
         for _, t in ipairs(tasks) do
-            win:waddstr(string.format('  %-10.10s %-20.20s ', t.net or '-', scrub(t.name)))
+            win:waddstr('  ', draw.cell(t.net or '-', 10), ' ', draw.cell(scrub(t.name), 20), ' ')
             draw.cyan(win)
-            win:waddstr(string.format('%-46.46s', scrub(waiting_on(t))))
+            win:waddstr(draw.cell(scrub(waiting_on(t)), 46))
             draw.normal(win)
             if t.wait_since then
                 win:waddstr(' ', draw.duration(now - t.wait_since))
@@ -225,7 +223,7 @@ return {
         ctx.keep_heading(win, heading(win, 'Stores (entries, or used/capacity)'))
         for _, r in ipairs(store_rows()) do
             draw.bold(win)
-            win:waddstr(string.format('  %-10.10s ', scrub(r[1])))
+            win:waddstr('  ', draw.cell(scrub(r[1]), 10), ' ')
             draw.bold_(win)
             draw.blue(win)
             win:waddstr(string.format('%-9s', r[2]))

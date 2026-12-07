@@ -115,7 +115,7 @@ end
 ---@param label string
 ---@return integer
 function M.chip_width(label)
-    return (utf8.len(label) or #label) + 2
+    return draw.width(label) + 2
 end
 
 --- Draw a chip of `label` at the cursor, of a role (neutral when not

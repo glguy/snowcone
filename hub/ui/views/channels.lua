@@ -18,9 +18,9 @@ local shown = {}
 local function draw_entry(ctx, win, entry)
     draw.green(win)
     win:waddstr ' '
-    local nick = string.format('%.16s', scrub(entry.nick))
-    talk.draw_name(ctx, win, ctx.net, entry.nick, nick)
-    win:waddstr(string.rep(' ', 16 - #nick))
+    local _, x = ncurses.getyx(win)
+    talk.draw_name(ctx, win, ctx.net, entry.nick, draw.cut(scrub(entry.nick), 16))
+    draw.pad_from(win, x, 16)
 
     local channels, flags = entry.channels, entry.flags
     local n = #channels

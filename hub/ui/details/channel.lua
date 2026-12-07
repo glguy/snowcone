@@ -158,7 +158,7 @@ local function fetched_width(channel, what)
     local t = channel.fetched and channel.fetched[what]
     if not t then return 0 end
     local ago = draw.duration(os.time() - t)
-    return #'fetched ' + (utf8.len(ago) or #ago) + #' ago '
+    return #'fetched ' + draw.width(ago) + #' ago '
 end
 
 local function list_mode(ctx, win, channel, mode, pattern)

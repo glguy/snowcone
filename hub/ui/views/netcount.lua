@@ -27,29 +27,20 @@ local function sorted_keys(t, less)
     return keys
 end
 
-local function width(text)
-    return utf8.len(text) or #text
-end
-
--- Text padded on the right to a width
-local function pad(text, w)
-    return text .. string.rep(' ', math.max(0, w - width(text)))
-end
-
 -- The trackers by name, each with its ranges in order when expanded, and
 -- the width of the name column: the widest tracker or range shown, after
 -- its marker or branch
 local function rows_of(S, expanded)
-    local rows, w = {}, width 'Network' + 2
+    local rows, w = {}, draw.width 'Network' + 2
     for _, name in ipairs(sorted_keys(S.net_trackers)) do
         local tracker = S.net_trackers[name]
         local row = {name = scrub(name), key = name, tracker = tracker}
-        w = math.max(w, 2 + width(row.name))
+        w = math.max(w, 2 + draw.width(row.name))
         if expanded[name] then
             row.ranges = {}
             for _, label in ipairs(sorted_keys(tracker, address_range.less)) do
                 table.insert(row.ranges, tracker[label])
-                w = math.max(w, 4 + width(scrub(label)))
+                w = math.max(w, 4 + draw.width(scrub(label)))
             end
         end
         table.insert(rows, row)
@@ -62,7 +53,7 @@ local function render_tracker(ctx, win, row, w)
     local open = row.ranges ~= nil
     draw.cyan(win)
     draw.bold(win)
-    ctx.add_disclosure(win, open, pad(row.name, w - 2), function()
+    ctx.add_disclosure(win, open, draw.cell(row.name, w - 2), function()
         vs.expanded[row.key] = not open or nil
     end)
     draw.bold_(win)
@@ -83,7 +74,7 @@ local function render_range(ctx, win, range, last, w, can_trace)
     draw.muted(win)
     win:waddstr(last and '  └ ' or '  ├ ')
     draw.normal(win)
-    win:waddstr(pad(scrub(label), w - 4), '  ')
+    win:waddstr(draw.cell(scrub(label), w - 4), '  ')
     dashboard.add_population(win, range.count)
     win:waddstr '  '
     ctx.add_chip(win, 'TRACE', function()
@@ -118,7 +109,7 @@ return {
         local rows, w = rows_of(S, vs.expanded)
         draw.heading(win)
         ctx.keep_heading(win)
-        win:waddstr(pad('  Network', w), '  Count  Actions\n')
+        win:waddstr(draw.cell('  Network', w), '  Count  Actions\n')
         draw.normal(win)
 
         local can_trace = queries.can_masktrace(ctx.net)

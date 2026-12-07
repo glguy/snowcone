@@ -100,15 +100,10 @@ local function make_view(id, title, store, tracker)
         draw.muted(win)
         win:waddstr '@'
         mask_color(win)
-        local maxwidth = 63 - #entry.nick - #entry.user
-        if #entry.host <= maxwidth then
-            win:waddstr(scrub(entry.host))
-            draw.normal(win)
-        else
-            win:waddstr(scrub(entry.host:sub(1, maxwidth - 1)))
-            draw.normal(win)
-            win:waddstr '…'
-        end
+        -- the host takes the cells left before column 79
+        local _, x = ncurses.getyx(win)
+        win:waddstr(draw.cut(scrub(entry.host), math.max(1, 79 - x)))
+        draw.normal(win)
 
         -- address, organization or reason
         if not entry.reason then
@@ -121,11 +116,11 @@ local function make_view(id, title, store, tracker)
         win:wmove(y, 80)
         local shown = vs.show_reasons or 'reason'
         if shown == 'reason' and entry.reason then
-            win:waddstr(scrub(entry.reason):sub(1, 39))
+            win:waddstr(draw.cut(scrub(entry.reason), 39))
         elseif shown == 'asn' and entry.asn then
-            win:waddstr(string.format('AS%-6d %-30.30s', entry.asn, scrub(entry.org or '')))
+            win:waddstr(string.format('AS%-6d ', entry.asn), draw.cell(scrub(entry.org or ''), 30))
         elseif shown ~= 'ip' and entry.org then
-            win:waddstr(scrub(entry.org):sub(1, 39))
+            win:waddstr(draw.cut(scrub(entry.org), 39))
         elseif entry.ip then
             win:waddstr(scrub(entry.ip))
         else

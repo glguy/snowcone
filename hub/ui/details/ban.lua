@@ -194,11 +194,10 @@ local function hits(win, entry)
     heading(win, string.format('hit %d %s, %d %s', #list, #list == 1 and 'user' or 'users',
         total, total == 1 and 'time' or 'times'))
     local w = 0
-    for _, x in ipairs(list) do w = math.max(w, utf8.len(scrub(x.nick)) or #x.nick) end
+    for _, x in ipairs(list) do w = math.max(w, draw.width(scrub(x.nick))) end
     for _, x in ipairs(list) do
         local hit = x.hit
-        local nick = scrub(x.nick)
-        win:waddstr('  ', nick, string.rep(' ', w - (utf8.len(nick) or #nick)))
+        win:waddstr('  ', draw.cell(scrub(x.nick), w))
         -- padded by cells: × is two bytes
         local count = hit.count > 1 and '×' .. hit.count or ''
         draw.muted(win)

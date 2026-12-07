@@ -392,13 +392,45 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
     end
 end
 
+--- The cells text takes: one a character, or one a byte of text that
+--- isn't UTF-8.
+---@param text string
+---@return integer
+function M.width(text)
+    return utf8.len(text) or #text
+end
+
 --- Text cut to n cells, ending in … when cut.
 ---@param text string
 ---@param n integer
 ---@return string
 function M.cut(text, n)
-    if (utf8.len(text) or #text) <= n then return text end
+    if M.width(text) <= n then return text end
     return text:sub(1, (utf8.offset(text, n) or #text + 1) - 1) .. '…'
+end
+
+--- Text as a column's cell: cut to n cells, as cut does, and padded with
+--- spaces to fill them, on the left when `right`. What %-n.ns and %n.ns
+--- would give if they counted cells, not bytes: a byte count splits a
+--- character scrub drew (␛) or a nick's, and pads it short.
+---@param text string
+---@param n integer
+---@param right boolean|nil
+---@return string
+function M.cell(text, n, right)
+    text = M.cut(text, n)
+    local fill = string.rep(' ', n - M.width(text))
+    return right and fill .. text or text .. fill
+end
+
+--- Spaces from the cursor to n cells after column x: the rest of a cell
+--- whose text began at x and was drawn in pieces, or as a button.
+---@param win ncurses.Window
+---@param x integer
+---@param n integer
+function M.pad_from(win, x, n)
+    local _, x2 = ncurses.getyx(win)
+    win:waddstr(string.rep(' ', math.max(0, n - (x2 - x))))
 end
 
 --- Draw what follows as a table's headers: bold in the heading color on
