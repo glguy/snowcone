@@ -145,6 +145,8 @@ local function render_document(view, ctx, at)
         if pin == top then pin = nil end
     end
     local first = pin and at + 1 or at
+    -- the kept heading's clicks too, a table's sort buttons
+    if pin then clicks.place(pin, 1, at, hscroll, true) end
     clicks.place(top, pin and rows - 1 or rows, first, hscroll)
 
     return function()

@@ -40,12 +40,14 @@ end
 
 --- Move the clicks on rows [first, first + count) of the part just drawn
 --- to screen rows from `at`, and left by the columns `hscroll` scrolls
---- past, and start the next part.
+--- past, and start the next part; with `more`, other rows of this part
+--- are placed next (a document's kept heading, then its rows).
 ---@param first integer
 ---@param count integer
 ---@param at integer
 ---@param hscroll integer|nil
-function M.place(first, count, at, hscroll)
+---@param more boolean|nil
+function M.place(first, count, at, hscroll, more)
     hscroll = hscroll or 0
     for row, list in pairs(pending) do
         if first <= row and row < first + count then
@@ -53,9 +55,10 @@ function M.place(first, count, at, hscroll)
                 entry.lo, entry.hi = entry.lo - hscroll, entry.hi - hscroll
             end
             shown[row - first + at] = list
+            if more then pending[row] = nil end
         end
     end
-    pending = {}
+    if not more then pending = {} end
 end
 
 --- Make columns [lo, hi) of row y of the part being drawn clickable.

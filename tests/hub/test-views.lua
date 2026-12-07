@@ -2397,6 +2397,11 @@ T.case('connload is wide: its rows never wrap, and Left and Right scroll them, t
         end
         HUB.current.routes['app.tick']()
         control.view_state 'connload'.scroll = 10
+        local _, x1 = document_find '1m'
+        HUB.current.routes['ui.draw']()
+        T.eq(pad.shown[0], 0, 'the heading kept on the top row')
+        click(0, x1)
+        T.eq(control.view_state 'connload'.ordering, 'load1', 'its sort buttons still click')
         key('right')
         HUB.current.routes['ui.draw']()
         T.eq(pad.shown[0], 0, 'the heading kept')
