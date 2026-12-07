@@ -18,6 +18,16 @@ add_library(snowcone_bindings STATIC
 target_link_libraries(snowcone_bindings PUBLIC
     snowcone_net luahelpers ircmsg myopenssl)
 
+# A spawned child closes every descriptor but 0-2 with this file action,
+# where there's no POSIX_SPAWN_CLOEXEC_DEFAULT (glibc 2.34, FreeBSD 13.1)
+include(CheckSymbolExists)
+set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+check_symbol_exists(posix_spawn_file_actions_addclosefrom_np spawn.h HAVE_POSIX_SPAWN_ADDCLOSEFROM)
+unset(CMAKE_REQUIRED_DEFINITIONS)
+if(HAVE_POSIX_SPAWN_ADDCLOSEFROM)
+    target_compile_definitions(snowcone_bindings PRIVATE HAVE_POSIX_SPAWN_ADDCLOSEFROM)
+endif()
+
 # The full-screen terminal: curses mode, and its input as events for the
 # module (module.hpp)
 add_library(snowcone_terminal STATIC

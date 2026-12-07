@@ -59,7 +59,7 @@ endif()
 
 # Lua tests run inside the real client, without a UI: snowcone exits once
 # the test has no work left, and nonzero after any uncaught Lua error.
-set(lua_tests test-dnslookup test-escape test-execute test-print test-sasl test-scram test-strings)
+set(lua_tests test-dnslookup test-escape test-execute test-execute-dns test-print test-sasl test-scram test-strings)
 # mygeoip is only built with libGeoIP
 if(GEOIP_FOUND)
   list(APPEND lua_tests test-geoip)

@@ -16,19 +16,23 @@ extern "C" {
 
 #include <boost/asio.hpp>
 #include <boost/process/v2/process.hpp>
-#include <boost/process/v2/stdio.hpp>
-#include <boost/process/v2/environment.hpp>
 
+#include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <cerrno>
-#include <csignal>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+// The environment posix_spawn passes on; not every system's unistd.h declares it
+extern char** environ;
 
 namespace {
 
@@ -44,37 +48,175 @@ constexpr lua_Integer max_max_output = lua_Integer{1} << 40;
 
 namespace process = boost::process::v2;
 
-/// Process initializer run in the child before exec, after the pipes are on
-/// 0-2. It restores the default SIGPIPE action, since main ignores SIGPIPE
-/// and an ignored signal stays ignored across exec, and optionally starts a
-/// new process group.
-///
-/// On Linux it also marks every other descriptor close-on-exec. Boost 1.83
-/// (Debian trixie) closes only those above the highest it keeps, so the
-/// child would inherit the httpd listener and the other pipes; a child that
-/// outlives a reload then holds the port. Marking rather than closing keeps
-/// the launcher's pipe for reporting a failed exec. Without kernel support
-/// (before 5.11) it is left to Boost.
-struct ChildSetup
+/// Throw the error number a posix_spawn function returned, if any
+auto check_spawn(int const error, char const* const what) -> void
 {
-    bool group;
-
-    /// Runs in the child; an error returned here fails the launch instead
-    /// of exec'ing
-    template <typename Launcher, typename Path>
-    auto on_exec_setup(Launcher&, Path const&, char const* const*) -> boost::system::error_code
+    if (error != 0)
     {
-#ifdef CLOSE_RANGE_CLOEXEC
-        ::close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
-#endif
-        std::signal(SIGPIPE, SIG_DFL);
-        if (group && ::setpgid(0, 0) == -1)
+        throw boost::system::system_error{error, boost::system::system_category(), what};
+    }
+}
+
+/// A descriptor that is closed when it goes out of scope
+class UniqueFd
+{
+    int fd_ = -1;
+
+public:
+    UniqueFd() = default;
+    UniqueFd(UniqueFd const&) = delete;
+    auto operator=(UniqueFd const&) -> UniqueFd& = delete;
+    ~UniqueFd()
+    {
+        if (fd_ != -1)
         {
-            return {errno, boost::system::system_category()};
+            ::close(fd_);
         }
-        return {};
+    }
+
+    auto get() const -> int { return fd_; }
+    auto reset(int const fd) -> void
+    {
+        UniqueFd old;
+        old.fd_ = std::exchange(fd_, fd);
+    }
+    auto release() -> int { return std::exchange(fd_, -1); }
+};
+
+/// Make a pipe whose ends are both close-on-exec, so no other child
+/// inherits them
+auto cloexec_pipe(UniqueFd& read_end, UniqueFd& write_end) -> void
+{
+    int fds[2];
+#ifdef __APPLE__
+    // no pipe2; every spawn is on this thread, and POSIX_SPAWN_CLOEXEC_DEFAULT
+    // covers the moment before the flag is set
+    if (::pipe(fds) == -1)
+    {
+        throw boost::system::system_error{errno, boost::system::system_category(), "pipe"};
+    }
+    read_end.reset(fds[0]);
+    write_end.reset(fds[1]);
+    for (auto const fd : fds)
+    {
+        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) == -1)
+        {
+            throw boost::system::system_error{errno, boost::system::system_category(), "fcntl"};
+        }
+    }
+#else
+    if (::pipe2(fds, O_CLOEXEC) == -1)
+    {
+        throw boost::system::system_error{errno, boost::system::system_category(), "pipe2"};
+    }
+    read_end.reset(fds[0]);
+    write_end.reset(fds[1]);
+#endif
+}
+
+/// posix_spawn's file actions and attributes, destroyed with this
+struct SpawnSetup
+{
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+
+    SpawnSetup()
+    {
+        check_spawn(posix_spawn_file_actions_init(&actions), "posix_spawn_file_actions_init");
+        if (auto const error = posix_spawnattr_init(&attr))
+        {
+            posix_spawn_file_actions_destroy(&actions);
+            check_spawn(error, "posix_spawnattr_init");
+        }
+    }
+    SpawnSetup(SpawnSetup const&) = delete;
+    auto operator=(SpawnSetup const&) -> SpawnSetup& = delete;
+    ~SpawnSetup()
+    {
+        posix_spawnattr_destroy(&attr);
+        posix_spawn_file_actions_destroy(&actions);
     }
 };
+
+/**
+ * @brief Start a program with posix_spawn, never fork.
+ *
+ * Boost.Process's launchers fork, and before forking they call notify_fork
+ * on the io_context. Asio's resolver answers that by joining its threads,
+ * so the launch, and the whole event loop with it, waits out every
+ * getaddrinfo still running: as long as a minute while the DNS server is
+ * unreachable.
+ *
+ * The child gets the pipe ends on 0-2 (stdin is shared with this process
+ * when in is -1) and no other descriptor, the default SIGPIPE action (main
+ * ignores SIGPIPE, and an ignored signal stays ignored across exec), an
+ * empty signal mask, and, with group, a process group of its own.
+ *
+ * @param file a program name looked up in PATH, or a path
+ * @param args arguments after argv[0], which is file
+ * @return the child's process id
+ */
+auto spawn_child(
+    std::string const& file,
+    std::vector<std::string> const& args,
+    int const in,
+    int const out,
+    int const err,
+    bool const group
+) -> pid_t
+{
+    SpawnSetup setup;
+
+    if (in != -1)
+    {
+        check_spawn(posix_spawn_file_actions_adddup2(&setup.actions, in, STDIN_FILENO), "posix_spawn_file_actions_adddup2");
+    }
+    check_spawn(posix_spawn_file_actions_adddup2(&setup.actions, out, STDOUT_FILENO), "posix_spawn_file_actions_adddup2");
+    check_spawn(posix_spawn_file_actions_adddup2(&setup.actions, err, STDERR_FILENO), "posix_spawn_file_actions_adddup2");
+
+    short flags = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK;
+
+    // Close everything else in the child: the httpd listener, connections,
+    // and other children's pipes (a child holding another's stdin would keep
+    // it from seeing end of file). Where neither way exists, the child
+    // inherits whatever isn't close-on-exec, which includes the httpd
+    // listener, its connections and files Lua opened.
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+    if (in == -1)
+    {
+        check_spawn(posix_spawn_file_actions_addinherit_np(&setup.actions, STDIN_FILENO), "posix_spawn_file_actions_addinherit_np");
+    }
+#elif defined(HAVE_POSIX_SPAWN_ADDCLOSEFROM)
+    check_spawn(posix_spawn_file_actions_addclosefrom_np(&setup.actions, STDERR_FILENO + 1), "posix_spawn_file_actions_addclosefrom_np");
+#endif
+
+    sigset_t signals;
+    sigemptyset(&signals);
+    check_spawn(posix_spawnattr_setsigmask(&setup.attr, &signals), "posix_spawnattr_setsigmask");
+    sigaddset(&signals, SIGPIPE);
+    check_spawn(posix_spawnattr_setsigdefault(&setup.attr, &signals), "posix_spawnattr_setsigdefault");
+
+    if (group)
+    {
+        flags |= POSIX_SPAWN_SETPGROUP;
+        check_spawn(posix_spawnattr_setpgroup(&setup.attr, 0), "posix_spawnattr_setpgroup");
+    }
+    check_spawn(posix_spawnattr_setflags(&setup.attr, flags), "posix_spawnattr_setflags");
+
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 2);
+    argv.push_back(const_cast<char*>(file.c_str()));
+    for (auto const& arg : args)
+    {
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    argv.push_back(nullptr);
+
+    pid_t pid;
+    check_spawn(posix_spawnp(&pid, file.c_str(), &setup.actions, &setup.attr, argv.data(), environ), "posix_spawnp");
+    return pid;
+}
 
 /// One child process, owned by its pending operations. While armed, the
 /// callback runs once every operation has finished.
@@ -194,50 +336,46 @@ struct Exec
     }
 };
 
-/// Launch the child (looking file up in PATH when it has no directory) and
-/// start the stdin write, the output reads and the exit wait. A launch error
-/// is reported through a posted complete(), never inline.
-auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_context, process::filesystem::path file, std::vector<std::string> const& args, bool const has_input) -> void
+/// Make the pipes, launch the child (looking file up in PATH when it has no
+/// directory) and start the stdin write, the output reads and the exit wait.
+/// A launch error is reported through a posted complete(), never inline.
+auto start(std::shared_ptr<Exec> const& self, boost::asio::io_context& io_context, std::string const& file, std::vector<std::string> const& args, bool const has_input) -> void
 {
-    if (not file.has_parent_path())
-    {
-        file = process::environment::find_executable(file);
-    }
-
-    // The launcher forks and then, in the child, lets the io_context adjust
-    // to the fork before exec. An exception from there must not return into
-    // a second copy of the client; the parent sees exit status 127.
-    auto const parent = ::getpid();
-    auto const exit_if_child = [parent] {
-        if (::getpid() != parent)
-        {
-            ::_exit(127);
-        }
-    };
-
     try {
-        using in_t = decltype(process::process_stdio::in);
-        self->proc_ = process::process{
-            io_context,
-            file,
-            args,
-            process::process_stdio{
-                .in = has_input ? in_t{self->stdin_} : in_t{},
-                .out = {self->stdout_},
-                .err = {self->stderr_},
-            },
-            ChildSetup{self->group_}
-        };
+        // The child's ends close when this scope ends, so the parent's
+        // reads see end of file once the child (and anything it started
+        // that kept them) has exited.
+        UniqueFd in_child, in_parent, out_parent, out_child, err_parent, err_child;
+        if (has_input)
+        {
+            cloexec_pipe(in_child, in_parent);
+            self->stdin_.assign(in_parent.get());
+            in_parent.release(); // only once the pipe owns it
+        }
+        cloexec_pipe(out_parent, out_child);
+        self->stdout_.assign(out_parent.get());
+        out_parent.release();
+        cloexec_pipe(err_parent, err_child);
+        self->stderr_.assign(err_parent.get());
+        err_parent.release();
+
+        auto const pid = spawn_child(file, args, in_child.get(), out_child.get(), err_child.get(), self->group_);
+        try {
+            self->proc_ = process::process{io_context.get_executor(), pid};
+        } catch (...) {
+            // Linux's pidfd_open can fail; don't leave an unwatched child
+            // the group exists once posix_spawn returns
+            ::kill(self->group_ ? -pid : pid, SIGKILL);
+            while (::waitpid(pid, nullptr, 0) == -1 && errno == EINTR) {}
+            throw;
+        }
     } catch (boost::system::system_error const& e) {
-        exit_if_child();
+        self->stop();
         self->error_code_ = e.code();
         self->stage_ = 1;
         // Not inline: the caller hasn't returned to Lua yet
         boost::asio::post(io_context, [self] { self->complete(); });
         return;
-    } catch (...) {
-        exit_if_child();
-        throw;
     }
 
     if (has_input)
@@ -388,7 +526,7 @@ auto l_execute(lua_State* const L) -> int
     push_weak_handle<Exec>(L, exec, Methods);
     exec->callback.arm(L, 3);
 
-    start(exec, io_context, file, args, input.has_value());
+    start(exec, io_context, std::string{file}, args, input.has_value());
     return 1;
 }
 
