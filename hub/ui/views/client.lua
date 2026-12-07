@@ -3,6 +3,12 @@
 -- and how full every store is. Counts only; Lua can't size a value, and
 -- shared messages would be counted twice anyway. A ring that is full is
 -- normal; a count that keeps growing is the thing to investigate.
+--
+-- Sections, each heading kept on the top row while its rows scroll: the
+-- client (its GC chip collects garbage now), its tasks, longest waiting
+-- first, and its stores, a row per network and kind.
+--
+-- View state: scroll.
 
 local clock      <const> = require 'hub.runtime.clock'
 local common     <const> = require 'hub.features.common'
@@ -209,6 +215,16 @@ return {
         for _, t in pairs(HUB.tasks) do table.insert(tasks, t) end
         table.sort(tasks, function(a, b) return (a.wait_since or now) < (b.wait_since or now) end)
         ctx.keep_heading(win, heading(win, string.format('Tasks (%d)', #tasks)))
+        if tasks[1] then
+            draw.heading(win)
+            win:waddstr('  ', draw.cell('Network', 10), ' ', draw.cell('Task', 20), ' ',
+                draw.cell('Waiting for', 46), ' For\n')
+            draw.normal(win)
+        else
+            draw.muted(win)
+            win:waddstr '  none\n'
+            draw.normal(win)
+        end
         for _, t in ipairs(tasks) do
             win:waddstr('  ', draw.cell(t.net or '-', 10), ' ', draw.cell(scrub(t.name), 20), ' ')
             draw.cyan(win)
@@ -221,6 +237,9 @@ return {
         end
 
         ctx.keep_heading(win, heading(win, 'Stores (entries, or used/capacity)'))
+        draw.heading(win)
+        win:waddstr('  ', draw.cell('Network', 10), ' ', draw.cell('Store', 9), '  Counts\n')
+        draw.normal(win)
         for _, r in ipairs(store_rows()) do
             draw.bold(win)
             win:waddstr('  ', draw.cell(scrub(r[1]), 10), ' ')

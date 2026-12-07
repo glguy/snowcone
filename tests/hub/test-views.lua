@@ -2231,7 +2231,7 @@ T.case('/help lists views as a row, then commands by group, and searches', funct
     local t = text()
     local headings = {}
     for line in t:gmatch '[^\n]+' do
-        if line:match '^%u' and not line:match '^Commands' then table.insert(headings, line) end
+        if line:match '^%u' then table.insert(headings, line) end
     end
     T.eq(headings, {'Views', 'Client', 'Connection', 'Queries', 'Chat', 'Server notices', 'Operator',
         'Server admin', 'Topology', 'Services keys'}, 'groups in order')

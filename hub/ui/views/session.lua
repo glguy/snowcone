@@ -9,9 +9,12 @@
 -- when it isn't enabled.
 --
 -- Long lists show their first row; click [+N more] for the rest, and a
--- channel or monitored nick for its pane. Caps put
--- the trouble first: red for wanted but not enabled, green for enabled,
--- plain for offered but unused.
+-- channel or monitored nick for its pane. Caps put the trouble first:
+-- red for wanted but not enabled, green for enabled, plain for offered
+-- but unused. Each section's heading stays on the top row while its rows
+-- scroll.
+--
+-- View state: scroll, expanded (the lists shown whole; Esc folds them).
 
 local clock  <const> = require 'hub.runtime.clock'
 local draw   <const> = require 'hub.ui.draw'

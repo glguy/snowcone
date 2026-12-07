@@ -1,8 +1,13 @@
 -- Command list, by group: the views as a row of names to click, then
 -- the client's commands, the connection's, queries, and each feature's
 -- and plugin's, in the order their modules list them, each with its usage
--- and help. C-s searches names, usage and help as you type; M-g
--- shows the commands of every feature, not just the current network's.
+-- and help, and net for one that acts on a network. Each group's heading
+-- stays on the top row while its commands scroll.
+--
+-- C-s searches names, usage and help as you type; M-g shows the commands
+-- of every feature, not just the current network's.
+--
+-- View state: scroll, filter, all (every feature's commands).
 
 local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
@@ -131,6 +136,10 @@ end
 
 return {
     id = 'help',
+    title = 'help',
+    scope = 'global',
+    document = true,
+
     keys = {
         {key = 'M-g', help = 'the commands of every feature, or just this network\'s', run = function(ctx)
             ctx.vs.all = not ctx.vs.all
@@ -141,16 +150,10 @@ return {
         return {ctx.vs.all and 'all' or nil}
     end,
 
-    title = 'help',
-    scope = 'global',
-    document = true,
-
     render = function(ctx, win)
-        draw.magenta(win)
-        draw.bold(win)
-        win:waddstr 'Commands'
+        draw.muted(win)
+        win:waddstr '  C-s: search; M-g: all features; /name@net: on another network\n'
         draw.normal(win)
-        win:waddstr '   (C-s: search; M-g: all features; /name@net: on another network)\n'
 
         local pattern = control.filter(ctx.id)
         local by_group = gather(ctx, pattern)
@@ -192,7 +195,9 @@ return {
         end
 
         if #order == 0 and not any_views then
+            draw.muted(win)
             win:waddstr '\nNo command matches\n'
+            draw.normal(win)
         end
     end,
 }

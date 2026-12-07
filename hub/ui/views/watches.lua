@@ -38,12 +38,13 @@ return {
         if not S then return end
 
         if not S.watches[1] then
+            draw.muted(win)
             win:waddstr "No watches: /addwatch adds one, and the network's watches configure them\n"
+            draw.normal(win)
             return
         end
 
-        draw.magenta(win)
-        draw.bold(win)
+        draw.heading(win)
         ctx.keep_heading(win)
         win:waddstr 'Actions                  Watch Hits Pattern\n'
         draw.normal(win)

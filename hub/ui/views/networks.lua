@@ -1,10 +1,21 @@
--- Every network at a glance, in configuration order, shelved ones too.
--- Click a name to open that network's page (/session). "retry" counts down to a
--- scheduled reconnect; "sendq" counts lines the rate limit holds back.
+-- Every network at a glance, in configuration order, shelved ones too:
+-- a row each under a heading, ▶ marking the current one.
+--
+-- A row's phase (→ the one it is headed for, when another), how long it
+-- has been in it, its connection attempt, the countdown to a scheduled
+-- reconnect (retry), its lag, the lines the rate limit holds back
+-- (sendq) and its nick; then its transport, or the current step while
+-- connecting, or in red why it is down; and a restart pending.
+--
+-- Click a name to make it the current network and open its page
+-- (/session). The filter matches a network's name, phase or nick.
+--
+-- View state: hscroll, filter.
 
 local clock   <const> = require 'hub.runtime.clock'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
+local matching <const> = require 'hub.lib.matching'
 local scrub   <const> = require 'hub.lib.scrub'
 
 local phase_color <const> = {
@@ -21,14 +32,26 @@ return {
         local current = control.current_net()
         local now = clock.now()
 
-        draw.magenta(win)
-        draw.bold(win)
+        draw.heading(win)
         win:waddstr(string.format('  %-16s %-18s %7s %7s %5s %7s %5s %-16s %s\n',
-            'network', 'phase', 'for', 'attempt', 'retry', 'lag', 'sendq', 'nick', 'transport'))
+            'Network', 'Phase', 'For', 'Attempt', 'Retry', 'Lag', 'Sendq', 'Nick', 'Transport'))
         draw.normal(win)
 
+        local pattern = control.filter(ctx.id)
         for _, id in ipairs(control.net_ids()) do
             local rec = HUB.state.nets[id]
+            ---@type string the phase as shown
+            local phase = rec.phase
+            if rec.target ~= 'connected' and rec.target ~= rec.phase then
+                phase = phase .. '→' .. rec.target
+            elseif rec.shelved and rec.phase == 'idle' then
+                phase = 'shelved'
+            end
+            local irc = rec.irc
+            if not (matching.safematch(id, pattern) or matching.safematch(phase, pattern)
+                or irc and irc.nick and matching.safematch(irc.nick, pattern)) then
+                goto continue
+            end
             win:waddstr(id == current and '▶ ' or '  ')
             draw.bold(win)
             ctx.add_button(win, string.format('%-16.16s', id), function()
@@ -40,13 +63,6 @@ return {
 
             local color = phase_color[rec.phase] or draw.yellow
             color(win)
-            ---@type string the phase as shown
-            local phase = rec.phase
-            if rec.target ~= 'connected' and rec.target ~= rec.phase then
-                phase = phase .. '→' .. rec.target
-            elseif rec.shelved and rec.phase == 'idle' then
-                phase = 'shelved'
-            end
             win:waddstr(string.format('%-18.18s', phase))
             draw.normal(win)
 
@@ -54,7 +70,6 @@ return {
             if rec.reconnect_timer and rec.reconnect_at then
                 retry = string.format('%.0fs', math.max(0, rec.reconnect_at - now))
             end
-            local irc = rec.irc
             local queued = rec.sendq and #rec.sendq.lines or 0
             win:waddstr(string.format(' %7s %7d %5s %7s %5s ',
                 draw.duration(now - rec.since),
@@ -79,6 +94,7 @@ return {
                 draw.normal(win)
             end
             win:waddstr '\n'
+            ::continue::
         end
     end,
 }

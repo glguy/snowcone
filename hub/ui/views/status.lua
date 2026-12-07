@@ -1,5 +1,11 @@
--- The status log. A line that summarizes something longer, such as a
--- WHOIS, starts with ▸: click it to show it in the detail pane.
+-- The status log, under a heading: a line's time, category, network
+-- and text, a long one wrapping onto the rows below.
+--
+-- A line that summarizes something longer, such as a WHOIS, starts with
+-- ▸: click it to show it in the detail pane. The filter matches a line's
+-- network, category and text.
+--
+-- View state: scroll, hscroll, filter.
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
 local control    <const> = require 'hub.ui.control'
@@ -38,10 +44,9 @@ return {
     scope = 'global',
 
     render = function(ctx, win)
-        draw.magenta(win)
-        draw.bold(win)
-        win:waddstr('time     category   message')
-        draw.bold_(win)
+        draw.heading(win)
+        win:waddstr 'Time     Category   Message'
+        draw.normal(win)
         local pattern = control.filter(ctx.id)
         local show
         if pattern then

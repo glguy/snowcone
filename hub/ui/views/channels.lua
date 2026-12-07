@@ -1,4 +1,15 @@
--- New channels, flooders and spambots.
+-- New channels, flooders and spambots: a row a nick, under a heading
+-- with the legend of the marks.
+--
+-- A row's time and nick, then the channels it was flagged in, newest
+-- last: * for one it created, † for flooding, ◆ for a spambot. Past the
+-- last five, older channels are only counted, by mark.
+--
+-- Clicks: the nick and each channel shown open their panes, as /nickinfo
+-- and /chaninfo show them. The filter matches the nick or a channel.
+-- Tab offers the nicks shown.
+--
+-- View state: scroll, hscroll, filter.
 
 local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.dashboard'
@@ -13,8 +24,6 @@ local CREATE, FLOODER, SPAMBOT <const> = stores.CREATE, stores.FLOODER, stores.S
 -- The nicks of the rows drawn last, for Tab to offer
 local shown = {}
 
--- the nick and each shown channel click for their panes, as /nickinfo
--- and /chaninfo show them
 local function draw_entry(ctx, win, entry)
     draw.green(win)
     win:waddstr ' '
@@ -64,17 +73,15 @@ return {
         local S = dashboard.stores(ctx, win)
         if not S then return end
 
-        draw.magenta(win)
-        draw.bold(win)
-        win:waddstr 'time     nickname         channels ('
+        draw.heading(win)
+        win:waddstr 'Time     Nick             Channels'
+        draw.normal(win)
         draw.yellow(win)
-        win:waddstr ' * create'
+        win:waddstr '  * create'
         draw.red(win)
-        win:waddstr ' † flood'
+        win:waddstr '  † flood'
         draw.white(win)
-        win:waddstr ' ◆ spambot'
-        draw.magenta(win)
-        win:waddstr ' )'
+        win:waddstr '  ◆ spambot'
         draw.normal(win)
 
         local pattern = control.filter(ctx.id)
