@@ -86,6 +86,10 @@ end
 ---@field add_chip fun(win: ncurses.Window, label: string, action: fun(), role: hub.ChipRole|nil)
 ---@field add_segments fun(win: ncurses.Window, segments: {label: string, action: fun(), on: boolean|nil}[])
 ---@field chip_gap fun(win: ncurses.Window) the gap between two chips side by side
+---@field keep_heading fun(win: ncurses.Window, row: integer|nil) the row at the
+--- cursor, or `row`, is a heading (a table's, or a section's from
+--- fields.heading), kept on the top row while the rows under it scroll;
+--- only a document view's are kept
 ---@field fragment fun(win: ncurses.Window, bg: integer|nil)|nil starts a fragment of the
 --- status bar, while a view draws its status (ui/statusbar.lua)
 
@@ -104,19 +108,44 @@ local function view_context(view)
         add_chip = clicks.chip,
         add_segments = clicks.segments,
         chip_gap = clicks.chip_gap,
+        keep_heading = function() end,
     }
 end
 
 -- Render a document view into its pad, shown from row vs.scroll on the
--- screen rows from `at`. Returns the refresh to do.
+-- screen rows from `at`. Once a heading the view keeps (ctx.keep_heading)
+-- has scrolled off, the last of them above the rows shown takes the top
+-- row, over the rest, as a detail kind's pinned row does. Returns the
+-- refresh to do.
 local function render_document(view, ctx, at)
     local pad, vs, rows = layout.document_pad, ctx.vs, ctx.rows
-    pads.set_paging(vs, pads.draw_grown(pad, tty_width, function(win) view.render(ctx, win) end), rows)
+    local headings = {}
+    ctx.keep_heading = function(win, row) table.insert(headings, row or (ncurses.getyx(win))) end
+    local used = pads.draw_grown(pad, tty_width, function(win)
+        headings = {}
+        view.render(ctx, win)
+    end)
+
+    -- a kept heading leaves one fewer row to page, so the last row still
+    -- shows under it
+    local can_pin = headings[1] ~= nil and rows >= 2 and used > rows
+    pads.set_paging(vs, used, can_pin and rows - 1 or rows)
     local top = vs.scroll
-    clicks.place(top, rows, at)
+    local pin
+    if can_pin then
+        for _, y in ipairs(headings) do
+            if y > top then break end
+            pin = y
+        end
+        -- one on the first row shown is in sight already
+        if pin == top then pin = nil end
+    end
+    local first = pin and at + 1 or at
+    clicks.place(top, pin and rows - 1 or rows, first)
 
     return function()
-        pad:pnoutrefresh(top, 0, at, 0, tty_height - 2, tty_width - 1)
+        if pin then pad:pnoutrefresh(pin, 0, at, 0, at, tty_width - 1) end
+        pad:pnoutrefresh(top, 0, first, 0, tty_height - 2, tty_width - 1)
     end
 end
 

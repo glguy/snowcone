@@ -117,6 +117,7 @@ return {
 
         local rows, w = rows_of(S, vs.expanded)
         draw.heading(win)
+        ctx.keep_heading(win)
         win:waddstr(pad('  Network', w), '  Count  Actions\n')
         draw.normal(win)
 

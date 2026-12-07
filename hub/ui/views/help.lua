@@ -65,7 +65,7 @@ end
 -- indent
 local function views_row(ctx, win, views)
     table.sort(views, function(a, b) return a.name < b.name end)
-    fields.heading(win, 'Views')
+    ctx.keep_heading(win, fields.heading(win, 'Views'))
     win:waddstr '  '
     for i, cmd in ipairs(views) do
         local text = '/' .. cmd.name
@@ -185,7 +185,7 @@ return {
         for _, group in ipairs(others) do table.insert(order, group) end
 
         for _, group in ipairs(order) do
-            fields.heading(win, title_of(group))
+            ctx.keep_heading(win, fields.heading(win, title_of(group)))
             for _, cmd in ipairs(by_group[group]) do
                 command_row(win, cmd, width, ctx.cols)
             end

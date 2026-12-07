@@ -94,7 +94,7 @@ end
 
 local function render_plugin(ctx, win, entry)
     local name = entry.name
-    heading(win, scrub(name))
+    ctx.keep_heading(win, heading(win, scrub(name)))
 
     local count, last, first = plugins.errors(entry)
     label(win, 'state')

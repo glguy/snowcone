@@ -29,11 +29,13 @@ end
 
 --- Start a section, after a blank line unless it is the first. With
 --- `action`, its first `cells` cells click to it (a nick before its
---- user@host).
+--- user@host). Returns its row, for a document view to keep
+--- (ctx.keep_heading).
 ---@param win ncurses.Window
 ---@param text string
 ---@param action fun()|nil
 ---@param cells integer|nil
+---@return integer row
 function M.heading(win, text, action, cells)
     local y, x = ncurses.getyx(win)
     if y > 0 or x > 0 then
@@ -45,6 +47,7 @@ function M.heading(win, text, action, cells)
     win:waddstr(text, '\n')
     if action then clicks.add(row, at, at + (cells or utf8.len(text) or #text), action) end
     draw.normal(win)
+    return row
 end
 
 --- Start a row.

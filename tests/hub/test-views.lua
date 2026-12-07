@@ -715,15 +715,20 @@ T.case('a document view grows to its whole length and pages down from the top', 
     local pad = document_pad()
     T.ok(pad.h > tty_height, 'the pad grew past the screen')
     T.ok(pad.y < pad.h - 1, 'and holds every row')
-    T.eq(vs.max_scroll, pad.y - (tty_height - 1), 'scrolls until the last row shows')
+    -- its group headings are kept, which takes a row from the page
+    T.eq(vs.max_scroll, pad.y - (tty_height - 2), 'scrolls until the last row shows under a heading')
 
     T.ok(not status_bar():find 'scroll', 'no position at the top')
 
     key('pagedown')
-    T.eq(vs.scroll, math.min(tty_height - 2, vs.max_scroll), 'PgDn moves down a page less a row')
+    T.eq(vs.scroll, math.min(tty_height - 3, vs.max_scroll), 'PgDn moves down a page less a row')
     T.ok(status_bar():find(string.format('scroll %d/%d', vs.scroll, vs.max_scroll), 1, true), 'position once down')
     HUB.current.routes['ui.draw']()
     T.eq(pad.top, vs.scroll, 'shown from that row')
+    local held = pad.shown[0]
+    T.ok(held < vs.scroll and pad.shown[1] == vs.scroll, 'under a heading from above')
+    local text = rows_of(pad)
+    T.ok(text[held]:find '^%S' and text[held - 1] == '', 'a group heading, after its blank row: ' .. text[held])
     for _ = 1, 50 do key('pagedown') end
     T.eq(vs.scroll, vs.max_scroll, 'stops at the end')
     key('home')
@@ -2332,6 +2337,93 @@ T.case('netcount: TRACE is disabled without MASKTRACE', function()
     T.ok(y, 'still shown')
     T.eq(clicks.hit(y, x + 1, false), false, 'takes no click')
     T.eq(c:take(), {}, 'no MASKTRACE on hybrid')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('repeats: nicks that reconnected and addresses of several nicks, each →cliconn', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local function connect(nick, ip)
+        c:recv(':a.example NOTICE * :*** Notice -- Client connecting: ' .. nick
+            .. ' (u@h.example) [' .. ip .. '] {users} <*> [g]')
+    end
+    connect('once', '192.0.2.9')
+    connect("o'brien", '192.0.2.1')
+    connect("o'brien", '192.0.2.1')
+    connect('again', '198.51.100.1')
+    connect('again', '198.51.100.1')
+    connect('again', '198.51.100.1')
+    connect('other', '192.0.2.1')
+    control.set_view 'repeats'
+
+    local ya = document_find '    3  again'
+    local yo = document_find "    2  o'brien"
+    T.ok(ya and yo and ya < yo, 'nicks, most first')
+    T.ok(not document_find '  once', 'a nick seen once is left out')
+    local y, _, row = document_find '    2      3  192.0.2.1 '
+    T.ok(y, 'an address: its nicks and their connections')
+    T.ok(not document_find '198.51.100.1', 'an address of one nick is left out')
+    local ax = utf8.len(row, 1, row:find('→cliconn', 1, true)) - 1
+
+    local _, bx = document_find '→cliconn'
+    click(yo, bx)
+    T.eq({HUB.state.ui.view, control.view_state('cliconn').prefilter}, {'cliconn', "nick 'o\\'brien'"},
+        'cliconn with the nick')
+    T.eq(T.require 'hub.lib.matchdsl'(control.view_state('cliconn').prefilter)({nick = "o'brien"}), true,
+        'a query that matches it')
+
+    control.set_view 'repeats'
+    click(y, ax)
+    T.eq(control.view_state('cliconn').prefilter, "ip '192.0.2.1'", 'cliconn with the address')
+
+    control.set_view 'repeats'
+    control.set_filter('repeats', 'again')
+    T.ok(document_find '    3  again' and not document_find "o'brien", 'the filter matches nicks')
+    T.ok(document_find 'No address with more than one nick', 'and addresses')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('repeats: a table scrolled under its heading keeps it on the top row', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local function connect(nick, ip)
+        c:recv(':a.example NOTICE * :*** Notice -- Client connecting: ' .. nick
+            .. ' (u@h.example) [' .. ip .. '] {users} <*> [g]')
+    end
+    for i = 1, 50 do
+        local nick = string.format('n%02d', i)
+        connect(nick, '192.0.2.' .. i)
+        connect(nick, '192.0.2.' .. i)
+    end
+    for i = 1, 120 do
+        connect(string.format('m%03d', i), '203.0.113.' .. i % 60)
+    end
+    control.set_view 'repeats'
+    local vs = control.view_state 'repeats'
+    local h = document_find 'Nicks  Conns'
+    local pad = document_pad()
+    local last = 0
+    for y, row in pairs(rows_of(pad)) do
+        if row:find '%S' then last = math.max(last, y) end
+    end
+
+    local function at(scroll)
+        vs.scroll = scroll
+        HUB.current.routes['ui.draw']()
+        return pad.shown[0], pad.shown[1]
+    end
+    T.eq({at(0)}, {0}, 'unscrolled, as it is')
+    T.eq({at(5)}, {0, 5}, 'the nicks heading over the rows from 5')
+    T.eq(at(h), h, 'the addresses heading on the top row as it comes, nothing over it')
+    T.eq({at(h + 3)}, {h, h + 3}, 'then kept over the addresses')
+    -- the view's rows are all but the status bar's, the first the heading's
+    T.eq(vs.max_scroll + tty_height - 3, last, 'scrolled to the end, the last row shows under the heading')
+
+    at(5)
+    local _, bx = document_find '→cliconn'
+    click(1, bx)
+    T.eq(control.view_state('cliconn').prefilter, "nick '" .. rows_of(pad)[5]:match '%s(n%d%d)%s' .. "'",
+        'a row under the heading takes its own click')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

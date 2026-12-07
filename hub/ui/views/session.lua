@@ -79,7 +79,7 @@ end
 local function render_network(ctx, win, rec, now)
     local cfg = rec.cfg
 
-    heading(win, rec.id)
+    ctx.keep_heading(win, heading(win, rec.id))
 
     label(win, 'socket')
     local socket = cfg.socket
@@ -145,8 +145,8 @@ local function bound_netid(irc)
 end
 
 ---@param irc hub.Irc
-local function render_bouncer(win, irc)
-    heading(win, 'Bouncer networks')
+local function render_bouncer(ctx, win, irc)
+    ctx.keep_heading(win, heading(win, 'Bouncer networks'))
     local networks, bound = irc.bouncer_networks, bound_netid(irc)
 
     label(win, 'bound')
@@ -230,7 +230,7 @@ local function render_bouncer(win, irc)
 end
 
 local function render_connection(ctx, win, rec, now)
-    heading(win, 'Connection')
+    ctx.keep_heading(win, heading(win, 'Connection'))
 
     local irc = rec.irc
     if irc and irc.nick then
@@ -325,7 +325,7 @@ return {
             render_connection(ctx, win, rec, now)
             local irc = rec.irc
             if irc and (irc.bouncer_networks or irc.caps_enabled['soju.im/bouncer-networks']) then
-                render_bouncer(win, irc)
+                render_bouncer(ctx, win, irc)
             end
         end
     end,

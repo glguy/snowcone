@@ -44,6 +44,7 @@ return {
 
         draw.magenta(win)
         draw.bold(win)
+        ctx.keep_heading(win)
         win:waddstr 'Actions                  Watch Hits Pattern\n'
         draw.normal(win)
 

@@ -51,7 +51,7 @@ M.windows = {}
 -- a row moves the cursor to the start of the next at once, and on the
 -- last row it stays in the last column.
 local function new_window(kind, h, w)
-    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, text = {}, slanted = {}, lined = {},
+    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, text = {}, shown = {}, slanted = {}, lined = {},
         reversed = {}}
     table.insert(M.windows, win)
     local function put(self, c)
@@ -97,7 +97,11 @@ local function new_window(kind, h, w)
         elseif name == 'wresize' then
             return function(self, rows, cols) self.h, self.w = rows, cols end
         elseif name == 'pnoutrefresh' then
-            return function(self, top) self.top = top end
+            -- the pad row last shown at each screen row it was shown from
+            return function(self, top, _, at)
+                self.top = top
+                self.shown[at] = top
+            end
         elseif is_method[name] then
             return function() end
         end

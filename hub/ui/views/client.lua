@@ -148,7 +148,7 @@ return {
     document = true,
 
     render = function(ctx, win)
-        heading(win, 'Client')
+        ctx.keep_heading(win, heading(win, 'Client'))
 
         label(win, 'process')
         win:waddstr(_VERSION)
@@ -210,7 +210,7 @@ return {
         local now = clock.now()
         for _, t in pairs(HUB.tasks) do table.insert(tasks, t) end
         table.sort(tasks, function(a, b) return (a.wait_since or now) < (b.wait_since or now) end)
-        heading(win, string.format('Tasks (%d)', #tasks))
+        ctx.keep_heading(win, heading(win, string.format('Tasks (%d)', #tasks)))
         for _, t in ipairs(tasks) do
             win:waddstr(string.format('  %-10.10s %-20.20s ', t.net or '-', scrub(t.name)))
             draw.cyan(win)
@@ -222,7 +222,7 @@ return {
             win:waddstr '\n'
         end
 
-        heading(win, 'Stores (entries, or used/capacity)')
+        ctx.keep_heading(win, heading(win, 'Stores (entries, or used/capacity)'))
         for _, r in ipairs(store_rows()) do
             draw.bold(win)
             win:waddstr(string.format('  %-10.10s ', scrub(r[1])))
