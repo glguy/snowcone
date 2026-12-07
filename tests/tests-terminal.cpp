@@ -972,7 +972,7 @@ TEST_F(Hub, CommandLineHelpResizeAndQuit)
     ASSERT_TRUE(status(23, "console " + sep + " command " + sep + " help")) << term.screen();
     term.send("\r");
     ASSERT_TRUE(status(23, "help")) << term.screen();
-    EXPECT_TRUE(term.row(0).starts_with("Commands")) << term.screen();
+    EXPECT_TRUE(term.row(0).starts_with("  C-s: search;")) << term.screen();
 
     // C-s searches it as you type
     term.send("\x13");
