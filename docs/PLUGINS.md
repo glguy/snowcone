@@ -342,7 +342,7 @@ Both run `fn` until its first wait and then return the task record. A task ends 
 | `t:sleep(ms)` | A delay. | Nothing. |
 | `t:wait_event(topic, predicate, timeout_ms)` | An event for which `predicate(ev)` is true; `predicate` and the timeout may be nil. | The event, or nil on timeout. |
 | `t:dnslookup(name)` | A DNS lookup. | `nil, address...`, or an error. |
-| `t:execute(command, args, input, opts)` | A child process. Pass a string as `input`, even `''`: without one, the child takes over the terminal. | `code, stdout, stderr`, or `nil, error`. |
+| `t:execute(command, args, input, opts)` | A child process. Pass a string as `input`, even `''`: without one, the child takes over the terminal, after waiting for any other child that has it. | `code, stdout, stderr`, or `nil, error`. |
 | `t:prompt(label)` | The user to answer in the input line, for a secret. | The answer, or nil when aborted. |
 | `t:wait_irc(commands, timeout_ms)` | A message on the task's network whose command is listed. | The message, or nil on timeout. |
 | `t:request(commands, timeout_ms, cmd, ...)` | Replies to a command it sends. | An iterator over the replies. |

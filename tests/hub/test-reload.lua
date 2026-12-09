@@ -154,7 +154,7 @@ T.case('a task canceled by a task it woke ends at its next wait', function()
     HUB.current.routes['task.wake'](a.id, a.seq)
     T.eq(reached, {'after emit'}, 'its step finished, its next wait ended it')
     T.eq(HUB.tasks[a.id], nil, 'gone')
-    T.eq(HUB.tty_suspended or 0, 0, 'the terminal never suspended')
+    T.eq(HUB.tty_holder, nil, 'the terminal never taken')
     T.eq(T.tracebacks(), {}, 'quietly')
 end)
 
@@ -358,6 +358,32 @@ T.case('/reload with a file reads that file from then on', function()
     os.remove(lua)
 
     require 'pl.dir'.rmtree(dir)
+end)
+
+T.case('tasks queued for the terminal keep their turns across reloads', function()
+    T.boot()
+    local task = T.require 'hub.runtime.task'
+    local ran = {}
+    local holder = task.spawn('holder', {}, function(t) t:execute('sleep', {'60'}) end)
+    local function queued(name)
+        return task.spawn(name, {}, function(t)
+            table.insert(ran, {name, (t:execute('true', {}))})
+        end)
+    end
+    local b, c = queued 'b', queued 'c'
+
+    T.ok(T.reload {}, 'reload with both queued')
+    T.eq(HUB.tty_queue, {b.id, c.id}, 'queue kept')
+    -- the new generation's cancel and end_wait hand it on
+    task = T.require 'hub.runtime.task'
+    task.cancel(holder.id)
+    T.eq(HUB.tty_holder, b.id, 'b given it')
+
+    T.ok(T.reload {}, 'reload before b wakes')
+    T.wait_until(function() return #ran == 2 end, 'both children')
+    T.eq(ran, {{'b', 0}, {'c', 0}}, 'in turn, woken by the new generation')
+    T.eq(HUB.tty_holder, nil, 'terminal returned')
+    T.eq(T.tracebacks(), {}, 'quietly')
 end)
 
 T.case('the tick runs only when asked for', function()

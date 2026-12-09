@@ -1,36 +1,65 @@
 -- The terminal: lending it to a child process, whether it has focus, and
 -- its window title.
 --
--- All live in HUB so a reload doesn't lose track of them: the count of
--- children holding the terminal, focus as the UI last heard it, and the
--- title last written.
+-- One child at a time has the terminal. Two would both read it, so their
+-- prompts and keystrokes would mix, and one restoring the echo the other
+-- turned off would show what was typed for the other. Tasks that want it
+-- queue in the order they asked; each, given it, keeps the UI suspended
+-- through the handoff.
+--
+-- All live in HUB so a reload doesn't lose track of them: the task
+-- holding the terminal and those queued for it, focus as the UI last
+-- heard it, and the title last written.
 
 local dispatch <const> = require 'hub.runtime.dispatch'
 
 local M = {}
 
-function M.suspend()
-    local n = HUB.tty_suspended or 0
-    if n == 0 then
+--- Take the terminal for a task, or queue the task for it.
+---@param id integer task id
+---@return boolean # true when the task has the terminal now
+function M.acquire(id)
+    if HUB.tty_holder == nil then
+        HUB.tty_holder = id
         snowcone.stop_input()
+        return true
     end
-    HUB.tty_suspended = n + 1
+    HUB.tty_queue = HUB.tty_queue or {}
+    table.insert(HUB.tty_queue, id)
+    return false
 end
 
-function M.resume()
-    local n = (HUB.tty_suspended or 0) - 1
-    HUB.tty_suspended = n
-    if n == 0 then
+--- Give up the terminal, or a place in the queue. The terminal passes to
+--- the next task queued, with the UI still suspended; with none queued
+--- the UI takes it back.
+---@param id integer task id
+---@return integer|nil # the task that has the terminal now, which the
+--- caller must wake; nil when it didn't change hands
+function M.release(id)
+    local queue = HUB.tty_queue or {}
+    if HUB.tty_holder ~= id then
+        for i, queued in ipairs(queue) do
+            if queued == id then
+                table.remove(queue, i)
+                break
+            end
+        end
+        return nil
+    end
+    local next_id = table.remove(queue, 1)
+    HUB.tty_holder = next_id
+    if next_id == nil then
         snowcone.start_input()
         -- the child may have set a title of its own
         M.forget_title()
         dispatch.dirty()
     end
+    return next_id
 end
 
 ---@return boolean # true while a child process has the terminal
 function M.suspended()
-    return (HUB.tty_suspended or 0) > 0
+    return HUB.tty_holder ~= nil
 end
 
 --- Record the terminal gaining or losing focus, as the UI hears it.

@@ -753,7 +753,7 @@ A `command` secret has these fields:
 | `command` | | Required. The program to run. |
 | `arguments` | none | Its arguments, passed as they are, with no shell. |
 | `multiline` | `false` | Use all of the output, as for a PEM key, rather than only its first line. |
-| `use_tty` | `false` | Share snowcone's terminal with the program as its standard input, for helpers that ask for a passphrase. Otherwise its standard input is empty. Its output is still captured. |
+| `use_tty` | `false` | Share snowcone's terminal with the program as its standard input, for helpers that ask for a passphrase. One such program has the terminal at a time; the others wait their turn. Otherwise its standard input is empty. Its output is still captured. |
 
 A command that exits with a non-zero status fails that secret, and the failure is logged with its error output.
 

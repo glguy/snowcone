@@ -124,7 +124,8 @@ end
 ---@field generation integer id of the active generation
 ---@field boot hub.Boot
 ---@field task_next_id integer|nil
----@field tty_suspended integer|nil children holding the terminal
+---@field tty_holder integer|nil the task whose child has the terminal
+---@field tty_queue integer[]|nil tasks waiting for the terminal, in the order they asked
 ---@field tty_unfocused true|nil the terminal said it lost focus
 ---@field tty_title string|nil the window title last written
 ---@field dirty boolean|nil the screen needs drawing

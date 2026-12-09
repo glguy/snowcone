@@ -139,6 +139,93 @@ T.case('canceling a task kills its child and returns the terminal', function()
     -- a child left running would keep the script past ctest's timeout
 end)
 
+-- A holds the terminal with a child that never exits on its own; the
+-- others run `true` once it is theirs, recording in order their names,
+-- exit codes, and whom the terminal passed to as their child exited
+local function terminal_tasks(...)
+    local task = T.require 'hub.runtime.task'
+    local ran = {}
+    local holder = task.spawn('holder', {}, function(t)
+        t:execute('sleep', {'60'})
+        error 'canceled execute resumed'
+    end)
+    local queued = {}
+    for _, name in ipairs {...} do
+        queued[name] = task.spawn(name, {}, function(t)
+            local code = t:execute('true', {})
+            table.insert(ran, {name, code, HUB.tty_holder or false})
+        end)
+    end
+    return task, holder, queued, ran
+end
+
+T.case('terminal children take turns, in the order they asked', function()
+    boot {}
+    local tty = T.require 'hub.runtime.tty'
+    local task, holder, q, ran = terminal_tasks('b', 'c')
+    T.eq(holder.wait, 'execute', 'the first runs at once')
+    T.eq({q.b.wait, q.c.wait}, {'tty', 'tty'}, 'the others wait for the terminal')
+    T.eq(q.b.process, nil, 'no child started for a queued task')
+    T.eq(HUB.tty_queue, {q.b.id, q.c.id}, 'queued in order')
+
+    task.cancel(holder.id)
+    T.eq(HUB.tty_holder, q.b.id, 'handed to the next')
+    T.eq(tty.suspended(), true, 'the UI stays suspended through the handoff')
+    T.eq(q.b.wait, 'tty', 'woken later, not inside the cancel')
+
+    T.wait_until(function() return #ran == 2 end, 'both queued children')
+    T.eq(ran, {{'b', 0, q.c.id}, {'c', 0, false}}, 'each in turn, b handing it to c')
+    T.eq(tty.suspended(), false, 'terminal returned after the last')
+    T.eq(HUB.tty_queue, {}, 'queue empty')
+end)
+
+T.case('a canceled task gives up its place for the terminal', function()
+    boot {}
+    local tty = T.require 'hub.runtime.tty'
+    local task, holder, q, ran = terminal_tasks('b', 'c', 'd')
+
+    task.cancel(q.c.id)
+    T.eq(HUB.tty_queue, {q.b.id, q.d.id}, 'left the queue')
+
+    -- given the terminal, then canceled before its wakeup: it passes on
+    task.cancel(holder.id)
+    T.eq(HUB.tty_holder, q.b.id, 'b given it')
+    task.cancel(q.b.id)
+    T.eq(HUB.tty_holder, q.d.id, 'b passed it to d')
+
+    T.wait_until(function() return #ran == 1 end, 'the last child')
+    T.sleep(20) -- b's wakeup timer, had it survived the cancel
+    T.eq(ran, {{'d', 0, false}}, 'only d ran')
+    T.eq(tty.suspended(), false, 'terminal returned')
+end)
+
+T.case('canceling every task starts no queued child', function()
+    boot {}
+    local tty = T.require 'hub.runtime.tty'
+    local task, _, q, ran = terminal_tasks('b', 'c')
+    task.cancel_all()
+    T.eq({q.b.process, q.c.process}, {nil, nil}, 'no child started')
+    T.eq(tty.suspended(), false, 'terminal returned')
+    T.eq(HUB.tty_queue, {}, 'queue empty')
+    T.sleep(20)
+    T.eq(ran, {}, 'nothing ran')
+end)
+
+T.case('a task canceled while it runs never takes the terminal', function()
+    boot {}
+    local task = T.require 'hub.runtime.task'
+    local tty = T.require 'hub.runtime.tty'
+    local reached = false
+    task.spawn('self-canceling', {}, function(t)
+        task.cancel(t.id)
+        t:execute('true', {})
+        reached = true
+    end)
+    T.eq(reached, false, 'execute ended it')
+    T.eq(tty.suspended(), false, 'terminal never taken')
+    T.eq(next(HUB.tasks), nil, 'no tasks left')
+end)
+
 T.case('a closing network cancels its tasks', function()
     local fake = boot {network('test')}
     local c = fake.last()

@@ -11,7 +11,8 @@
 --                  process (an execute handle), tty (true while the child
 --                  has the terminal), wait_since (optional, for /client),
 --                  secrets (runtime/secrets.lua)
---   wait kinds     irc, reply, event, sleep, dns, execute, prompt
+--   wait kinds     irc, reply, event, sleep, dns, execute, prompt, and
+--                  tty (in execute, queued for the terminal)
 --   resume values  wait_irc    the message, or nil on timeout
 --                  request     (wait 'reply') the reply's messages, or nil
 --                              on timeout
@@ -64,14 +65,15 @@ local task_mt <const> = {
 ---@field net string|nil network id, for t:send and cancel_net
 ---@field co thread
 ---@field seq integer changes with every wait
----@field wait 'irc'|'reply'|'event'|'sleep'|'dns'|'execute'|'prompt'|nil
+---@field wait 'irc'|'reply'|'event'|'sleep'|'dns'|'execute'|'prompt'|'tty'|nil
 ---@field wait_since number|nil clock.now() when the wait began
 ---@field commands table<string|integer, true>|nil while waiting in wait_irc
 ---@field reply_label string|nil while waiting in request for a labeled reply
 ---@field topic string|nil while waiting in wait_event
 ---@field predicate (fun(ev: table): boolean)|nil while waiting in wait_event
 ---@field label string|nil while waiting in prompt
----@field timer integer|nil resource id of the wait's timeout
+---@field timer integer|nil resource id of the wait's timeout, or of the
+--- wakeup that gives a queued task the terminal
 ---@field lookup snowcone.Cancellable|nil
 ---@field process snowcone.Cancellable|nil
 ---@field tty boolean|nil true while the child has the terminal
@@ -88,6 +90,17 @@ local function sorted_tasks()
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return list
+end
+
+-- Give up the terminal, or a place in its queue. The task it passes to
+-- wakes from a timer, not here: this runs inside another task's wakeup or
+-- cancel, and at shutdown the task is canceled before its child starts.
+local function release_tty(t)
+    local next_id = tty.release(t.id)
+    if next_id then
+        local n = HUB.tasks[next_id]
+        n.timer = timer.start('task', 0, 'task.wake', n.id, n.seq)
+    end
 end
 
 -- Clear what the current wait set up. Canceling a lookup or a child that
@@ -107,7 +120,7 @@ local function end_wait(t)
     end
     if t.tty then
         t.tty = nil
-        tty.resume()
+        release_tty(t)
     end
     t.wait = nil
     t.commands = nil
@@ -169,6 +182,10 @@ function M.cancel(id)
     local t = HUB.tasks[id]
     if t == nil then return end
     HUB.tasks[id] = nil
+    -- queued for the terminal, or given it and not yet woken
+    if t.wait == 'tty' then
+        release_tty(t)
+    end
     end_wait(t)
     -- a running task (itself, or one whose step led here) finishes its
     -- step, and its next wait ends it
@@ -355,7 +372,8 @@ function methods.dnslookup(t, name)
 end
 
 --- Run a program. Without input the child gets the terminal, and the UI
---- is suspended until it exits. Canceling the task kills the child.
+--- is suspended until it exits; while another task's child has it, this
+--- one waits its turn first. Canceling the task kills the child.
 ---@param command string
 ---@param args (string|number)[]|nil
 ---@param input string|nil written to the child's stdin
@@ -366,11 +384,15 @@ end
 ---@return string output stdout, or the error
 ---@return string|nil stderr
 function methods.execute(t, command, args, input, opts)
-    begin_wait(t, 'execute')
     if input == nil then
-        tty.suspend()
+        -- first, so a canceled task raises before it takes the terminal
+        begin_wait(t, 'tty')
+        if not tty.acquire(t.id) then
+            coroutine.yield() -- woken holding it
+        end
         t.tty = true
     end
+    begin_wait(t, 'execute')
     local options = {input = input}
     for k, v in pairs(opts or {}) do options[k] = v end
     local ok, result = pcall(snowcone.execute, command, args or {},
