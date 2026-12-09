@@ -35,16 +35,17 @@
 --   api.networks() -> ids, api.config (the plugin's [plugins.custom.<name>])
 --   api.path(ext) -> <directory>/<name>.<ext>, for the plugin's own files
 --   api.load() -> the value last saved, or nil; api.save(value) writes it
---             to <name>.dat (pretty-printed Lua), so it survives restarts
+--             to <name>.dat (as Lua, see lib/luadata), so it survives
+--             restarts
 
 local bindings  <const> = require 'hub.lib.bindings'
 local clock     <const> = require 'hub.runtime.clock'
 local file      <const> = require 'pl.file'
 local path      <const> = require 'pl.path'
-local pretty    <const> = require 'pl.pretty'
 local config    <const> = require 'hub.runtime.config'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local log       <const> = require 'hub.runtime.log'
+local luadata   <const> = require 'hub.lib.luadata'
 local manager   <const> = require 'hub.net.manager'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local resources <const> = require 'hub.runtime.resources'
@@ -204,32 +205,21 @@ local function make_api(name, entry, current)
     function api.load()
         local text = file.read(api.path 'dat')
         if text == nil then return nil end
-        local value, err = pretty.read(text)
-        if value == nil then error(api.path 'dat' .. ': ' .. tostring(err), 0) end
+        local value, err = luadata.read(text, api.path 'dat')
+        if err then error(err, 0) end
+        if type(value) ~= 'table' then error(api.path 'dat' .. ': not a table', 0) end
         return value
     end
     -- a table of strings, booleans, finite numbers and such tables, written
     -- whole: to a new file renamed over the old, so a crash leaves one or
     -- the other
     function api.save(value)
-        local function check(v, where)
-            local kind = type(v)
-            if kind == 'number' and (v ~= v or v == math.huge or v == -math.huge) then
-                error('api.save: a number that is not finite at ' .. where, 2)
-            elseif kind == 'table' then
-                for k, x in pairs(v) do
-                    check(k, where .. ' (key)')
-                    check(x, where .. '.' .. tostring(k))
-                end
-            elseif kind ~= 'string' and kind ~= 'boolean' and kind ~= 'number' then
-                error('api.save: a ' .. kind .. ' at ' .. where, 2)
-            end
-        end
         if type(value) ~= 'table' then error('api.save takes a table', 2) end
-        check(value, 'value')
+        local problem = luadata.problem(value)
+        if problem then error('api.save: ' .. problem, 2) end
         local target = api.path 'dat'
         local temp = target .. '.tmp'
-        local ok, err = file.write(temp, pretty.write(value))
+        local ok, err = file.write(temp, luadata.write(value))
         if ok then ok, err = os.rename(temp, target) end
         if not ok then error(target .. ': ' .. tostring(err), 0) end
     end

@@ -437,4 +437,65 @@ T.case('a key map that is not well formed says where', function()
     end
 end)
 
+T.case('luadata reads back what it writes, floats and integers apart', function()
+    T.boot {}
+    local luadata = T.require 'hub.lib.luadata'
+    -- T.eq takes 1 and 1.0 as equal, so number kinds are compared too
+    local function same(a, b)
+        if type(a) ~= 'table' or type(b) ~= 'table' then
+            return a == b and math.type(a) == math.type(b)
+                and not (a == 0 and math.type(a) == 'float' and 1/a ~= 1/b)
+        end
+        for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+        for k in pairs(b) do if a[k] == nil then return false end end
+        return true
+    end
+    local value = {
+        1.0, 0.1 + 0.2, -0.0, 1e300, 5e-324, 2^53,
+        math.maxinteger, math.mininteger, 0, -7,
+        '', '\nlead', 'a]]b', 'x\0y\r\n\tz', 'é',
+        true, false,
+        {}, {{}}, {1, 2, {nested = 'yes'}},
+        ['two words'] = 1, ['end'] = 2, global = 3, _ok = 4,
+        [1.5] = 'float key', [100] = 'past the sequence', [-1] = 'negative',
+        [true] = 'yes', [false] = 'no',
+        n = {[1] = 'a', [3] = 'gap'},
+    }
+    local text = luadata.write(value)
+    local back, err = luadata.read(text, 'test')
+    T.eq(err, nil, 'reads')
+    ---@cast back -nil
+    T.ok(same(back, value), 'same value: ' .. text)
+    T.eq(luadata.write(back), text, 'same text again')
+    T.eq(luadata.write {b = 1, a = {2.5}, [2] = true, [1] = 'x'},
+        '{\n    "x",\n    true,\n    a = {\n        2.5,\n    },\n    b = 1,\n}\n', 'layout')
+    T.eq(luadata.write {}, '{}\n', 'empty')
+end)
+
+T.case('luadata takes only plain data, and reads only values', function()
+    T.boot {}
+    local luadata = T.require 'hub.lib.luadata'
+    T.eq(luadata.problem {a = {1, 'x', true}}, nil, 'plain')
+    T.eq(luadata.problem {x = 0/0}, 'a number that is not finite at value.x', 'nan')
+    T.eq(luadata.problem {x = {y = math.huge}}, 'a number that is not finite at value.x.y', 'inf')
+    T.eq(luadata.problem {f = print}, 'a function at value.f', 'function')
+    T.eq(luadata.problem {[{}] = 1}, 'a table at value (key)', 'table key')
+    local loop = {}
+    loop.me = loop
+    T.eq(luadata.problem(loop), 'a table inside itself at value.me', 'cycle')
+    local shared = {1}
+    T.eq(luadata.problem {shared, shared}, nil, 'a table twice is not a cycle')
+
+    local function fails(text, what)
+        local value, err = luadata.read(text, 'f.dat')
+        T.eq(value, nil, what)
+        T.ok(err and err:find('^f%.dat:'), what .. ': ' .. tostring(err))
+    end
+    fails('{x = 1', 'cut short')
+    fails('{x = os.exit()}', 'no globals')
+    fails('{x = 1} os = 2', 'trailing code')
+    fails('{f = function() end}', 'a function')
+    T.eq(luadata.read('{x = 1}\n', 'f.dat'), {x = 1}, 'a value')
+end)
+
 T.run()
