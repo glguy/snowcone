@@ -1,6 +1,6 @@
 # Configuring snowcone hub
 
-This document describes the configuration file of `snowcone hub`: where it lives, what goes in it and what each setting does. Every connection setting lives in a `[[networks]]` table. The schema is [hub/runtime/config_schema.lua](../hub/runtime/config_schema.lua).
+This document describes the configuration file of hub, the client `snowcone` starts: where it lives, what goes in it and what each setting does. Every connection setting lives in a `[[networks]]` table. The schema is [hub/runtime/config_schema.lua](../hub/runtime/config_schema.lua).
 
 Contents:
 
@@ -28,7 +28,7 @@ Contents:
 The configuration is a TOML file. hub reads the first of these that applies:
 
 1. the file last given to `/reload` (see [Reloading](#reloading)),
-2. the file named with `--config=PATH`,
+2. the file named with `--config=PATH` (or `--config PATH`),
 3. `$XDG_CONFIG_HOME/snowcone/hub.toml` (by default `~/.config/snowcone/hub.toml`).
 
 A file given with `/reload` or `--config` must be named `*.toml`.

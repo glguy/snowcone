@@ -1,6 +1,6 @@
 # GitHub notification plugin for snowcone
 
-This plugin (known on IRC as rutile) receives GitHub webhook notifications and announces them in IRC channels. It runs in `snowcone hub`.
+This plugin (known on IRC as rutile) receives GitHub webhook notifications and announces them in IRC channels. It runs in hub, the client `snowcone` starts.
 
 ## Installing
 

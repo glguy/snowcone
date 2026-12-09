@@ -57,6 +57,28 @@ T.case('--config names the file; overrides apply on top of it', function()
     T.eq(cfg.networks[1].identity.nick, 'you', 'an override by network id')
 end)
 
+T.case('the command line takes --config, --help and overrides, and nothing else', function()
+    config_module()
+    local cmdline = T.require 'hub.runtime.cmdline'
+    T.eq(cmdline.parse {}, {help = false, overrides = {}}, 'nothing given')
+    T.eq(cmdline.parse {'--config=a.toml', 'ui.profile=chat', '--config', 'b.toml', 'x=a=b'},
+        {config = 'b.toml', help = false, overrides = {'ui.profile=chat', 'x=a=b'}},
+        'either form of --config, the last one counting; overrides in order')
+    T.eq(cmdline.parse {'-h'}.help, true, '-h')
+    T.eq(cmdline.parse {'ui.profile=chat', '--help'}.help, true, '--help')
+    for bad, err in pairs {
+        ['--conifg=x.toml'] = 'unknown option: --conifg=x.toml',
+        ['-x'] = 'unknown option: -x',
+        hub = 'unexpected argument: hub (settings are given as key.path=value)',
+        ['=x'] = 'unexpected argument: =x (settings are given as key.path=value)',
+        ['--config'] = '--config needs a file: --config=PATH',
+        ['--config='] = '--config needs a file: --config=PATH',
+    } do
+        T.raises(err, cmdline.parse, {bad})
+    end
+    T.raises('unknown option: --nope', config_module().load, {'--nope'})
+end)
+
 T.case('a configuration file must be readable TOML, named *.toml', function()
     local config = config_module()
     local dir = tempdir()

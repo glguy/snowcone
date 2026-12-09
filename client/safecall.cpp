@@ -8,11 +8,30 @@ extern "C" {
 }
 
 #include <cstdio>
+#include <string_view>
 
 namespace {
 int failures = 0;
 void (*before_report)() = nullptr;
+
+/// Whether an error message starts with a source position, "chunk:line:",
+/// as error() adds at any level but 0
+auto has_position(std::string_view const msg) -> bool
+{
+    auto const colon = msg.find_first_of(":\n");
+    if (colon == 0 or colon == msg.npos or msg[colon] != ':')
+    {
+        return false;
+    }
+    auto i = colon + 1;
+    auto const digits = i;
+    while (i < msg.size() and '0' <= msg[i] and msg[i] <= '9')
+    {
+        ++i;
+    }
+    return i > digits and i < msg.size() and msg[i] == ':';
 }
+} // namespace
 
 auto safecall_failures() -> int
 {
@@ -26,10 +45,16 @@ auto set_safecall_before_report(void (*const hook)()) -> void
 
 int safecall(lua_State* const L, std::string_view const location, int const args)
 {
-    // Message handler: the error as text (any error object), with a traceback
+    // Message handler: the error as text (any error object), with a
+    // traceback unless it is a string raised without a position (level 0),
+    // as errors meant for the user are
     lua_pushcfunction(L, [](auto const L) {
+        auto const positioned = lua_type(L, 1) != LUA_TSTRING || has_position(lua_tostring(L, 1));
         auto const msg = luaL_tolstring(L, 1, nullptr);
-        luaL_traceback(L, L, msg, 1);
+        if (positioned)
+        {
+            luaL_traceback(L, L, msg, 1);
+        }
         return 1;
     });
 

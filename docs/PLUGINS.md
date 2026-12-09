@@ -1,6 +1,6 @@
 # Writing snowcone hub plugins
 
-This document describes how to write a plugin for `snowcone hub`: how one is loaded, what it can do and what happens to it on a reload. The host is [hub/features/plugins/init.lua](../hub/features/plugins/init.lua). [plugins/github](../plugins/github) is a complete plugin to read alongside this.
+This document describes how to write a plugin for hub, the client `snowcone` starts: how one is loaded, what it can do and what happens to it on a reload. The host is [hub/features/plugins/init.lua](../hub/features/plugins/init.lua). [plugins/github](../plugins/github) is a complete plugin to read alongside this.
 
 Contents:
 

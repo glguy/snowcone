@@ -11,11 +11,11 @@
 -- What only a feature knows how to check, such as chat's hide rules, it
 -- checks itself, in its check_config (app.lua).
 
-local app     <const> = require 'pl.app'
 local file    <const> = require 'pl.file'
 local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
 local pin     <const> = require 'hub.lib.pin'
+local cmdline <const> = require 'hub.runtime.cmdline'
 local schema  <const> = require 'hub.lib.schema'
 local cschema <const> = require 'hub.runtime.config_schema'
 local timer   <const> = require 'hub.runtime.timer'
@@ -119,6 +119,8 @@ end
 
 --- Read the configuration file chosen by /reload, else the one named by
 --- --config, else hub.toml in the configuration directory.
+---@param dir string
+---@param flags hub.CommandLine
 ---@param chosen string|nil
 ---@return table raw
 ---@return string filename
@@ -316,19 +318,10 @@ function M.normalize(raw)
     }
 end
 
--- The command line's overrides, key.path=value
-local function overrides_of(args)
-    local _, overrides = app.parse_args(args, {config = true})
-    if not overrides then
-        error('Failed to parse command line flags', 0)
-    end
-    return overrides
-end
-
 -- The configuration a file's tables make, once the command line's
 -- overrides apply: normalized, with the servers files read
 local function from_file(raw, filename, args)
-    for _, o in ipairs(overrides_of(args)) do
+    for _, o in ipairs(cmdline.parse(args).overrides) do
         M.apply_override(raw, o)
     end
     local cfg = M.normalize(raw)
@@ -357,11 +350,7 @@ function M.load(args, override, chosen)
         end
         return cfg
     end
-    local flags = app.parse_args(args, {config = true})
-    if not flags then
-        error('Failed to parse command line flags', 0)
-    end
-    local raw, filename = read_file(M.config_dir(), flags, chosen)
+    local raw, filename = read_file(M.config_dir(), cmdline.parse(args), chosen)
     return from_file(raw, filename, args)
 end
 

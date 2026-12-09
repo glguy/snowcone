@@ -12,6 +12,13 @@ what someone might otherwise undo, not the history of what changed.
   only by leaving curses mode, so nothing that can fail lives there: it
   loads `runtime/loader.lua` fresh and calls `loader.reload`. Its optional
   chunk argument is how tests boot hub headless.
+- **The command line is checked before the terminal is taken.** On the
+  first run `init.lua` reads it with `runtime/cmdline.lua`, which requires
+  nothing, so `--help` and usage errors print to the shell and exit (2
+  for an error) without starting the UI. Unknown options and bare words
+  are errors, so a misspelled flag is never ignored. The client runs hub
+  unless the first argument is a `*.lua` file, so these are hub's only
+  arguments.
 - **Globals fail at load time.** Each generation's environment reads
   through to `_G` and raises on assignment, so an accidental global is
   caught without luacheck.

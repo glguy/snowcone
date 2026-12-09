@@ -5,7 +5,9 @@
 
 -- Run a child script, then check its exit status and stderr
 local function run(source, expected, next_step)
-    local child = os.tmpname()
+    -- snowcone runs an argument as a script only when it is named *.lua
+    local reserved = os.tmpname()
+    local child = reserved .. '.lua'
     local f = assert(io.open(child, 'w'))
     f:write(source)
     f:close()
@@ -13,6 +15,7 @@ local function run(source, expected, next_step)
     -- arg[-1] is the snowcone binary running this test
     snowcone.execute(arg[-1], {child}, function(code, _, err)
         os.remove(child)
+        os.remove(reserved)
         assert(code ~= 0, 'child script succeeded: ' .. source)
         assert(err, 'child script did not run: ' .. source)
         assert(err:find(expected, 1, true), ('stderr: %q'):format(err))

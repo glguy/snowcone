@@ -10,9 +10,9 @@ To use snowcone, create a configuration file as described below
 and run hub:
 
 ```sh
-# The hub shortcut works when snowcone is installed; otherwise
-# give the path to hub/init.lua
-$ snowcone hub
+# runs the installed hub; from a build tree, give the path to
+# hub/init.lua first: snowcone path/to/hub/init.lua
+$ snowcone
 ```
 
 ## Dependencies
@@ -49,15 +49,16 @@ Snowcone can also make use of doxygen and luacheck.
 ```sh
 cmake --preset arm-mac
 cmake --build --preset arm-mac --target install
-out/install/arm-mac/bin/snowcone hub
+out/install/arm-mac/bin/snowcone
 ```
 
 ## Hub - dashboard and chat on many networks
 
-`snowcone hub` is a server notice dashboard and chat client, and connects
-to any number of networks at once. It reads `~/.config/snowcone/hub.toml`
-(or `--config=PATH`); every connection setting lives in a
-`[[networks]]` table. [docs/CONFIG.md](docs/CONFIG.md) describes every
+`snowcone` runs hub, a server notice dashboard and chat client that
+connects to any number of networks at once. It reads
+`~/.config/snowcone/hub.toml` (or `--config=PATH`), and `key.path=value`
+arguments override settings for one run (`snowcone --help`). Every
+connection setting lives in a `[[networks]]` table. [docs/CONFIG.md](docs/CONFIG.md) describes every
 setting.
 
 ```toml

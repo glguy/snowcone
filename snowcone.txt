@@ -1,21 +1,30 @@
 NAME
   snowcone - IRC client and solanum server notice console
 SYNOPSIS
-  snowcone MODE [--config=PATH] [key.path=value ...]
+  snowcone [--config=PATH] [key.path=value ...]
+  snowcone FILE.lua [ARG ...]
 
 DESCRIPTION
-  snowcone is a terminal IRC client for network operators. Its hub mode
-  connects to any number of networks at once, chats on them, and turns
-  server notices into live views of recent connections, exits, bans and
-  per-server load. It runs on a scripting environment whose code and
-  configuration can be reloaded without dropping connections.
+  snowcone is a terminal IRC client for network operators. Its client,
+  hub, connects to any number of networks at once, chats on them, and
+  turns server notices into live views of recent connections, exits,
+  bans and per-server load. It runs on a scripting environment whose code
+  and configuration can be reloaded without dropping connections.
 
-MODES
-  hub          Chat and server notices on many networks. This page is about
-               hub mode.
-  program.lua  A Lua program, given by its path. It has no terminal until it
-               calls snowcone.start_ui(), and snowcone exits once the program
-               has no work left.
+OPTIONS
+  --config=PATH  Read PATH, named *.toml, instead of
+                 ~/.config/snowcone/hub.toml. --config PATH also works.
+  key.path=value Override a setting for this run, for example
+                 ui.profile=chat.
+  -h, --help     Show a summary of the options and exit.
+  FILE.lua       Run that Lua program instead of hub, with the arguments
+                 that follow. It has no terminal until it calls
+                 snowcone.start_ui(), and snowcone exits once the program
+                 has no work left.
+
+EXIT STATUS
+  0 when hub quits or a program finishes; 1 when it fails to load or
+  reports a Lua error; 2 when hub can't read its command line.
 
 GETTING STARTED
   hub reads ~/.config/snowcone/hub.toml. A minimal configuration names
@@ -34,12 +43,9 @@ GETTING STARTED
 	[networks.identity]
 	nick = 'mynick'
 
-  Then run snowcone hub. Add a [[networks]] table for each network. SASL,
+  Then run snowcone. Add a [[networks]] table for each network. SASL,
   operator login, proxies, client certificates, features and the other
   settings are described in docs/CONFIG.md in the snowcone source.
-
-  Settings can be overridden for one run on the command line, for example
-  snowcone hub ui.profile=chat.
 
 USING HUB
   The bottom line is the status bar: the view's name, then every network
