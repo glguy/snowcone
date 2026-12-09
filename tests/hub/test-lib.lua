@@ -318,6 +318,7 @@ T.case('prefilter queries: and binds tighter than or; not and parentheses', func
     T.eq(hits([[not not nick 'c']], entries), {'c'}, 'not of not')
     T.eq(hits([[nick 'a' or nick 'b' or nick 'c']], entries), {'a', 'b', 'b', 'c'}, 'a chain of or')
     T.eq(hits([[user '']], entries), {'c'}, 'a missing field is empty')
+    T.eq(hits([[  ( nick   'a'or nick'b' )and user 'u'  ]], entries), {'a', 'b'}, 'spaces only separate')
 end)
 
 T.case('prefilter regexes are extended PCRE2, and I ignores case', function()
@@ -355,6 +356,7 @@ T.case('a prefilter query that does not parse says what it expected', function()
     T.boot()
     local q = T.require 'hub.lib.matchdsl'
     T.raises('got `end-of-input` expected a pattern', q, 'nick')
+    T.raises('got `end-of-input` expected a pattern', q, '   ')
     T.raises('got bogus expected a pattern', q, [[bogus 'x']])
     T.raises('got `end-of-input` expected `)`', q, [[(nick 'a']])
     T.raises('got nick expected `end-of-input`', q, [[nick 'a' nick 'b']])

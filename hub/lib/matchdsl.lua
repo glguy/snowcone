@@ -13,7 +13,6 @@
 -- the addresses in it, as TESTMASK and MASKTRACE count them.
 
 local address_range <const> = require 'hub.lib.address_range'
-local lexer <const> = require 'pl.lexer'
 local has_rex, rex = pcall(require, 'rex_pcre2')
 
 local STRING1 <const> = "^(['\"])%1" -- empty string
@@ -24,8 +23,10 @@ local function stringlit(x)
     return 'string', (x:sub(2, -2):gsub('\\(.)', '%1'))
 end
 
+-- Each anchored pattern with what makes its token from the text it
+-- matched, tried in order; spaces only separate tokens
 local matches <const> = {
-    {'^ +', 'space'},
+    {'^ +'},
     -- before words, which an IPv6 range can start like
     {'^[%x:.]+/%d+', function(text)
         local ok, result = pcall(address_range.parse, text)
@@ -63,6 +64,26 @@ local matches <const> = {
     {'^.', function(x) return 'error', x end},
 }
 
+--- The tokens of s, as type and value, one a call; nothing at its end.
+--- '^.' takes any character, so some match always matches.
+---@param s string
+---@return fun(): any, any
+local function scanner(s)
+    local at = 1
+    local function scan()
+        if at > #s then return end
+        for _, m in ipairs(matches) do
+            local i, j = s:find(m[1], at)
+            if i then
+                at = j + 1
+                if m[2] == nil then return scan() end
+                return m[2](s:sub(i, j))
+            end
+        end
+    end
+    return scan
+end
+
 -- A field's name in a query, and the entry's field it reads; ban is the
 -- key of the ban that disconnected the user ('kline *@192.0.2.9')
 local fields <const> = {
@@ -86,7 +107,7 @@ local fields <const> = {
 ---@param s string
 ---@return fun(entry: table): boolean
 return function(s)
-    local scan = lexer.scan(s, matches, {space = true})
+    local scan = scanner(s)
     local token, lexeme
 
     local function next_token()

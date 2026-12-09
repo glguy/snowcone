@@ -27,7 +27,6 @@
 local file = require 'pl.file'
 local json = require 'json'
 local path = require 'pl.path'
-local Set = require 'pl.Set'
 local sha256 = myopenssl.get_digest 'sha256'
 local tablex = require 'pl.tablex'
 
@@ -71,6 +70,12 @@ end
 
 --#endregion
 --#region MESSAGE FORMATTING
+-- a table with each of names as a key, for asking whether one is there
+local function Set(names)
+    local set = {}
+    for _, name in ipairs(names) do set[name] = true end
+    return set
+end
 
 --- Generates a hexadecimal representation of a hash from a given string.
 --- @param bytes string The input string to be hashed.
