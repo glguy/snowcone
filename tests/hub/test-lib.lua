@@ -437,6 +437,26 @@ T.case('a key map that is not well formed says where', function()
     end
 end)
 
+T.case('sorted walks any keys in order, numbers and strings mixed', function()
+    T.boot {}
+    local sorted = T.require 'hub.lib.sorted'
+    local t = {b = 'b', a = 'a', [2] = 'two', [1.5] = 'one and a half', [-1] = 'minus one',
+        [true] = 'yes', [false] = 'no', [10] = 'ten'}
+    local seen = {}
+    for k, v in sorted.pairs(t) do seen[#seen + 1] = {k, v} end
+    T.eq(seen, {
+        {-1, 'minus one'}, {1.5, 'one and a half'}, {2, 'two'}, {10, 'ten'},
+        {'a', 'a'}, {'b', 'b'}, {false, 'no'}, {true, 'yes'},
+    }, 'numbers, strings, then false and true')
+    T.eq(sorted.keys {c = 1, a = 2, b = 3}, {'a', 'b', 'c'}, 'keys')
+    T.eq(sorted.keys {}, {}, 'none')
+
+    -- other keys come last, each type together, and never raise
+    local f, u = function() end, {}
+    local keys = sorted.keys {[u] = 1, [f] = 2, x = 3, [1] = 4}
+    T.eq({keys[1], keys[2], keys[3], keys[4]}, {1, 'x', f, u}, 'function, then table')
+end)
+
 T.case('luadata reads back what it writes, floats and integers apart', function()
     T.boot {}
     local luadata = T.require 'hub.lib.luadata'

@@ -21,6 +21,7 @@ local draw   <const> = require 'hub.ui.draw'
 local fields <const> = require 'hub.ui.fields'
 local own_nick <const> = require 'hub.net.nick'
 local scrub  <const> = require 'hub.lib.scrub'
+local sorted <const> = require 'hub.lib.sorted'
 local tablex <const> = require 'pl.tablex'
 local talk   <const> = require 'hub.ui.talk'
 
@@ -43,7 +44,7 @@ end
 
 local function keyvals(t)
     local list = {}
-    for k, v in tablex.sort(t) do
+    for k, v in sorted.pairs(t) do
         table.insert(list, keyval(k, v))
     end
     return list
@@ -123,8 +124,7 @@ local function render_network(ctx, win, rec, now)
         win:waddstr(' ', draw.duration(now - rec.closed.at), ' ago\n')
     end
 
-    local features = tablex.keys(cfg.features)
-    table.sort(features)
+    local features = sorted.keys(cfg.features)
     label(win, 'features')
     words(ctx, win, 'features', features)
 end
@@ -183,7 +183,7 @@ local function render_bouncer(ctx, win, irc)
         win:waddstr '-\n'
         return
     end
-    for netid, attrs in tablex.sort(networks) do
+    for netid, attrs in sorted.pairs(networks) do
         label(win, scrub(netid))
         draw.bold(win)
         win:waddstr(scrub(attrs.name or '-'))
@@ -215,7 +215,7 @@ local function render_bouncer(ctx, win, irc)
             key(win, 'nick')
             win:waddstr(scrub(attrs.nickname))
         end
-        for k, v in tablex.sort(attrs) do
+        for k, v in sorted.pairs(attrs) do
             if not placed[k] then
                 key(win, scrub(k))
                 win:waddstr(scrub(v))
@@ -261,8 +261,7 @@ local function render_connection(ctx, win, rec, now)
 
     if not irc then return end
 
-    local modes = tablex.keys(irc.mode)
-    table.sort(modes)
+    local modes = sorted.keys(irc.mode)
     label(win, 'modes')
     win:waddstr(next(modes) and scrub('+' .. table.concat(modes)) or '-')
     if irc.snomask then
@@ -280,7 +279,7 @@ local function render_connection(ctx, win, rec, now)
     label(win, 'channels')
     -- channels and nicks click for their panes
     local names, raw = {}, {}
-    for _, channel in tablex.sort(irc.channels) do
+    for _, channel in sorted.pairs(irc.channels) do
         table.insert(names, scrub(channel.name))
         table.insert(raw, channel.name)
     end
@@ -289,7 +288,7 @@ local function render_connection(ctx, win, rec, now)
     if irc.monitor then
         label(win, 'monitor')
         local list, nicks = {}, {}
-        for k, v in tablex.sort(irc.monitor) do
+        for k, v in sorted.pairs(irc.monitor) do
             local nick = v.user and v.user.nick or k
             table.insert(list, (v.user and '+' or '-') .. scrub(nick))
             table.insert(nicks, nick)
@@ -301,7 +300,7 @@ local function render_connection(ctx, win, rec, now)
 
     label(win, 'tasks')
     local tasks = {}
-    for _, t in tablex.sort(HUB.tasks) do
+    for _, t in sorted.pairs(HUB.tasks) do
         if t.net == rec.id then table.insert(tasks, scrub(t.name)) end
     end
     words(ctx, win, 'tasks', tasks)

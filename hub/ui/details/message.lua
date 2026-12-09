@@ -32,6 +32,7 @@ local read        <const> = require 'hub.net.replies.read'
 local replies     <const> = require 'hub.net.replies'
 local scrub       <const> = require 'hub.lib.scrub'
 local snote       <const> = require 'hub.net.snote'
+local sorted      <const> = require 'hub.lib.sorted'
 local solanum     <const> = require 'hub.net.replies.solanum'
 local tablex      <const> = require 'pl.tablex'
 local talk        <const> = require 'hub.ui.talk'
@@ -200,7 +201,7 @@ local function rank_text(irc, msg)
         end
     end
     -- modes the network no longer has a prefix for
-    for mode in tablex.sort(modes) do
+    for mode in sorted.pairs(modes) do
         if not tablex.find(letters, mode) then table.insert(letters, mode) end
     end
     if #letters == 0 then return 'no channel modes' end
@@ -479,7 +480,7 @@ local function snotice_summary(ctx, win, msg)
     line(ctx, win, 'sent', stamped({{'server notice'}}, msg))
     local note = snote.parse(ctx.net, msg)
     line(ctx, win, 'name', {{note and note.name or '?', draw.magenta}})
-    for k, v in tablex.sort(note or {}) do
+    for k, v in sorted.pairs(note or {}) do
         if k ~= 'name' then line(ctx, win, k, {{scrub(tostring(v))}}) end
     end
 end
@@ -593,7 +594,7 @@ local function message_level(ctx, win, msg, show_raw)
     if next(msg.tags) then
         fields.label(win, 'tags')
         -- each tag on its row, in the value column
-        for k, v in tablex.sort(msg.tags) do
+        for k, v in sorted.pairs(msg.tags) do
             draw.cyan(win)
             win:wmove(ncurses.getyx(win), fields.width + 2)
             win:waddstr(show_raw and rawstr(k) or scrub(k))

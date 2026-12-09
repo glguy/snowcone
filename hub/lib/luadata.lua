@@ -4,6 +4,8 @@
 -- integers, and keys come out in a fixed order, so the same value always
 -- writes the same text.
 
+local sorted <const> = require 'hub.lib.sorted'
+
 local M = {}
 
 local keywords <const> = {}
@@ -73,15 +75,6 @@ local function scalar(v)
     return ('%q'):format(v)
 end
 
--- numbers, then strings, then false and true
-local rank <const> = {number = 1, string = 2, boolean = 3}
-local function before(a, b)
-    local ra, rb = rank[type(a)], rank[type(b)]
-    if ra ~= rb then return ra < rb end
-    if ra == 3 then return not a and b end
-    return a < b
-end
-
 ---@param k string|number|boolean
 ---@return string
 local function key(k)
@@ -122,7 +115,7 @@ function M.write(value)
                 keys[#keys + 1] = k
             end
         end
-        table.sort(keys, before)
+        table.sort(keys, sorted.before)
         for _, k in ipairs(keys) do
             out[#out + 1] = inner .. key(k) .. ' = '
             emit(v[k], inner)
