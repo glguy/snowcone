@@ -145,6 +145,7 @@ function M.compose(net, target, text)
         C.composing, entry = nil, nil
     end
     if not writing then return end
+    ---@cast target string
 
     local now = clock.now()
     if not entry then

@@ -359,10 +359,10 @@ end
 --- mode), so comments, order and styles stay where they still apply.
 --- The file is written only when the result loads as a reload would load
 --- it, overrides included, and passes every module's check_config: else
---- this raises and the file is left as it was. A write that fails partway
---- puts the old text back, and the error says if that failed too. It is
---- rewritten in place, so it keeps its permissions and stays the file a
---- symlink names. The reload follows once the caller returns.
+--- this raises and the file is left as it was. The file is replaced
+--- whole (snowcone.replace_file), so a failed write leaves the old one; it
+--- keeps its permissions and stays the file a symlink names. The reload
+--- follows once the caller returns.
 ---@param edit fun(raw: table)
 function M.save(edit)
     local cfg = HUB.state.config
@@ -398,19 +398,9 @@ function M.save(edit)
         end
     end
 
-    local f, open_err = io.open(filename, 'w')
-    if not f then
-        error('Failed to write configuration file: ' .. tostring(open_err), 0)
-    end
-    local ok, write_err = f:write(out)
-    local closed, close_err = f:close()
-    if not (ok and closed) then
-        -- put back what was there, if the disk lets us
-        local g = io.open(filename, 'w')
-        local restored = g and g:write(text) and g:close()
-        error(string.format('Failed to write configuration file %s: %s%s', filename,
-            tostring(write_err or close_err),
-            restored and '; it was put back as it was' or '; putting it back failed too, so it may be cut short'), 0)
+    local ok, write_err = snowcone.replace_file(filename, out)
+    if not ok then
+        error('Failed to write configuration file, which is left as it was: ' .. tostring(write_err), 0)
     end
     -- not from inside the caller's frame: the reload replaces its code
     timer.start('config', 0, 'app.reload')

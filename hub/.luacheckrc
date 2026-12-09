@@ -14,7 +14,7 @@ stds = {
                     "setmodule", "raise", "isalnum", "irccase", "parse_irc", "parse_irc_tags",
                     "SIGINT", "SIGTSTP", "connect", "execute", "time", "monotime", "parse_toml",
                     "start_input", "stop_input", "set_title", "start_ui", "catch_signals", "start_httpd",
-                    "write_private"},
+                    "write_private", "replace_file"},
             },
             "tty_height", "tty_width", "ncurses",
             "myopenssl", "mybase64", "mytoml",

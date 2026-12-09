@@ -41,6 +41,7 @@
 local bindings  <const> = require 'hub.lib.bindings'
 local clock     <const> = require 'hub.runtime.clock'
 local file      <const> = require 'pl.file'
+local files     <const> = require 'hub.runtime.files'
 local path      <const> = require 'pl.path'
 local config    <const> = require 'hub.runtime.config'
 local dispatch  <const> = require 'hub.runtime.dispatch'
@@ -217,11 +218,8 @@ local function make_api(name, entry, current)
         if type(value) ~= 'table' then error('api.save takes a table', 2) end
         local problem = luadata.problem(value)
         if problem then error('api.save: ' .. problem, 2) end
-        local target = api.path 'dat'
-        local temp = target .. '.tmp'
-        local ok, err = file.write(temp, luadata.write(value))
-        if ok then ok, err = os.rename(temp, target) end
-        if not ok then error(target .. ': ' .. tostring(err), 0) end
+        local ok, err = files.replace(api.path 'dat', luadata.write(value))
+        if not ok then error(tostring(err), 0) end
     end
 
     -- A timer fires once, so its callback goes when it fires or is canceled

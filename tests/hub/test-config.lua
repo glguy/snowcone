@@ -581,7 +581,7 @@ end)
 -- A network that stays unconnected, so a case leaves no connection behind
 local idle_network_toml <const> = network_toml .. 'autoconnect = false\n'
 
-T.case('a save rewrites the file in place and reloads it', function()
+T.case('a save rewrites the file, keeping its layout, and reloads it', function()
     config_module()
     local dir = tempdir()
     local file = write(dir .. '/hub.toml', '# mine\n[ui]\nprofile = \'chat\' # kept\n' .. idle_network_toml)
@@ -593,6 +593,63 @@ T.case('a save rewrites the file in place and reloads it', function()
         "# mine\n[ui]\n# kept\nprofile = 'chat'\ntheme = \"classic\"\n\n" .. idle_network_toml, 'the file')
     T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
     T.eq(HUB.state.config.ui.theme, 'classic', 'in effect')
+end)
+
+T.case('a save keeps the file\'s mode and its symlink, and leaves no other file', function()
+    config_module()
+    local dir = tempdir()
+    local real = write(dir .. '/real.toml', idle_network_toml)
+    local link = dir .. '/hub.toml'
+    assert(os.execute(string.format('chmod 640 %q && ln -s real.toml %q', real, link)))
+    local function ls(flags, name)
+        local p = assert(io.popen(string.format('ls %s %q', flags, name)))
+        local out = p:read 'a'
+        p:close()
+        return out
+    end
+    T.ok(T.reload {config_file = link}, 'loaded through the link')
+    T.require 'hub.runtime.config'.save(function(raw) raw.networks[1].quit_message = 'bye' end)
+    T.ok(require 'pl.file'.read(real):find('quit_message = "bye"', 1, true), 'into the file the link names')
+    T.eq(ls('-ld', link):sub(1, 1), 'l', 'still a link')
+    T.eq(ls('-l', real):sub(1, 10), '-rw-r-----', 'mode kept')
+    T.eq(ls('-A', dir), 'hub.toml\nreal.toml\n', 'no temporary file left')
+end)
+
+T.case('a save the directory refuses leaves the file as it was', function()
+    config_module()
+    local dir = tempdir()
+    local file = write(dir .. '/hub.toml', idle_network_toml)
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    assert(os.execute(string.format('chmod 555 %q', dir)))
+    T.cleanup(function() os.execute(string.format('chmod 755 %q', dir)) end)
+    -- root writes anyway, so there is nothing to see
+    local probe = io.open(dir .. '/probe', 'w')
+    if probe then
+        probe:close()
+        return
+    end
+    T.raises('left as it was', T.require 'hub.runtime.config'.save, function(raw)
+        raw.networks[1].quit_message = 'bye'
+    end)
+    T.eq(require 'pl.file'.read(file), idle_network_toml, 'unchanged')
+end)
+
+T.case('a save over a read-only file is refused and leaves it alone', function()
+    config_module()
+    local dir = tempdir()
+    local file = write(dir .. '/hub.toml', idle_network_toml)
+    T.ok(T.reload {config_file = file}, 'loaded from the file')
+    assert(os.execute(string.format('chmod 444 %q', file)))
+    -- root writes anyway, so there is nothing to see
+    local probe = io.open(file, 'a')
+    if probe then
+        probe:close()
+        return
+    end
+    T.raises('left as it was', T.require 'hub.runtime.config'.save, function(raw)
+        raw.networks[1].quit_message = 'bye'
+    end)
+    T.eq(require 'pl.file'.read(file), idle_network_toml, 'unchanged')
 end)
 
 T.case('a save that would not load leaves the file alone', function()

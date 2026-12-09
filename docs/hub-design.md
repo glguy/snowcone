@@ -72,8 +72,8 @@ These hold everywhere. A change that breaks one needs a decision recorded in
 - Only `ui` touches `ncurses`. Only `net` calls `snowcone.connect`. Only
   `runtime` calls `newtimer`, `dnslookup`, `execute`, `setmodule`,
   `catch_signals`, `stop_input`, `start_input`, `set_title`,
-  `write_private` and `myhunspell.open`; other layers use its wrappers, so
-  every handle is tracked.
+  `write_private`, `replace_file` and `myhunspell.open`; other layers use
+  its wrappers, so every handle is tracked.
 - A lower layer reaches upward only through a route name
   (`dispatch.route 'app.quit'`) or an event. Each route named below its
   layer is listed in the structure test, so a new one is a choice.
@@ -276,7 +276,8 @@ entry.
 
 Every write to the file goes through `config.save`, which replays an edit
 on the file's parsed layout, checks the result as a reload would load it,
-writes only one that passes, and reloads. The layout (`lib/toml_layout.lua`
+writes only one that passes (`snowcone.replace_file`: a new file renamed
+over the old, so it is never left part written), and reloads. The layout (`lib/toml_layout.lua`
 and `mytoml`) keeps the order, forms and comments the user wrote.
 `/config save` and `/savewatches` are its callers.
 
@@ -684,6 +685,7 @@ hub relies on these parts of the `snowcone` table (see `client/`):
 | `start_ui()` | Takes over the terminal (ncurses, bracketed paste, keyboard input, signal handling, the window title and icon name, saved to restore at exit) and defines `ncurses`, `tty_width` and `tty_height`. Without it a program has no terminal and `print` writes to stdout; tests never call it. One-way; does nothing on a reload. hub's `init.lua` calls it when run as the program. |
 | `catch_signals(on)` | SIGINT, SIGTERM and SIGHUP arrive as `on_signal(name)`; otherwise the terminal is restored and the default action taken. `shutdown()` restores the terminal and the defaults for good, so a ^C then ends a process that fails to exit. ^Z (SIGTSTP) is handled natively: the terminal is restored, the process group stops, and SIGCONT redraws through `on_resize`. |
 | `write_private(path, content)` | Creates a file only its owner can read and write; an existing file is left alone and is an error. Returns true, or nil and a message. |
+| `replace_file(path, content)` | Makes a file hold content, all or nothing: a synced new file in the same directory, renamed over the old. A symlink is followed and stays. An existing file must be writable, so a read-only one stays as it is; its mode, and its owner and group where allowed, carry over. Returns true, or nil and a message. |
 | `set_title(text)` | Sets the terminal's window title and icon name (OSC 0) while the client has the terminal; nothing without a UI or while a child has it. |
 | `start_httpd`, `parse_irc`, `parse_irc_tags`, `irccase`, `pton`, `shutdown`, `raise`, `isalnum`, `stop_input`, `start_input` | As documented in `client/`. |
 

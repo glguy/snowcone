@@ -164,6 +164,15 @@ function snowcone.pton(address) end
 ---@return string|nil error
 function snowcone.write_private(path, content) end
 
+--- Make path hold content, all or nothing: a new file renamed over the
+--- old, through a symlink, with the old file's mode. A file that isn't
+--- writable is refused.
+---@param path string
+---@param content string
+---@return true|nil
+---@return string|nil error
+function snowcone.replace_file(path, content) end
+
 --- Seconds, with fractions, on a monotonic clock.
 ---@return number
 function snowcone.monotime() end

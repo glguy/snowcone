@@ -1,5 +1,5 @@
 -- The user's files: Tab's candidates for a path typed in a command, and
--- files hub writes for the user.
+-- files hub writes.
 
 local path   <const> = require 'pl.path'
 local config <const> = require 'hub.runtime.config'
@@ -53,6 +53,18 @@ end
 ---@return string|nil error
 function M.write_private(filename, content)
     return snowcone.write_private(filename, content)
+end
+
+--- Make a file hold content, all or nothing: a crash or a full disk
+--- leaves the old file or the new, never part of one. A symlink is
+--- followed and stays a symlink, and the file keeps its mode. A file
+--- that isn't writable is refused, as a write in place would be.
+---@param filename string
+---@param content string
+---@return true|nil
+---@return string|nil error
+function M.replace(filename, content)
+    return snowcone.replace_file(filename, content)
 end
 
 return M

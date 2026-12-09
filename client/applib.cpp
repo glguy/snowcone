@@ -38,6 +38,9 @@ extern "C" {
 #endif
 
 #include <cctype>
+#include <cerrno>
+#include <cstdlib>
+#include <string>
 #include <chrono>
 #include <climits>
 #include <cstdio>
@@ -45,6 +48,7 @@ extern "C" {
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace { // lua support for app
@@ -330,6 +334,123 @@ auto l_write_private(lua_State* const L) -> int
     return 1;
 }
 
+/// replace_file(path, content): make path hold content, all or nothing.
+/// The content goes to a new file in the same directory, which is synced
+/// and renamed over the old one, so a crash or full disk leaves the old
+/// file or the new, never part of one. A symlink is followed, so the file
+/// it names is replaced and the link stays. An existing file is replaced
+/// only if it could be written in place, so a read-only file stays as it
+/// is. Its mode carries over, and its owner and group where the process
+/// may set them (the group alone for a member of it); a new file gets
+/// 0666 less the umask.
+///
+/// return[1]: true on success
+/// return[1]: nil on failure, with return[2] the error message
+auto l_replace_file(lua_State* const L) -> int
+{
+    auto const given = check_c_string(L, 1).data();
+    auto const content = check_string_view(L, 2);
+
+    // the file a symlink names; a path to no file yet is taken as given
+    std::string target = given;
+    if (auto const resolved = realpath(given, nullptr))
+    {
+        target = resolved;
+        std::free(resolved);
+    }
+    else if (errno != ENOENT)
+    {
+        luaL_pushfail(L);
+        lua_pushfstring(L, "%s: %s", given, strerror(errno));
+        return 2;
+    }
+
+    // Return nil and "path: reason" for errno value e
+    auto const fail = [L, given](int const e) -> int {
+        luaL_pushfail(L);
+        lua_pushfstring(L, "%s: %s", given, strerror(e));
+        return 2;
+    };
+
+    struct stat old;
+    bool const existed = 0 == stat(target.c_str(), &old);
+    if (not existed and errno != ENOENT)
+    {
+        return fail(errno);
+    }
+    // the rename needs only the directory: this keeps a read-only file so
+    if (existed and 0 != access(target.c_str(), W_OK))
+    {
+        return fail(errno);
+    }
+
+    // a name no other writer has: O_EXCL retries on the rare clash
+    std::string temp;
+    int fd = -1;
+    for (int attempt = 0; fd < 0; attempt++)
+    {
+        temp = target + ".tmp." + std::to_string(getpid()) + "." + std::to_string(attempt);
+        fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (fd < 0 and (errno != EEXIST or attempt == 100))
+        {
+            return fail(errno);
+        }
+    }
+
+    auto const abandon = [&](int const e) -> int {
+        close(fd);
+        unlink(temp.c_str());
+        return fail(e);
+    };
+
+    if (existed)
+    {
+        // best effort: only root may give a file away, and a member of a
+        // group may give it that group
+        if (0 != fchown(fd, old.st_uid, old.st_gid))
+        {
+            (void)fchown(fd, static_cast<uid_t>(-1), old.st_gid);
+        }
+        if (0 != fchmod(fd, old.st_mode & 07777))
+        {
+            return abandon(errno);
+        }
+    }
+
+    std::size_t done = 0;
+    while (done < content.size())
+    {
+        auto const n = write(fd, content.data() + done, content.size() - done);
+        if (n < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            return abandon(errno);
+        }
+        done += static_cast<std::size_t>(n);
+    }
+    if (0 != fsync(fd))
+    {
+        return abandon(errno);
+    }
+    if (0 != close(fd))
+    {
+        auto const e = errno;
+        unlink(temp.c_str());
+        return fail(e);
+    }
+    if (0 != rename(temp.c_str(), target.c_str()))
+    {
+        auto const e = errno;
+        unlink(temp.c_str());
+        return fail(e);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 luaL_Reg const applib_module[] = {
     {"isalnum", boundary<l_isalnum>},
     {"pton", boundary<l_pton>},
@@ -344,6 +465,7 @@ luaL_Reg const applib_module[] = {
     {"catch_signals", boundary<l_catch_signals>},
     {"start_ui", boundary<l_start_ui>},
     {"write_private", boundary<l_write_private>},
+    {"replace_file", boundary<l_replace_file>},
     {}
 };
 
