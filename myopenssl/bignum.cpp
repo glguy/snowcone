@@ -154,6 +154,19 @@ namespace {
         return 1;
     }
 
+    /// __eq: whether two bignums are equal. Lua calls it for any two full
+    /// userdata when either has it, and == shouldn't raise, so anything
+    /// that isn't a bignum is simply unequal.
+    auto l_eq(lua_State* const L) -> int
+    {
+        if (nullptr == luaL_testudata(L, 1, bignum_name) || nullptr == luaL_testudata(L, 2, bignum_name))
+        {
+            lua_pushboolean(L, false);
+            return 1;
+        }
+        return compare_bignum<0, true>(L);
+    }
+
     /// __gc and __close: free the BIGNUM and mark the userdata closed.
     /// Safe to run again on a closed bignum.
     auto l_gc(lua_State* const L) -> int
@@ -227,7 +240,7 @@ namespace {
         {"__pow", Wrap<BN_exp>::wrap},
         {"__shl", Wrap<BN_lshift>::wrap},
         {"__shr", Wrap<BN_rshift>::wrap},
-        {"__eq", compare_bignum<0, true>},
+        {"__eq", l_eq},
         {"__lt", compare_bignum<-1, true>},
         {"__le", compare_bignum<1, false>},
         {}

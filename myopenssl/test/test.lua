@@ -70,6 +70,11 @@ assert(rawequal(seven, myopenssl.bignum(seven)))
 fails('bad bignum string', myopenssl.bignum, '')
 fails('out of range', function() return seven << ((1 << 32) + 1) end)
 assert(tostring(seven << 1) == '14')
+-- == compares a bignum with another kind of userdata as unequal, not an error
+local key = myopenssl.gen_pkey('ED25519')
+assert(not (seven == key) and not (key == seven))
+assert(seven == myopenssl.bignum(7) and seven ~= myopenssl.bignum(8))
+fails('BN* expected', function() return seven < key end)
 
 fails("unknown digest 'nope'", myopenssl.get_digest, 'nope')
 fails('out of range', sha256.pbkdf2, sha256, 'p', 's', (1 << 32) + 1, 32)
