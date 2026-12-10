@@ -20,6 +20,12 @@ local ban_kinds <const> = {
     ['RESV'] = true,
 }
 
+-- Solanum shows an address it hides as 255.255.255.255, and a spoofed
+-- client's or one in a "Too many" notice as 0
+local function address(ip)
+    if ip ~= '255.255.255.255' and ip ~= '0' then return ip end
+end
+
 -- luacheck: ignore 631
 return function(server, str)
 
@@ -27,7 +33,6 @@ return function(server, str)
         local kind, nick, user, host, ip, mask =
             string.match(str, '^Rejecting (%S+)d user (%S+)%[([^@ ]+)@(%S+)%] %[(%S*)%] %((.*)%)$')
         if nick then
-            if ip == '0' then ip = nil end
             return {
                 name = 'rejected',
                 server = server,
@@ -35,7 +40,7 @@ return function(server, str)
                 user = user,
                 host = host,
                 mask = mask,
-                ip = ip,
+                ip = address(ip),
                 kind = string.lower(kind), -- k-line, x-line
             }
         end
@@ -45,14 +50,13 @@ return function(server, str)
         local nick, user, host, ip, class, account, gecos =
             string.match(str, '^Client connecting: (%S+) %(([^@ ]+)@([^) ]+)%) %[([^%] ]*)%] {([^} ]*)} <([^> ]*)> %[(.*)%]$')
         if nick then
-            if ip == '0' then ip = nil end
             return {
                 name = 'connect',
                 server = server,
                 nick = nick,
                 user = user,
                 host = host,
-                ip = ip,
+                ip = address(ip),
                 gecos = gecos,
                 class = class,
                 account = account,
@@ -64,7 +68,6 @@ return function(server, str)
         local nick, user, host, reason, ip =
             string.match(str, '^Client exiting: (%S+) %(([^@ ]+)@([^) ]+)%) %[(.*)%] %[(.*)%]$')
         if nick then
-            if ip == '0' then ip = nil end
             return {
                 name = 'disconnect',
                 server = server,
@@ -72,7 +75,7 @@ return function(server, str)
                 user = user,
                 host = host,
                 reason = reason,
-                ip = ip,
+                ip = address(ip),
             }
         end
     end
@@ -173,14 +176,13 @@ return function(server, str)
         local nick, user, host, ip =
             string.match(str, '^FILTER: ([^! ]+)!([^@ ]+)@(%S+) %[(.*)%]$')
         if nick then
-            if ip == '0' then ip = nil end
             return {
                 name = 'filter',
                 server = server,
                 nick = nick,
                 user = user,
                 host = host,
-                ip = ip,
+                ip = address(ip),
             }
         end
     end
@@ -455,7 +457,6 @@ return function(server, str)
     do
         local kind, nick, user, host, ip =
         string.match(str, '^Too many (%S+) connections for (%S+)%[([^@ ]+)@(%S+)%] %[(.*)%]$')
-        if ip == '0' then ip = nil end
         if kind then
             return {
                 name = 'toomany',
@@ -464,7 +465,7 @@ return function(server, str)
                 user = user,
                 host = host,
                 kind = kind,
-                ip = ip,
+                ip = address(ip),
             }
         end
     end

@@ -478,6 +478,23 @@ T.case('network trackers count connections by range', function()
     T.raises('bad address range', nettrack.new_range, 'nonsense')
 end)
 
+T.case('an address solanum hides is no address', function()
+    local c = boot {'snotice'}
+    local events = record 'snote'
+    -- show_ip false: 255.255.255.255; a remote spoofed client, or a
+    -- "Too many" notice: 0
+    notice(c, 'a.example', 'Client connecting: n (u@h) [255.255.255.255] {users} <*> [g]')
+    notice(c, 'a.example', 'Client exiting: n (u@h) [Client Quit] [255.255.255.255]')
+    notice(c, 'a.example', 'Rejecting K-Lined user n[u@h] [255.255.255.255] (*@h)')
+    notice(c, 'a.example', 'Too many local connections for n[u@h] [0]')
+    notice(c, 'a.example', 'Client connecting: s (u@spoof/x) [0] {?} <*> [g]')
+    T.eq(#events, 5, 'each parsed')
+    for i, ev in ipairs(events) do
+        T.eq(ev.ip, nil, 'no address in ' .. ev.name .. ' ' .. i)
+    end
+    T.eq(T.require 'hub.lib.OrderedMap'.lookup(stores().users, 'n').ip, nil, 'nor in the store')
+end)
+
 T.case('a connection counts in every range it is in', function()
     local c = boot {'snotice'}
     local nettrack = T.require 'hub.features.snotice.nettrack'
