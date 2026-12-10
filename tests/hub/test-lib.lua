@@ -520,4 +520,54 @@ T.case('luadata takes only plain data, and reads only values', function()
     T.eq(luadata.read('{x = 1}\n', 'f.dat'), {x = 1}, 'a value')
 end)
 
+T.case('a diff gives every line, marked, the fewest changed', function()
+    T.boot {}
+    local diff = T.require 'hub.lib.diff'
+    local function marks(a, b, max)
+        local out = {}
+        for _, e in ipairs(diff.lines(a, b, max)) do out[#out + 1] = e[1] .. e[2] end
+        return out
+    end
+    T.eq(marks({}, {}), {}, 'nothing')
+    T.eq(marks({'a', 'b'}, {'a', 'b'}), {' a', ' b'}, 'alike')
+    T.eq(marks({}, {'a'}), {'+a'}, 'all added')
+    T.eq(marks({'a'}, {}), {'-a'}, 'all removed')
+    T.eq(marks({'a', 'b', 'c'}, {'a', 'x', 'c'}), {' a', '-b', '+x', ' c'}, 'what went before what came')
+    T.eq(marks({'x', 'a', 'y'}, {'p', 'a', 'q'}), {'-x', '+p', ' a', '-y', '+q'}, 'each run on its own')
+    T.eq(marks({'a', 'b', 'c', 'd'}, {'a', 'x', 'y', 'd'}, 1), {' a', '-b', '-c', '+x', '+y', ' d'},
+        'past the limit: the middle whole')
+
+    -- against the length of the longest common subsequence, by its table
+    local function lcs(a, b)
+        local t = {}
+        for i = 0, #a do t[i] = {[0] = 0} end
+        for j = 1, #b do t[0][j] = 0 end
+        for i = 1, #a do
+            for j = 1, #b do
+                t[i][j] = a[i] == b[j] and t[i - 1][j - 1] + 1 or math.max(t[i - 1][j], t[i][j - 1])
+            end
+        end
+        return t[#a][#b]
+    end
+    math.randomseed(7)
+    for round = 1, 500 do
+        local a, b = {}, {}
+        for _ = 1, math.random(0, 12) do a[#a + 1] = string.char(96 + math.random(3)) end
+        for _ = 1, math.random(0, 12) do b[#b + 1] = string.char(96 + math.random(3)) end
+        local got = diff.lines(a, b)
+        local from, to, changes = {}, {}, 0
+        for k, e in ipairs(got) do
+            if e[1] ~= '+' then from[#from + 1] = e[2] end
+            if e[1] ~= '-' then to[#to + 1] = e[2] end
+            if e[1] ~= ' ' then changes = changes + 1 end
+            if e[1] == '-' and k > 1 then
+                T.ok(got[k - 1][1] ~= '+', 'round ' .. round .. ': removed before added')
+            end
+        end
+        T.eq(from, a, 'round ' .. round .. ': the old lines')
+        T.eq(to, b, 'round ' .. round .. ': the new lines')
+        T.eq(changes, #a + #b - 2 * lcs(a, b), 'round ' .. round .. ': the fewest changes')
+    end
+end)
+
 T.run()
