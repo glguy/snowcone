@@ -1,8 +1,8 @@
 #pragma once
 /**
  * @file utf8.hpp
- * @brief Recognizing valid UTF-8, shared by the WebSocket text checks and
- * the escaping of terminal output.
+ * @brief Recognizing valid UTF-8, shared by the WebSocket text checks, the
+ * escaping of terminal output and the TOML writer.
  */
 
 #include <cstddef>
@@ -58,4 +58,27 @@ inline auto utf8_sequence_length(std::string_view const s) -> std::size_t
         }
     }
     return length;
+}
+
+/// The length of the longest prefix of `s` that is valid UTF-8; all of `s`
+/// when it is valid
+inline auto valid_utf8_prefix(std::string_view const s) -> std::size_t
+{
+    std::size_t i = 0;
+    while (i < s.size())
+    {
+        if (static_cast<unsigned char>(s[i]) < 0x80)
+        {
+            i++;
+        }
+        else if (auto const n = utf8_sequence_length(s.substr(i)))
+        {
+            i += n;
+        }
+        else
+        {
+            break;
+        }
+    }
+    return i;
 }

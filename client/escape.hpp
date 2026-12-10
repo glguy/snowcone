@@ -4,7 +4,7 @@
  * @brief Writing untrusted text to the terminal
  */
 
-#include "net/utf8.hpp"
+#include <utf8.hpp>
 
 #include <cstddef>
 #include <cstdio>

@@ -8,6 +8,8 @@
 #include "layout.hpp"
 #include "toml.hpp"
 
+#include <utf8.hpp>
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
@@ -59,6 +61,13 @@ auto shortest_precision(double const x) -> std::size_t
     return 17;
 }
 
+/// TOML text is UTF-8, so a string or key that isn't would make a file
+/// that can't be read back
+auto is_utf8(std::string_view const text) -> bool
+{
+    return valid_utf8_prefix(text) == text.size();
+}
+
 class Reader
 {
     lua_State* L;
@@ -70,10 +79,13 @@ public:
 
     Reader(lua_State* const L, Names const names) : L{L}, names{names} {}
 
-    /// The table at idx as a TOML table, as the top level must be
+    /// The table at idx as a TOML table, as the top level must be. An
+    /// empty one reads as an empty array, but here can only be a document
+    /// with nothing in it.
     auto root(int const idx, Value& out) -> bool
     {
         if (not convert(idx, out, 0)) { return false; }
+        if (out.is_array() && out.as_array().empty()) { out = Value(toml::ordered_table{}); }
         if (not out.is_table()) { return fail("the top level must be a table"); }
         return true;
     }
@@ -240,9 +252,12 @@ private:
                     out.as_floating_fmt().prec = shortest_precision(x);
                 }
                 break;
-            case LUA_TSTRING:
-                out = Value(std::string{string_at(L, idx)});
+            case LUA_TSTRING: {
+                auto const text = string_at(L, idx);
+                if (not is_utf8(text)) { return fail("a string isn't UTF-8, as TOML requires"); }
+                out = Value(std::string{text});
                 break;
+            }
             case LUA_TTABLE:
                 if (not convert_table(idx, out, depth + 1, keyed)) { return false; }
                 // a table that has no comments of its own keeps those of
@@ -334,6 +349,7 @@ private:
         auto const add = [&](int const value_idx) -> bool {
             // the key is on top
             auto const key = std::string{string_at(L, -1)};
+            if (not is_utf8(key)) { return fail("a key isn't UTF-8, as TOML requires"); }
             path.push_back(key);
             Value v;
             if (not convert(value_idx, v, depth, items, true)) { return false; }

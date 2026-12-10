@@ -1,5 +1,5 @@
 #include "net/websocket.hpp"
-#include "net/utf8.hpp"
+#include <utf8.hpp>
 
 #include <string_view>
 #include <utility>
@@ -13,28 +13,6 @@ auto teardown(boost::beast::role_type, Stream& stream, boost::system::error_code
 namespace websocket {
 
 namespace {
-
-/// The length of the longest prefix of `s` that is valid UTF-8
-auto valid_utf8_prefix(std::string_view const s) -> std::size_t
-{
-    std::size_t i = 0;
-    while (i < s.size())
-    {
-        if (static_cast<unsigned char>(s[i]) < 0x80)
-        {
-            i++;
-        }
-        else if (auto const n = utf8_sequence_length(s.substr(i)))
-        {
-            i += n;
-        }
-        else
-        {
-            break;
-        }
-    }
-    return i;
-}
 
 /// Replace `text` with `line`, each byte not part of a valid UTF-8
 /// sequence replaced by U+FFFD

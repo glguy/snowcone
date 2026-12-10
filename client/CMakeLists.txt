@@ -6,7 +6,7 @@ add_library(snowcone_net STATIC
     net/http_server.cpp net/httpconnect.cpp net/linebuffer.cpp net/socks.cpp net/stream.cpp net/tls.cpp
     net/websocket.cpp)
 target_include_directories(snowcone_net PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(snowcone_net PUBLIC ${BOOST_TARGETS} OpenSSL::SSL base64)
+target_link_libraries(snowcone_net PUBLIC ${BOOST_TARGETS} OpenSSL::SSL base64 utf8)
 
 # The snowcone table's asynchronous bindings: IRC sessions, processes,
 # timers, DNS lookups and the HTTP server; and the module every event goes

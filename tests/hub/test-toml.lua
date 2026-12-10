@@ -141,6 +141,11 @@ T.case('plain tables: {} and lists are arrays, the rest tables', function()
     T.eq(format {a = {}, b = {1, 2}, c = {x = 1}}, 'a = []\nb = [1, 2]\n\n[c]\nx = 1\n', 'by their keys')
 end)
 
+T.case('an empty table at the top level is an empty document, not an array', function()
+    T.eq(format {}, '', 'nothing written')
+    T.eq(next(assert(mytoml.parse_toml(format {}))), nil, 'reads back empty')
+end)
+
 T.case('an empty table given keys is what its keys say, whatever it was read as', function()
     local t = layout 'e = []\nf = {}\n'
     t.e.k = 1
@@ -184,6 +189,9 @@ T.case('what TOML can\'t hold is refused, naming where it is', function()
     refused({a = {[1] = 1, [3] = 3}}, 'a: an array has')
     refused({[1.5] = 1, b = 2}, "a table has a key that isn't a string")
     refused({1, 2}, 'the top level must be a table')
+    refused({a = {b = 'x\xffy'}}, "a.b: a string isn't UTF-8, as TOML requires")
+    refused({a = {'\xc0\x80'}}, "a.1: a string isn't UTF-8") -- overlong NUL
+    refused({a = {['\xed\xa0\x80'] = 1}}, "a: a key isn't UTF-8, as TOML requires") -- a surrogate
     local deep = {}
     local t = deep
     for _ = 1, 200 do t.x = {}; t = t.x end

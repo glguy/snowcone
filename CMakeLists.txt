@@ -70,6 +70,7 @@ endif()
 
 add_subdirectory(luahelpers)
 add_subdirectory(base64)
+add_subdirectory(utf8)
 add_subdirectory(ircmsg)
 add_subdirectory(myncurses)
 add_subdirectory(mybase64)
