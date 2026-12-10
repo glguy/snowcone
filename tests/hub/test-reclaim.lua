@@ -248,6 +248,38 @@ T.case('a nick the server cuts to NICKLEN is the one wanted', function()
     T.eq(c:take(), {'MONITOR + anotherlo'}, 'reclaimed as cut')
 end)
 
+T.case('a temporary nick fits the length a refusal shows the server cuts nicks to', function()
+    local fake = boot {network('test', {identity = {nick = 'averyverylongnick'}})}
+    local c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :'
+    c:take()
+
+    -- cut to 9, the wanted nick is taken: a temporary one of 16 would be
+    -- cut back to it
+    c:recv ':srv 433 * averyvery :Nickname is already in use'
+    local temp = c:take()[1]:match '^NICK (.*)$'
+    T.ok(temp:match '^ave%-%d%d%d%d%d$', 'within 9: ' .. temp)
+
+    -- one that is taken too gets another of the same length
+    c:recv(':srv 433 * ' .. temp .. ' :Nickname is already in use')
+    local again = c:take()[1]:match '^NICK (.*)$'
+    T.ok(again:match '^ave%-%d%d%d%d%d$', 'again within 9: ' .. again)
+
+    -- a refusal of a temporary nick shows a cut too
+    fake = boot {network('test', {identity = {nick = 'glguy'}})}
+    c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :'
+    c:take()
+    c:recv ':srv 433 * glguy :Nickname is already in use'
+    temp = c:take()[1]:match '^NICK (.*)$'
+    T.ok(temp:match '^glguy%-%d%d%d%d%d$', 'no cut seen yet: ' .. temp)
+    c:recv(':srv 433 * ' .. temp:sub(1, 7) .. ' :Nickname is already in use')
+    again = c:take()[1]:match '^NICK (.*)$'
+    T.ok(again:match '^g%-%d%d%d%d%d$', 'within 7: ' .. again)
+end)
+
 T.case('a welcome on another nick than asked reclaims the wanted one', function()
     local fake = boot {network('test')}
     local c = fake.last()
@@ -451,6 +483,39 @@ T.case('a reclaim and a private buffer watch one nick, which stays watched while
     T.eq(c:take(), {}, 'ours: the buffer still watches it')
     T.command 'close other'
     T.eq(c:take(), {'MONITOR - other'}, 'unwatched with its last reason')
+end)
+
+T.case('a reclaim refused a place on a full MONITOR list still takes the nick as it comes free', function()
+    local fake = boot {network('test', {features = {snotice = false, oper = false, admin = false, topology = false}})}
+    local c = fake.last()
+    local temp = on_temp_nick(c)
+    T.command 'talk alice'
+    T.eq(c:take(), {'MONITOR + alice'}, 'a buffer watches alice')
+    c:recv(':srv 731 ' .. temp .. ' :alice')
+
+    -- full: no MONITOR wakes the reclaim, but nothing breaks
+    c:recv(':srv 734 ' .. temp .. ' 1 me :Monitor list is full.')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.ok(reclaim_task(), 'still reclaiming')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+
+    -- room made: asked for again, and its answer frees the nick
+    T.command 'close alice'
+    T.eq(c:take(), {'MONITOR - alice', 'MONITOR + me'}, 'me asked for in alice\'s place')
+    c:recv(':srv 731 ' .. temp .. ' :me')
+    T.eq(c:take(), {'NICK me'}, 'reclaimed')
+end)
+
+T.case('a reclaim refused a place on a full MONITOR list sees its holder leave a shared channel', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    local temp = on_temp_nick(c)
+    c:recv(':srv 734 ' .. temp .. ' 1 me :Monitor list is full.')
+    c:recv(':' .. temp .. '!u@h JOIN #c')
+    c:recv ':srv 353 x = #c :me'
+    c:take()
+    c:recv ':me!u@h QUIT :bye'
+    T.eq(c:take(), {'NICK me'}, 'reclaimed')
 end)
 
 T.case('a reclaim stopped before its MONITOR reply leaves no stale entry behind', function()

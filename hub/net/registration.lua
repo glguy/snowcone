@@ -29,6 +29,24 @@ local until_welcome <const> = {
     N.ERR_PASSWDMISMATCH,
 }
 
+-- A random nick to register on while the wanted one is taken: up to 10
+-- characters of it, a dash and 5 digits. NICKLEN isn't known before the
+-- welcome, and a server cuts a longer NICK rather than refuse it, so
+-- once a refusal shows a cut, the nick fits within it: else every one
+-- would be cut back to the taken nick.
+---@param wanted string
+---@param nicklen integer|nil the length a refused nick was cut to
+---@return string
+local function temporary_nick(wanted, nicklen)
+    local keep, digits = 10, 5
+    if nicklen then
+        -- at least one character of the nick: a nick can't start with -
+        keep = math.max(1, math.min(keep, nicklen - 1 - digits))
+        digits = math.max(1, math.min(digits, nicklen - 1 - keep))
+    end
+    return string.format('%s-%0' .. digits .. 'd', wanted:sub(1, keep), math.random(0, 10 ^ digits - 1))
+end
+
 -- Wait for the welcome. A nick that is taken or held gets a random
 -- replacement, and the wanted one is reclaimed later. A nick or password
 -- the server refuses is a problem in the configuration: the network
@@ -39,6 +57,8 @@ local until_welcome <const> = {
 ---@param wanted string
 ---@return hub.Message|nil # RPL_WELCOME
 local function await_welcome(t, rec, irc, wanted)
+    local sent = wanted
+    local nicklen
     while true do
         local msg = t:wait_irc(until_welcome)
         local command = msg.command
@@ -46,7 +66,13 @@ local function await_welcome(t, rec, irc, wanted)
             -- "<client> :Welcome to the <networkname> Network, <nick>[!<user>@<host>]"
             return msg
         elseif command == N.ERR_NICKNAMEINUSE or command == N.ERR_UNAVAILRESOURCE then
-            local nick = string.format('%s-%05d', wanted:sub(1, 10), math.random(0, 99999))
+            -- "<client> <nick> :...", naming the nick as the server cut it
+            local refused = msg[2]
+            if refused and #refused < #sent then
+                nicklen = math.min(nicklen or #refused, #refused)
+            end
+            local nick = temporary_nick(wanted, nicklen)
+            sent = nick
             t:send('NICK', nick)
             irc.recover_nick = wanted
             irc.nick = nick -- optimistic
