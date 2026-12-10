@@ -423,10 +423,12 @@ local hexdigits = {
 }
 
 -- Look for sequences of 'x' and then hex digits just before the cursor.
--- A line break is allowed, and separates lines as M-Enter does. NUL
--- is not, since text goes through C strings.
+-- A line break is allowed, and separates lines as M-Enter does, except
+-- with one_line, for a line that can't break. NUL is not, since text goes
+-- through C strings.
 ---@param self hub.Editor
-function M.hexinput(self)
+---@param one_line boolean|nil
+function M.hexinput(self, one_line)
     local b = self.buffer
     local last = self.cursor - 1
 
@@ -436,6 +438,7 @@ function M.hexinput(self)
     then
         local c = b[last]
         if 0x41 <= c and c <= 0x5f -- ^A-^Z ^[ ^\ ^] ^^ ^_
+        and not (one_line and c - 0x40 == newline)
         then
             save(self)
             b[last - 1] = c - 0x40 -- replaces the '^' with control character
@@ -461,6 +464,7 @@ function M.hexinput(self)
             end
             -- surrogates aren't characters, and make the line invalid UTF-8
             if acc == 0 or 0xD800 <= acc and acc <= 0xDFFF then return end
+            if one_line and acc == newline then return end
 
             -- replace escape sequence with value
             save(self)

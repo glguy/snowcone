@@ -379,6 +379,15 @@ T.case('editor: line breaks, hex input and history', function()
     typed 'xa'
     editor.hexinput(ed)
     T.eq(editor.content(ed), '\n', 'x0a too')
+    typed 'a^J'
+    editor.hexinput(ed, true)
+    T.eq(editor.content(ed), 'a^J', 'no line break in a line that cannot break')
+    typed 'xa'
+    editor.hexinput(ed, true)
+    T.eq(editor.content(ed), 'xa', 'nor from x0a')
+    typed '^I'
+    editor.hexinput(ed, true)
+    T.eq(editor.content(ed), '\t', 'other controls still')
     typed 'xZ'
     editor.hexinput(ed)
     T.eq(editor.content(ed), 'xZ', 'not hex: left alone')

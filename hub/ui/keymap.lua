@@ -266,7 +266,9 @@ M.input = {
     {key = 'M-l', help = 'lower-case the word', run = with_editor(editor.downcase_word)},
     {key = 'M-c', help = 'capitalize the word', run = with_editor(editor.capitalize_word)},
     {key = 'M-k', help = 'turn ^X or x and hex digits before the cursor into that character',
-        run = with_editor(editor.hexinput)},
+        run = function()
+            editor.hexinput(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
+        end},
 
     {key = 'up', help = 'older history', run = with_editor(editor.older_history)},
     {key = 'down', help = 'newer history', run = with_editor(editor.newer_history)},
