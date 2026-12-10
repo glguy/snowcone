@@ -87,6 +87,7 @@ public:
      * before the next prepare.
      *
      * @return null-terminated line or nullptr if no line is ready
+     * @throw std::runtime_error for a line holding a NUL
      */
     auto next_line() -> char*;
 

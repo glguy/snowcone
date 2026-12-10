@@ -1,5 +1,7 @@
 #include "net/linebuffer.hpp"
 
+#include <stdexcept>
+
 auto LineBuffer::next_line() -> char*
 {
     auto const nl = std::find(search_, end_, '\n');
@@ -9,8 +11,14 @@ auto LineBuffer::next_line() -> char*
         return nullptr;
     }
 
-    // Null-terminate the line. Support both \n and \r\n
-    *(start_ < nl && *std::prev(nl) == '\r' ? std::prev(nl) : nl) = '\0';
+    // The line ends at \n or \r\n. A NUL would cut the line short once it
+    // is a C string.
+    auto const stop = start_ < nl && *std::prev(nl) == '\r' ? std::prev(nl) : nl;
+    if (std::find(start_, stop, '\0') != stop)
+    {
+        throw std::runtime_error{"NUL in a line"};
+    }
+    *stop = '\0';
 
     auto const result = start_;
     start_ = search_ = std::next(nl);

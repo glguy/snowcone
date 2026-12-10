@@ -427,6 +427,34 @@ end)
     });
 
     ok &= run({
+        "a NUL in a line ends the session",
+        R"lua(
+conn = connect('127.0.0.1', port, {}, function(ev, a)
+  if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
+end)
+)lua",
+        [](Sock sock, auto seen) {
+            write_then(sock, std::string{"PING :a\r\nPRIVMSG #a :before\0after\r\n", 35}, [sock, seen] { read_until_end(sock, seen); });
+        },
+        "CON,END:NUL in a line", // the next line is read before the PING is given
+        [](Observed const& o) { return o.server_saw_end; },
+    });
+
+    ok &= run({
+        "a line starting with NUL ends the session",
+        R"lua(
+conn = connect('127.0.0.1', port, {}, function(ev, a)
+  if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
+end)
+)lua",
+        [](Sock sock, auto seen) {
+            write_then(sock, std::string{"\0PRIVMSG #a :hidden\r\n", 21}, [sock, seen] { read_until_end(sock, seen); });
+        },
+        "CON,END:NUL in a line",
+        [](Observed const& o) { return o.server_saw_end; },
+    });
+
+    ok &= run({
         "handle methods report a locally closed connection",
         R"lua(
 local function try(name, ...)
