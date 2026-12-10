@@ -2,6 +2,7 @@
 -- or OFTC hybrid. Their numerics, server notices, CHALLENGE and the
 -- modes that choose notices differ; each feature asks here which to use.
 
+local irc_model       <const> = require 'hub.net.irc'
 local numerics        <const> = require 'hub.lib.numerics'
 local numerics_hybrid <const> = require 'hub.lib.numerics_hybrid'
 
@@ -67,7 +68,7 @@ local oper_notices <const> = {
 ---@param msg hub.Message
 ---@return string|nil
 function M.oper_failure(net, msg)
-    if msg.command == 'NOTICE' and msg.source and not msg.source:find '[!@]' then
+    if msg.command == 'NOTICE' and irc_model.bare_source(msg.source) then
         return oper_notices[M.of(net)][msg[2]]
     end
 end

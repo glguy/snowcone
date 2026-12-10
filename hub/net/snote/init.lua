@@ -34,9 +34,7 @@ end
 -- A NOTICE from a server (no ! or @ in the source), one argument after
 -- the target
 local function from_server(msg)
-    local source = msg.source
-    return msg.command == 'NOTICE' and #msg == 2
-        and source ~= nil and not source:find '[!@]'
+    return msg.command == 'NOTICE' and #msg == 2 and irc_model.bare_source(msg.source)
 end
 
 local function to_me(net, target)

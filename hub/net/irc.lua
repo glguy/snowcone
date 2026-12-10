@@ -383,6 +383,15 @@ local function days_from_civil(y, m, d)
     return era * 146097 + doe - 719468
 end
 
+--- Whether a message's source is bare: there is one, and it has no ! or
+--- @. That is a server's, or a user's on a command only a user sends; a
+--- user's is otherwise nick!user@host.
+---@param source string|nil
+---@return boolean
+function M.bare_source(source)
+    return source ~= nil and not source:find '[!@]'
+end
+
 --- When a message happened, epoch seconds: its server-time tag
 --- (YYYY-MM-DDThh:mm:ss[.sss]Z), else now.
 ---@param msg {tags: table<string, string>|nil}

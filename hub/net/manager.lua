@@ -698,7 +698,7 @@ function events.MSG(rec, msg, flush)
     if source then
         msg.nick, msg.user, msg.host = source:match '^([^!]*)!([^@]*)@(.*)$'
         -- only a user sends these, so a bare source is a nick
-        if not msg.nick and user_commands[msg.command] and not source:find '[!@]' then
+        if not msg.nick and user_commands[msg.command] and irc_model.bare_source(source) then
             msg.nick = source
         end
     end
