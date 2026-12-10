@@ -116,14 +116,15 @@ return function(win, str, edit, wrap)
         end
     end
 
-    -- Text of str as it is; edit shows its controls, so it scrubs, and
+    -- Text of str between its controls, scrubbed of the C1 controls it may
+    -- still hold, code point for code point as visible measures it; edit
     -- draws it in runs that end where the mark and the cut fall
     local function put(text)
         if not edit then
             if wrapped then
-                wrapped(text)
+                wrapped(scrub(text))
             else
-                win:waddstr(text)
+                win:waddstr(scrub(text))
             end
             return
         end

@@ -625,6 +625,18 @@ T.case('several lines go one per Enter', function()
     T.eq(c:take(), {'PRIVMSG #chan b'}, 'then the next')
 end)
 
+T.case('text drawn with its formatting shows a C1 control as a replacement, not raw', function()
+    boot()
+    local addircstr = T.require 'hub.ui.irc_formatting'
+    local win = ncurses.newwin(1, 80)
+    -- U+009B is CSI to a terminal that obeys C1 controls
+    addircstr(win, 'a\u{9b}31mb\x02c\u{9c}')
+    T.eq(fake_ncurses.row(win, 0), 'a\u{fffd}31mbc\u{fffd}', 'scrubbed')
+    win = ncurses.newwin(2, 8)
+    addircstr(win, 'one \u{9b}2J two', nil, {cols = 8, indent = 0})
+    T.ok(not table.concat({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)}):find '\u{9b}', 'wrapped too')
+end)
+
 T.case('the line being typed shows its formatting, codes and all', function()
     boot()
     local addircstr = T.require 'hub.ui.irc_formatting'
