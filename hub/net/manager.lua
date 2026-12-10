@@ -672,6 +672,14 @@ function events.MSG(rec, msg, flush)
         dispatch.defer_draw()
     end
 
+    -- a batch that doesn't nest or close as it opened ends the session,
+    -- as a malformed line does
+    local wrong = rec.irc and batch.check(rec.irc, msg)
+    if wrong then
+        M.finish(rec.id, 'stream', wrong)
+        return
+    end
+
     msg.time = os.date('!%H:%M:%S', irc_model.message_time(msg)) --[[@as string]]
     msg.timestamp = clock.now()
 

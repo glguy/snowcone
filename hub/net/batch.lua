@@ -40,6 +40,32 @@ end
 ---@field replay boolean tells of the past (M.replay_types), or nested in such a batch
 ---@field label string|nil the label of the request it answers (labeled-response)
 
+--- What is wrong with a message's batching, nil when nothing is: a
+--- batch tag naming no open batch, or a BATCH without a reference, of a
+--- polarity other than + or -, opening without a type or a batch open
+--- already, or closing one not open. Its session ends (net/manager.lua).
+---@param irc hub.Irc
+---@param msg hub.Message
+---@return string|nil
+function M.check(irc, msg)
+    local tag = msg.tags.batch
+    if tag and not irc.batches[tag] then
+        return string.format('batch tag %s names no open batch', tag)
+    end
+    if msg.command ~= 'BATCH' then return nil end
+    local ref = msg[1]
+    if not ref then return 'BATCH without a reference' end
+    local polarity, name = ref:match '^([+-])(.+)$'
+    if not polarity then return 'BATCH reference ' .. ref .. ' is not +name or -name' end
+    if polarity == '+' then
+        if not msg[2] then return 'BATCH ' .. ref .. ' without a type' end
+        if irc.batches[name] then return 'BATCH ' .. ref .. ' opens a batch already open' end
+    elseif not irc.batches[name] then
+        return 'BATCH ' .. ref .. ' closes no open batch'
+    end
+    return nil
+end
+
 --- Collect a message into its open batch.
 ---@param irc hub.Irc
 ---@param msg hub.Message
@@ -54,12 +80,10 @@ function M.collect(irc, msg)
     return batch
 end
 
---- Handle a BATCH command.
+--- Handle a BATCH command, which M.check passed.
 ---@return hub.Batch|nil # the batch it closed
 function M.BATCH(net, irc, msg)
-    if not msg[1] then return end
-    local polarity = msg[1]:sub(1, 1)
-    local name = msg[1]:sub(2)
+    local polarity, name = msg[1]:match '^([+-])(.+)$'
 
     if '+' == polarity then
         local parent = irc.batches[msg.tags.batch]
@@ -74,19 +98,17 @@ function M.BATCH(net, irc, msg)
     elseif '-' == polarity then
         local batch = irc.batches[name]
         irc.batches[name] = nil
-        if batch then
-            local consume = consumers[batch.type]
-            if consume then
-                consume(irc, batch.params, batch.messages)
-            end
-            bus.emit('irc.batch', {
-                net = net,
-                type = batch.type,
-                params = batch.params,
-                messages = batch.messages,
-                label = batch.label,
-            })
+        local consume = consumers[batch.type]
+        if consume then
+            consume(irc, batch.params, batch.messages)
         end
+        bus.emit('irc.batch', {
+            net = net,
+            type = batch.type,
+            params = batch.params,
+            messages = batch.messages,
+            label = batch.label,
+        })
         return batch
     end
 end

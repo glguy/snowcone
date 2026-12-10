@@ -550,7 +550,6 @@ T.case('lines missing parameters change nothing and raise nothing', function()
     T.ok(irc_model.get_channel(irc, '#x').members.ME, 'as a member')
 
     for _, line in ipairs {
-        ':srv BATCH',
         ':srv 353 me = #x',
         ':srv 353 me',
         ':me!u@h MODE #x +o',
@@ -621,6 +620,32 @@ T.case('batches are collected and emitted whole', function()
     c:recv '@batch=t :x!u@h PRIVMSG #c :not live'
     c:recv ':srv BATCH -t'
     T.eq(#messages, 4, 'a chathistory-targets batch is history too')
+end)
+
+T.case('a batch that does not open, nest or close as it should ends the session', function()
+    local cases = {
+        {{'@batch=nope :x!u@h PRIVMSG #c :hi'}, 'batch tag nope names no open batch'},
+        {{'@batch=nope :srv BATCH +inner t'}, 'batch tag nope names no open batch'},
+        {{':srv BATCH'}, 'BATCH without a reference'},
+        {{':srv BATCH b1 t'}, 'BATCH reference b1 is not +name or -name'},
+        {{':srv BATCH + t'}, 'BATCH reference + is not +name or -name'},
+        {{':srv BATCH +b1'}, 'BATCH +b1 without a type'},
+        {{':srv BATCH +b1 t', ':srv BATCH +b1 t'}, 'BATCH +b1 opens a batch already open'},
+        {{':srv BATCH -b1'}, 'BATCH -b1 closes no open batch'},
+        {{':srv BATCH +b1 t', ':srv BATCH -b1', '@batch=b1 :x!u@h PRIVMSG #c :late'},
+            'batch tag b1 names no open batch'},
+    }
+    for _, case in ipairs(cases) do
+        local lines, why = case[1], case[2]
+        local fake = boot {network('test')}
+        local c = fake.last()
+        T.register(c)
+        local messages = record 'irc.message'
+        for _, line in ipairs(lines) do c:recv(line) end
+        T.eq(rec().phase, 'idle', 'ended: ' .. lines[#lines])
+        T.eq(rec().closed.text, why, 'saying why: ' .. lines[#lines])
+        T.eq(#messages, #lines - 1, 'the line goes no further: ' .. lines[#lines])
+    end
 end)
 
 -- A soju network list: network 1, named libera and connected
