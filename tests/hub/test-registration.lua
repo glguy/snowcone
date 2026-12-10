@@ -84,6 +84,30 @@ T.case('SASL failure falls back to the next credential', function()
     T.eq(c:take(), {'CAP END'}, 'end')
 end)
 
+T.case('a 903 after a failed exchange ends the session before the next credential', function()
+    local fake = boot {network('test', {
+        sasl = {
+            automatic = {'first', 'second'},
+            credentials = {
+                {name = 'first', mechanism = 'PLAIN', username = 'a', password = 'pa'},
+                {name = 'second', mechanism = 'PLAIN', username = 'b', password = 'pb'},
+            },
+        },
+    })}
+    local c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :sasl'
+    c:recv ':srv CAP me ACK :sasl'
+    c:take()
+    c:recv 'AUTHENTICATE !!!!'
+    T.eq(c:take(), {'AUTHENTICATE *'}, 'abort')
+    c:recv ':srv 903 me :SASL authentication successful'
+    T.eq(c:take(), {}, 'no next credential')
+    T.ok(c.closed, 'connection closed')
+    T.eq(rec().closed.text, 'RPL_SASLSUCCESS for an exchange that did not succeed', 'saying why')
+    T.eq(T.tracebacks(), {}, 'nothing reported')
+end)
+
 T.case('/sasl uses the named credential, or the automatic ones, or the first', function()
     local fake = boot {network('test', {sasl = {credentials = {
         {name = 'first', mechanism = 'PLAIN', username = 'a', password = 'pa'},

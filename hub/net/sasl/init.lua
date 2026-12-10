@@ -4,6 +4,7 @@
 -- The mechanisms in this directory are coroutine factories. The driver and
 -- mechanisms are tested by tests/test-sasl.lua and tests/test-scram.lua.
 
+local broken    <const> = require 'hub.net.broken'
 local check     <const> = require 'hub.lib.check'
 local irc_model <const> = require 'hub.net.irc'
 local N         <const> = require 'hub.lib.numerics'
@@ -223,15 +224,15 @@ function M.authenticate(t, credentials)
                 end
             end
         elseif command == N.RPL_SASLSUCCESS then
-            -- ensure the mechanism has completed
-            -- the end of scram, for example, verifies the server
-            if coroutine.status(impl) == 'dead' then
+            -- Only a mechanism that completed and succeeded can end in
+            -- success: the end of scram, for example, verifies the server.
+            -- A server claiming success otherwise is broken or an
+            -- impostor, and mustn't be offered the next credential.
+            if coroutine.status(impl) == 'dead' and outcome then
                 t:log('sasl', 'SASL success')
-                return outcome
-            else
-                t:log('sasl', 'SASL erroneous success')
-                return false
+                return true
             end
+            broken(t, 'RPL_SASLSUCCESS for an exchange that did not succeed')
         elseif command == N.ERR_NICKLOCKED then
             -- "<client> :You must use a nick assigned to you"
             t:log('sasl', 'SASL failed: nick locked')

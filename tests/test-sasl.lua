@@ -28,6 +28,11 @@ package.preload['hub.runtime.secrets'] = function()
     }
 end
 
+-- hub ends the session, and the task with it
+package.preload['hub.net.broken'] = function()
+    return function(_, reason) error({broken = reason}, 0) end
+end
+
 package.path = here .. '/../?.lua;' .. here .. '/../?/init.lua;' .. package.path
 local N <const> = require 'hub.lib.numerics'
 local sasl <const> = require 'hub.net.sasl'.authenticate
@@ -57,7 +62,13 @@ local function run(credentials, script)
         end,
         log = function(_, _, fmt, ...) statuses[#statuses + 1] = fmt:format(...) end,
     }
-    local result = sasl(task, credentials)
+    local ok, result = pcall(sasl, task, credentials)
+    if not ok then
+        if type(result) == 'table' and result.broken then
+            return 'broken', i == #script
+        end
+        error(result, 0)
+    end
     return result, i == #script
 end
 
@@ -156,10 +167,11 @@ do
             {{command = 'AUTHENTICATE'}, numeric(N.ERR_SASLABORTED)})
         expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'missing argument aborts')
 
-        -- an aborted exchange can't be rescued by a later 903
+        -- an aborted exchange can't be rescued by a later 903: the
+        -- server that sends one is broken
         ok = run({mechanism = 'PLAIN', username = 'u', password = 'p'},
             {auth 'A', numeric(N.RPL_SASLSUCCESS)})
-        expect(ok == false, '903 after abort is not success')
+        expect(ok == 'broken', '903 after abort ends the session')
     end
 
     -- unbounded server payloads are cut off
@@ -182,7 +194,12 @@ do
         -- error in server-first
         local ok = run({mechanism = 'SCRAM-SHA-1', username = 'u', password = 'p'},
             {auth '+', auth(mybase64.to_base64('e=unknown-user')), numeric(N.RPL_SASLSUCCESS)})
-        expect(ok == false, 'server-first error followed by 903 is not success')
+        expect(ok == 'broken', 'server-first error followed by 903 ends the session')
+
+        -- 903 before the server proved itself
+        ok = run({mechanism = 'SCRAM-SHA-1', username = 'u', password = 'p'},
+            {auth '+', numeric(N.RPL_SASLSUCCESS)})
+        expect(ok == 'broken', '903 before the mechanism finished ends the session')
 
         -- the normal case: e= followed by the server's own 904; we send no abort
         ok = run({mechanism = 'SCRAM-SHA-1', username = 'u', password = 'p'},
