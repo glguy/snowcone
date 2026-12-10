@@ -94,7 +94,7 @@ return function(digest_name, authzid, authcid, password, nonce)
         local client_final = client_final_without_proof .. ',' .. proof
 
         --------------------------------------------------
-        local server_final = coroutine.yield(client_final)
+        local server_final = coroutine.yield(client_final, true)
         if startswith(server_final, 'e=') then
             error({server_error = server_final:sub(3)}, 0)
         end

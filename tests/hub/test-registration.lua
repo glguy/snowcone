@@ -59,6 +59,35 @@ T.case('registration with CAP and SASL PLAIN', function()
     end
 end)
 
+T.case('the SCRAM proof is masked in the console', function()
+    local fake = boot {network('test', {
+        sasl = {
+            automatic = {'x'},
+            credentials = {{name = 'x', mechanism = 'SCRAM-SHA-256', username = 'u', password = 'p'}},
+        },
+    })}
+    local c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :sasl'
+    c:recv ':srv CAP me ACK :sasl'
+    c:take()
+    c:recv 'AUTHENTICATE +'
+    local first = c:take()[1]:match '^AUTHENTICATE (.*)'
+    local nonce = mybase64.from_base64(first):match ',r=([^,]*)$'
+    c:recv('AUTHENTICATE ' .. mybase64.to_base64('r=' .. nonce .. 'servernonce,s=c2FsdA==,i=4096'))
+    local final = c:take()[1]:match '^AUTHENTICATE (.*)'
+    T.ok(mybase64.from_base64(final):find(',p=', 1, true), 'the proof was sent')
+
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local shown = {}
+    for msg in OrderedMap.each(rec().console) do
+        if msg.command == 'AUTHENTICATE' and msg.source == '>>>' then
+            table.insert(shown, msg[1])
+        end
+    end
+    T.eq(shown, {'\x0304*', first, 'SCRAM-SHA-256'}, 'only the proof masked, newest first')
+end)
+
 T.case('SASL failure falls back to the next credential', function()
     local fake = boot {network('test', {
         sasl = {
