@@ -26,6 +26,38 @@ T.case('the input line shows the cursor past 1024 cells', function()
     T.ok(found and found.w >= 3003, 'in a pad wide enough')
 end)
 
+T.case('the cursor stays on screen however narrow the input is', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local width = tty_width
+    local ok, err = pcall(function()
+        HUB.state.ui.input.mode = 'command'
+        editor.insert(control.editor(), string.rep('x', 60))
+        -- down to one cell after the bar's 20 of mode and marker
+        for _, w in ipairs {40, 30, 24, 23, 22, 21} do
+            rawset(_G, 'tty_width', w)
+            HUB.current.routes['ui.entry']('on_resize')
+            for _, step in ipairs {'end', 'start', 'end'} do
+                local ed = control.editor()
+                if step == 'start' then editor.move_to_beg(ed) else editor.move_to_end(ed) end
+                status_bar()
+                local pad, bar
+                for _, win in ipairs(fake_ncurses.windows) do
+                    if win.kind == 'newpad' and win.h == 1 and rawget(win, 'left') then pad = win end
+                    if win.kind == 'newwin' and win.h == 1 and win.w == w then bar = win end
+                end
+                local column = bar.x + pad.x - pad.left
+                T.ok(bar.x <= column and column < w,
+                    string.format('width %d, at the %s: cursor at column %d', w, step, column))
+            end
+        end
+    end)
+    rawset(_G, 'tty_width', width)
+    HUB.current.routes['ui.entry']('on_resize')
+    assert(ok, err)
+end)
+
 T.case('keys reach input modes, views and commands', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

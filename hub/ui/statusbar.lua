@@ -425,17 +425,21 @@ function M.draw(win, textbox, layout, view, ctx)
         textbox:wmove(0, x1)
         ncurses.cursset(1)
 
-        local width = tty_width - x0
+        -- the pad is shown after the cell for the … marker; scrolling
+        -- keeps up to 8 cells of context, fewer when that would push the
+        -- cursor off the other side
+        local width = tty_width - x0 - 1
+        local margin = math.min(8, math.max(1, width // 2))
         local offset = layout.textbox_offset
 
         -- cursor would exceed the right side of the terminal
-        if x1 - width + 1 >= offset then
-            offset = x1 - width + 8
+        if x1 >= offset + width then
+            offset = x1 - width + margin
         end
 
         -- cursor would exceed the left side of the terminal
         if x1 < offset then
-            offset = math.max(0, x1 - 8)
+            offset = math.max(0, x1 - margin)
         end
         layout.textbox_offset = offset
 
