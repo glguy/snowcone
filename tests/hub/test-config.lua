@@ -938,6 +938,36 @@ T.case('the diff shows the lines changed, with two around each', function()
     }, 'each change, the lines alike at both ends cut')
 end)
 
+T.case('the diff of a large file with changes far apart is quick', function()
+    local lines = {idle_network_toml}
+    for i = 1, 3000 do lines[#lines + 1] = string.format("[[networks.watches]]\npattern = 'p%d'\n", i) end
+    local edit = edit_on(table.concat(lines))
+    edit.set('networks.test.watches.1.pattern', 'first')
+    edit.set('networks.test.watches.3000.pattern', 'last')
+    local started = os.clock()
+    local diff = edit.diff()
+    T.ok(os.clock() - started < 0.5, string.format('took %.2f s', os.clock() - started))
+    local marked = {}
+    for _, entry in ipairs(diff) do
+        if entry[1] == '-' or entry[1] == '+' then table.insert(marked, entry[1] .. entry[2]) end
+    end
+    T.eq(marked, {"-pattern = 'p1'", "+pattern = 'first'", "-pattern = 'p3000'", "+pattern = 'last'"},
+        'only the two changes')
+
+    -- past 500 lines changed the changed part is shown whole
+    edit = edit_on(table.concat(lines))
+    edit.unset 'networks.test.watches'
+    started = os.clock()
+    diff = edit.diff()
+    T.ok(os.clock() - started < 0.5, string.format('past the limit took %.2f s', os.clock() - started))
+    local removed = 0
+    for _, entry in ipairs(diff) do
+        T.ok(entry[1] ~= '+', 'nothing added')
+        if entry[1] == '-' then removed = removed + 1 end
+    end
+    T.eq(removed, 9000, 'every line of the watches removed')
+end)
+
 T.case('TOML errors give positions, not the text of the file', function()
     local err = toml_error('a = 1\npassword = "hunter2\n', 'rejected')
     T.ok(err:find('line 2, column', 1, true), err)

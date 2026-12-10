@@ -644,6 +644,68 @@ local function lines_of(text)
     return lines
 end
 
+-- Past this many lines added and removed, the diff shows the changed
+-- part whole: the search costs time and memory with the square of it
+local MAX_EDITS <const> = 500
+
+-- The fewest lines removed from a[lo..n] and added from b[lo..m] that
+-- turn one into the other, by Myers' algorithm: each {mark, line} in
+-- order, mark ' ' for a line kept. Nil past max edits.
+local function shortest_edit(a, b, lo, n, m, max)
+    local na, nb = n - lo + 1, m - lo + 1
+    local trace = {}
+    local V = {[1] = 0}
+    local found
+    for d = 0, math.min(max, na + nb) do
+        local Vd = {}
+        for k = -d, d, 2 do
+            local x
+            if k == -d or (k ~= d and V[k - 1] < V[k + 1]) then
+                x = V[k + 1] -- down: a line of b added
+            else
+                x = V[k - 1] + 1 -- right: a line of a removed
+            end
+            local y = x - k
+            while x < na and y < nb and a[lo + x] == b[lo + y] do x, y = x + 1, y + 1 end
+            Vd[k] = x
+            if x >= na and y >= nb then found = d break end
+        end
+        trace[d] = Vd
+        V = Vd
+        if found then break end
+    end
+    if not found then return nil end
+
+    -- back from the end, along the path that got there
+    local out = {}
+    local x, y = na, nb
+    for d = found, 1, -1 do
+        local prev = trace[d - 1]
+        local k = x - y
+        local pk
+        if k == -d or (k ~= d and prev[k - 1] < prev[k + 1]) then pk = k + 1 else pk = k - 1 end
+        local px = prev[pk]
+        local py = px - pk
+        while x > px and y > py do
+            out[#out + 1] = {' ', a[lo + x - 1]}
+            x, y = x - 1, y - 1
+        end
+        if pk == k + 1 then
+            out[#out + 1] = {'+', b[lo + y - 1]}
+        else
+            out[#out + 1] = {'-', a[lo + x - 1]}
+        end
+        x, y = px, py
+    end
+    while x > 0 do
+        out[#out + 1] = {' ', a[lo + x - 1]}
+        x = x - 1
+    end
+    -- reversed into order
+    for i = 1, #out // 2 do out[i], out[#out + 1 - i] = out[#out + 1 - i], out[i] end
+    return out
+end
+
 --- What the changes do to the file, as lines of the file written both
 --- ways, so only what changed differs: each {mark, line}, mark '+' for
 --- added, '-' for removed and ' ' for the lines around a change, with
@@ -660,40 +722,39 @@ function M.diff()
     if not (before and after) then return nil, err1 or err2 end
     local a, b = lines_of(before), lines_of(after)
 
-    -- the lines alike at the start and the end are alike: the table
-    -- below, one cell for each pair of lines, is only for what is between
+    -- the lines alike at the start and the end are alike: the search is
+    -- only for what is between
     local first = 0
     while first < #a and first < #b and a[first + 1] == b[first + 1] do first = first + 1 end
     local last = 0
     while last < #a - first and last < #b - first and a[#a - last] == b[#b - last] do last = last + 1 end
     local n, m = #a - last, #b - last
 
-    -- longest common subsequence of what is between, from the ends
-    local lcs = {}
-    for i = n + 1, first + 1, -1 do
-        lcs[i] = {}
-        for j = m + 1, first + 1, -1 do
-            if i > n or j > m then
-                lcs[i][j] = 0
-            elseif a[i] == b[j] then
-                lcs[i][j] = lcs[i + 1][j + 1] + 1
-            else
-                lcs[i][j] = math.max(lcs[i + 1][j], lcs[i][j + 1])
-            end
-        end
-    end
     local all = {}
     for k = 1, first do all[k] = {' ', a[k]} end
-    local i, j = first + 1, first + 1
-    while i <= n or j <= m do
-        if i <= n and j <= m and a[i] == b[j] then
-            all[#all + 1] = {' ', a[i]}; i, j = i + 1, j + 1
-        elseif i <= n and (j > m or lcs[i + 1][j] >= lcs[i][j + 1]) then
-            -- what goes before what comes in its place
-            all[#all + 1] = {'-', a[i]}; i = i + 1
-        else
-            all[#all + 1] = {'+', b[j]}; j = j + 1
+    local between = shortest_edit(a, b, first + 1, n, m, MAX_EDITS)
+    if between then
+        -- in each run of changes, what goes before what comes in its place
+        local k = 1
+        while k <= #between do
+            if between[k][1] == ' ' then
+                all[#all + 1] = between[k]
+                k = k + 1
+            else
+                local run_end = k
+                while run_end + 1 <= #between and between[run_end + 1][1] ~= ' ' do run_end = run_end + 1 end
+                for _, mark in ipairs {'-', '+'} do
+                    for r = k, run_end do
+                        if between[r][1] == mark then all[#all + 1] = between[r] end
+                    end
+                end
+                k = run_end + 1
+            end
         end
+    else
+        -- too changed to say line by line: all of it went, all of it came
+        for k = first + 1, n do all[#all + 1] = {'-', a[k]} end
+        for k = first + 1, m do all[#all + 1] = {'+', b[k]} end
     end
     for k = #a - last + 1, #a do all[#all + 1] = {' ', a[k]} end
 
