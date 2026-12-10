@@ -11492,9 +11492,11 @@ class serializer
             }
             case floating_format::scientific:
             {
+                // the reader counts the mantissa's significant digits; with
+                // std::scientific the precision counts those after the point
                 if(fmt.prec != 0)
                 {
-                    oss << std::setprecision(static_cast<int>(fmt.prec));
+                    oss << std::setprecision(static_cast<int>(fmt.prec) - 1);
                 }
                 oss << std::scientific << f;
                 if(this->spec_.ext_num_suffix && ! fmt.suffix.empty())

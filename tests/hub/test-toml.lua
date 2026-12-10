@@ -49,6 +49,14 @@ T.case('a file read with its layout writes back as it was', function()
     T.eq(mytoml.parse_toml(out), mytoml.parse_toml(sample), 'the same values')
 end)
 
+T.case('a float with an exponent writes back the same, save after save', function()
+    for _, text in ipairs {'f = 1e-07\n', 'f = 2.5e+00\n', 'f = -1.25e+10\n', 'f = 3.000e-05\n'} do
+        local out = format(layout(text))
+        T.eq(out, text, 'once: ' .. text)
+        T.eq(format(layout(out)), text, 'twice: ' .. text)
+    end
+end)
+
 T.case('a changed value keeps its comments and style', function()
     local t = layout(sample)
     t.ui.profile = 'all'
