@@ -384,13 +384,16 @@ auto l_replace_file(lua_State* const L) -> int
         return fail(errno);
     }
 
-    // a name no other writer has: O_EXCL retries on the rare clash
+    // a name no other writer has: O_EXCL retries on the rare clash. In
+    // place of a file, it starts private: a reader who opened it before
+    // fchmod gave it the old mode could read what is written after.
+    mode_t const initial = existed ? 0600 : 0666;
     std::string temp;
     int fd = -1;
     for (int attempt = 0; fd < 0; attempt++)
     {
         temp = target + ".tmp." + std::to_string(getpid()) + "." + std::to_string(attempt);
-        fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, initial);
         if (fd < 0 and (errno != EEXIST or attempt == 100))
         {
             return fail(errno);
