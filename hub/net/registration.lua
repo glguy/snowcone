@@ -6,6 +6,7 @@
 -- this task answers whatever refuses the registration, up to the
 -- welcome; net/handlers.lua takes those numerics from there.
 
+local broken    <const> = require 'hub.net.broken'
 local cap       <const> = require 'hub.net.cap'
 local clock     <const> = require 'hub.runtime.clock'
 local config    <const> = require 'hub.runtime.config'
@@ -64,6 +65,8 @@ local function await_welcome(t, rec, irc, wanted)
         local command = msg.command
         if command == N.RPL_WELCOME then
             -- "<client> :Welcome to the <networkname> Network, <nick>[!<user>@<host>]"
+            -- the client is the nick we registered on, which we can't go without
+            if not msg[1] then broken(t, 'RPL_WELCOME without our nick') end
             return msg
         elseif command == N.ERR_NICKNAMEINUSE or command == N.ERR_UNAVAILRESOURCE then
             -- "<client> <nick> :...", naming the nick as the server cut it

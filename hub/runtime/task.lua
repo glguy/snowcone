@@ -133,8 +133,20 @@ end
 -- Raised by a canceled task's next wait; ends it without a report. A
 -- field, not identity, since the generation that raises it may not be
 -- the one that resumed the task.
-local function is_canceled(err)
+
+--- Whether err is what ends a canceled task, which code catching errors
+--- in a task must let through.
+---@param err any
+---@return boolean
+function M.is_canceled(err)
     return type(err) == 'table' and err.task_canceled == true
+end
+local is_canceled <const> = M.is_canceled
+
+--- End the running task as a canceled one ends, without a report: for a
+--- task whose work was canceled underneath it.
+function M.stop()
+    error({task_canceled = true}, 0)
 end
 
 --- Resume a task if it is still waiting on the wait numbered seq.
@@ -274,7 +286,7 @@ local function begin_wait(t, kind, timeout_ms)
         error('a task can only wait from its own coroutine', 3)
     end
     if HUB.tasks[t.id] ~= t then
-        error({task_canceled = true}, 0)
+        M.stop()
     end
     t.seq = t.seq + 1
     t.wait = kind

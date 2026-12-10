@@ -327,6 +327,20 @@ T.case('a password refused during registration is a configuration error', functi
         lines[#lines])
 end)
 
+T.case('a welcome without our nick ends the session, and it tries again', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    c:con()
+    c:take()
+    c:recv ':srv CAP * LS :'
+    c:take()
+    c:recv ':srv 001'
+    T.ok(c.closed, 'connection closed')
+    T.eq(rec().phase, 'idle', 'idle')
+    T.eq(rec().closed.text, 'RPL_WELCOME without our nick', 'saying why')
+    T.ok(rec().reconnect_timer, 'reconnecting')
+end)
+
 T.case('an erroneous nick during registration is a configuration error', function()
     local fake = boot {network('test', {identity = {nick = 'averylongnick'}})}
     local c = fake.last()
