@@ -19,6 +19,9 @@ return function(authzid, authcid, key)
         if authzid then
             first = first .. '\0' .. authzid
         end
-        return key:sign(coroutine.yield(first))
+        -- Atheme's challenge is 32 random bytes, signed as they are
+        local challenge = coroutine.yield(first)
+        check(#challenge == 32, 'bad challenge length')
+        return key:sign(challenge)
     end)
 end

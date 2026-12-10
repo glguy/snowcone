@@ -366,9 +366,17 @@ do
         local co = require 'hub.net.sasl.ecdsa' (nil, 'user', key)
         local _, first = coroutine.resume(co)
         expect(first == 'user', 'authcid')
-        local ok, signature = coroutine.resume(co, 'the challenge')
-        expect(ok and key:verify(signature, 'the challenge'), 'a signature the key verifies')
-        expect(not key:verify(signature, 'another challenge'), 'of that challenge only')
+        local challenge = ('the challenge'):rep(3):sub(1, 32)
+        local ok, signature = coroutine.resume(co, challenge)
+        expect(ok and key:verify(signature, challenge), 'a signature the key verifies')
+        expect(not key:verify(signature, ('another challenge'):rep(2):sub(1, 32)), 'of that challenge only')
+
+        for _, bad in ipairs {'', ('x'):rep(31), ('x'):rep(33)} do
+            co = require 'hub.net.sasl.ecdsa' (nil, 'user', key)
+            coroutine.resume(co)
+            ok = coroutine.resume(co, bad)
+            expect(not ok, 'a challenge of ' .. #bad .. ' bytes fails')
+        end
     end
 
 end
