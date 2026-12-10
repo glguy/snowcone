@@ -16,6 +16,7 @@ local ircd      <const> = require 'hub.net.ircd'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
+local shown_address <const> = require 'hub.lib.shown_address'
 
 --- A WHOIS reply. Text is as the server sent it.
 ---@class hub.Whois
@@ -91,10 +92,12 @@ return function(t, nick, remote)
         -- "<client> <nick> :is connecting from *@<host> <address>", where
         -- 255.255.255.255 hides the address
         [N.RPL_WHOISHOST] = function(msg)
-            w.mask, w.ip = (msg[3] or ''):match '^is connecting from ([^ ]+) ([^ ]+)$'
-            if w.ip == '255.255.255.255' then w.ip = nil end
+            local mask, ip = (msg[3] or ''):match '^is connecting from ([^ ]+) ([^ ]+)$'
+            w.mask, w.ip = mask, shown_address(ip)
         end,
-        [N.RPL_WHOISACTUALLY] = function(msg) w.mask, w.ip = '*', msg[3] end,
+        -- "<client> <nick> <address> :actually using host", where a spoofed
+        -- client's address is 0
+        [N.RPL_WHOISACTUALLY] = function(msg) w.mask, w.ip = '*', shown_address(msg[3]) end,
         [N.RPL_WHOISSPECIAL] = function(msg) table.insert(w.specials, msg[3]) end,
         [N.RPL_WHOISIDLE] = function(msg)
             w.idle, w.signon = math.tointeger(tonumber(msg[3])), math.tointeger(tonumber(msg[4]))
@@ -139,8 +142,9 @@ return function(t, nick, remote)
         -- "<client> <nick> <address> :actually using host", where
         -- 255.255.255.255 hides it
         handlers[N.RPL_WHOISACTUALLY] = function(msg)
-            if msg[3] ~= '255.255.255.255' then
-                w.mask, w.ip = w.mask or '*', msg[3]
+            local ip = shown_address(msg[3])
+            if ip then
+                w.mask, w.ip = w.mask or '*', ip
             end
         end
     end

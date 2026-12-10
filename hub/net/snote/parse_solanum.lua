@@ -5,6 +5,8 @@
 -- extensions or services through it send. tests/hub/test-snotice.lua
 -- replays recorded notices against their expected parses.
 
+local address <const> = require 'hub.lib.shown_address'
+
 local simple = {
     ['Filtering enabled.'] = 'filtering_enabled',
     ['Filtering disabled.'] = 'filtering_disabled',
@@ -19,12 +21,6 @@ local ban_kinds <const> = {
     ['X-Line'] = true,
     ['RESV'] = true,
 }
-
--- Solanum shows an address it hides as 255.255.255.255, and a spoofed
--- client's or one in a "Too many" notice as 0
-local function address(ip)
-    if ip ~= '255.255.255.255' and ip ~= '0' then return ip end
-end
 
 -- luacheck: ignore 631
 return function(server, str)

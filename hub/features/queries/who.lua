@@ -38,6 +38,7 @@ local ip_org    <const> = require 'hub.features.queries.ip_org'
 local irc_model <const> = require 'hub.net.irc'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
+local shown_address <const> = require 'hub.lib.shown_address'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
 
 --- One user a WHO lists. Each field is nil when the reply didn't give it,
@@ -141,7 +142,7 @@ end
 ---@param row hub.WhoRow
 local function clear_nones(row)
     if row.channel == '*' then row.channel = nil end
-    if row.ip == '255.255.255.255' then row.ip = nil end
+    row.ip = shown_address(row.ip)
     if row.account == '0' then row.account = nil end
 end
 

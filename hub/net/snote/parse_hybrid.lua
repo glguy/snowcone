@@ -6,15 +6,13 @@
 -- Opers appear as nick!user@host{oper}, clients as nick[user@host]. An
 -- address hybrid hides shows as 255.255.255.255.
 
+local address <const> = require 'hub.lib.shown_address'
+
 local ban_names <const> = {
     ['K-Line'] = 'kline',
     ['D-Line'] = 'dline',
     ['X-Line'] = 'xline',
 }
-
-local function address(ip)
-    if ip ~= '255.255.255.255' and ip ~= '0' then return ip end
-end
 
 -- luacheck: ignore 631
 return function(server, str)

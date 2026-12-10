@@ -28,6 +28,7 @@
 
 local N    <const> = require 'hub.lib.numerics'
 local read <const> = require 'hub.net.replies.read'
+local shown_address <const> = require 'hub.lib.shown_address'
 
 local M = {}
 
@@ -36,8 +37,7 @@ local M = {}
 ---@param value string
 ---@return string|nil
 function M.address(value)
-    local addr = value:match '^%((.*)%)$' or value
-    if addr ~= '' and addr ~= '0' and addr ~= '255.255.255.255' then return addr end
+    return shown_address(value:match '^%((.*)%)$' or value)
 end
 
 --- Ban types by the letter STATS, TESTLINE and the like give them.

@@ -57,6 +57,20 @@ T.case('whois of !nick is an operspy whois of nick', function()
     T.eq(next(HUB.tasks), nil, 'finished too')
 end)
 
+T.case('whois keeps no address for a spoofed client', function()
+    local c = boot()
+    local task = T.require 'hub.runtime.task'
+    local whois = T.require 'hub.features.queries.whois'
+    local seen = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.whois', 'test', function(ev) seen[#seen + 1] = ev.whois end)
+    task.spawn('whois', {net = 'test'}, whois, 'Nick')
+    c:take()
+    c:recv ':srv 311 me Nick ~n spoof.example * :Real'
+    c:recv ':srv 338 me Nick 0 :actually using host'
+    c:recv ':srv 318 me Nick :End of /WHOIS list.'
+    T.eq({seen[1].mask, seen[1].ip}, {'*', nil}, 'hidden')
+end)
+
 T.case('whois reads OFTC hybrid replies', function()
     local c = boot(nil, false, 'oftc-hybrid')
     local task = T.require 'hub.runtime.task'
