@@ -117,6 +117,8 @@ local NH        <const> = require 'hub.lib.numerics_hybrid'
 --- change the defaults; false drops one
 ---@field unended boolean|nil a labeled reply may have no end: an ACK
 --- shows an empty listing
+---@field whole boolean|nil a labeled reply's close ends it, as nothing in
+--- it marks its last line
 ---@field unlabeled boolean|nil sent without a label
 ---@field fenced boolean|nil sent without a label and followed by an ISON,
 --- whose reply ends it, for a command whose replies have no end of their
@@ -151,6 +153,10 @@ local default_errors <const> = {
 
 -- An oper privilege refused with no end after it
 local privs_without_end <const> = {[N.ERR_NOPRIVS] = {'fatal', 'any'}}
+
+-- The commands Solanum refuses for load with no end after; its STATS,
+-- MOTD, INFO and LIST send the end, and OFTC hybrid sends none
+local load_without_end <const> = {ADMIN = true, LUSERS = true, VERSION = true}
 
 -- Unlabeled listings live in the queries state, as a task keeps its code
 -- across a reload and must share them with tasks of the new code.
@@ -259,6 +265,7 @@ local function collect(t, spec)
     local errors = {}
     for n, e in pairs(default_errors) do errors[n] = e end
     if spec.oper then errors[N.ERR_NOPRIVILEGES] = {'fatal', 'any'} end
+    if load_without_end[first] or ircd.hybrid(t.net) then errors[N.RPL_LOAD2HI] = {'fatal', 'command'} end
     for n, e in pairs(spec.errors or {}) do errors[n] = e or nil end
     for n, e in pairs(errors) do
         local how, test = e[1], e[2]
@@ -287,15 +294,17 @@ local function collect(t, spec)
     -- a labeled reply with nothing in it
     if spec.unended then commands.ACK = true end
 
-    -- with labels every end in the reply is ours
+    -- with labels every end in the reply is ours. The fenced share their
+    -- end, the ISON's reply, so they share a queue.
     local queued = irc ~= nil and (unlabeled or not irc_model.has_labels(irc))
     local about = spec.about
+    local key = spec.fenced and 'fence' or spec.key
     if queued then
-        table.insert(queue(t.net, spec.key), {id = t.id, field = about and about.field, name = about and about.name})
+        table.insert(queue(t.net, key), {id = t.id, field = about and about.field, name = about and about.name})
     end
     local function mine(msg)
         if not queued then return true end
-        return owner(t.net, irc, spec.key_of and spec.key_of(msg) or spec.key, msg) == t.id
+        return owner(t.net, irc, not spec.fenced and spec.key_of and spec.key_of(msg) or key, msg) == t.id
     end
 
     local function kept(msg)
@@ -332,7 +341,7 @@ local function collect(t, spec)
                 l.messages, l.errors, failed = {}, {}, nil
             end
         elseif fatal[n] and fatal[n](msg[2]) then
-            if queued then leave(t.net, spec.key, t.id) end
+            if queued then leave(t.net, key, t.id) end
             -- "<client> <name> :<why>", or "<client> :<why>"
             return false, msg[#msg] or 'refused', msg
         elseif noted[n] then
@@ -362,7 +371,11 @@ local function collect(t, spec)
             return nil, why, said
         end
     end
-    if queued then leave(t.net, spec.key, t.id) end
+    if queued then leave(t.net, key, t.id) end
+    if spec.whole and not queued and l.messages[1] then
+        l.at = os.time()
+        return l
+    end
     return nil, spec.silence or 'no reply'
 end
 
@@ -410,7 +423,6 @@ function M.stats(t, letter, server)
         [N.ERR_DISABLED] = {'noted', function(name) return name ~= nil and name:upper():find '^STATS' ~= nil end},
         [N.ERR_NEEDMOREPARAMS] = {'noted', 'command'},
     }
-    if ircd.hybrid(t.net) then errors[N.RPL_LOAD2HI] = {'fatal', 'command'} end
     gather(t, {kind = 'stats', args = {'STATS', letter, server}, target = server, rows = stats_rows,
         ends = stats_ends, key = 'stats ' .. letter,
         key_of = function(msg) return 'stats ' .. tostring(msg[2]) end,
@@ -441,14 +453,18 @@ function M.info(t, target)
 end
 
 -- VERSION and TIME are one reply each, which ends them; VERSION's
--- ISUPPORT lines after it are left to the console. ADMIN's lines end at
--- its email, or with no information
+-- ISUPPORT lines after it are left to the console. ADMIN's lines have no
+-- end: each but the first is sent only when the admin block has it.
+-- Solanum labels the reply, another server's too, so with labels its
+-- close ends it. Without, ours is fenced; another server's answers after
+-- the fence, so it ends at its email, and without one only when the wait
+-- runs out
 local version_rows <const> = {[N.RPL_VERSION] = true}
 local version_ends <const> = {[N.RPL_VERSION] = 'row'}
 local time_rows <const> = {[N.RPL_TIME] = true}
 local time_ends <const> = {[N.RPL_TIME] = 'row'}
 local admin_rows <const> = range({}, N.RPL_ADMINME, N.RPL_ADMINEMAIL)
-local admin_ends <const> = {[N.RPL_ADMINEMAIL] = 'row', [N.ERR_NOADMININFO] = 'fails'}
+local admin_ends <const> = {[N.RPL_ADMINEMAIL] = 'row'}
 
 --- The VERSION of a server, a nick's, or ours.
 ---@param t hub.Task
@@ -462,8 +478,11 @@ end
 ---@param t hub.Task
 ---@param target string|nil
 function M.admin(t, target)
+    local irc = model(t.net)
+    local labeled = irc ~= nil and irc_model.has_labels(irc)
     gather(t, {kind = 'admin', args = {'ADMIN', target}, target = target, rows = admin_rows,
-        ends = admin_ends, key = 'admin', about = by_source(t, target)})
+        ends = target and not labeled and admin_ends or {}, key = 'admin', about = by_source(t, target),
+        whole = labeled, fenced = not labeled and target == nil})
 end
 
 --- The TIME of a server, a nick's, or ours.

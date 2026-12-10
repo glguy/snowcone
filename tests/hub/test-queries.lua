@@ -426,6 +426,75 @@ T.case('on OFTC hybrid, a STATS refused for load ends there', function()
     T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
+T.case('a VERSION, ADMIN or LUSERS refused for load ends there, as Solanum sends no end after', function()
+    local c = boot({'chat', 'snotice', 'oper'})
+    T.command 'version far.example'
+    c:take()
+    c:recv ':srv 263 me VERSION :Server load is temporarily too heavy. Please wait a while and try again.'
+    T.eq(T.log_lines 'version', {'VERSION far.example: Server load is temporarily too heavy. Please wait a while and try again.'},
+        'failed')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('on OFTC hybrid, a MOTD refused for load ends there', function()
+    local c = boot({'chat', 'snotice', 'oper'}, false, 'oftc-hybrid')
+    T.command 'motd far.example'
+    c:take()
+    c:recv ':srv 263 me MOTD :Server load is temporarily too heavy. Please wait a while and try again.'
+    T.eq(T.log_lines 'motd', {'MOTD far.example: Server load is temporarily too heavy. Please wait a while and try again.'},
+        'failed')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case("our ADMIN ends after its last line, which needn't be the email", function()
+    local c = boot({'chat', 'snotice', 'oper'})
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    T.command 'admin'
+    T.eq(c:take(), {'ADMIN', 'ISON me'}, 'fenced')
+    c:recv ':srv 256 me srv.example :Administrative info'
+    c:recv ':srv 257 me :Example Network'
+    c:recv ':srv 303 me :me'
+    T.eq(#events, 1, 'shown')
+    T.eq(#events[1].listing.messages, 2, 'both lines')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case("with labels an ADMIN, ours or another server's, ends with its labeled reply", function()
+    local c = boot({'chat', 'snotice', 'oper'}, true)
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    T.command 'admin'
+    T.eq(c:take(), {'@label=sc1 ADMIN'}, 'labeled, not fenced')
+    c:recv '@label=sc1 :srv BATCH +b labeled-response'
+    c:recv '@batch=b :srv 256 me srv.example :Administrative info'
+    c:recv '@batch=b :srv 257 me :Example Network'
+    c:recv ':srv BATCH -b'
+    T.command 'admin far.example'
+    T.eq(c:take(), {'@label=sc2 ADMIN far.example'}, 'labeled')
+    c:recv '@label=sc2 :srv BATCH +r labeled-response'
+    c:recv '@batch=r :far.example 256 me far.example :Administrative info'
+    c:recv ':srv BATCH -r'
+    T.eq({#events, #events[1].listing.messages, #events[2].listing.messages}, {2, 2, 1}, 'each shown')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case("our ADMIN and an OFTC hybrid TESTLINE, both fenced, each take their own fence", function()
+    local c = boot({'chat', 'snotice', 'oper'}, false, 'oftc-hybrid')
+    local events = {}
+    T.require 'hub.runtime.bus'.on(HUB.current.bus, 'query.listing', 'test', function(ev) table.insert(events, ev) end)
+    T.command 'admin'
+    T.command 'testline *@192.0.2.1'
+    T.eq(c:take(), {'ADMIN', 'ISON me', 'TESTLINE *@192.0.2.1', 'ISON me'}, 'both fenced')
+    c:recv ':srv 256 me srv.example :Administrative info'
+    c:recv ':srv 303 me :me'
+    c:recv ':srv 725 me K 0 *@192.0.2.1 :spam | '
+    c:recv ':srv 303 me :me'
+    T.eq({events[1].listing.kind, #events[1].listing.messages}, {'admin', 1}, 'the ADMIN')
+    T.eq({events[2].listing.kind, #events[2].listing.messages}, {'testline', 1}, 'the TESTLINE')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
 T.case('TRACE, ETRACE and MASKTRACE end at RPL_ENDOFTRACE, each its own', function()
     local c, oper = boot({'chat', 'snotice', 'oper'})
     local events = {}
