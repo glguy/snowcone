@@ -63,7 +63,7 @@ local function render_msg(ctx, win, net, msg)
     local color = command_color(net, msg.command)
     if color then color(win) end
     draw.bold(win)
-    win:waddstr(string.format('%4.4s', msg.command))
+    win:waddstr(scrub(string.format('%4.4s', msg.command)))
     draw.normal(win)
 
     local n = #msg

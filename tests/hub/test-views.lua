@@ -2184,6 +2184,21 @@ T.case('the console hides OFTC hybrid server notices until M-h', function()
     T.ok(not shown():find('Client connecting', 1, true), 'and hides it again')
 end)
 
+T.case('the console shows a control in a command as its picture, not raw', function()
+    local c = boot()
+    c:recv ':a.example \x1b[2J x'
+    local control = T.require 'hub.ui.control'
+    control.set_view 'console'
+    HUB.current.routes['ui.draw']()
+    local rows = {}
+    for _, win in ipairs(fake_ncurses.windows) do
+        for y = 0, win.h - 1 do table.insert(rows, fake_ncurses.row(win, y)) end
+    end
+    local text = table.concat(rows, '\n')
+    T.ok(text:find('␛[2J x', 1, true), 'the command as its picture, cut to four')
+    T.ok(not text:find('\x1b', 1, true), 'no escape drawn')
+end)
+
 T.case('/client counts the stores and what their entries hold', function()
     local c = boot()
     c:recv ':bob!b@h PRIVMSG me :hi'
