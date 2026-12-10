@@ -1,5 +1,6 @@
 #include "net/http_server.hpp"
 
+#include <boost/asio/ip/v6_only.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
@@ -434,6 +435,18 @@ private:
             {
                 handler_->report("set_option", ec.message());
                 return;
+            }
+
+            // A wildcard host resolves to both :: and 0.0.0.0. A dual-stack
+            // :: would take the IPv4 port too, and the other bind would fail
+            if (endpoint.protocol() == tcp::v6())
+            {
+                acceptor.set_option(net::ip::v6_only(true), ec);
+                if (ec)
+                {
+                    handler_->report("set_option", ec.message());
+                    return;
+                }
             }
 
             acceptor.bind(endpoint, ec);

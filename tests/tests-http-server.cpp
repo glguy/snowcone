@@ -274,6 +274,34 @@ TEST_F(HttpServer, CloseStopsListeningWithoutReporting)
     EXPECT_TRUE(handler->reports.empty());
 }
 
+TEST(HttpServerListen, AWildcardHostListensOnEachFamilyAtOnePort)
+{
+    boost::asio::io_context io_context;
+
+    // A port free on both families: the wildcards need the same one
+    unsigned short port;
+    {
+        tcp::acceptor probe{io_context, tcp::endpoint{tcp::v6(), 0}};
+        port = probe.local_endpoint().port();
+    }
+
+    auto const handler = std::make_shared<Recorder>();
+    auto const listener = http_server::listen(io_context, "", std::to_string(port), handler);
+    io_context.run_for(1s);
+    EXPECT_TRUE(handler->reports.empty()) << testing::PrintToString(handler->reports);
+
+    bool v4 = false;
+    bool v6 = false;
+    for (auto const& endpoint : listener->endpoints())
+    {
+        EXPECT_EQ(endpoint.port(), port);
+        (endpoint.address().is_v4() ? v4 : v6) = true;
+    }
+    EXPECT_TRUE(v4);
+    EXPECT_TRUE(v6);
+    listener->close();
+}
+
 TEST(HttpServerListen, AFailedResolveIsReported)
 {
     boost::asio::io_context io_context;
