@@ -6,7 +6,7 @@
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local N = dofile(here .. '/netlib.lua')(T)
-local network, boot, record = N.network, N.boot, N.record
+local network, boot, record, rec = N.network, N.boot, N.record, N.rec
 
 T.case('oper.automatic tries its credentials in order until one works', function()
     local fake = boot {network('test', {oper = {automatic = {'first', 'second'}, credentials = {
@@ -178,6 +178,31 @@ T.case('OPER stops at a failure notice and goes on to the next credential', func
     c:recv ':srv NOTICE me :You must be using a secure connection to /OPER on this server'
     T.eq(c:take(), {'OPER two p2'}, 'then the next, at once')
     T.eq(T.log_lines 'oper', {'the server wants TLS for OPER'}, 'said why')
+end)
+
+-- Registration with a CHALLENGE credential first and a password second;
+-- returns the connection, with the CHALLENGE sent
+local function challenge_then_password(ircd)
+    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local fake = boot {network('test', {ircd = ircd, oper = {automatic = {'key', 'pass'}, credentials = {
+        {name = 'key', mechanism = 'challenge', username = 'one', key = pem},
+        {name = 'pass', mechanism = 'password', username = 'two', password = 'p2'},
+    }}})}
+    local c = fake.last()
+    local sent = T.register(c)
+    T.eq(sent[#sent], 'CHALLENGE one', 'the challenge')
+    return c
+end
+
+T.case('a challenge past 16 KiB ends the session', function()
+    local c = challenge_then_password()
+    local chunk = ('A'):rep(400)
+    for _ = 1, 40 do c:recv(':srv 740 me :' .. chunk) end
+    T.ok(not c.closed, 'open at 16000 bytes')
+    c:recv(':srv 740 me :' .. chunk)
+    T.ok(c.closed, 'closed past 16 KiB')
+    T.eq(rec().closed.text, 'RPL_RSACHALLENGE2 past 16 KiB', 'saying why')
+    T.eq(c:take(), {}, 'no next credential')
 end)
 
 T.run()

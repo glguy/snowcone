@@ -6,6 +6,7 @@ local challenge <const> = require 'hub.net.challenge'
 local N         <const> = require 'hub.lib.numerics'
 local oper_reply <const> = require 'hub.net.oper_reply'
 local secrets   <const> = require 'hub.runtime.secrets'
+local task      <const> = require 'hub.runtime.task'
 
 local M = {}
 
@@ -48,14 +49,17 @@ end
 
 --- Try credentials in order until one works. A credential that fails
 --- with an error, such as a secret that doesn't resolve, is logged and the
---- next one tried.
+--- next one tried. A server that breaks protocol ends the session, which
+--- cancels the task, and that ends the attempts.
 ---@param t hub.Task
 ---@param credentials table[] `oper.credentials` entries
 ---@return boolean # we are an operator
 function M.first(t, credentials)
     for _, credential in ipairs(credentials) do
         local ok, result = pcall(M.login, t, credential)
-        if not ok then
+        if not ok and task.is_canceled(result) then
+            error(result, 0)
+        elseif not ok then
             t:log('oper', '%s: %s', credential.name or credential.username, tostring(result))
         elseif result then
             return true

@@ -6,6 +6,7 @@
 -- hex in one RPL_RSACHALLENGE, PKCS#1 v1.5 padded, and wants the secret
 -- in hex.
 
+local broken  <const> = require 'hub.net.broken'
 local check   <const> = require 'hub.lib.check'
 local ircd    <const> = require 'hub.net.ircd'
 local N       <const> = require 'hub.lib.numerics'
@@ -34,10 +35,15 @@ local commands2 <const> = {
     'NOTICE',
 }
 
+-- Upper bound on Solanum's challenge, base64: an RSA ciphertext the size
+-- of the key, under 3 KB even for a 16384-bit key
+local MAX_CHALLENGE <const> = 16 * 1024
+
 -- The response to Solanum's challenge, or nil after logging why not
 local function solanum_response(t, user, key)
     local n = 0
     local chunks <const> = {}
+    local size = 0
 
     local ended
     for msg in t:request(commands1, 30000, 'CHALLENGE', user) do
@@ -47,6 +53,8 @@ local function solanum_response(t, user, key)
             t:log('challenge', '%s', failure)
             return
         elseif command == N.RPL_RSACHALLENGE2 then
+            size = size + #(msg[2] or '')
+            if size > MAX_CHALLENGE then broken(t, 'RPL_RSACHALLENGE2 past 16 KiB') end
             n = n + 1
             chunks[n] = msg[2]
         elseif command == N.RPL_ENDOFRSACHALLENGE2 then

@@ -121,7 +121,7 @@ local function guarded(name, what, fn)
             return table.unpack(result, 2, result.n)
         end
         local err = result[2]
-        if type(err) == 'table' and err.task_canceled then
+        if task.is_canceled(err) then
             error(err, 0)
         end
         report(name, what, err)
