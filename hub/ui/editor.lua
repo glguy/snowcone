@@ -311,8 +311,11 @@ local function kill(self, lo, hi, backward)
         else
             OrderedMap.insert(kills, nil, t)
         end
+        M.move(self, lo, 'kill')
+    else
+        -- nor is the next kill added to an older one
+        M.move(self, lo)
     end
-    M.move(self, lo, 'kill')
 end
 
 ---@param self hub.Editor

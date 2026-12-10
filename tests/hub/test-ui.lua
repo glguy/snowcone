@@ -526,6 +526,16 @@ T.case('editor: kills and word motion', function()
     editor.kill_prev_word(ed)
     T.eq(yanked(), 'two three', 'consecutive kills accumulate')
 
+    -- killing nothing in between ends the run
+    typed 'foo'
+    editor.move_to_beg(ed)
+    editor.kill_to_end(ed)
+    typed 'bar'
+    editor.move_to_beg(ed)
+    editor.kill_to_beg(ed)
+    editor.kill_to_end(ed)
+    T.eq(yanked(), 'bar', 'a kill after an empty one is a kill of its own')
+
     typed 'hi nick_away: see #chan.x'
     editor.kill_prev_spaced_word(ed)
     T.eq(yanked(), '#chan.x', 'C-w kills back to a space')
