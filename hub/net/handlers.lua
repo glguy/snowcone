@@ -529,7 +529,8 @@ H[N.RPL_CHANNELMODEIS] = function(rec, irc, msg)
     for _, change in ipairs(irc_model.mode_changes(irc, msg[3], msg, 4)) do
         local kind, flag, arg = change.kind, change.flag, change.arg
         if kind == 'B' or kind == 'C' then
-            modes[flag] = arg
+            -- a channel we aren't in is shown +lk without their arguments
+            modes[flag] = arg or true
             -- the key to rejoin with, shown to members
             if flag == 'k' and arg and arg ~= '*' and irc_model.get_channel(irc, msg[2]) then
                 intent.channel_key(rec, irc, msg[2], arg)

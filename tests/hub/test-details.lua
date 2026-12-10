@@ -2639,6 +2639,10 @@ T.case('channel information for a channel we are not in is a snapshot', function
     cmdline.execute 'chaninfo #Ext'
     T.eq(c:take(), {'MODE #Ext', 'TOPIC #Ext', 'MODE #Ext +b'}, 'again')
 
+    -- modes whose arguments only members are shown are still set
+    c:recv ':srv 324 me #ext +ntlk'
+    T.ok(detail_text():find('modes: k l n t fetched', 1, true), detail_text())
+
     -- no topic: said so, not left as it was
     c:recv ':srv 331 me #ext :No topic is set.'
     T.ok(detail_text():find('topic: none', 1, true), 'none')
