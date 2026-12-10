@@ -151,4 +151,33 @@ T.case('CHALLENGE on OFTC hybrid stops at a failure notice', function()
     T.eq(next(HUB.tasks), nil, 'finished at once')
 end)
 
+T.case('CHALLENGE on Solanum stops at a failure notice', function()
+    local c = challenge_started(false)
+    c:recv ':bob!b@h NOTICE me :Failed to generate challenge.'
+    T.ok(next(HUB.tasks), 'a user notice is not an answer')
+    c:recv ":srv NOTICE me :I'm sorry, PK authentication is not enabled for your oper{} block."
+    T.eq(T.log_lines 'challenge', {'no key in the oper block'}, 'said why')
+    T.eq(next(HUB.tasks), nil, 'finished at once')
+
+    c = challenge_started(false)
+    c:recv ':srv NOTICE me :You must be using a secure connection to /CHALLENGE on this server'
+    T.eq(T.log_lines 'challenge', {'the server wants TLS for CHALLENGE'}, 'insecure')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
+T.case('OPER stops at a failure notice and goes on to the next credential', function()
+    local fake = boot {network('test', {oper = {automatic = {'first', 'second'}, credentials = {
+        {name = 'first', mechanism = 'password', username = 'one', password = 'p1'},
+        {name = 'second', mechanism = 'password', username = 'two', password = 'p2'},
+    }}})}
+    local c = fake.last()
+    local sent = T.register(c)
+    T.eq(sent[#sent], 'OPER one p1', 'the first credential')
+    c:recv ':bob!b@h NOTICE me :You must be using a secure connection to /OPER on this server'
+    T.eq(c:take(), {}, 'a user notice is not an answer')
+    c:recv ':srv NOTICE me :You must be using a secure connection to /OPER on this server'
+    T.eq(c:take(), {'OPER two p2'}, 'then the next, at once')
+    T.eq(T.log_lines 'oper', {'the server wants TLS for OPER'}, 'said why')
+end)
+
 T.run()

@@ -44,4 +44,32 @@ function M.numeric_name(net, command)
     return names_by_ircd[M.of(net)][command]
 end
 
+-- The failures to become an operator that come as a NOTICE from the
+-- server, by text, and what to log for them
+local oper_notices <const> = {
+    [M.SOLANUM] = {
+        -- modules/m_oper.c and m_challenge.c
+        ['You must be using a secure connection to /OPER on this server'] = 'the server wants TLS for OPER',
+        ['You must be using a secure connection to /CHALLENGE on this server'] = 'the server wants TLS for CHALLENGE',
+        ["I'm sorry, PK authentication is not enabled for your oper{} block."] = 'no key in the oper block',
+        ['Failed to generate challenge.'] = "the server can't make a challenge",
+    },
+    [M.HYBRID] = {
+        -- modules/m_challenge.c and m_oper.c
+        ["I'm sorry, PK authentication is not enabled for your oper{} block."] = 'no key in the oper block',
+        ["Can't attach conf!"] = "the server can't attach the oper block",
+    },
+}
+
+--- What went wrong with OPER or CHALLENGE, when msg is a NOTICE from the
+--- server saying so; nil for any other message, a user's NOTICE included.
+---@param net string|nil
+---@param msg hub.Message
+---@return string|nil
+function M.oper_failure(net, msg)
+    if msg.command == 'NOTICE' and msg.source and not msg.source:find '[!@]' then
+        return oper_notices[M.of(net)][msg[2]]
+    end
+end
+
 return M

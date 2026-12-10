@@ -4,6 +4,7 @@
 
 local challenge <const> = require 'hub.net.challenge'
 local N         <const> = require 'hub.lib.numerics'
+local oper_reply <const> = require 'hub.net.oper_reply'
 local secrets   <const> = require 'hub.runtime.secrets'
 
 local M = {}
@@ -12,12 +13,14 @@ local oper_replies <const> = {
     N.RPL_YOUREOPER,
     N.ERR_PASSWDMISMATCH,
     N.ERR_NOOPERHOST,
+    'NOTICE',
 }
 
 local function password_login(t, credential)
     local password <const> = secrets.resolve(t, credential.password)
-    local msg <const> = t:request(oper_replies, 30000, 'OPER', credential.username,
-        {content = password, secret = true})()
+    local msg <const>, failed <const> = oper_reply(t, 'oper', oper_replies, 'OPER', credential.username,
+        {content = password, secret = true})
+    if failed then return false end
     local command <const> = msg and msg.command
     if command == N.RPL_YOUREOPER then
         t:log('oper', 'oper up')

@@ -9,6 +9,7 @@
 local check   <const> = require 'hub.lib.check'
 local ircd    <const> = require 'hub.net.ircd'
 local N       <const> = require 'hub.lib.numerics'
+local oper_reply <const> = require 'hub.net.oper_reply'
 local secrets <const> = require 'hub.runtime.secrets'
 
 local commands1 <const> = {
@@ -16,6 +17,7 @@ local commands1 <const> = {
     N.RPL_RSACHALLENGE2,
     N.RPL_ENDOFRSACHALLENGE2,
     N.RPL_YOUREOPER,
+    'NOTICE',
 }
 
 local hybrid_commands1 <const> = {
@@ -25,31 +27,11 @@ local hybrid_commands1 <const> = {
     'NOTICE',
 }
 
-local hybrid_commands2 <const> = {
-    N.RPL_YOUREOPER,
-    N.ERR_PASSWDMISMATCH,
-    N.ERR_NOOPERHOST,
-    'NOTICE',
-}
-
--- OFTC hybrid's failures that come as a NOTICE from the server, by text,
--- and what to log for them
-local hybrid_notices <const> = {
-    ["I'm sorry, PK authentication is not enabled for your oper{} block."] = 'no key in the oper block',
-    ["Can't attach conf!"] = "the server can't attach the oper block",
-}
-
--- What a NOTICE from the server says went wrong, or nil for another one
-local function hybrid_failure(msg)
-    if msg.command == 'NOTICE' and msg.source and not msg.source:find '[!@]' then
-        return hybrid_notices[msg[2]]
-    end
-end
-
 local commands2 <const> = {
     N.RPL_YOUREOPER,
     N.ERR_PASSWDMISMATCH,
     N.ERR_NOOPERHOST,
+    'NOTICE',
 }
 
 -- The response to Solanum's challenge, or nil after logging why not
@@ -60,7 +42,11 @@ local function solanum_response(t, user, key)
     local ended
     for msg in t:request(commands1, 30000, 'CHALLENGE', user) do
         local command <const> = msg.command
-        if command == N.RPL_RSACHALLENGE2 then
+        local failure <const> = ircd.oper_failure(t.net, msg)
+        if failure then
+            t:log('challenge', '%s', failure)
+            return
+        elseif command == N.RPL_RSACHALLENGE2 then
             n = n + 1
             chunks[n] = msg[2]
         elseif command == N.RPL_ENDOFRSACHALLENGE2 then
@@ -88,17 +74,8 @@ end
 
 -- The response to OFTC hybrid's challenge, or nil after logging why not
 local function hybrid_response(t, user, key)
-    local msg
-    for reply in t:request(hybrid_commands1, 30000, 'CHALLENGE', user) do
-        local failure = hybrid_failure(reply)
-        if failure then
-            t:log('challenge', '%s', failure)
-            return
-        elseif reply.command ~= 'NOTICE' then
-            msg = reply
-            break
-        end
-    end
+    local msg <const>, failed <const> = oper_reply(t, 'challenge', hybrid_commands1, 'CHALLENGE', user)
+    if failed then return end
     local command <const> = msg and msg.command
     if command == N.RPL_YOUREOPER then
         t:log('challenge', 'already oper')
@@ -143,20 +120,9 @@ return function(t, cfg)
     if not response then return already == true end
 
     -- the first reply that matters is the answer
-    local hybrid <const> = ircd.hybrid(t.net)
-    local msg
-    for reply in t:request(hybrid and hybrid_commands2 or commands2, 30000, 'CHALLENGE',
+    local msg <const>, failed <const> = oper_reply(t, 'challenge', commands2, 'CHALLENGE',
         {content = '+' .. response, secret = true})
-    do
-        local failure = hybrid and hybrid_failure(reply)
-        if failure then
-            t:log('challenge', '%s', failure)
-            return false
-        elseif reply.command ~= 'NOTICE' then
-            msg = reply
-            break
-        end
-    end
+    if failed then return false end
     local command <const> = msg and msg.command
     if command == nil then
         t:log('challenge', 'no answer to the challenge response')
