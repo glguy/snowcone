@@ -155,7 +155,8 @@ return function(server, str)
         end
     end
 
-    -- "KLINE <user>@<host> (<reason>) active for <nick>[<user>@<ip>]"
+    -- "KLINE <user>@<host> (<reason>) active for <nick>[<user>@<ip>]", and
+    -- "DLINE <user>@<address> ..." and "XLINE <gecos> ..." alike
     do
         local kind, mask, nick, user, host =
             string.match(str, '^(%u)LINE (%S+) %(.*%) active for (%S+)%[([^@ %[]+)@([^%] ]+)%]$')
@@ -176,6 +177,15 @@ return function(server, str)
                 user = user,
                 host = host,
                 mask = mask:match '@(.*)$' or mask, -- the D-Line's address
+            }
+        elseif kind == 'X' then
+            return {
+                name = 'xline_active',
+                server = server,
+                nick = nick,
+                user = user,
+                host = host,
+                mask = mask, -- the X-Line's gecos
             }
         end
     end

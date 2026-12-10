@@ -833,6 +833,8 @@ local hybrid_notices = {
      {name = 'flooder', server = 'a.example', nick = '[f]', user = '~f', host = 'h.example', target = '#c'}},
     {bare 'DLINE *@198.51.100.7 (x) active for n[~u@198.51.100.7]',
      {name = 'dline_active', server = 'a.example', nick = 'n', user = '~u', host = '198.51.100.7', mask = '198.51.100.7'}},
+    {bare 'XLINE botnet (bots) active for b[~b@192.0.2.3]',
+     {name = 'xline_active', server = 'a.example', nick = 'b', user = '~b', host = '192.0.2.3', mask = 'botnet'}},
     {bare 'X-line Rejecting [botnet] [bots], user b[~b@h.example] [192.0.2.3]',
      {name = 'rejected', server = 'a.example', nick = 'b', user = '~b', host = 'h.example', mask = 'botnet',
       ip = '192.0.2.3', kind = 'x-line'}},
@@ -915,6 +917,11 @@ T.case('OFTC hybrid notices fill the stores', function()
     T.eq(kline.hits, {n1 = {count = 1, user = '~u', host = '192.0.2.9'}}, 'its hit')
     c:recv ':a.example NOTICE me :*** Notice -- op!o@staff.example{op} has removed the temporary K-Line for: [*@192.0.2.9]'
     T.eq(kline.ended, 'removed', 'removed')
+
+    c:recv ':a.example NOTICE me :*** Notice -- op!o@staff.example{op} added X-Line for [*bot*] [bots]'
+    c:recv ':a.example NOTICE me :XLINE *bot* (bots) active for b[~b@192.0.2.3]'
+    T.eq(OrderedMap.lookup(S.klines, 'xline *bot*').hits,
+        {b = {count = 1, user = '~b', host = '192.0.2.3'}}, 'an X-Line hit')
 end)
 
 T.case('OFTC hybrid sets user modes after opering, and counts with TESTMASK', function()
