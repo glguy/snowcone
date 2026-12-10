@@ -32,6 +32,16 @@ function M.shown_channel(ctx)
     return target
 end
 
+-- Refuse a list command whose letter isn't one of the network's lists
+-- (CHANMODES type A): where q is the owner prefix, a quiet would be an
+-- owner change
+local function check_list(ctx, mode)
+    local irc = model(ctx.net)
+    if not (irc and irc.modes_A:find(mode, 1, true)) then
+        error(string.format('%s has no +%s list (CHANMODES)', ctx.net, mode), 0)
+    end
+end
+
 -- A mask given as one, or a nick to look up
 local function is_mask(text)
     return text:find '[!@$]' ~= nil
@@ -56,6 +66,7 @@ end
 local function ban_command(name, mode, help)
     return command(name, '$g', 'mask|nick', help, function(ctx, arg)
         local channel = M.shown_channel(ctx)
+        check_list(ctx, mode)
         if is_mask(arg) then
             send.send(ctx.net, 'MODE', channel, '+' .. mode, arg)
             chat.refetch_observed(ctx.net, channel)
@@ -93,6 +104,7 @@ end
 local function unban_command(name, mode, help)
     return command(name, '$g', 'mask|nick', help, function(ctx, arg)
         local channel = M.shown_channel(ctx)
+        check_list(ctx, mode)
         if is_mask(arg) then
             send.send(ctx.net, 'MODE', channel, '-' .. mode, arg)
             chat.refetch_observed(ctx.net, channel)
@@ -386,6 +398,7 @@ M.commands = {
     command('kickban', '$a $T', 'nick [reason]', 'Ban a nick from the shown channel and kick it',
     function(ctx, nick, reason)
         local channel = M.shown_channel(ctx)
+        check_list(ctx, 'b')
         task.spawn('kickban', {net = ctx.net, owner = chat.name}, ban_nick, channel, nick, '+b', reason)
     end),
     unban_command('unquiet', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),

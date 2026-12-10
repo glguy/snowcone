@@ -1693,6 +1693,7 @@ end)
 
 T.case('quiet, ban, kick, kickban and their removal in the shown channel', function()
     local c = boot()
+    c:recv ':srv 005 me CHANMODES=eIbq,k,flj,CFLMPQScgimnprstuz :are supported'
     c:recv ':me!u@h JOIN #chan'
     c:recv ':srv 353 me = #chan :@me bob'
     c:take()
@@ -1750,6 +1751,16 @@ T.case('quiet, ban, kick, kickban and their removal in the shown channel', funct
     errors = T.log_lines 'error'
     T.ok(errors[#errors]:find 'not a channel: bob', 'refused outside a channel')
     T.eq(c:take(), {}, 'nothing sent')
+
+    -- where q is the owner prefix, a quiet would make an owner
+    c:recv ':srv 005 me PREFIX=(qov)~@+ CHANMODES=beI,k,l,imnst :are supported'
+    for _, line in ipairs {'quiet *!*@bad.example', 'unquiet bob'} do
+        T.command(line, nil, '#chan')
+    end
+    T.eq(c:take(), {}, 'no +q list: nothing sent')
+    errors = T.log_lines 'error'
+    T.eq(errors[#errors - 1], 'quiet: test has no +q list (CHANMODES)', 'and says why')
+    T.eq(errors[#errors], 'unquiet: test has no +q list (CHANMODES)', 'for the removal too')
 end)
 
 T.case('mentions notify once until seen, and dismiss', function()
