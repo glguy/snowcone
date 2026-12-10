@@ -1,5 +1,7 @@
 #include <ircmsg.hpp>
 
+#include <string>
+
 #include <gtest/gtest.h>
 
 namespace {
@@ -141,6 +143,25 @@ TEST(Irc, TagNoBody) {
 TEST(Irc, TagLoneSemi) {
   char input[] = "@; command";
   EXPECT_ANY_THROW(parse_irc_message(input));
+}
+
+TEST(Irc, NumericCommand) {
+  char input[] = "001 me";
+  ircmsg expect {{}, {}, "001", {"me"}};
+  EXPECT_EQ(parse_irc_message(input), expect);
+}
+
+TEST(Irc, BadCommand) {
+  for (auto const command : {"1", "0001", "-1", "+12", "PRIV-MSG", "a1", "\xc3\xa9"}) {
+    std::string input {command};
+    input += " me";
+    try {
+      parse_irc_message(input.data());
+      ADD_FAILURE() << "accepted " << command;
+    } catch (irc_parse_error const& e) {
+      EXPECT_EQ(e.code, irc_error_code::BAD_COMMAND) << command;
+    }
+  }
 }
 
 TEST(Irc, EmptyPrefix) {

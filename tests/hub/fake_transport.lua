@@ -62,8 +62,14 @@ function M.new()
             self.cb('CON')
         end
         --- Deliver one line; flush is false for all but the last of a read.
+        --- A line that doesn't parse ends the session, as it does in C++.
         function c:recv(line, flush)
-            self.cb('MSG', snowcone.parse_irc(line), flush ~= false)
+            local msg, err = snowcone.parse_irc(line)
+            if msg then
+                self.cb('MSG', msg, flush ~= false)
+            else
+                self.cb('END', err)
+            end
         end
         function c:finish(err)
             self.cb('END', err)

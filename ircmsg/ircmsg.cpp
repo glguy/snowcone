@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cstring>
 #include <optional>
 #include <ostream>
+#include <string_view>
 
 #include "ircmsg.hpp"
 
@@ -126,6 +128,16 @@ std::string_view unescape_tag_value(char* const val)
     return {val, write};
 }
 
+// A command is letters, or a numeric of exactly three digits
+auto valid_command(std::string_view const command) -> bool
+{
+    auto const in = [](char c, char lo, char hi) { return lo <= c && c <= hi; };
+    auto const letter = [&](char c) { return in(c, 'A', 'Z') || in(c, 'a', 'z'); };
+    auto const digit = [&](char c) { return in(c, '0', '9'); };
+    return std::ranges::all_of(command, letter)
+        || (command.size() == 3 && std::ranges::all_of(command, digit));
+}
+
 } // namespace
 
 auto parse_irc_tags(char* str) -> std::vector<irctag>
@@ -168,6 +180,9 @@ auto parse_irc_message(char* const msg) -> ircmsg
     if (out.command.empty()) {
         throw irc_parse_error{irc_error_code::MISSING_COMMAND};
     }
+    if (not valid_command(out.command)) {
+        throw irc_parse_error{irc_error_code::BAD_COMMAND};
+    }
 
     /* MESSAGE ARGUMENTS */
     while (!p.isempty()) {
@@ -188,6 +203,8 @@ auto irc_error_message(irc_error_code const code) noexcept -> char const*
         return "irc parse error: missing tag";
     case irc_error_code::MISSING_COMMAND:
         return "irc parse error: missing command";
+    case irc_error_code::BAD_COMMAND:
+        return "irc parse error: bad command";
     default:
         return "irc parse error: unknown error";
     }

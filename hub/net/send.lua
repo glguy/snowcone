@@ -59,12 +59,15 @@ function M.build(cmd, ...)
         time = os.date '!%H:%M:%S',
     }
 
-    -- a command is a word or a numeric: nothing that could end the line
-    if not tostring(cmd):find '^%w+$' then
+    -- a command is letters or a three-digit numeric, as the parser has it
+    local word = cmd
+    if math.type(cmd) == 'integer' and 0 <= cmd and cmd <= 999 then
+        word = string.format('%03d', cmd)
+    elseif type(cmd) ~= 'string' or not (cmd:find '^%a+$' or cmd:find '^%d%d%d$') then
         error('bad command: ' .. tostring(cmd), 0)
     end
 
-    local parts = {cmd}
+    local parts = {word}
     local n = select('#', ...)
 
     for i = 1, n do

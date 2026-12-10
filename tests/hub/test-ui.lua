@@ -175,6 +175,20 @@ T.case('a quote reply cut off by the connection is dropped', function()
     T.ok(lines[#lines]:find('dropped with the connection', 1, true), lines[#lines])
 end)
 
+T.case('quote sends a numeric as typed and refuses a command that is neither', function()
+    local fake, _, cmdline = boot {network('a')}
+    local c = fake.last()
+    T.register(c, {caps = ''})
+
+    cmdline.execute 'quote 001 x'
+    T.eq(c:take(), {'001 x'}, 'three digits kept')
+    for _, command in ipairs {'1', '0001', '-1'} do
+        cmdline.execute('quote ' .. command .. ' x')
+        T.eq(last_error(), 'quote: irc parse error: bad command', command)
+        T.eq(c:take(), {}, 'nothing sent for ' .. command)
+    end
+end)
+
 T.case('quote refuses client-only tags without message-tags', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()

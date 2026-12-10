@@ -200,8 +200,8 @@ M.commands = {
         shape = quote_shape,
         fn = function(ctx, text)
             if text:find('\0', 1, true) then error('a NUL byte cannot be sent', 0) end
-            local msg = snowcone.parse_irc(text)
-            if not msg then error('failed to parse IRC command', 0) end
+            local msg, err = snowcone.parse_irc(text)
+            if not msg then error(err, 0) end
             if msg.source then error('source not supported', 0) end
             -- a label typed by hand is left for the user to follow in the
             -- console, as is everything without labeled-response

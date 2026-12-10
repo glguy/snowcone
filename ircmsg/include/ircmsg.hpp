@@ -45,6 +45,7 @@ struct ircmsg
 enum class irc_error_code {
     MISSING_TAG,     ///< a tag has an empty key (includes empty tag list, "@;", trailing ';')
     MISSING_COMMAND, ///< no command word after the tags and source
+    BAD_COMMAND,     ///< a command neither letters nor a three-digit numeric
 };
 
 /// @brief Static human-readable message for code (e.g. "irc parse error:
@@ -85,7 +86,9 @@ struct irc_parse_error final : public std::exception {
  *            (a nullptr is treated as an empty message).
  * @return parsed IRC message
  * @throw irc_parse_error MISSING_TAG for a malformed tag section (see
- *        parse_irc_tags) or MISSING_COMMAND when there is no command
+ *        parse_irc_tags), MISSING_COMMAND when there is no command, or
+ *        BAD_COMMAND for a command that is neither ASCII letters nor
+ *        exactly three ASCII digits
  */
 auto parse_irc_message(char* msg) -> ircmsg;
 

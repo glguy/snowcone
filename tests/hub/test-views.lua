@@ -2186,7 +2186,8 @@ end)
 
 T.case('the console shows a control in a command as its picture, not raw', function()
     local c = boot()
-    c:recv ':a.example \x1b[2J x'
+    -- the parser refuses such a command; the console guards itself anyway
+    c.cb('MSG', {tags = {}, source = 'a.example', command = '\x1b[2J', 'x'}, true)
     local control = T.require 'hub.ui.control'
     control.set_view 'console'
     HUB.current.routes['ui.draw']()

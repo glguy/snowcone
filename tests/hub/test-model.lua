@@ -780,4 +780,13 @@ T.case('OFTC hybrid quiet lists are 344 and 345', function()
     T.eq(channel.list_modes.q, {['*!*@loud.example'] = {who = 'op!o@h', ts = '1700000000'}}, 'unchanged')
 end)
 
+T.case('a command that is neither letters nor three digits ends the session', function()
+    for _, command in ipairs {'1', '0001', '-1'} do
+        local c = T.boot_registered()
+        c:recv(':srv ' .. command .. ' me :Welcome')
+        T.ok(c.closed, 'closed on ' .. command)
+        T.eq(rec().closed.text, 'irc parse error: bad command', 'saying why')
+    end
+end)
+
 T.run()
