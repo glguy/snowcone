@@ -229,6 +229,24 @@ T.case('TESTMASK replies set range counts', function()
     T.eq(snotice().net_trackers.docs['192.0.2.0/24'].count, 12, 'count')
 end)
 
+T.case("Solanum's map, as a tree and flattened", function()
+    local c = boot()
+    -- dump_map, for an operator: the SID, and " |- " before each child
+    c:recv ':srv 015 me :hub.example[00A] ------------------------------------ | Users:     1 ( 0.1%)'
+    c:recv ':srv 015 me : |- alpha.example[01A] ------------------------------ | Users:   100 (10.0%)'
+    -- a name reaching column 49 has no dashes after it
+    c:recv ':srv 015 me : `- long-server-name-for-the-map.example.net[01B]  | Users:   899 (89.9%)'
+    c:recv ':srv 017 me :End of /MAP'
+    T.eq(topo().population, {['hub.example'] = 1, ['alpha.example'] = 100,
+        ['long-server-name-for-the-map.example.net'] = 899}, 'tree')
+    -- flattened_map, for a user under flatten_links: no SIDs
+    c:recv ':srv 015 me :hub.example ------------------------------------------ | Users:     1 ( 0.1%)'
+    c:recv ':srv 015 me : |- alpha.example ------------------------------------ | Users:   100 (10.0%)'
+    c:recv ':srv 015 me : `- beta.example ------------------------------------- | Users:   899 (89.9%)'
+    c:recv ':srv 017 me :End of /MAP'
+    T.eq(topo().population, {['hub.example'] = 1, ['alpha.example'] = 100, ['beta.example'] = 899}, 'flattened')
+end)
+
 T.case('sheds and drains from notices', function()
     local c = boot()
     c:recv ':alpha.example NOTICE * :*** Notice -- Module drain [0x1] loaded at 0x2'
@@ -236,7 +254,8 @@ T.case('sheds and drains from notices', function()
     c:recv ':beta.example NOTICE * :*** Notice -- o!o@staff/o{o} enabled user shedding (interval: 30 seconds, reason: x)'
     T.eq(topo().drains, {['alpha.example'] = true}, 'drain')
     T.eq(topo().sheds, {['beta.example'] = 30}, 'shed')
-    c:recv ':alpha.example NOTICE * :*** Notice -- Module drain unloaded'
+    -- named as MODUNLOAD was given it
+    c:recv ':alpha.example NOTICE * :*** Notice -- Module Drain unloaded'
     c:recv ':beta.example NOTICE * :*** Notice -- o!o@staff/o{o} disabled user shedding'
     T.eq(topo().drains, {}, 'drain cleared')
     T.eq(topo().sheds, {}, 'shed cleared')
@@ -254,7 +273,8 @@ T.case('/maintenance asks every server for sheds and drains', function()
         'STATS E alpha.example', 'MODLIST drain alpha.example',
         'STATS E beta.example', 'MODLIST drain beta.example',
     }, 'asked both')
-    c:recv ':alpha.example 249 me E :user shedding event   12 seconds (frequency=60)'
+    -- an event due when STATS runs has a next run below 0
+    c:recv ':alpha.example 249 me E :user shedding event          -1   seconds (frequency=60)'
     c:recv ':alpha.example 219 me E :End of /STATS report'
     c:recv ':alpha.example 702 me drain 0x1 extension'
     c:recv ':alpha.example 703 me :End of /MODLIST.'

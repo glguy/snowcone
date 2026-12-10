@@ -25,8 +25,9 @@ local query <const> = common.sender 'topology'
 M.name = 'topology'
 M.refresh_ms = 30000
 
--- STATS E line of a server that sheds users
-local shed_pattern <const> = 'user shedding event +[0-9]+ +seconds %(frequency=([0-9]+)%)'
+-- STATS E line of a server that sheds users: "%-28s %-4lld seconds
+-- (frequency=%d)", the seconds to its next run, below 0 when it is due
+local shed_pattern <const> = 'user shedding event +%-?[0-9]+ +seconds %(frequency=([0-9]+)%)'
 
 --- A network's topology, state.features.topology[net].
 ---@class hub.Topology
@@ -85,11 +86,17 @@ M.resync_after = 10
 local H = {}
 
 -- A server and its users in a map line, by ircd. Solanum's:
--- "<tree>name[SID] ----- | Users:   123 (4.5%)"; OFTC hybrid's, with
--- dashes or spaces: "<tree>name[SID] -------   123 [ 4.5%]"
-local map_patterns <const> = {
-    [ircd.SOLANUM] = '(%g*)%[...%] %-* | Users: +(%d+)',
-    [ircd.HYBRID] = '(%w[%w.%-]*)%[%w*%][ %-]+(%d+) %[',
+-- "<tree>name[SID] ----- | Users:   123 (4.5%)", and without the SID in
+-- the flattened map it gives a user under flatten_links; OFTC hybrid's,
+-- with dashes or spaces: "<tree>name[SID] -------   123 [ 4.5%]"
+local map_readers <const> = {
+    [ircd.SOLANUM] = function(line)
+        local name, count = line:match '(%g+) [ %-]*| Users: +(%d+)'
+        return name and name:gsub('%[%w+%]$', ''), count
+    end,
+    [ircd.HYBRID] = function(line)
+        return line:match '(%w[%w.%-]*)%[%w*%][ %-]+(%d+) %['
+    end,
 }
 
 -- "<client> :<map line>" ... until RPL_MAPEND
@@ -98,7 +105,7 @@ H[N.RPL_MAP] = function(T, msg, net)
         T.population = {}
         T.in_map = true
     end
-    local server, count = (msg[2] or ''):match(map_patterns[ircd.of(net)])
+    local server, count = map_readers[ircd.of(net)](msg[2] or '')
     if server then
         T.population[server] = math.tointeger(count)
     end
@@ -227,12 +234,14 @@ function notices.shedding_off(ev)
     M.get(ev.net).sheds[ev.server] = nil
 end
 
+-- An unload names the module as MODUNLOAD was given it, which Solanum
+-- matches in any case
 function notices.modload(ev)
-    if ev.module == 'drain' then M.get(ev.net).drains[ev.server] = true end
+    if ev.module:lower() == 'drain' then M.get(ev.net).drains[ev.server] = true end
 end
 
 function notices.modunload(ev)
-    if ev.module == 'drain' then M.get(ev.net).drains[ev.server] = nil end
+    if ev.module:lower() == 'drain' then M.get(ev.net).drains[ev.server] = nil end
 end
 
 -- Maintenance ==========================================================
