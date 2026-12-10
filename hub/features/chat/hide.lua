@@ -16,9 +16,11 @@
 -- M.check checks the rules as the configuration loads.
 
 local channel_errors <const> = require 'hub.features.chat.channel_errors'
+local invite_replies <const> = require 'hub.features.chat.invite_replies'
 local irc_model      <const> = require 'hub.net.irc'
 local luapattern     <const> = require 'hub.lib.luapattern'
 local message_text   <const> = require 'hub.lib.message_text'
+local N              <const> = require 'hub.lib.numerics'
 local regex          <const> = require 'hub.lib.regex'
 local store          <const> = require 'hub.features.chat.store'
 
@@ -47,9 +49,13 @@ local M = {}
 local buffer_commands <const> = {
     PRIVMSG = true, NOTICE = true, WALLOPS = true, OPERWALL = true,
     JOIN = true, PART = true, KICK = true, TOPIC = true, MODE = true,
-    QUIT = true, NICK = true, ACCOUNT = true, CHGHOST = true,
+    QUIT = true, NICK = true, ACCOUNT = true, CHGHOST = true, INVITE = true,
+    [tostring(N.RPL_INVITING)] = true,
 }
 for numeric in pairs(channel_errors) do
+    buffer_commands[tostring(numeric)] = true
+end
+for numeric in pairs(invite_replies) do
     buffer_commands[tostring(numeric)] = true
 end
 

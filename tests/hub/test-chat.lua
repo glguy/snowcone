@@ -872,6 +872,55 @@ T.case('an away reply in a labeled reply only informs', function()
     T.eq({mine.receipt, mine.tags.msgid}, {'received', 'm1'}, 'received, with its msgid')
 end)
 
+T.case("an INVITE's labeled replies naming only the nick show in the channel", function()
+    local c, chat = boot_echo()
+    T.command('invite bob', nil, '#a')
+    T.eq(c:take(), {'@label=sc1 INVITE bob #a'}, 'labeled')
+    c:recv '@label=sc1 :srv BATCH +r labeled-response'
+    c:recv '@batch=r :srv 341 me bob #a'
+    c:recv '@batch=r :srv 301 me bob :gone fishing'
+    c:recv ':srv BATCH -r'
+    -- invite-notify tells us, as an op, of our own invite too
+    c:recv ':me!u@h INVITE bob #a'
+
+    T.command('invite ghost', nil, '#a')
+    c:take()
+    c:recv '@label=sc2 :srv 401 me ghost :No such nick/channel'
+    T.command('invite carol', nil, '#a')
+    c:take()
+    c:recv '@label=sc3 :srv 716 me carol :is in +g mode and must manually allow you to message them.'
+
+    c:recv ':srv 401 me dave :No such nick/channel'
+    T.eq(texts(chat.buffer('test', '#a')), {
+        'JOIN #a',
+        '341 me bob #a',
+        '301 me bob gone fishing',
+        '401 me ghost No such nick/channel',
+        '716 me carol is in +g mode and must manually allow you to message them.',
+    }, 'placed by label, once each; an unlabeled one is not')
+    T.eq(texts(chat.buffer('test', '#b')), {'JOIN #b'}, 'not in another channel')
+end)
+
+T.case("an INVITE's labeled reply is dropped once chat is off for the network", function()
+    local c, chat = boot_echo()
+    T.command('invite ghost', nil, '#a')
+    c:take()
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
+        identity = {nick = 'me'}, features = {chat = false}}}}}, 'chat turned off')
+    c:recv '@label=sc1 :srv 401 me ghost :No such nick/channel'
+    T.eq(texts(chat.buffer('test', '#a')), {'JOIN #a'}, 'not placed in the buffer chat kept')
+end)
+
+T.case("another's invite shows in the channel, and one to us does not", function()
+    local c, chat = boot_echo()
+    c:recv ':alice!a@h INVITE carol #a'
+    c:recv ':alice!a@h INVITE me #b'
+    c:recv ':alice!a@h INVITE carol #nowhere'
+    T.eq(texts(chat.buffer('test', '#a')), {'JOIN #a', 'INVITE carol #a'}, 'invite-notify')
+    T.eq(texts(chat.buffer('test', '#b')), {'JOIN #b'}, 'ours is not placed')
+    T.ok(not chat.buffer('test', '#nowhere'), 'no buffer opened')
+end)
+
 T.case('each target of a line gets its own echo', function()
     local c, chat = boot_echo()
     chat.say('test', '#a,@#b', 'both')
@@ -1319,6 +1368,43 @@ T.case('topic sets and clears, and Tab offers the current one to edit', function
     T.eq(tab 'topic@test ', 'topic@test old topic', 'naming the network')
     c:recv ':srv TOPIC #chan :'
     T.eq(tab 'topic ', 'topic #chan', 'no topic: channels and nicks')
+end)
+
+T.case('invite a nick to the shown channel or one named, and show the reply there', function()
+    local c, chat = boot()
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':me!u@h JOIN #other'
+    c:take()
+    local function last_error()
+        local lines = T.log_lines 'error'
+        return lines[#lines] or ''
+    end
+
+    T.command('invite bob', nil, '#chan')
+    T.eq(c:take(), {'INVITE bob #chan'}, 'the shown channel')
+    T.command('invite bob #other', nil, '#chan')
+    T.eq(c:take(), {'INVITE bob #other'}, 'the one named')
+
+    T.command('invite bob', nil, 'alice')
+    T.ok(last_error():find('not a channel: alice', 1, true), 'no channel shown')
+    T.command('invite bob alice', nil, '#chan')
+    T.ok(last_error():find('not a channel: alice', 1, true), 'a nick named for the channel')
+    T.command('invite #x', nil, '#chan')
+    T.ok(last_error():find('not a nick: #x', 1, true), 'a channel named for the nick')
+    T.command('invite bob #a #b', nil, '#chan')
+    T.ok(last_error():find('one channel: #a #b', 1, true), 'two channels')
+    T.eq(c:take(), {}, 'nothing sent for them')
+
+    c:recv ':srv 341 me bob #chan'
+    c:recv ':srv 443 me carol #chan :is already on channel'
+    T.eq(texts(chat.buffer('test', '#chan')), {
+        'JOIN #chan',
+        '341 me bob #chan',
+        '443 me carol #chan is already on channel',
+    }, 'the reply and the refusal in the channel')
+
+    T.eq(T.complete_args('invite bob ', '#o', nil, '#chan'), {'#other'}, 'Tab: channels we are in')
+    T.eq(T.complete_args('invite bob #other ', '', nil, '#chan'), {}, 'nothing past the channel')
 end)
 
 T.case('op, deop, voice and devoice nicks, or ourselves', function()

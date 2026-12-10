@@ -1,8 +1,9 @@
 -- Chat's commands: opening, parting and closing buffers (/talk, /part,
 -- /close), talking (/msg, /notice, /ctcp, and /wmsg, a private message
 -- shown in a channel), a channel's, nick's or server's information
--- (/chaninfo, /nickinfo, /serverinfo) and setting a channel's topic
--- (/topic). The channel operator commands are in chat/modes.lua.
+-- (/chaninfo, /nickinfo, /serverinfo), inviting to a channel (/invite)
+-- and setting a channel's topic (/topic). The channel operator commands
+-- are in chat/modes.lua.
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
@@ -63,6 +64,21 @@ local function complete_wmsg(ctx, before, seed)
     local starts = chat.name_matcher(ctx.net, seed)
     for _, member in pairs(channel.members) do
         if starts(member.user.nick) then table.insert(t, member.user.nick) end
+    end
+    table.sort(t, function(a, b) return irc_model.fold(irc, a) < irc_model.fold(irc, b) end)
+    return t
+end
+
+-- Tab on /invite: the default for the nick, then the channels we are in
+local function complete_invite(ctx, before, seed)
+    local n = completion.words_before(before)
+    if n == 0 then return nil end
+    local irc = model(ctx.net)
+    if n > 1 or not irc then return {} end
+    local t = {}
+    local starts = chat.name_matcher(ctx.net, seed)
+    for _, channel in pairs(irc.channels) do
+        if starts(channel.name) then table.insert(t, channel.name) end
     end
     table.sort(t, function(a, b) return irc_model.fold(irc, a) < irc_model.fold(irc, b) end)
     return t
@@ -171,6 +187,17 @@ M.commands = {
         end
         chat.part(ctx.net, channel, reason)
     end),
+    command('invite', '$a $R', 'nick [channel]', 'Invite a nick to the shown channel, or the one named',
+    function(ctx, nick, channel)
+        if channel:find ' ' then error('one channel: ' .. channel, 0) end
+        if channel == '' then
+            channel = modes.shown_channel(ctx)
+        elseif not chat.is_channel(ctx.net, channel) then
+            error('not a channel: ' .. channel, 0)
+        end
+        if chat.is_channel(ctx.net, nick) then error('not a nick: ' .. nick, 0) end
+        chat.invite(ctx.net, nick, channel)
+    end, complete_invite),
     command('topic', '$T', '[text]', "Set the shown channel's topic, or clear it", function(ctx, text)
         local channel = modes.shown_channel(ctx)
         send.send(ctx.net, 'TOPIC', channel, text)

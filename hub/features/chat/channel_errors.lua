@@ -13,6 +13,7 @@ return {
     [N.ERR_UNAVAILRESOURCE] = 2,    -- a channel juped, or a nick
     [N.ERR_USERNOTINCHANNEL] = 3,   -- <nick> <channel> :reason
     [N.ERR_NOTONCHANNEL] = 2,
+    [N.ERR_USERONCHANNEL] = 3,      -- <nick> <channel> :reason, to an INVITE
     [N.ERR_LINKCHANNEL] = 2,        -- <channel> <forward> :reason
     [N.ERR_CHANNELISFULL] = 2,
     [N.ERR_INVITEONLYCHAN] = 2,

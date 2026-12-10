@@ -7,6 +7,7 @@
 --
 --   store.lua                           state, folding, finding buffers
 --   channel_errors.lua, ctcp.lua        channel error numerics, CTCP replies
+--   invite_replies.lua                  INVITE replies naming only the nick
 --   config.lua, hide.lua, typing.lua    settings, hide rules, typing
 --   buffers.lua                         what a buffer holds
 --   history.lua, receipt.lua            chat history, our own lines
@@ -66,6 +67,7 @@ local config         <const> = require 'hub.features.chat.config'
 local ctcp           <const> = require 'hub.features.chat.ctcp'
 local hide           <const> = require 'hub.features.chat.hide'
 local history        <const> = require 'hub.features.chat.history'
+local invite_replies <const> = require 'hub.features.chat.invite_replies'
 local irc_model      <const> = require 'hub.net.irc'
 local log            <const> = require 'hub.runtime.log'
 local manager        <const> = require 'hub.net.manager'
@@ -78,6 +80,7 @@ local ratelimit      <const> = require 'hub.lib.ratelimit'
 local receipt        <const> = require 'hub.features.chat.receipt'
 local send           <const> = require 'hub.net.send'
 local store          <const> = require 'hub.features.chat.store'
+local task           <const> = require 'hub.runtime.task'
 local typing         <const> = require 'hub.features.chat.typing'
 
 local M = {}
@@ -412,14 +415,69 @@ H.CHGHOST = user_change
 --- channel (chat/channel_errors.lua).
 M.channel_errors = channel_errors
 
-local function channel_error(net, irc, msg)
-    local channel = msg[M.channel_errors[msg.command]]
+--- The replies to INVITE naming only the nick
+--- (chat/invite_replies.lua).
+M.invite_replies = invite_replies
+
+-- Place a reply in the buffer of the channel its i-th parameter names,
+-- when there is one
+local function to_named_channel(net, irc, msg, i)
+    local channel = msg[i]
     if channel and irc_model.is_channel_name(irc, channel) and store.buffer(net, channel) then
         add(net, channel, msg, false, false)
     end
 end
+
+local function channel_error(net, irc, msg)
+    to_named_channel(net, irc, msg, M.channel_errors[msg.command])
+end
 for n in pairs(M.channel_errors) do
     H[n] = channel_error
+end
+
+-- "<client> <nick> <channel>": our INVITE went out. The channel's buffer
+-- shows it, as it shows a refusal.
+H[N.RPL_INVITING] = function(net, irc, msg)
+    to_named_channel(net, irc, msg, 3)
+end
+
+-- "<nick> <channel>": with invite-notify, an op hears of others'
+-- invites to the channel. Ours comes back too, and RPL_INVITING shows
+-- it already; one inviting us isn't placed.
+function H.INVITE(net, irc, msg)
+    if irc_model.is_me(irc, msg.nick) or irc_model.is_me(irc, msg[1]) then return end
+    to_named_channel(net, irc, msg, 2)
+end
+
+-- How long an INVITE's labeled reply is waited for
+local invite_timeout_ms <const> = 30000
+
+---@param t hub.Task
+---@param label string the INVITE's
+---@param channel string
+local function invite_task(t, label, channel)
+    local reply = t:wait_reply(label, invite_timeout_ms)
+    -- chat may have been turned off for the network while we waited
+    if not (reply and store.enabled(t.net)) then return end
+    for _, msg in ipairs(reply) do
+        if invite_replies[msg.command] and store.buffer(t.net, channel) then
+            add(t.net, channel, msg, false, false)
+        end
+    end
+end
+
+--- Invite a nick to a channel. The replies naming the channel are placed
+--- by it, and those naming only the nick (chat/invite_replies.lua) by the
+--- INVITE's label, in the channel's buffer when there is one; without
+--- labeled-response they stay in the console.
+---@param net string
+---@param nick string
+---@param channel string
+function M.invite(net, nick, channel)
+    local label = send.send_request(net, 'INVITE', nick, channel)
+    if label then
+        task.spawn('invite', {net = net, owner = M.name}, invite_task, label, channel)
+    end
 end
 
 -- "<client> <channel> <forward> :<reason>": the server joins us to

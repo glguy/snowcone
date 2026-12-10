@@ -389,6 +389,10 @@ function summaries.PART(ctx, win, msg)
     reason(ctx, win, 'reason', msg[2])
 end
 
+function summaries.INVITE(ctx, win, msg)
+    line(ctx, win, 'invited', stamped({named(ctx.net, {{msg[1] or '?'}, ' to ', {msg[2] or '?'}})}, msg))
+end
+
 function summaries.KICK(ctx, win, msg)
     line(ctx, win, 'kicked', stamped({named(ctx.net, {{msg[2] or '?'}, ' from ', {msg[1] or '?'}})}, msg))
     reason(ctx, win, 'reason', msg[3])

@@ -217,6 +217,30 @@ for n in pairs(chat.channel_errors) do
     renderer[n] = channel_error
 end
 
+-- an invite: ours went out (RPL_INVITING), or an op's (INVITE, by
+-- invite-notify); the nick invited
+local function invited(win, nick)
+    draw.italic(win)
+    win:waddstr 'invited '
+    draw.normal(win)
+    win:waddstr(scrub(nick or ''))
+end
+renderer[N.RPL_INVITING] = function(win, msg) invited(win, msg[2]) end
+function renderer.INVITE(win, msg) invited(win, msg[1]) end
+
+-- a reply to our INVITE naming only the nick: the nick invited, and why
+-- it was refused, or its away message
+local function invite_reply(win, msg)
+    draw.italic(win)
+    win:waddstr(msg.command == N.RPL_AWAY and 'away ' or 'refused ')
+    draw.normal(win)
+    win:waddstr(scrub(msg[2] or ''), ' ')
+    addircstr(win, msg[#msg] or '')
+end
+for n in pairs(chat.invite_replies) do
+    renderer[n] = invite_reply
+end
+
 renderer[N.ERR_LINKCHANNEL] = function(win, msg)
     draw.italic(win)
     win:waddstr 'forward '
@@ -335,6 +359,10 @@ local function hidden_summary(msg)
         return 'log-in', msg[1] or ''
     elseif command == 'CHGHOST' then
         return 'host', (msg[1] or '') .. '@' .. (msg[2] or '')
+    elseif command == N.RPL_INVITING then
+        return 'invited', msg[2] or ''
+    elseif command == 'INVITE' then
+        return 'invited', msg[1] or ''
     end
     local text = message_text.of(msg)
     if text then return nil, text end
