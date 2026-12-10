@@ -29,10 +29,9 @@ auto pushircmsg(lua_State* const L, ircmsg const& msg) -> void
         lua_setfield(L, -2, "source");
     }
 
-    // a numeric is exactly three digits; 1, 0001 or -1 is no numeric
-    lua_Integer code;
-    auto const [last, ec] = std::from_chars(msg.command.begin(), msg.command.end(), code);
-    if (msg.command.size() == 3 && msg.command.front() != '-' && ec == std::errc{} && last == msg.command.end())
+    // The parser lets a command be only letters or exactly three digits
+    if (lua_Integer code; msg.command.size() == 3
+        && std::from_chars(msg.command.begin(), msg.command.end(), code).ec == std::errc{})
     {
         lua_pushinteger(L, code);
     }
