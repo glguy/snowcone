@@ -115,7 +115,13 @@ local tag_escapes <const> = {
 function M.tag_prefix(tags)
     if tags == nil or next(tags) == nil then return '' end
     local keys = {}
-    for k in pairs(tags) do table.insert(keys, k) end
+    for k in pairs(tags) do
+        -- [+][vendor/]name: nothing that could end the tag or the line
+        if not k:find '^%+?[%w%-%.]-/?[%w%-]+$' then
+            error(string.format('bad tag key: %q', k), 0)
+        end
+        table.insert(keys, k)
+    end
     table.sort(keys)
     for i, k in ipairs(keys) do
         local v = tags[k]

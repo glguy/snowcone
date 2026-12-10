@@ -127,6 +127,16 @@ T.case('quote sends tags as typed', function()
     cmdline.execute 'quote @label=mine PRIVMSG #c :hi'
     T.eq(c:take(), {'@label=mine PRIVMSG #c hi'}, 'own label kept')
 
+    -- a key is [+][vendor/]name, so no byte in it can end the line
+    for _, key in ipairs {'a\rb', 'a\nb', '+', 'a/'} do
+        cmdline.execute('quote @' .. key .. '=1 TAGMSG #c')
+        T.ok(last_error():find('quote: bad tag key', 1, true), 'refused: ' .. key)
+    end
+    T.eq(c:take(), {}, 'none sent')
+    cmdline.execute 'quote @example.com/x-y;+a.b/c TAGMSG #c'
+    local sent = c:take()
+    T.ok(#sent == 1 and sent[1]:find('^@%+a%.b/c;example%.com/x%-y;label=sc%d+ TAGMSG #c$'), 'vendor keys sent')
+
     -- the label counts against the limit too
     cmdline.execute('quote @+big=' .. string.rep('x', 4090) .. ' TAGMSG #c')
     T.eq(last_error(), 'quote: tags too long: 4105', 'over the client limit')
