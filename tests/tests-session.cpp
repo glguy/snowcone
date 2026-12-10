@@ -644,6 +644,36 @@ end)
         },
     });
 
+    ok &= run({
+        "a websocket message holding a line break ends the session",
+        R"lua(
+conn = connect('127.0.0.1', port, {{type = 'websocket', path = '/irc'}}, function(ev, a)
+  if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
+end)
+)lua",
+        [](Sock sock, auto seen) {
+            namespace beast = boost::beast;
+            namespace ws = beast::websocket;
+            asio::co_spawn(sock->get_executor(), [sock, seen]() -> asio::awaitable<void> {
+                beast::flat_buffer buffer;
+                beast::http::request<beast::http::empty_body> request;
+                co_await beast::http::async_read(*sock, buffer, request, asio::use_awaitable);
+                ws::stream<tcp::socket> stream{std::move(*sock)};
+                stream.set_option(ws::stream_base::decorator([](ws::response_type& response) {
+                    response.set(beast::http::field::sec_websocket_protocol, "binary.ircv3.net");
+                }));
+                co_await stream.async_accept(request, asio::use_awaitable);
+                stream.binary(true);
+                co_await stream.async_write(asio::buffer("PING :a\nPING :b", 15), asio::use_awaitable);
+                beast::flat_buffer message;
+                auto [ec, n] = co_await stream.async_read(message, asio::as_tuple(asio::use_awaitable));
+                seen->server_saw_end = true;
+            }, asio::detached);
+        },
+        "CON,END:WebSocket message holding a line break",
+        [](Observed const& o) { return o.server_saw_end; },
+    });
+
     auto const cb = "function() end";
     auto const args = [&](std::string layers, std::string port = "6667") {
         return "'host', " + port + ", " + layers + ", " + cb;

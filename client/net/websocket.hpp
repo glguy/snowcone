@@ -44,7 +44,8 @@ inline constexpr char const* text_subprotocol = "text.ircv3.net";
  * @brief A WebSocket carrying IRC as a byte stream of lines
  *
  * IRCv3 sends one IRC line per message, without its line ending. Reads give
- * each received message followed by "\n". Writes send each complete line as
+ * each received message followed by "\n", and fail on a message holding CR
+ * or LF. Writes send each complete line as
  * one message without its line ending, and hold a trailing incomplete line
  * until the rest of it is written. A message can't contain CR or LF, so
  * either one ends a line, and empty lines are not sent. A text message
@@ -66,6 +67,9 @@ class LineStream
     /// The text message in flight when its line in out_ isn't valid UTF-8:
     /// that line with each invalid byte replaced
     std::string text_;
+
+    /// Why a read failed on what the server sent, for close_reason
+    std::string read_failure_;
 
     struct ReadOp;
     struct WriteOp;
@@ -99,7 +103,8 @@ public:
     /// Close the stream underneath without a close frame
     auto close() -> void;
 
-    /// The code and reason of the server's close frame, if one was received
+    /// Why a read failed on a message from the server, or else the code and
+    /// reason of the server's close frame, if one was received
     auto close_reason() const -> std::string;
 };
 

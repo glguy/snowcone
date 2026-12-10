@@ -75,6 +75,17 @@ struct LineStream::ReadOp
                 self.complete(error, 0);
                 return;
             }
+            {
+                // One message is one line, so it can't hold a line ending
+                std::string_view const message{static_cast<char const*>(in.data().data()), in.size()};
+                if (message.find_first_of("\r\n") != std::string_view::npos)
+                {
+                    stream.read_failure_ = "WebSocket message holding a line break";
+                    in.clear();
+                    self.complete(boost::system::errc::make_error_code(boost::system::errc::bad_message), 0);
+                    return;
+                }
+            }
             boost::asio::buffer_copy(in.prepare(1), boost::asio::buffer("\n", 1));
             in.commit(1);
             break;
@@ -199,6 +210,10 @@ auto LineStream::close() -> void
 
 auto LineStream::close_reason() const -> std::string
 {
+    if (not read_failure_.empty())
+    {
+        return read_failure_;
+    }
     auto const& reason = ws_.reason();
     if (not reason)
     {
