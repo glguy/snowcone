@@ -88,8 +88,11 @@ return function(t, nick, remote)
         [N.RPL_WHOISCERTFP] = function(msg)
             w.certfp = (msg[3] or ''):match '^has client certificate fingerprint ([^ ]+)$'
         end,
+        -- "<client> <nick> :is connecting from *@<host> <address>", where
+        -- 255.255.255.255 hides the address
         [N.RPL_WHOISHOST] = function(msg)
             w.mask, w.ip = (msg[3] or ''):match '^is connecting from ([^ ]+) ([^ ]+)$'
+            if w.ip == '255.255.255.255' then w.ip = nil end
         end,
         [N.RPL_WHOISACTUALLY] = function(msg) w.mask, w.ip = '*', msg[3] end,
         [N.RPL_WHOISSPECIAL] = function(msg) table.insert(w.specials, msg[3]) end,

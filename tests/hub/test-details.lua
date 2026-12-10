@@ -2098,6 +2098,13 @@ T.case("a WHOIS shows an operator's block, TLS, real host, away and specials", f
     c:recv ':srv 313 me bob :is opered as helper'
     c:recv ':srv 318 me bob :End of /WHOIS list.'
     T.eq({control.detail().data.operator, control.detail().data.privset}, {'helper', nil}, 'no privset')
+
+    -- a spoofed user's real host, its address hidden from us
+    cmdline.execute 'whois carol'
+    c:recv ':srv 311 me carol c spoof/carol * :Carol'
+    c:recv ':srv 378 me carol :is connecting from *@real.example 255.255.255.255'
+    c:recv ':srv 318 me carol :End of /WHOIS list.'
+    T.eq({control.detail().data.mask, control.detail().data.ip}, {'*@real.example', nil}, 'no address')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
