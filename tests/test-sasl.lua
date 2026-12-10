@@ -164,6 +164,14 @@ do
         end
 
         local ok = run({mechanism = 'PLAIN', username = 'u', password = 'p'},
+            {auth '', numeric(N.ERR_SASLABORTED)})
+        expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'an empty chunk aborts')
+
+        ok = run({mechanism = 'EXTERNAL'},
+            {auth(('A'):rep(404)), numeric(N.ERR_SASLABORTED)})
+        expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'a chunk over 400 bytes aborts')
+
+        ok = run({mechanism = 'PLAIN', username = 'u', password = 'p'},
             {{command = 'AUTHENTICATE'}, numeric(N.ERR_SASLABORTED)})
         expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'missing argument aborts')
 

@@ -193,7 +193,10 @@ function M.authenticate(t, credentials)
             local bytes
             if chunk == '+' then
                 bytes = ''
-            elseif type(chunk) == 'string' and received + #chunk <= MAX_PAYLOAD_BASE64 then
+            elseif type(chunk) == 'string' and chunk ~= '' and #chunk <= 400
+                and received + #chunk <= MAX_PAYLOAD_BASE64
+            then
+                -- a chunk is at most 400 bytes, and an empty one is sent as +
                 bytes = mybase64.from_base64(chunk)
             end
 
