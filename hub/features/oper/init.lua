@@ -275,14 +275,20 @@ function M.find_kline(net, entry)
             end
             return
         end
-        local mask = msg[4]
+        local mask, reason = msg[4], msg[5]
+        if ircd.hybrid(t.net) then
+            -- "<reason> | <oper reason>", the oper reason maybe empty: as
+            -- Solanum and the notices give it, "<reason>[|<oper reason>]"
+            local public, private = reason:match '^(.-) | (.*)$'
+            if public then reason = private == '' and public or public .. '|' .. private end
+        end
         local S = stores.get(t.net)
         local ban = OrderedMap.lookup(S.klines, 'kline ' .. mask)
         if not ban or ban.ended then
             ban = {
                 kind = 'kline',
                 mask = mask,
-                reason = msg[5],
+                reason = reason,
                 server = msg.source,
                 tested = {
                     command = command,

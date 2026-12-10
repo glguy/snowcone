@@ -270,6 +270,13 @@ T.case('on OFTC hybrid, TESTMASK counts and TESTLINE finds K-Lines', function()
     c:recv ':srv 725 me I 0 *@* :users | '
     c:recv ':srv 303 me :me'
     T.eq({found[1].mask, found[1].tested.command}, {'*@192.0.2.20', 'TESTLINE'}, 'the K-Line after a D-Line')
+    T.eq(found[1].reason, 'reason|why', 'its reasons as Solanum gives them')
+
+    oper.find_kline('test', {nick = 'n', user = '~u', ip = '192.0.2.21'})
+    c:take()
+    c:recv ':srv 725 me K 0 *@192.0.2.21 :spam | '
+    c:recv ':srv 303 me :me'
+    T.eq(found[2].reason, 'spam', 'without an oper reason, no |')
 
     oper.stage_unkline('test', '*@192.0.2.22')
     c:recv ':srv 725 me I 0 *@* :users | '
