@@ -38,6 +38,7 @@ local handlers     <const> = require 'hub.net.handlers'
 local intent       <const> = require 'hub.net.intent'
 local irc_model    <const> = require 'hub.net.irc'
 local log          <const> = require 'hub.runtime.log'
+local N            <const> = require 'hub.lib.numerics'
 local OrderedMap   <const> = require 'hub.lib.OrderedMap'
 local pin_lib      <const> = require 'hub.lib.pin'
 local pace         <const> = require 'hub.runtime.pace'
@@ -672,8 +673,18 @@ function events.MSG(rec, msg, flush)
         dispatch.defer_draw()
     end
 
-    -- a batch that doesn't nest or close as it opened ends the session,
-    -- as a malformed line does
+    -- an ISUPPORT token the model reads with a malformed value ends the
+    -- session, as a malformed line does
+    if msg.command == N.RPL_ISUPPORT then
+        for _, token in ipairs(irc_model.isupport_tokens(msg)) do
+            local err = irc_model.isupport_error(token[1], token[2])
+            if err then
+                M.finish(rec.id, 'stream', err)
+                return
+            end
+        end
+    end
+    -- and so does a batch that doesn't nest or close as it opened
     local wrong = rec.irc and batch.check(rec.irc, msg)
     if wrong then
         M.finish(rec.id, 'stream', wrong)

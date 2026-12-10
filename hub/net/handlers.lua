@@ -59,20 +59,8 @@ end
 
 -- "<client> <1-13 tokens> :are supported by this server"
 H[N.RPL_ISUPPORT] = function(rec, irc, msg)
-    for i = 2, #msg - 1 do
-        local token = msg[i]
-        local minus, key, equals, val = token:match '^(%-?)([^=]+)(=?)(.*)$'
-        if key then
-            if minus == '-' then
-                val = nil
-            elseif equals == '' then
-                val = true
-            else
-                -- values escape bytes as \xHH
-                val = val:gsub('\\x(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
-            end
-            irc_model.set_isupport(rec.id, irc, key, val)
-        end
+    for _, token in ipairs(irc_model.isupport_tokens(msg)) do
+        irc_model.set_isupport(rec.id, irc, token[1], token[2])
     end
 end
 

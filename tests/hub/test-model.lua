@@ -503,22 +503,44 @@ T.case('the snomask goes with user mode s', function()
     T.eq(irc.snomask, nil, 'a bare + is none')
 end)
 
-T.case('a lopsided PREFIX and a NAMES word of only prefixes add no one', function()
+T.case('a NAMES word of only prefixes adds no one', function()
     local fake = boot {network('test')}
     local c = fake.last()
-    T.register(c, {isupport = 'PREFIX=(ov)@ CHANMODES=b,k,l,imnt'})
+    T.register(c, {isupport = 'PREFIX=(ov)@+ CHANMODES=b,k,l,imnt'})
     c:recv ':me!u@h JOIN #chan'
-    c:recv ':srv 353 me = #chan :@ me'
-
+    c:recv ':srv 353 me = #chan :@ + me'
     local irc_model = T.require 'hub.net.irc'
     local irc = assert(rec().irc)
-    T.eq(irc.prefixes, '', 'PREFIX ignored')
     T.eq(irc_model.get_channel(irc, '#chan').members, {ME = irc_model.get_channel(irc, '#chan').members.ME},
         'only me')
+end)
 
-    c:recv ':srv 005 me PREFIX=(ov)@+ :are supported'
-    c:recv ':srv 353 me = #chan :@ +'
-    T.eq(irc_model.get_channel(irc, '#chan').members[''], nil, 'no member without a nick')
+T.case('an ISUPPORT token the model reads, malformed, ends the session', function()
+    for _, case in ipairs {
+        {'PREFIX=(ov)@', 'malformed ISUPPORT PREFIX=(ov)@'},
+        {'PREFIX=ov', 'malformed ISUPPORT PREFIX=ov'},
+        {'PREFIX=(o\\x1b)@+', 'malformed ISUPPORT PREFIX=(o\x1b)@+'},
+        {'CHANMODES=b,k,l', 'malformed ISUPPORT CHANMODES=b,k,l'},
+        {'CHANMODES=b\\x1b,k,l,imnt', 'malformed ISUPPORT CHANMODES=b\x1b,k,l,imnt'},
+        {'CHANTYPES=#a', 'malformed ISUPPORT CHANTYPES=#a'},
+        {'STATUSMSG=@\\x20', 'malformed ISUPPORT STATUSMSG=@ '},
+        {'LINELEN=lots', 'malformed ISUPPORT LINELEN=lots'},
+        {'LINELEN=0', 'malformed ISUPPORT LINELEN=0'},
+    } do
+        local fake = boot {network('test')}
+        local c = fake.last()
+        T.register(c)
+        local isupport = record 'irc.isupport'
+        c:recv(':srv 005 me CHANTYPES=# ' .. case[1] .. ' :are supported')
+        T.eq(rec().phase, 'idle', 'ended: ' .. case[1])
+        T.eq(rec().closed.text, case[2], 'saying why: ' .. case[1])
+        T.eq(#isupport, 0, 'nothing of it taken: ' .. case[1])
+    end
+    -- more than four CHANMODES groups are allowed
+    local fake = boot {network('test')}
+    local c = fake.last()
+    T.register(c, {isupport = 'PREFIX=(qov)~@+ CHANMODES=b,k,l,imnt,X CHANTYPES=#& STATUSMSG=~@+ LINELEN=1024'})
+    T.eq(rec().phase, 'connected', 'well formed')
 end)
 
 T.case('valueless ISUPPORT tokens are empty values, or flags', function()

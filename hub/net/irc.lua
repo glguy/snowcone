@@ -296,6 +296,63 @@ end
 -- take a bare token as an empty value
 local flag_tokens <const> = {MONITOR = true, INVEX = true, EXCEPTS = true}
 
+--- The tokens of an RPL_ISUPPORT, each {key, value}: the value true for
+--- a token without one, nil for one removed (-KEY), and its \xHH escapes
+--- undone.
+---@param msg hub.Message
+---@return {[1]: string, [2]: string|true|nil}[]
+function M.isupport_tokens(msg)
+    local tokens = {}
+    for i = 2, #msg - 1 do
+        local minus, key, equals, val = msg[i]:match '^(%-?)([^=]+)(=?)(.*)$'
+        if key then
+            if minus == '-' then
+                val = nil
+            elseif equals == '' then
+                val = true
+            else
+                val = val:gsub('\\x(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
+            end
+            table.insert(tokens, {key, val})
+        end
+    end
+    return tokens
+end
+
+-- What the values of the tokens the model reads must look like: mode
+-- letters, and punctuation for prefixes and channel types. An empty
+-- value is no value, which each takes.
+local isupport_formats <const> = {
+    PREFIX = function(v)
+        local modes, prefixes = v:match '^%((%a*)%)(%p*)$'
+        return modes ~= nil and #modes == #prefixes
+    end,
+    -- four groups at least; more are allowed, and ignored
+    CHANMODES = function(v)
+        local _, commas = v:gsub(',', '')
+        return v:find '^[%a,]*$' ~= nil and commas >= 3
+    end,
+    CHANTYPES = function(v) return v:find '^%p*$' ~= nil end,
+    STATUSMSG = function(v) return v:find '^%p*$' ~= nil end,
+    LINELEN = function(v)
+        local n = v:find '^%d+$' and math.tointeger(tonumber(v))
+        return n ~= nil and n > 0
+    end,
+}
+
+--- Why an ISUPPORT token's value is malformed, or nil when it isn't, or
+--- the model doesn't read it.
+---@param key string
+---@param val string|true|nil
+---@return string|nil
+function M.isupport_error(key, val)
+    local format = isupport_formats[key]
+    if not format or val == nil or val == true or val == '' then return nil end
+    if not format(val) then
+        return string.format('malformed ISUPPORT %s=%s', key, val)
+    end
+end
+
 --- Record an ISUPPORT token; val is nil when removed, true without a value.
 ---@param net string
 ---@param irc hub.Irc
