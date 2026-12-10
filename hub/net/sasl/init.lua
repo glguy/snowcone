@@ -172,6 +172,7 @@ function M.authenticate(t, credentials)
     t:send('AUTHENTICATE', mechanism)
 
     local outcome = true
+    local started = false -- the server's empty initial challenge arrived
     local chunks = {}
     local received = 0
 
@@ -210,7 +211,14 @@ function M.authenticate(t, credentials)
                     local payload = table.concat(chunks)
                     chunks = {} -- prepare for next message
                     received = 0
-                    local success, message, secret = coroutine.resume(impl, payload)
+                    local success, message, secret
+                    if not started and payload ~= '' then
+                        -- every mechanism here starts with the client
+                        success, message = false, 'non-empty initial challenge'
+                    else
+                        started = true
+                        success, message, secret = coroutine.resume(impl, payload)
+                    end
                     if success then
                         if message then
                             send_authenticate(t, message, secret)

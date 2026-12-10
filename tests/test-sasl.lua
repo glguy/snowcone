@@ -167,6 +167,11 @@ do
             {auth '', numeric(N.ERR_SASLABORTED)})
         expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'an empty chunk aborts')
 
+        ok = run({mechanism = 'PLAIN', username = 'u', password = 'p'},
+            {auth(mybase64.to_base64 'unexpected'), numeric(N.ERR_SASLABORTED)})
+        expect(ok == false and #sent == 2 and sent[2] == 'AUTHENTICATE *',
+            'a non-empty initial challenge aborts without the response')
+
         ok = run({mechanism = 'EXTERNAL'},
             {auth(('A'):rep(404)), numeric(N.ERR_SASLABORTED)})
         expect(ok == false and sent[#sent] == 'AUTHENTICATE *', 'a chunk over 400 bytes aborts')
