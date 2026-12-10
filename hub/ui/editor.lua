@@ -23,6 +23,20 @@ local render
 
 local newline <const> = 0x0a
 
+-- The text of code points t[i..j], j defaulting to the end. In pieces, as
+-- table.unpack can't give a million values at once.
+local function chars(t, i, j)
+    j = j or #t
+    if j - i < 4096 then
+        return utf8.char(table.unpack(t, i, j))
+    end
+    local parts = {}
+    for k = i, j, 4096 do
+        table.insert(parts, utf8.char(table.unpack(t, k, math.min(k + 4095, j))))
+    end
+    return table.concat(parts)
+end
+
 -- The code points of text; a byte that isn't valid UTF-8 becomes U+FFFD
 local function codepoints(text)
     local t, i = {}, 1
@@ -97,7 +111,7 @@ end
 
 ---@param self hub.Editor
 function M.content(self)
-    return utf8.char(table.unpack(self.buffer))
+    return chars(self.buffer, 1)
 end
 
 ---@param self hub.Editor
@@ -146,10 +160,10 @@ end
 function render(self)
     local b = self.buffer
     local lo, hi = line_bounds(self)
-    self.lines_before = utf8.char(table.unpack(b, 1, lo - 1))
-    self.before_cursor = utf8.char(table.unpack(b, lo, self.cursor - 1))
-    self.at_cursor = utf8.char(table.unpack(b, self.cursor, hi - 1))
-    self.lines_after = utf8.char(table.unpack(b, hi))
+    self.lines_before = chars(b, 1, lo - 1)
+    self.before_cursor = chars(b, lo, self.cursor - 1)
+    self.at_cursor = chars(b, self.cursor, hi - 1)
+    self.lines_after = chars(b, hi)
 end
 
 ---@param self hub.Editor
@@ -187,7 +201,7 @@ end
 ---@param self hub.Editor
 ---@return string
 function M.first_line(self)
-    return utf8.char(table.unpack(self.buffer, 1, first_break(self.buffer) - 1))
+    return chars(self.buffer, 1, first_break(self.buffer) - 1)
 end
 
 --- How many lines wait after the first, not counting empty ones.
@@ -695,8 +709,8 @@ function M.tab(self, dir, mklist)
         end
         local lo = i
         while 1 < lo and b[lo - 1] ~= newline do lo = lo - 1 end
-        local prefix = utf8.char(table.unpack(b, lo, i - 1))
-        local seed = utf8.char(table.unpack(self.buffer, i, cur - 1))
+        local prefix = chars(b, lo, i - 1)
+        local seed = chars(self.buffer, i, cur - 1)
         -- kept only when there are candidates: a cycle of spellings
         -- shares these fields, and may be the one going on
         local tabix, tablist = mklist(prefix, seed)

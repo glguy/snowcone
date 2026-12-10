@@ -424,6 +424,21 @@ T.case('editor: line breaks, hex input and history', function()
     T.eq({editor.content(ed), ed.at}, {'6', 8}, 'M-< to the oldest held')
 end)
 
+T.case('editor: a line of over a million characters still edits', function()
+    boot {}
+    local editor = T.require 'hub.ui.editor'
+    local ed = editor.new()
+    local text = string.rep('a', 1100000)
+    editor.insert(ed, text)
+    T.eq(#editor.content(ed), #text, 'all of it')
+    editor.add(ed, 0x62)
+    editor.backspace(ed)
+    editor.move_to_beg(ed)
+    editor.add(ed, 0x62)
+    T.eq(#editor.content(ed), #text + 1, 'edited at either end')
+    T.eq(#ed.before_cursor + #ed.at_cursor, #text + 1, 'and drawn')
+end)
+
 T.case('editor: recalling lines leaves history as it was', function()
     boot {}
     local editor = T.require 'hub.ui.editor'
