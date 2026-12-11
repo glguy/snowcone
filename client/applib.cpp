@@ -335,7 +335,8 @@ auto l_write_private(lua_State* const L) -> int
     return 1;
 }
 
-/// replace_file(path, content): make path hold content, all or nothing.
+/// replace_file(path, content[, private]): make path hold content, all or
+/// nothing.
 /// The content goes to a new file in the same directory, which is synced
 /// and renamed over the old one, so a crash or full disk leaves the old
 /// file or the new, never part of one. A symlink is followed, so the file
@@ -343,7 +344,8 @@ auto l_write_private(lua_State* const L) -> int
 /// only if it could be written in place, so a read-only file stays as it
 /// is. Its mode carries over, and its owner and group where the process
 /// may set them (the group alone for a member of it); a new file gets
-/// 0666 less the umask.
+/// 0666 less the umask. With private true, the file is 0600 instead,
+/// new or not, so only its owner can read it.
 ///
 /// return[1]: true on success
 /// return[1]: nil on failure, with return[2] the error message
@@ -351,6 +353,7 @@ auto l_replace_file(lua_State* const L) -> int
 {
     auto const given = check_c_string(L, 1).data();
     auto const content = check_string_view(L, 2);
+    bool const private_ = lua_toboolean(L, 3);
 
     // the file a symlink names; a path to no file yet is taken as given
     std::string target = given;
@@ -388,7 +391,7 @@ auto l_replace_file(lua_State* const L) -> int
     // a name no other writer has: O_EXCL retries on the rare clash. In
     // place of a file, it starts private: a reader who opened it before
     // fchmod gave it the old mode could read what is written after.
-    mode_t const initial = existed ? 0600 : 0666;
+    mode_t const initial = existed or private_ ? 0600 : 0666;
     std::string temp;
     int fd = -1;
     for (int attempt = 0; fd < 0; attempt++)
@@ -415,7 +418,7 @@ auto l_replace_file(lua_State* const L) -> int
         {
             (void)fchown(fd, static_cast<uid_t>(-1), old.st_gid);
         }
-        if (0 != fchmod(fd, old.st_mode & 07777))
+        if (0 != fchmod(fd, private_ ? 0600 : old.st_mode & 07777))
         {
             return abandon(errno);
         }

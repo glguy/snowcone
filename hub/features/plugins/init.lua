@@ -213,12 +213,13 @@ local function make_api(name, entry, current)
     end
     -- a table of strings, booleans, finite numbers and such tables, written
     -- whole: to a new file renamed over the old, so a crash leaves one or
-    -- the other
+    -- the other. Only we can read it (0600): plugins keep secrets there,
+    -- such as webhook keys.
     function api.save(value)
         if type(value) ~= 'table' then error('api.save takes a table', 2) end
         local problem = luadata.problem(value)
         if problem then error('api.save: ' .. problem, 2) end
-        local ok, err = files.replace(api.path 'dat', luadata.write(value))
+        local ok, err = files.replace(api.path 'dat', luadata.write(value), true)
         if not ok then error(tostring(err), 0) end
     end
 

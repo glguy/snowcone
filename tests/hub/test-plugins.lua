@@ -181,8 +181,12 @@ end
         T.eq(HUB.test_bad_saves, {false, false, false},
             'only tables of plain values save')
         T.eq(HUB.test_path, path.join(dir, 'saver.txt'), 'path')
+        local dat = path.join(dir, 'saver.dat')
+        T.eq(require 'lfs'.attributes(dat, 'permissions'), 'rw-------', 'only we can read it')
+        assert(os.execute(string.format('chmod 644 %q', dat)))
         start()
         T.eq(HUB.test_saved, 2, 'loaded what the last start saved')
+        T.eq(require 'lfs'.attributes(dat, 'permissions'), 'rw-------', 'a save makes a readable one private again')
 
         T.eq({callback('GET', '/x', '', {})}, {200, 'GET /x', {['Content-Type'] = 'text/plain'}}, 'reply')
         T.eq(select('#', callback('GET', '/fail', '', {})), 0, 'an error gives no reply')

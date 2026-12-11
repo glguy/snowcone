@@ -57,14 +57,16 @@ end
 
 --- Make a file hold content, all or nothing: a crash or a full disk
 --- leaves the old file or the new, never part of one. A symlink is
---- followed and stays a symlink, and the file keeps its mode. A file
---- that isn't writable is refused, as a write in place would be.
+--- followed and stays a symlink, and the file keeps its mode; a private
+--- one is 0600, new or not. A file that isn't writable is refused, as a
+--- write in place would be.
 ---@param filename string
 ---@param content string
+---@param private boolean|nil
 ---@return true|nil
 ---@return string|nil error
-function M.replace(filename, content)
-    return snowcone.replace_file(filename, content)
+function M.replace(filename, content, private)
+    return snowcone.replace_file(filename, content, private)
 end
 
 return M

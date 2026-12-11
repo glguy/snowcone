@@ -120,7 +120,7 @@ pcall(join_channels)   -- on a reload, the connection is usually already up
 
 `api.state` is the plugin's part of `HUB.state`, and stays there if the plugin is removed from `modules` until the client exits.
 
-`api.save(table)` writes the whole table to `<directory>/<name>.dat`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file doesn't parse.
+`api.save(table)` writes the whole table to `<directory>/<name>.dat`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. Only you can read the file (mode 0600), so it can hold secrets. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file doesn't parse.
 
 The file is created with ordinary permissions. Keep this in mind if a plugin saves secrets.
 
