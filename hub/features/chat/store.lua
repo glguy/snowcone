@@ -52,6 +52,9 @@ end
 --- after the newest hidden one
 ---@field hide table<hub.Message, hub.HideDecision|false>|nil how each
 --- message was classified (chat/hide.lua), weak-keyed; nil until one is
+---@field counted table<hub.Message, 'mention'|'activity'>|nil the inbox's:
+--- its messages that counted since it was last seen, which go with them
+--- to their sender's buffer; weak-keyed
 
 --- Whether a network has chat.
 ---@param net string
@@ -85,6 +88,18 @@ end
 ---@return boolean
 function M.is_server(net, name)
     return not M.is_channel(net, name) and name:find('.', 1, true) ~= nil
+end
+
+--- The buffer of private messages from senders without a buffer of
+--- their own; a name no nick, channel or server has. Its messages each
+--- name their sender in msg.peer.
+M.inbox = '*inbox*'
+
+--- Whether a name is the inbox's.
+---@param name string
+---@return boolean
+function M.is_inbox(name)
+    return name == M.inbox
 end
 
 --- Whether a name is a server's own, not a broadcast mask ($$*.example,

@@ -31,8 +31,12 @@
 --              with, and the pacing of history requests and CTCP replies
 --
 -- Routing: channel messages go to the channel's buffer, private ones to
--- a buffer named for the other side, and a private message with the
--- channel-context tag naming a channel we are in to that channel's
+-- a buffer named for the other side when it has one, else to the inbox
+-- (store.inbox), where each names its sender (msg.peer) until a buffer
+-- for the sender opens and takes it (chat/opening.lua). Only our doing
+-- opens a nick's buffer, or its [[networks.buffers]] entry: a stranger's
+-- message asks for no history or MONITOR. A private message with the
+-- channel-context tag naming a channel we are in goes to that channel's
 -- buffer, marked msg.context: '>' from the sender to us, '<' from us to
 -- the recipient (/wmsg sends one). Membership and identity changes go to
 -- the channels they concern and the user's private buffer. Hidden
@@ -47,8 +51,8 @@
 -- matches, so a private buffer doesn't have every message marked.
 --
 -- Sending: replies to CTCP requests (paced, except to staff), CHATHISTORY
--- for buffers (chat/history.lua), MONITOR for private ones (through
--- net/monitor.lua), our typing (TAGMSG, chat/typing.lua), and what the
+-- for buffers but the inbox (chat/history.lua), MONITOR for private ones
+-- (through net/monitor.lua), our typing (TAGMSG, chat/typing.lua), and what the
 -- commands ask for, such as a channel's modes and topic
 -- (chat/channels.lua). PRIVMSG and NOTICE go out only from commands and
 -- talk mode. Bans, quiets and kicks go out at once, unlike oper's staged
@@ -97,6 +101,8 @@ M.buffer = store.buffer
 M.is_channel = store.is_channel
 M.is_server = store.is_server
 M.is_server_name = store.is_server_name
+M.inbox = store.inbox
+M.is_inbox = store.is_inbox
 M.settings = config.settings
 
 M.open = opening.open
@@ -168,8 +174,13 @@ end
 -- mention settings, which marks the message itself; a private message
 -- can be a mention without that, by being to us. Our own JOIN asks for
 -- its channel's history unpaced.
+-- The inbox's messages go by their sender's settings and hide rules,
+-- and it keeps which of them count, for them to go with the message to
+-- the sender's buffer.
 local function add(net, target, msg, mention, activity, matched)
-    if hide.discards(net, target, msg) then return false end
+    local inbox = store.is_inbox(target)
+    local named = inbox and msg.peer or target
+    if hide.discards(net, named, msg) then return false end
     local irc = store.model(net)
     local own_join = msg.command == 'JOIN' and irc ~= nil and irc_model.is_me(irc, msg.nick)
     local buffer = opening.open(net, target, msg.tags and msg.tags.time, own_join)
@@ -183,7 +194,7 @@ local function add(net, target, msg, mention, activity, matched)
     if hidden then
         mention, activity = false, false
     elseif activity and not mention then
-        local settings = config.settings(net, target)
+        local settings = config.settings(net, named)
         if settings and settings.activity == false then activity = false end
     end
     if mention then
@@ -194,6 +205,10 @@ local function add(net, target, msg, mention, activity, matched)
     end
     if activity then
         buffer.activity = buffer.activity + 1
+        if inbox then
+            buffer.counted = buffer.counted or setmetatable({}, {__mode = 'k'})
+            buffer.counted[msg] = mention and 'mention' or 'activity'
+        end
     end
     if (mention or activity) and not buffer.first_unseen then
         buffer.first_unseen = msg
@@ -205,10 +220,18 @@ end
 
 -- Routing =============================================================
 
+-- Whether a private message from a nick goes to the inbox: the nick has
+-- no buffer, and no [[networks.buffers]] entry asking for one
+local function unsolicited(net, nick)
+    return store.buffer(net, nick) == nil and config.settings(net, nick) == nil
+end
+
 -- Where a message belongs: channel messages in the channel, private ones
 -- in a buffer named for the other side, unless they are meant to be
--- shown in a channel we are in (channel-context). False when the hide
--- rules discard it.
+-- shown in a channel we are in (channel-context). Someone else's private
+-- message to us goes to the inbox while its sender has no buffer; an
+-- oper's broadcast to a mask doesn't. False when the hide rules discard
+-- it.
 local function route_chat(net, irc, target, text, msg)
     local nick = msg.nick
     -- mentions are matched on the text without formatting, as hide rules
@@ -253,6 +276,10 @@ local function route_chat(net, irc, target, text, msg)
             end
         end
         if buffer == context then msg.context = '>' end
+        if buffer == nick and irc_model.is_me(irc, target) and unsolicited(net, nick) then
+            msg.peer = nick
+            return add(net, store.inbox, msg, mention, true, matched)
+        end
         return add(net, buffer, msg, mention, true, matched)
     end
     return true
@@ -313,8 +340,8 @@ function H.PRIVMSG(net, irc, msg)
     local text = msg[2]
     msg.statusmsg = prefix
 
-    -- the request first, so it opens the sender's buffer that our reply
-    -- is then shown in
+    -- the request first, so a buffer the sender has shows our reply
+    -- after it
     local kept = route_chat(net, irc, target, text, msg)
 
     -- answer only CTCP requests sent to us, not to a channel, and none
@@ -376,8 +403,20 @@ function H.QUIT(net, _, msg)
     to_user(net, msg.nick, msg)
 end
 
+-- The inbox's messages from a nick go to its buffer by the nick's new
+-- name
+local function rename_peer(net, from, to)
+    local inbox = store.buffer(net, store.inbox)
+    if not inbox then return end
+    local key = store.fold(net, from)
+    for msg in OrderedMap.each(inbox.messages) do
+        if msg.peer and store.fold(net, msg.peer) == key then msg.peer = to end
+    end
+end
+
 function H.NICK(net, _, msg)
     to_channels(net, msg.channels or {}, msg)
+    if msg.nick and msg[1] then rename_peer(net, msg.nick, msg[1]) end
     local C = store.get(net)
     local old = msg.nick and store.fold(net, msg.nick)
     local buffer = old and C.buffers[old]

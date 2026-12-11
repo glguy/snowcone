@@ -114,6 +114,9 @@ local M = {}
 ---@field context '>'|'<'|nil of a private PRIVMSG or NOTICE shown in the
 --- channel its channel-context tag names: '>' to us, '<' from us
 --- (features/chat)
+---@field peer string|nil of a private message in the chat inbox, its
+--- sender by their current nick: the buffer it moves to when one opens
+--- (features/chat)
 ---@field mention true|nil of a line in a chat buffer whose text matched
 --- the mention settings when it arrived; not every private message to us,
 --- though each is a mention of its buffer (features/chat)

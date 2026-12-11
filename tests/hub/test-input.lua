@@ -137,6 +137,7 @@ T.case('keys reach input modes, views and commands', function()
     key('esc')
 
     -- M-a jumps to a buffer with activity
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :ping'
     control.set_view 'console'
     key('M-a')

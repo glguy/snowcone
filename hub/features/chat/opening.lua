@@ -1,6 +1,14 @@
 -- Opening and closing chat's buffers, with what comes with each: its
 -- history, its nick's presence (MONITOR), its channel's PART.
+--
+-- A private message from someone without a buffer goes to the inbox
+-- (store.inbox), which has no history and watches nobody: a stranger's
+-- message costs the connection nothing. A buffer for a nick opens only
+-- by our doing (/talk, /msg, a line of ours to them) or by its
+-- [[networks.buffers]] entry, and takes the nick's messages out of the
+-- inbox as it opens.
 
+local buffers    <const> = require 'hub.features.chat.buffers'
 local bus        <const> = require 'hub.runtime.bus'
 local clock      <const> = require 'hub.runtime.clock'
 local common     <const> = require 'hub.features.common'
@@ -24,9 +32,10 @@ M.history_interval = 6
 
 -- A private buffer watches its nick's presence with MONITOR
 -- (net/monitor.lua, as 'chat') while it is open, by its current name.
--- Server and channel buffers watch nothing.
+-- Server and channel buffers and the inbox watch nothing.
 local function watches(net, irc, name)
     return not irc_model.is_channel_name(irc, name) and not store.is_server(net, name)
+        and not store.is_inbox(name)
 end
 
 --- Watch a private buffer's nick.
@@ -53,6 +62,45 @@ function M.watch_all(net)
     monitor.want_all(net, 'chat', nicks)
 end
 
+-- Move a nick's messages from the inbox into its new buffer, in order,
+-- with what of them was unseen
+local function take_from_inbox(net, buffer)
+    local inbox = store.buffer(net, store.inbox)
+    if not inbox then return end
+    local key = store.fold(net, buffer.name)
+    local moved, kept = {}, {}
+    for msg in OrderedMap.reveach(inbox.messages) do
+        local theirs = msg.peer and store.fold(net, msg.peer) == key
+        table.insert(theirs and moved or kept, msg)
+    end
+    if #moved == 0 then return end
+
+    buffers.clear(inbox)
+    for _, msg in ipairs(kept) do buffers.insert(net, inbox, msg) end
+    local counted = inbox.counted or {}
+    for _, msg in ipairs(moved) do
+        msg.peer = nil
+        buffers.insert(net, buffer, msg)
+        local kind = counted[msg]
+        if kind then
+            counted[msg] = nil
+            inbox.activity = math.max(0, inbox.activity - 1)
+            buffer.activity = buffer.activity + 1
+            if kind == 'mention' then buffer.mention = true end
+            buffer.first_unseen = buffer.first_unseen or msg
+        end
+    end
+    -- what stays unseen in the inbox: a mention only if one stays
+    inbox.mention, inbox.first_unseen = false, nil
+    for _, msg in ipairs(kept) do
+        local kind = counted[msg]
+        if kind then
+            inbox.first_unseen = inbox.first_unseen or msg
+            if kind == 'mention' then inbox.mention = true end
+        end
+    end
+end
+
 --- A buffer, created (and its history requested) when missing.
 ---@param net string
 ---@param target string
@@ -73,13 +121,16 @@ function M.open(net, target, before, unpaced)
     -- what came before the message that opened it, or the latest; a flood
     -- of new senders gets a few such requests, not one each
     local now = clock.now()
-    if store.is_server(net, target) then -- luacheck: ignore 542
+    if store.is_server(net, target) or store.is_inbox(target) then -- luacheck: ignore 542
         -- no history
     elseif unpaced then
         history.request(net, target, before and 'BEFORE' or 'LATEST', before)
     elseif ratelimit.wait(C.history_bucket or now, now, M.history_burst, M.history_interval) == 0 then
         C.history_bucket = ratelimit.take(C.history_bucket or now, now, M.history_interval)
         history.request(net, target, before and 'BEFORE' or 'LATEST', before)
+    end
+    if not (store.is_channel(net, target) or store.is_server(net, target) or store.is_inbox(target)) then
+        take_from_inbox(net, buffer)
     end
     bus.emit('chat.buffer', {net = net, target = target, opened = true})
     M.watch(net, target)

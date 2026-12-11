@@ -88,14 +88,15 @@ end
 --- What clicking a name does: a channel's opens its information, a
 --- server's what we know of it, a nick's what we know of it, following
 --- what the pane showed when `follow`; nil for a broadcast mask
---- ($$*.example), for no name ('', '*' or '?'), or without chat.
+--- ($$*.example), for no name ('', '*' or '?'), for the inbox, or
+--- without chat.
 ---@param net string|nil
 ---@param name string|nil
 ---@param follow boolean|nil
 ---@return fun()|nil
 function M.opener(net, name, follow)
     if not (net and name and manager.enabled(net, 'chat')) then return nil end
-    if name == '' or name == '*' or name == '?' then return nil end
+    if name == '' or name == '*' or name == '?' or chat.is_inbox(name) then return nil end
     if chat.is_channel(net, name) then
         return function() M.show_channel(net, name, follow) end
     elseif chat.is_server_name(net, name) then

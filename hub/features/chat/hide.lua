@@ -11,7 +11,9 @@
 --
 -- The configured rules are tried in order and the first that matches
 -- decides; then the built-in ones, which hide comings, goings and
--- identity changes. Our own messages match no rule.
+-- identity changes. Our own messages match no rule. A rule naming a
+-- buffer matches a message in the inbox (chat/store.lua) by its sender,
+-- the buffer it would have had.
 --
 -- M.check checks the rules as the configuration loads.
 
@@ -219,7 +221,9 @@ function M.classify(net, buffer, msg)
         buffer.hide = decided
     end
     if decided[msg] ~= nil then return end
-    local rule, i = first_rule(net, buffer.name, msg)
+    -- in the inbox, rules naming a buffer go by the sender's
+    local target = store.is_inbox(buffer.name) and msg.peer or buffer.name
+    local rule, i = first_rule(net, target, msg)
     ---@type hub.HideDecision|false
     local decision = false
     if rule then

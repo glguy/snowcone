@@ -251,6 +251,7 @@ T.case('closing the shown buffer moves to a mention, back, activity, then the ne
     cmdline.execute 'talk #b'
     cmdline.execute 'talk #c'
     c:recv ':bob!b@h PRIVMSG #a :hello'
+    T.require 'hub.features.chat'.open('test', 'carol')
     c:recv ':carol!c@h PRIVMSG me :psst'
 
     close()
@@ -286,6 +287,7 @@ T.case('closing a query visited with M-a goes back to the channel', function()
     cmdline.execute 'talk #chan'
     HUB.current.routes['ui.draw']()
 
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :got a minute?'
     key('M-a')
     T.eq(talk.target 'test', 'bob', 'to the query')
@@ -350,6 +352,7 @@ T.case('the shown buffer is marked seen only while the terminal has focus', func
     local talk = T.require 'hub.ui.talk'
     local chat = T.require 'hub.features.chat'
     local tty = T.require 'hub.runtime.tty'
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :first'
     talk.set_target('test', 'bob')
     control.set_view 'buffer'
@@ -382,6 +385,7 @@ T.case('the terminal title names the view and marks unseen chat', function()
     T.eq(draw(), 'snowcone - test status', 'a view by its title')
 
     c:recv ':me!u@h JOIN #chan'
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :hi'
     talk.set_target('test', 'bob')
     control.set_view 'buffer'
@@ -578,6 +582,10 @@ T.case('i opens the shown buffer\'s information; a server\'s buffer takes no lin
     end
     T.eq(#T.log_lines 'error', 4, 'each refused')
     T.ok(T.log_lines 'error'[1]:find('irc.example is a server', 1, true), T.log_lines 'error'[1])
+    T.eq(opened '*inbox*', {nil, nil}, 'the inbox has no pane')
+    key('t')
+    T.eq(HUB.state.ui.input.mode, nil, 'nor takes lines')
+    T.ok(T.log_lines 'error'[5]:find('the inbox takes no messages', 1, true), T.log_lines 'error'[5])
     talk.set_target('test', 'bob')
     key('t')
     T.eq(HUB.state.ui.input.mode, 'talk', 'a nick takes lines')
@@ -591,6 +599,7 @@ T.case('j lists the buffers to jump to by labels they keep', function()
     for _, chan in ipairs {'#a', '#b', '#c'} do
         c:recv(':me!u@h JOIN ' .. chan)
     end
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :hi'
     cmdline.execute 'talk #a'
     cmdline.execute 'talk #c'
@@ -911,6 +920,7 @@ T.case('the status bar names a few buffers with unseen messages, mentions first'
     for _, chan in ipairs {'#b', '#c', '#d', '#e', '#f'} do
         c:recv(':bob!b@h PRIVMSG ' .. chan .. ' :hello')
     end
+    T.require 'hub.features.chat'.open('test', 'carol')
     c:recv ':carol!c@h PRIVMSG me :psst'
 
     local bar = status_bar()
@@ -1712,6 +1722,7 @@ T.case('▸ marks mentions, and the message that made the buffer unseen when it 
     c:recv '@batch=h;msgid=h1;time=2026-01-01T00:00:00.000Z :alice!a@h PRIVMSG #chan :from-history'
     c:recv ':srv BATCH -h'
     c:recv ':alice!a@h PRIVMSG #chan :before'
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :elsewhere'
     c:recv ':bob!b@h PRIVMSG me :me: called'
     control.set_view 'buffer'

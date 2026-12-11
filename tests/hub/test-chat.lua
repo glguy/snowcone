@@ -69,6 +69,7 @@ end)
 T.case("an error about a change in a channel shows in its buffer", function()
     local c, chat = boot()
     c:recv ':me!u@h JOIN #c'
+    chat.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :hi'
     c:take()
     c:recv ":srv 482 me #c :You're not a channel operator"
@@ -142,9 +143,10 @@ T.case('channel and private messages go to buffers', function()
     local chan = chat.buffer('test', '#CHAN')
     T.eq(texts(chan), {'JOIN #chan', 'PRIVMSG #chan hello all', 'PRIVMSG #chan hello me'}, 'channel')
     T.eq({chan.activity, chan.mention}, {2, true}, 'activity and mention')
-    local query = chat.buffer('test', 'Bob')
-    T.eq(texts(query), {'PRIVMSG me psst'}, 'private message in a buffer named for the sender')
-    T.eq(query.mention, true, 'private messages mention')
+    local inbox = chat.buffer('test', chat.inbox)
+    T.eq(texts(inbox), {'PRIVMSG me psst'}, 'a private message from someone without a buffer in the inbox')
+    T.eq(inbox.mention, true, 'private messages mention')
+    T.eq(chat.buffer('test', 'bob'), nil, 'no buffer for its sender')
     T.eq(chat.buffer('test', '*'), nil, 'server notices are not chat')
 
     chat.look(chan)
@@ -212,7 +214,7 @@ T.case("a buffer's own mention patterns and activity = false change how its mess
     c:recv ':carol!c@h PRIVMSG me :urgent'
     T.eq(counts 'carol', {2, true}, 'matching')
     c:recv ':dave!d@h PRIVMSG me :hi'
-    T.eq(counts 'dave', {1, true}, 'without settings, a mention')
+    T.eq(counts(chat.inbox), {1, true}, 'without settings, in the inbox, a mention')
 
     -- a reload applies to later messages
     buffers[4] = {name = '#silent', mention = {patterns = {''}}}
@@ -412,6 +414,7 @@ T.case('statusmsg, echo and membership changes', function()
     T.eq(texts(chat.buffer('test', '#c'))[4], 'PRIVMSG #c from me', 'echoed')
     T.eq(chat.buffer('test', '#c').activity, 1, 'our own messages are not activity')
 
+    chat.open('test', 'alice')
     c:recv ':alice!a@h PRIVMSG me :hi'
     c:recv ':alice!a@h NICK alicia'
     T.eq(chat.buffer('test', 'alice'), nil, 'renamed buffer gone from the old name')
@@ -440,7 +443,7 @@ T.case('channel lines keep the modes their sender had then', function()
     c:recv ':eve!e@h PRIVMSG #c :from outside'
     T.eq(chat.newest(chat.buffer('test', '#c')).member_modes, nil, 'not a member')
     c:recv ':alice!a@h PRIVMSG me :private'
-    T.eq(chat.newest(chat.buffer('test', 'alice')).member_modes, nil, 'not in a channel')
+    T.eq(chat.newest(chat.buffer('test', chat.inbox)).member_modes, nil, 'not in a channel')
     chat.say('test', '#c', 'mine')
     T.eq(chat.newest(chat.buffer('test', '#c')).member_modes, {o = true}, 'ours when sent')
 end)
@@ -480,6 +483,7 @@ T.case('typing is tracked in buffers until it lapses or ends', function()
     c:recv ':alice!a@h JOIN #c'
     c:recv '@+typing=active :bob!b@h TAGMSG me'
     T.eq(chat.buffer('test', 'bob'), nil, 'typing to us opens no buffer')
+    chat.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :hi'
     c:recv '@+typing=active :bob!b@h TAGMSG me'
     T.eq(typing 'bob', {'bob active'}, 'in the private buffer')
@@ -513,6 +517,8 @@ T.case('typing is tracked in buffers until it lapses or ends', function()
     T.eq(typing '#c', {'alicia active'}, 'follows a nick change')
     c:recv ':bob!b@h NICK robert'
     T.eq(typing 'robert', {'robert active'}, 'and the renamed private buffer')
+    chat.open('test', 'dave')
+    chat.open('test', 'dan')
     c:recv ':dave!d@h PRIVMSG me :one'
     c:recv ':dan!d@h PRIVMSG me :two'
     c:recv '@+typing=active :dave!d@h TAGMSG me'
@@ -604,7 +610,7 @@ T.case('our typing goes only where it can, and only at once', function()
     end
     T.eq(c:take(), {}, 'not to a channel we are not in, a missing buffer or a server')
 
-    c:recv ':bob!b@h PRIVMSG me :hi'
+    chat.open('test', 'bob')
     T.eq(c:take(), {'MONITOR + bob'}, 'a private buffer watches its nick')
     c:recv ':srv 731 me :bob'
     chat.compose('test', 'bob', 'x')
@@ -666,25 +672,26 @@ end)
 
 T.case('history goes before the message that opened the buffer', function()
     local c, chat = boot()
-    c:recv '@time=2026-01-01T00:00:10.000Z :bob!b@h PRIVMSG me :newest'
+    c:recv '@time=2026-01-01T00:00:10.000Z :me!u@h PRIVMSG bob :newest'
     T.eq(c:take(), {'CHATHISTORY BEFORE bob timestamp=2026-01-01T00:00:10.000Z 50', 'MONITOR + bob'},
         'asked for what came before, and watching bob')
     c:recv ':srv BATCH +h1 chathistory bob'
     c:recv '@batch=h1;time=2026-01-01T00:00:01.000Z :bob!b@h PRIVMSG me :older'
     c:recv '@batch=h1;time=2026-01-01T00:00:05.000Z :me!u@h PRIVMSG bob :reply'
     c:recv ':srv BATCH -h1'
-    T.eq(texts(chat.buffer('test', 'bob')), {'PRIVMSG me older', 'PRIVMSG bob reply', 'PRIVMSG me newest'}, 'in order')
+    T.eq(texts(chat.buffer('test', 'bob')), {'PRIVMSG me older', 'PRIVMSG bob reply', 'PRIVMSG bob newest'}, 'in order')
 
     -- overlapping history (after a reconnect) adds nothing twice
     c:recv ':srv BATCH +h2 chathistory bob'
     c:recv '@batch=h2;time=2026-01-01T00:00:05.000Z :me!u@h PRIVMSG bob :reply'
-    c:recv '@batch=h2;time=2026-01-01T00:00:10.000Z :bob!b@h PRIVMSG me :newest'
+    c:recv '@batch=h2;time=2026-01-01T00:00:10.000Z :me!u@h PRIVMSG bob :newest'
     c:recv ':srv BATCH -h2'
     T.eq(#texts(chat.buffer('test', 'bob')), 3, 'no duplicates')
 end)
 
 T.case('messages are found by msgid, and one already held is not added again', function()
     local c, chat = boot()
+    chat.open('test', 'bob')
     c:recv '@msgid=m1 :bob!b@h PRIVMSG me :live'
     c:recv ':srv BATCH +h1 chathistory bob'
     c:recv '@batch=h1;msgid=m0 :bob!b@h PRIVMSG me :history'
@@ -723,7 +730,7 @@ T.case('a private message with channel-context shows in the channel', function()
     c:recv '@+channel-context=#a :alice!a@h PRIVMSG me :undrafted'
     T.eq(chat.newest(a).context, '>', 'the name without draft/ too')
     c:recv '@+draft/channel-context=#elsewhere :alice!a@h PRIVMSG me :away'
-    T.eq(texts(chat.buffer('test', 'alice')), {'PRIVMSG me away'}, 'a channel we are not in: privately')
+    T.eq(texts(chat.buffer('test', chat.inbox)), {'PRIVMSG me away'}, 'a channel we are not in: privately')
     c:recv '@+draft/channel-context=#a :alice!a@h PRIVMSG #b :odd'
     local odd = chat.newest(chat.buffer('test', '#b'))
     T.eq({odd[2], odd.context}, {'odd', nil}, 'to a channel: in that channel')
@@ -958,6 +965,8 @@ end)
 
 T.case('a nick change onto an existing buffer renames nothing', function()
     local c, chat = boot()
+    chat.open('test', 'alice')
+    chat.open('test', 'alice_')
     c:recv ':alice!a@h PRIVMSG me :from alice'
     c:recv ':alice_!a@h PRIVMSG me :from alice_'
     c:recv ':alice_!a@h NICK alice'
@@ -994,18 +1003,60 @@ T.case('our own messages are never mentions or unseen', function()
     T.eq(sent[#sent], 'MONITOR + bob', 'still watched')
 end)
 
-T.case('a flood of new senders makes a few history requests, and CTCP requests are not mentions', function()
+T.case('a flood of new senders goes to the inbox, asking for nothing, and CTCP requests are not mentions', function()
     local c, chat = boot()
     for i = 1, 30 do c:recv(':spam' .. i .. '!s@h PRIVMSG me :hi') end
-    local requests = 0
-    for _, line in ipairs(c:take()) do
-        if line:match '^CHATHISTORY' then requests = requests + 1 end
-    end
-    T.eq(requests, T.require 'hub.features.chat.opening'.history_burst, 'a burst of requests')
+    T.eq(c:take(), {}, 'no history or MONITOR')
+    local inbox = chat.buffer('test', chat.inbox)
+    T.eq({#texts(inbox), inbox.activity, inbox.mention}, {30, 30, true}, 'all in the inbox, mentions')
+    T.eq(chat.buffer('test', 'spam1'), nil, 'no buffer for a sender')
+    chat.look(inbox)
     c:recv ':bob!b@h PRIVMSG me :\x01VERSION\x01'
-    T.eq(chat.buffer('test', 'bob').mention, false, 'VERSION is not a mention')
+    T.eq(inbox.mention, false, 'VERSION is not a mention')
     c:recv ':carol!c@h PRIVMSG me :\x01ACTION waves\x01'
-    T.eq(chat.buffer('test', 'carol').mention, true, 'an action is')
+    T.eq(inbox.mention, true, 'an action is')
+end)
+
+T.case("opening a sender's buffer takes their messages from the inbox, unseen as they were", function()
+    local c, chat = boot()
+    c:recv '@msgid=1 :bob!b@h PRIVMSG me :one'
+    c:recv '@msgid=2 :alice!a@h PRIVMSG me :hi'
+    c:recv '@msgid=3 :bob!b@h PRIVMSG me :two'
+    local inbox = chat.buffer('test', chat.inbox)
+    chat.look(inbox)
+    c:recv '@msgid=4 :Bob!b@h NOTICE me :three'
+    c:recv ':bob!b@h NICK robert'
+    T.eq(c:take(), {}, 'nothing asked while they are in the inbox')
+    chat.talk('test', 'Robert')
+    T.eq(c:take(), {'CHATHISTORY LATEST Robert * 50', 'MONITOR + Robert'}, 'history and MONITOR once opened')
+    local robert = chat.buffer('test', 'robert')
+    T.eq(texts(robert), {'PRIVMSG me one', 'PRIVMSG me two', 'NOTICE me three'}, 'in order, across the nick change')
+    T.eq(chat.find(robert, '1')[2], 'one', 'found by msgid')
+    T.eq(texts(inbox), {'PRIVMSG me hi'}, 'the others stay')
+    T.eq({robert.activity, robert.mention, robert.first_unseen[2]}, {1, true, 'three'}, 'what was unseen still is')
+    T.eq({inbox.activity, inbox.mention, inbox.first_unseen}, {0, false, nil}, 'and no longer in the inbox')
+
+    c:recv ':alice!a@h PRIVMSG me :again'
+    T.command 'msg alice hello'
+    T.eq(texts(chat.buffer('test', 'alice')), {'PRIVMSG me hi', 'PRIVMSG me again', 'PRIVMSG alice hello'},
+        '/msg takes them too')
+    T.eq(texts(inbox), {}, 'leaving the inbox empty')
+    c:recv ':alice!a@h PRIVMSG me :reply'
+    T.eq(#texts(chat.buffer('test', 'alice')), 4, 'later ones go to the buffer')
+end)
+
+T.case("the inbox goes by its senders' hide rules and buffer entries", function()
+    local c, chat = boot {hide = {{buffer = 'spambot', action = 'discard'}, {buffer = 'quiet', action = 'hide'}},
+        buffers = {{name = 'NickServ'}}}
+    c:recv ':spambot!s@h PRIVMSG me :buy now'
+    T.eq(chat.buffer('test', chat.inbox), nil, 'discarded by the rule naming its sender')
+    c:recv ':quiet!q@h PRIVMSG me :shh'
+    local inbox = chat.buffer('test', chat.inbox)
+    T.eq(chat.hidden(inbox, chat.newest(inbox) --[[@as hub.Message]]), true, 'hidden by the rule naming its sender')
+    T.eq(inbox.activity, 0, 'and not counted')
+    c:recv ':NickServ!s@services. NOTICE me :You are now identified'
+    T.eq(texts(chat.buffer('test', 'NickServ')), {'NOTICE me You are now identified'}, 'an entry opens its buffer')
+    T.eq(c:take(), {'CHATHISTORY LATEST NickServ * 50', 'MONITOR + NickServ'}, 'watched as any buffer')
 end)
 
 T.case('our own JOINs ask for history unpaced, as a bouncer joins all its channels at once', function()
@@ -1017,12 +1068,13 @@ T.case('our own JOINs ask for history unpaced, as a bouncer joins all its channe
         if line:match '^CHATHISTORY' then requests = requests + 1 end
     end
     T.eq(requests, channels, 'history for every channel')
-    for i = 1, 30 do c:recv(':spam' .. i .. '!s@h PRIVMSG me :hi') end
+    -- relayed by a bouncer from another client
+    for i = 1, 30 do c:recv(':me!u@h PRIVMSG nick' .. i .. ' :hi') end
     requests = 0
     for _, line in ipairs(c:take()) do
         if line:match '^CHATHISTORY' then requests = requests + 1 end
     end
-    T.eq(requests, T.require 'hub.features.chat.opening'.history_burst, 'new senders are still paced')
+    T.eq(requests, T.require 'hub.features.chat.opening'.history_burst, 'our lines to new nicks are still paced')
 end)
 
 T.case('/msg opens the target\'s buffer', function()
@@ -1215,6 +1267,7 @@ T.case('CTCP replies to anyone are paced, and to staff are not', function()
     end
     T.eq(#notices(), chat.ctcp_burst, 'a flood gets a burst of replies')
 
+    chat.open('test', 'staff')
     c:recv '@solanum.chat/oper :staff!s@h PRIVMSG me :\x01PING 123\x01'
     T.eq(notices(), {'NOTICE staff :\x01PING 123\x01'}, 'staff still answered')
     T.eq(texts(chat.buffer('test', 'staff')),
@@ -1549,7 +1602,7 @@ T.case('Tab after close offers buffers, and after sasl credentials', function()
     }}}
     c:recv ':me!u@h JOIN #chan'
     c:recv ':me!u@h JOIN #other'
-    c:recv ':bob!b@h PRIVMSG me :hi'
+    T.require 'hub.features.chat'.open('test', 'bob')
     local function sorted(t) table.sort(t) return t end
     T.eq(T.complete_args('close ', '#'), {'#chan', '#other'}, 'channels, sorted')
     T.eq(T.complete_args('close ', 'b'), {'bob'}, 'queries')
@@ -1669,8 +1722,8 @@ T.case("Tab on /mode's nicks starts at the last speaker, and /close's buffers so
     c:recv ':halloy!u@h PRIVMSG #chan :hi'
     T.eq(tab 'mode +o hal', 'mode +o halloy', 'the last speaker')
 
-    c:recv ':Bob!b@h PRIVMSG me :hi'
-    c:recv ':alice!a@h PRIVMSG me :hi'
+    T.require 'hub.features.chat'.open('test', 'Bob')
+    T.require 'hub.features.chat'.open('test', 'alice')
     T.eq(tab 'close ', 'close #chan', 'buffers by fold, not from the last speaker')
     T.eq(tab(), 'close alice', 'then on')
     T.eq(tab(), 'close Bob', 'in any case')
@@ -1779,6 +1832,7 @@ T.case('mentions notify once until seen, and dismiss', function()
     local tty = T.require 'hub.runtime.tty'
     tty.set_focus(false)
 
+    chat.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :one'
     c:recv ':bob!b@h PRIVMSG me :two'
     T.eq(calls, {
@@ -1800,6 +1854,7 @@ T.case('mentions notify once until seen, and dismiss', function()
     c:recv ':bob!b@h PRIVMSG me :\x02bold\x02 \x0304,05red\x03 \x04ff0000hex\x0f'
     T.eq(calls[4], {'notify', false, 'bob', 'bob', 'bold red hex', 'test', 'BOB'}, 'formatting stripped')
 
+    chat.open('test', 'carol')
     c:recv ':carol!c@h PRIVMSG me :\x01ACTION \x02waves\x02\x01'
     T.eq(calls[5], {'notify', false, 'carol', 'carol', 'waves', 'test', 'CAROL'}, 'an action without its framing')
 

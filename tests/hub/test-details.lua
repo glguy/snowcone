@@ -117,6 +117,7 @@ T.case("a message summary's sender nick and channel open their panes, with ← b
     T.eq(control.detail().data, msg, 'back again')
 
     -- a private message's target, a nick, opens its nick pane
+    T.require 'hub.features.chat'.open('test', 'alice')
     c:recv '@msgid=m2 :alice!a@h.example PRIVMSG me :psst'
     local private = chat.find(chat.buffer('test', 'alice'), 'm2')
     control.open_detail('message', 'test', private)
@@ -1273,6 +1274,7 @@ T.case("a query's nick in the status bar opens what we know of it", function()
     c:recv ':srv 353 me = #ops :@me @alice'
     c:recv ':me!u@h JOIN #chan'
     c:recv ':srv 353 me = #chan :me alice'
+    T.require 'hub.features.chat'.open('test', 'alice')
     c:recv '@account=acct :alice!a@h.example PRIVMSG me :hi'
     c:recv ':srv 730 me :alice!a@h.example'
     c:take()
@@ -1329,6 +1331,7 @@ end)
 T.case("a query's nick that is gone still shows, offline", function()
     local c = boot()
     local control = T.require 'hub.ui.control'
+    T.require 'hub.features.chat'.open('test', 'bob')
     c:recv ':bob!b@h.example PRIVMSG me :bye'
     c:recv ':srv 731 me :bob'
     control.open_detail('nick', 'test', {name = 'bob'})

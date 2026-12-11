@@ -586,6 +586,8 @@ password = { command = 'pass', arguments = ['show', 'oper'] }
 
 Each `[[networks.buffers]]` entry names a channel or nick and sets how its buffer behaves. A buffer without an entry has the defaults.
 
+A private message to you from someone without a buffer goes to the network's `*inbox*` buffer, which holds messages from every such sender. A stranger's message asks the server for nothing: no chat history and no MONITOR. The inbox takes no lines of your own. A nick gets a buffer of its own when you open one, with `/talk`, `/msg` or a message you send them from another client, and then its messages move out of the inbox into it, unseen as they were, and its history and presence (MONITOR) follow. A nick with a `[[networks.buffers]]` entry, such as `NickServ`, always gets its own buffer. Closing a nick's buffer sends their later messages to the inbox again.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | | Required. The channel or nick, matched with the network's casemapping. Two entries can't name the same buffer. |
@@ -632,11 +634,11 @@ The buffer view leaves out the messages that hide rules hide. M-h shows them in 
 
 Each `[[networks.hide]]` entry is a rule. They are tried in order and the first that matches decides. After them come built-in rules that hide joins, parts, quits, nick changes, account changes and host changes. A rule with `action = 'show'` overrides the rules after it, the built-in ones included.
 
-A rule with `action = 'discard'` keeps the messages it matches out of buffers altogether: they aren't stored, a private message doesn't open a buffer, and they are left out of chat history too. A CTCP request it discards gets no reply. The console still shows them, so it is the place to look when a discarding rule seems to match too much.
+A rule with `action = 'discard'` keeps the messages it matches out of buffers altogether: they aren't stored, not even in the inbox, and they are left out of chat history too. A CTCP request it discards gets no reply. The console still shows them, so it is the place to look when a discarding rule seems to match too much.
 
 | Field | Matches |
 |---|---|
-| `buffer` | The buffer the message is placed in: a channel or a nick, in any case the network's casemapping allows. |
+| `buffer` | The buffer the message is placed in: a channel or a nick, in any case the network's casemapping allows. A private message in the inbox matches by its sender, the buffer it would have. |
 | `nick` | The sender's nick, in any case. |
 | `account` | The sender's account, in any case, from the message's `account` tag. A message without one never matches. |
 | `command` | The IRC command, in capitals: `PRIVMSG`, `NOTICE`, `WALLOPS`, `OPERWALL`, `JOIN`, `PART`, `KICK`, `TOPIC`, `MODE`, `QUIT`, `NICK`, `ACCOUNT`, `CHGHOST`, or a channel error's numeric by its digits, such as `'474'`. A command that never reaches a buffer fails the load. |
@@ -648,7 +650,7 @@ Each matching field takes one string or a list of them, and a list matches when 
 
 The text `pattern` and `regex` see has its IRC formatting removed, and an action (`/me`) is seen without its CTCP framing. They never match other commands, such as the reason of a PART or QUIT.
 
-A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new still opens a buffer for them, which shows nothing until M-h; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
+A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new goes to the inbox, which shows it only with M-h; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
 
 ```toml
 [[networks.hide]]

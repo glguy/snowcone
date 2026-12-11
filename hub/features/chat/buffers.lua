@@ -65,6 +65,7 @@ function M.look(buffer)
     buffer.activity = 0
     buffer.mention = false
     buffer.first_unseen = nil
+    buffer.counted = nil
 end
 
 --- A message's msgid, when it has one.

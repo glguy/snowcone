@@ -51,11 +51,11 @@ local function newest_time(buffer)
 end
 
 --- After registration: the LATEST since the newest message of every
---- buffer but those named for servers.
+--- buffer but those named for servers and the inbox.
 ---@param net string
 function M.after_registration(net)
     for _, buffer in pairs(store.get(net).buffers) do
-        if not store.is_server(net, buffer.name) then
+        if not (store.is_server(net, buffer.name) or store.is_inbox(buffer.name)) then
             M.request(net, buffer.name, 'LATEST', newest_time(buffer))
         end
     end
@@ -131,7 +131,8 @@ end
 function M.on_batch(ev)
     local rec = HUB.state.nets[ev.net]
     local irc = rec and rec.irc
-    local buffer = store.buffer(ev.net, ev.params[1] or '')
+    local name = ev.params[1] or ''
+    local buffer = not store.is_inbox(name) and store.buffer(ev.net, name)
     if not (irc and buffer) then return end
     local key = store.fold(ev.net, buffer.name)
     for _, msg in ipairs(ev.messages) do

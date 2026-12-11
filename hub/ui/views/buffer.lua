@@ -536,12 +536,15 @@ local function inspected_here(ctx)
     if msg and chat.holder(ctx.net, msg, buffer.name) == buffer then return msg end
 end
 
--- Whether the shown buffer takes lines: not a server's, which says so; a
--- broadcast mask's does
+-- Whether the shown buffer takes lines: not a server's or the inbox,
+-- which says so; a broadcast mask's does
 local function takes_lines(ctx)
     local target = talk.target(ctx.net)
     if target and chat.is_server_name(ctx.net, target) then
         log.add('error', '%s is a server, which takes no messages', target)
+        return false
+    elseif target and chat.is_inbox(target) then
+        log.add('error', 'the inbox takes no messages: /talk to a sender opens their buffer')
         return false
     end
     return true
@@ -729,7 +732,9 @@ return {
                 win:waddstr(prefix)
             end
             local live = manager.connected(net)
-            if not live then
+            if chat.is_inbox(target) then -- luacheck: ignore 542
+                -- reaches nobody
+            elseif not live then
                 draw.yellow(win)
             elseif irc_model.is_channel_name(live, target) then
                 if irc_model.get_channel(live, target) then draw.green(win) else draw.red(win) end
