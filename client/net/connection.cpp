@@ -31,6 +31,12 @@ auto connection::write(std::string_view const cmd) -> void
 {
     if (not closed_ && not cmd.empty())
     {
+        if (send_.size() + sending_.size() + cmd.size() > send_limit)
+        {
+            failure_ = "send queue full: the server isn't reading";
+            close();
+            return;
+        }
         send_.insert(end(send_), begin(cmd), end(cmd));
         if (connected_ && sending_.empty())
         {

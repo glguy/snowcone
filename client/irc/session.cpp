@@ -22,6 +22,7 @@ extern "C" {
 
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -56,7 +57,8 @@ auto l_close_irc(lua_State* const L) -> int
 
 /// conn:send(line): queue bytes to send; line should include its CR LF.
 /// Returns true, or nil and "connection closed" once the connection is
-/// closed or has ended.
+/// closed or has ended. A line that finds the send queue full closes the
+/// connection, and returns nil and why.
 auto l_send_irc(lua_State* const L) -> int
 {
     check_udata<std::weak_ptr<connection>>(L, 1);
@@ -67,6 +69,12 @@ auto l_send_irc(lua_State* const L) -> int
     if (irc && not irc->closed())
     {
         irc->write(cmd);
+        if (irc->closed())
+        {
+            luaL_pushfail(L);
+            push_string(L, irc->failure());
+            return 2;
+        }
         lua_pushboolean(L, 1);
         return 1;
     }
@@ -253,7 +261,8 @@ auto run_session(
 ///
 /// A failure that follows a local close() (the read on the closed stream, a
 /// canceled connect) is just the consequence of that close, so it ends the
-/// session normally instead of being reported as an error.
+/// session normally instead of being reported as an error. The connection
+/// closing itself, its send queue full, is reported as that.
 ///
 /// @param L The main Lua state.
 /// @param cb The Lua callback, shared with the completion handler.
@@ -276,8 +285,14 @@ auto session_thread(
         failure = std::current_exception();
     }
 
-    auto const closed_locally = irc->closed();
+    // a connection that closed itself failed, whatever that close did
+    auto const closed_locally = irc->closed() && irc->failure().empty();
     irc->close();
+
+    if (not irc->failure().empty())
+    {
+        throw std::runtime_error{irc->failure()};
+    }
 
     if (failure && not closed_locally)
     {
@@ -357,7 +372,9 @@ auto session_thread(
  *
  * The returned handle has methods send(line) and close(). Each returns true,
  * or nil and "connection closed" once the connection has been closed, by
- * Lua or because the session ended. Dropping the handle doesn't end the
+ * Lua or because the session ended. A send that would leave more than 4 MiB
+ * unsent, as when the server stops reading, closes the connection instead:
+ * it returns nil and the reason, and END carries the same reason. Dropping the handle doesn't end the
  * session: it runs, delivering events, until the server closes it. A client
  * may rely on this to send QUIT and let the server hang up.
  *

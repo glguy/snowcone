@@ -47,6 +47,11 @@ class connection final : public std::enable_shared_from_this<connection>
 public:
     static std::size_t constexpr irc_buffer_size = 131'072;
 
+    /// The most bytes held unsent, those being written included. A server
+    /// that stops reading while it keeps sending, PINGs say, would otherwise
+    /// have every reply queued here without end.
+    static std::size_t constexpr send_limit = 4 * 1024 * 1024;
+
 private:
     Stream stream_;
     /// Emitted (terminal) by the first close(); bound to the coroutine that
@@ -61,6 +66,9 @@ private:
 
     /// @brief The bytes accumulated for the next write
     std::vector<char> send_;
+
+    /// Why the connection closed itself, when it did; empty otherwise
+    std::string failure_;
 
 public:
     /// Told as each layer starts and, with what was found out, as it is
@@ -96,7 +104,9 @@ public:
      * The bytes are queued and sent once connect() has finished, in order
      * with every earlier write. Nothing is queued after close(), and an
      * empty message is ignored. A write error is not reported; it stops
-     * sending until the next write.
+     * sending until the next write. A message that would hold more than
+     * send_limit bytes unsent isn't queued: the connection closes, with
+     * failure() saying why.
      *
      * @param msg The string to write including any needed line-terminators
      */
@@ -120,6 +130,17 @@ public:
     auto closed() const noexcept -> bool
     {
         return closed_;
+    }
+
+    /**
+     * @brief Why the connection closed itself, or empty
+     *
+     * Set when a write found the send queue full; the session ends with it
+     * as its error, not as a local close.
+     */
+    auto failure() const noexcept -> std::string const&
+    {
+        return failure_;
     }
 
     /**

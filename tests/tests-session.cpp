@@ -427,6 +427,29 @@ end)
     });
 
     ok &= run({
+        "a full send queue ends the session with why",
+        R"lua(
+conn = connect('127.0.0.1', port, {}, function(ev, a)
+  if ev == 'CON' then
+    log('CON')
+    -- queued faster than any server reads: past the limit within this callback
+    local line = string.rep('A', 1022) .. '\r\n'
+    for _ = 1, 8 * 1024 do
+      local ok, why = conn:send(line)
+      if not ok then log('send:' .. why); break end
+    end
+    log('then:' .. tostring(select(2, conn:send('LATE\r\n'))))
+  elseif ev == 'END' then log('END:' .. tostring(a))
+  else log(ev) end
+end)
+)lua",
+        [](Sock, auto) {}, // accepts, and never reads
+        "CON,send:send queue full: the server isn't reading,then:connection closed,"
+        "END:send queue full: the server isn't reading",
+        any,
+    });
+
+    ok &= run({
         "a NUL in a line ends the session",
         R"lua(
 conn = connect('127.0.0.1', port, {}, function(ev, a)
