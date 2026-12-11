@@ -72,8 +72,8 @@ local function key_names(s, v)
         for name in pairs(s.fields) do names[#names + 1] = name end
         table.sort(names)
     elseif s ~= ANY and s.elements then
-        for i, entry in ipairs(inside) do
-            names[i] = tostring(config_edit.entry_key(entry, s.name_by, i))
+        for i = 1, #inside do
+            names[i] = tostring(config.entry_key(inside, s.name_by, i))
         end
     elseif s == ANY or s.assocs or s.type == 'table' then
         for i = 1, #inside do names[i] = tostring(i) end

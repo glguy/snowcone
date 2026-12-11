@@ -45,8 +45,91 @@ function M.path_keys(keypath, src)
     return keys
 end
 
---- Follow keys from raw configuration to the table holding the last one:
---- a name under `networks` is a network's id. With `create`, a missing
+-- Naming entries =====================================================
+--
+-- A list whose schema has `name_by` names its entries in a KEY.PATH by
+-- that field, as networks.libera names a network by its id: by its value
+-- when that reads back as the same key, and no other entry has it, else
+-- by the entry's number.
+
+--- The position of the entry of list whose `by` field is name: nil when
+--- none is, false when more than one is.
+---@param list table
+---@param by string
+---@param name string
+---@return integer|false|nil
+function M.entry_position(list, by, name)
+    local found
+    for i, entry in ipairs(list) do
+        if type(entry) == 'table' and entry[by] == name then
+            if found then return false end
+            found = i
+        end
+    end
+    return found
+end
+
+--- How entry i of list is named in a KEY.PATH, when the list's schema
+--- names its entries by the field `by`.
+---@param list table
+---@param by string|nil
+---@param i integer
+---@return string|integer
+function M.entry_key(list, by, i)
+    local entry = list[i]
+    local name = by and type(entry) == 'table' and entry[by]
+    if type(name) == 'string' and name ~= '' and not name:find('.', 1, true) and tonumber(name) == nil
+        and M.entry_position(list, by, name) == i then
+        return name
+    end
+    return i
+end
+
+-- The schema of value[key], where s is value's: a oneOf goes by the
+-- alternative value fits, and nil is past what the schema can say
+local function schema_under(s, value, key)
+    if s and s.oneOf then
+        local fitting
+        for _, alternative in ipairs(s.oneOf) do
+            if pcall(schema.check, alternative, value) then fitting = alternative end
+        end
+        s = fitting
+    end
+    if s == nil then return nil end
+    if s.fields then return s.fields[key] end
+    return s.elements or s.assocs
+end
+
+--- The keys with each name of an entry, in a list that names them,
+--- turned to the entry's position in raw. `src` names the setting in
+--- errors.
+---@param raw table
+---@param keys (string|integer)[]
+---@param src string
+---@return (string|integer)[]
+function M.resolve(raw, keys, src)
+    local out = {}
+    local s, value = cschema.file, raw
+    for i, key in ipairs(keys) do
+        local by = s and s.name_by
+        if by and type(key) == 'string' then
+            local at = M.entry_position(type(value) == 'table' and value or {}, by, key)
+            if not at then
+                local list = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
+                error(string.format(at == false and 'more than one entry is %s in %s: %s'
+                    or 'no entry %s in %s: %s', key, list, src), 0)
+            end
+            key = at
+        end
+        out[i] = key
+        s = schema_under(s, value, key)
+        value = type(value) == 'table' and value[key] or nil
+    end
+    return out
+end
+
+--- Follow keys from raw configuration to the table holding the last one,
+--- an entry of a list named as M.resolve says. With `create`, a missing
 --- table on the way is made; without, nil is returned. Returns the table
 --- and the last key.
 ---@param tab table
@@ -56,19 +139,9 @@ end
 ---@return table|nil
 ---@return string|integer
 function M.walk(tab, keys, src, create)
-    -- a name under `networks` is a network's id, there or at the end
-    local function resolved(i)
-        local key = keys[i]
-        if i == 2 and keys[1] == 'networks' and type(key) == 'string' then
-            for j, net in ipairs(tab) do
-                if type(net) == 'table' and net.id == key then return j end
-            end
-            error('no network ' .. key .. ': ' .. src, 0)
-        end
-        return key
-    end
+    keys = M.resolve(tab, keys, src)
     for i = 1, #keys - 1 do
-        local key = resolved(i)
+        local key = keys[i]
         if tab[key] == nil then
             if not create then return nil, keys[#keys] end
             tab[key] = {}
@@ -77,7 +150,7 @@ function M.walk(tab, keys, src, create)
         end
         tab = tab[key]
     end
-    return tab, resolved(#keys)
+    return tab, keys[#keys]
 end
 
 --- A value as written after KEY.PATH=: read as a TOML value (true, 3,
@@ -120,9 +193,10 @@ function M.literal(v)
 end
 
 --- Apply a command-line override, KEY.PATH=value, to raw configuration.
---- The path is split at dots; a number indexes a list, and a name under
---- `networks` is a network's id. The value is read as a TOML value (true,
---- 3, 'text', [1, 2]), or else taken as text.
+--- The path is split at dots; a number indexes a list, and a name an
+--- entry of a list that names them (M.resolve), as a network by its id.
+--- The value is read as a TOML value (true, 3, 'text', [1, 2]), or else
+--- taken as text.
 function M.apply_override(tab, src)
     local keypath, value = src:match '^([^=]+)=(.*)$'
     if keypath == nil then

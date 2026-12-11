@@ -688,7 +688,7 @@ T.case('staged changes are checked against the schema as they are made', functio
     edit.set('networks.test.quit_message', 'bye')
     edit.set('ui.theme', 'classic')
     T.raises('no setting networks.test.nope', edit.set, 'networks.test.nope', 1)
-    T.raises('no network other', edit.set, 'networks.other.quit_message', 'x')
+    T.raises('no entry other in networks', edit.set, 'networks.other.quit_message', 'x')
     T.raises('ui.theme must be one of', edit.set, 'ui.theme', 'loud')
     T.raises('Type mismatch', edit.set, 'networks.test.autoconnect', 'yes')
     T.raises('can take new entries of socks4, socks5, http, tls', edit.append, 'networks.test.layers', '')
@@ -956,11 +956,46 @@ password = 'hunter2'
     T.eq(#edit.changes(), 1, 'one more at the end is a new entry')
 end)
 
-T.case('a network whose id reads as a number or has a dot is named by its place', function()
-    local edit = edit_on(idle_network_toml)
-    T.eq({edit.entry_key({id = 'libera'}, 'id', 2), edit.entry_key({id = '1'}, 'id', 2),
-          edit.entry_key({id = 'a.b'}, 'id', 2), edit.entry_key({id = '0x1'}, 'id', 2)},
-        {'libera', 2, 2, 2}, 'by id only when it reads back')
+T.case('an entry is named by its field only when that reads back, and no other has it', function()
+    local config = config_module()
+    local list = {{id = 'one'}, {id = 'libera'}, {id = '1'}, {id = 'a.b'}, {id = '0x1'}, {id = 'two'}, {id = 'two'}}
+    local keys = {}
+    for i = 1, #list do keys[i] = config.entry_key(list, 'id', i) end
+    T.eq(keys, {'one', 'libera', 3, 4, 5, 6, 7}, 'by id when it reads back and is the only one')
+    T.eq(config.entry_key(list, nil, 2), 2, 'by number in a list that names none')
+end)
+
+T.case('a buffer is named by its name, as a network is by its id', function()
+    local config = config_module()
+    local raw = assert(mytoml.parse_toml(idle_network_toml .. [==[
+[[networks.buffers]]
+name = '#snowcone'
+[[networks.buffers]]
+name = 'nick.with.dots'
+]==]))
+    config.apply_override(raw, 'networks.test.buffers.#snowcone.join=true')
+    T.eq(raw.networks[1].buffers[1].join, true, 'an override by name')
+    T.raises('no entry #other in networks.test.buffers', config.apply_override, raw,
+        'networks.test.buffers.#other.join=true')
+    T.raises('no entry #SNOWCONE in', config.apply_override, raw, 'networks.test.buffers.#SNOWCONE.join=true')
+    table.insert(raw.networks[1].buffers, {name = '#snowcone'})
+    T.raises('more than one entry is #snowcone in networks.test.buffers', config.apply_override, raw,
+        'networks.test.buffers.#snowcone.join=true')
+
+    local edit = edit_on(idle_network_toml .. [==[
+[[networks.buffers]]
+name = '#snowcone'
+[[networks.buffers]]
+name = 'nick.with.dots'
+]==])
+    edit.set('networks.test.buffers.#snowcone.label', 's')
+    edit.set('networks.test.buffers.2.hidden', true)
+    T.eq(edit.differences(), {'networks.test.buffers.#snowcone.label', 'networks.test.buffers.2.hidden'},
+        'differences name it the same way, by number when its name has a dot')
+    T.eq(T.complete_args('set ', 'networks.test.buffers.'),
+        {'networks.test.buffers.#snowcone.', 'networks.test.buffers.2.'}, 'and so does Tab')
+    edit.unset('networks.test.buffers.#snowcone')
+    T.eq(#edit.view().preview.networks[1].buffers, 1, 'removed by name')
 end)
 
 T.case('a save that would not load keeps its changes and says why', function()

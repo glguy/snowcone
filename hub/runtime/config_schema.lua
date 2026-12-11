@@ -397,7 +397,8 @@ M.network = table_ {
     reclaim_nick = {type = 'boolean', default = true,
                     doc = 'When the wanted nick is taken, or the server changes our nick, watch the wanted one '
                         .. 'with MONITOR and take it back once it is free.'},
-    buffers      = array(buffer_schema, 'Channels to join, and settings for the buffers of channels and nicks.'),
+    buffers      = with(array(buffer_schema, 'Channels to join, and settings for the buffers of channels and nicks.'),
+                        {name_by = 'name'}),
     snomask      = {type = 'string', pattern = middle,
                     doc = 'Which server notices to see, set after becoming an operator'},
     quit_message = {type = 'string', pattern = line, default = 'quitting',

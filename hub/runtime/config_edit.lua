@@ -3,8 +3,9 @@
 -- config.lua).
 --
 -- A change names its setting by KEY.PATH, as a command-line override
--- does (config.path_keys): a network by its id, an entry of a list by its
--- number. Each is checked against the schema as it is staged, and the
+-- does (config.path_keys, config.resolve): an entry of a list by its
+-- number, or by the field its schema names entries by, as a network by
+-- its id. Each is checked against the schema as it is staged, and the
 -- whole only when saved: one setting may need another before it loads,
 -- as a server's host needs its port. Saving replays the changes, in
 -- order, on the file (config.save).
@@ -75,21 +76,6 @@ local function add(change)
     table.insert(st.changes, change)
     changed()
     M.settle()
-end
-
---- How a list's entry is named in a KEY.PATH: by its `by` field (a
---- network's id) when that reads back as the same key, else by its
---- number i
----@param entry any
----@param by string|nil
----@param i integer
----@return string|integer
-function M.entry_key(entry, by, i)
-    local name = by and type(entry) == 'table' and entry[by]
-    if type(name) == 'string' and name ~= '' and not name:find('.', 1, true) and tonumber(name) == nil then
-        return name
-    end
-    return i
 end
 
 -- Schemas ============================================================
@@ -172,11 +158,8 @@ function M.at(raw, keys)
                 value = inside and inside[key]
             elseif s.elements then
                 if s.name_by and type(key) == 'string' then
-                    local found
-                    for _, element in ipairs(inside or {}) do
-                        if type(element) == 'table' and element[s.name_by] == key then found = element end
-                    end
-                    value = found
+                    local at = inside and config.entry_position(inside, s.name_by, key)
+                    value = at and inside[at]
                 elseif math.type(key) == 'integer' then
                     value = inside and inside[key]
                 else
@@ -199,17 +182,14 @@ function M.at(raw, keys)
 end
 
 -- Refuse an entry of a list that isn't there: past the end, but for one
--- more at the end when `extend`
+-- more at the end when `extend`; one named by a field is already found
 local function check_entries(preview, keys, path, extend)
     local t = preview
-    for i, key in ipairs(keys) do
+    for i, key in ipairs(config.resolve(preview, keys, path)) do
         -- what isn't there yet is empty
         if t == nil then t = {} end
         if type(t) ~= 'table' then return end
-        if i == 2 and keys[1] == 'networks' and type(key) == 'string' then
-            local _, resolved = config.walk(preview, {keys[1], key}, path, false)
-            key = resolved
-        elseif math.type(key) == 'integer' then
+        if math.type(key) == 'integer' then
             local limit = #t + ((extend and i == #keys) and 1 or 0)
             if key < 1 or key > limit then
                 error(string.format('no entry %d in %s', key, path), 0)
@@ -580,10 +560,21 @@ function M.save()
     changed()
 end
 
--- The settings where a and b differ, as KEY.PATHs under prefix; a table
--- that is only on one side differs in each of its settings, or itself
--- when it is empty, as a section or list entry just added is
-local function differing(a, b, prefix, out)
+-- The schema of value[key] where s is value's, for differing: nil past
+-- what the schema says
+local function under(s, value, key)
+    if s == nil or s == M.ANY then return s end
+    s = M.choose(s, value)
+    if s.fields then return s.fields[key] end
+    if s.elements or s.assocs then return s.elements or s.assocs end
+    if s.type == 'table' then return M.ANY end
+end
+
+-- The settings where a and b differ, as KEY.PATHs under prefix, where s
+-- is their schema; a table that is only on one side differs in each of
+-- its settings, or itself when it is empty, as a section or list entry
+-- just added is
+local function differing(a, b, prefix, out, s)
     local one_side = (a == nil) ~= (b == nil)
     if one_side and (type(a) == 'table' or type(b) == 'table') then
         local t = a or b
@@ -597,14 +588,16 @@ local function differing(a, b, prefix, out)
         local keys = {}
         for k in pairs(a) do keys[k] = true end
         for k in pairs(b) do keys[k] = true end
+        local list = s and s ~= M.ANY and M.choose(s, b)
+        local by = list and list.name_by
         for k in pairs(keys) do
             local name = k
-            -- a network by its id, as paths name it
-            if prefix == 'networks' and math.type(k) == 'integer' then
-                local net = type(a[k]) == 'table' and a[k] or b[k]
-                name = M.entry_key(net, 'id', k)
+            -- an entry by its name, as paths in the changed file name it
+            if by and math.type(k) == 'integer' then
+                name = config.entry_key(b[k] ~= nil and b or a, by, k)
             end
-            differing(a[k], b[k], prefix and prefix .. '.' .. tostring(name) or tostring(name), out)
+            differing(a[k], b[k], prefix and prefix .. '.' .. tostring(name) or tostring(name), out,
+                under(s, b[k] ~= nil and b or a, k))
         end
     elseif a ~= b then
         out[#out + 1] = prefix or ''
@@ -619,7 +612,7 @@ function M.differences()
     local v = M.view()
     if not (v.base and v.preview) then return {} end
     if not v.differences then
-        v.differences = differing(v.base, v.preview, nil, {})
+        v.differences = differing(v.base, v.preview, nil, {}, cschema.file)
         table.sort(v.differences)
     end
     return v.differences

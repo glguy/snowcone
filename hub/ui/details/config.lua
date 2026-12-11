@@ -382,7 +382,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         local elements = chosen.elements
         local by = chosen.name_by
         for i, entry in ipairs(list) do
-            local key = config_edit.entry_key(entry, by, i)
+            local key = config.entry_key(list, by, i)
             local entry_keys = append(keys, key)
             local entry_path = path_text(entry_keys)
             local alternative = config_edit.choose(elements, entry)
