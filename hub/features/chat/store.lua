@@ -95,11 +95,11 @@ end
 --- name their sender in msg.peer.
 M.inbox = '*inbox*'
 
---- Whether a name is the inbox's.
+--- Whether a name is the inbox's, in any case.
 ---@param name string
 ---@return boolean
 function M.is_inbox(name)
-    return name == M.inbox
+    return name:lower() == M.inbox
 end
 
 --- Whether a name is a server's own, not a broadcast mask ($$*.example,

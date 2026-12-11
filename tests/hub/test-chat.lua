@@ -1045,6 +1045,39 @@ T.case("opening a sender's buffer takes their messages from the inbox, unseen as
     T.eq(#texts(chat.buffer('test', 'alice')), 4, 'later ones go to the buffer')
 end)
 
+T.case('the inbox keeps its name, asked for in any case', function()
+    local c, chat = boot()
+    c:recv ':bob!b@h PRIVMSG me :hi'
+    chat.talk('test', '*INBOX*')
+    local inbox = chat.buffer('test', chat.inbox)
+    T.eq(inbox.name, chat.inbox, 'not renamed')
+    T.ok(chat.is_inbox '*Inbox*', 'known in any case')
+    c:take()
+    T.require 'hub.features.chat.history'.after_registration('test')
+    T.require 'hub.features.chat.opening'.watch_all('test')
+    T.eq(c:take(), {}, 'no history or MONITOR for it after registration')
+end)
+
+T.case('what stays unseen in the inbox is counted from what it still holds', function()
+    local c, chat = boot()
+    local store = T.require 'hub.features.chat.store'
+    local size = store.buffer_size
+    store.buffer_size = 3
+    T.cleanup(function() store.buffer_size = size end)
+    c:recv ':carol!c@h PRIVMSG me :pushed out'
+    c:recv ':alice!a@h PRIVMSG me :one'
+    c:recv ':dave!d@h PRIVMSG me :\x01VERSION\x01'
+    c:recv ':alice!a@h PRIVMSG me :two'
+    local inbox = chat.buffer('test', chat.inbox)
+    T.eq({#texts(inbox), inbox.activity, inbox.mention}, {3, 4, true}, 'carol pushed out, still counted')
+    chat.talk('test', 'alice')
+    T.eq(texts(inbox), {'PRIVMSG me \x01VERSION\x01'}, 'dave stays')
+    T.eq({inbox.activity, inbox.mention, inbox.first_unseen and inbox.first_unseen.nick}, {1, false, 'dave'},
+        'only what it holds counts: no mention left')
+    local alice = chat.buffer('test', 'alice')
+    T.eq({alice.activity, alice.mention}, {2, true}, "alice's went with them")
+end)
+
 T.case("the inbox goes by its senders' hide rules and buffer entries", function()
     local c, chat = boot {hide = {{buffer = 'spambot', action = 'discard'}, {buffer = 'quiet', action = 'hide'}},
         buffers = {{name = 'NickServ'}}}

@@ -84,17 +84,18 @@ local function take_from_inbox(net, buffer)
         local kind = counted[msg]
         if kind then
             counted[msg] = nil
-            inbox.activity = math.max(0, inbox.activity - 1)
             buffer.activity = buffer.activity + 1
             if kind == 'mention' then buffer.mention = true end
             buffer.first_unseen = buffer.first_unseen or msg
         end
     end
-    -- what stays unseen in the inbox: a mention only if one stays
-    inbox.mention, inbox.first_unseen = false, nil
+    -- what stays unseen in the inbox, counted again from what it holds:
+    -- unseen messages a flood pushed out of it no longer count
+    inbox.activity, inbox.mention, inbox.first_unseen = 0, false, nil
     for _, msg in ipairs(kept) do
         local kind = counted[msg]
         if kind then
+            inbox.activity = inbox.activity + 1
             inbox.first_unseen = inbox.first_unseen or msg
             if kind == 'mention' then inbox.mention = true end
         end
@@ -109,6 +110,8 @@ end
 --- our own JOIN: a bouncer sends one for each of its channels at once
 ---@return hub.ChatBuffer
 function M.open(net, target, before, unpaced)
+    -- the inbox keeps its name, however it was asked for
+    if store.is_inbox(target) then target = store.inbox end
     local C = store.get(net)
     local key = store.fold(net, target)
     local buffer = C.buffers[key]
