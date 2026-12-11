@@ -95,6 +95,7 @@ local function hybrid_response(t, user, key)
         t:log('challenge', 'no challenge from the server')
         return
     end
+    ---@cast msg -nil a command came, so a message did
 
     local hex <const> = msg[2] or ''
     check(#hex % 2 == 0 and not hex:find '%X', 'bad hex in the challenge from the server')
