@@ -34,6 +34,7 @@
 -- setting's doc under it. diff shows the lines of the file the staged
 -- changes alter.
 
+local config      <const> = require 'hub.runtime.config'
 local cschema     <const> = require 'hub.runtime.config_schema'
 local config_edit <const> = require 'hub.runtime.config_edit'
 local control     <const> = require 'hub.ui.control'
@@ -48,32 +49,7 @@ local M = {kind = 'config', wide = true}
 -- Cells of a value shown before it is cut
 local value_cells <const> = 60
 
--- A key as TOML writes it: bare when it can be
-local function key_literal(k)
-    if type(k) == 'string' and k:match '^[%w_-]+$' then return k end
-    local out = mytoml.format_toml {[tostring(k)] = true}
-    return out and out:match '^(.-) = true\n$' or tostring(k)
-end
-
---- A value as TOML writes it on one line, for /set: a table inline
----@param v any
----@return string
-local function literal(v)
-    if type(v) ~= 'table' then
-        local out = mytoml.format_toml {v = v}
-        return out and out:match '^v = (.-)\n$' or tostring(v)
-    end
-    if next(v) == nil or #v > 0 then
-        local parts = {}
-        for i = 1, #v do parts[i] = literal(v[i]) end
-        return '[' .. table.concat(parts, ', ') .. ']'
-    end
-    local keys = tablex.keys(v)
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-    local parts = {}
-    for i, k in ipairs(keys) do parts[i] = key_literal(k) .. ' = ' .. literal(v[k]) end
-    return '{' .. table.concat(parts, ', ') .. '}'
-end
+local literal <const> = config.literal
 
 local function path_text(keys)
     local parts = {}

@@ -92,6 +92,33 @@ function M.parse_value(text)
     return text
 end
 
+-- A key as TOML writes it: bare when it can be
+local function key_literal(k)
+    if type(k) == 'string' and k:match '^[%w_-]+$' then return k end
+    local out = mytoml.format_toml {[tostring(k)] = true}
+    return out and out:match '^(.-) = true\n$' or tostring(k)
+end
+
+--- A value as TOML writes it on one line, for /set: a table inline.
+---@param v any
+---@return string
+function M.literal(v)
+    if type(v) ~= 'table' then
+        local out = mytoml.format_toml {v = v}
+        return out and out:match '^v = (.-)\n$' or tostring(v)
+    end
+    if next(v) == nil or #v > 0 then
+        local parts = {}
+        for i = 1, #v do parts[i] = M.literal(v[i]) end
+        return '[' .. table.concat(parts, ', ') .. ']'
+    end
+    local keys = tablex.keys(v)
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local parts = {}
+    for i, k in ipairs(keys) do parts[i] = key_literal(k) .. ' = ' .. M.literal(v[k]) end
+    return '{' .. table.concat(parts, ', ') .. '}'
+end
+
 --- Apply a command-line override, KEY.PATH=value, to raw configuration.
 --- The path is split at dots; a number indexes a list, and a name under
 --- `networks` is a network's id. The value is read as a TOML value (true,

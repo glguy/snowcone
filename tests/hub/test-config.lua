@@ -817,6 +817,78 @@ T.case('/set, /unset and /config stage, discard and save changes to the file', f
     T.ok(errors[#errors]:find('set needs KEY.PATH=value', 1, true), errors[#errors])
 end)
 
+T.case('Tab completes /set and /unset paths from the schema and the file, and /set values', function()
+    local edit = edit_on(idle_network_toml .. [==[
+registration = {password = 'hunter2'}
+[[networks.hide]]
+nick = 'bot'
+[[networks]]
+id = 'other'
+socket = {host = 'other.example', port = 6667}
+identity = {nick = 'me'}
+[plugins.custom.mine]
+level = 3
+]==])
+    local function tab(command, seed) return T.complete_args(command .. ' ', seed) end
+    T.eq(tab('set', 'u'), {'ui.profile=', 'ui.separators=', 'ui.theme='}, 'into the one table that fits')
+    T.eq(tab('set', 'networks.'), {'networks.test.', 'networks.other.'}, 'networks by id, in order')
+    T.eq(tab('set', 'networks.test.re'),
+        {'networks.test.reclaim_nick=', 'networks.test.reconnect.', 'networks.test.registration.'},
+        'settings and tables of them')
+    T.eq(tab('set', 'networks.test.mention.p'), {'networks.test.mention.patterns='}, 'a list of words is set whole')
+    T.eq(tab('unset', 'networks.test.hide.'), {'networks.test.hide.1'}, 'a list of tables by entry')
+    T.eq(tab('set', 'networks.test.hide.'), {'networks.test.hide.1.account=', 'networks.test.hide.1.action=',
+        'networks.test.hide.1.buffer=', 'networks.test.hide.1.command=', 'networks.test.hide.1.nick=',
+        'networks.test.hide.1.pattern=', 'networks.test.hide.1.regex='}, 'into the one entry')
+    T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level='}, 'any keys, as the file has them')
+    T.eq(tab('set', 'networks.test.nope.'), {}, 'nothing under what is not there')
+    T.eq(tab('set', 'networks.nope.'), {}, 'nor under a network')
+    T.eq(tab('set', 'networks.3.'), {}, 'or an entry')
+    T.eq(tab('set', 'networks.test.hide.2.'), {}, 'that is not there')
+    T.eq(tab('set', 'networks..'), {}, 'nor under an empty key')
+
+    T.eq(tab('set', 'ui.theme='), {'ui.theme=modern', 'ui.theme=classic'}, 'the default, then the words it takes')
+    T.eq(tab('set', 'networks.test.autoconnect='),
+        {'networks.test.autoconnect=false', 'networks.test.autoconnect=true'}, 'the value set now first')
+    T.eq(tab('set', 'networks.test.ircd=SOL'), {'networks.test.ircd=solanum'}, 'that match, in any case')
+    T.eq(tab('set', 'networks.test.quit_message='), {'networks.test.quit_message=quitting'}, 'a default')
+    T.eq(tab('set', 'networks.test.registration.password='), {}, 'never a secret')
+    T.eq(tab('set', 'plugins.custom.mine.level='), {}, 'nor what a plugin keeps')
+    T.eq(tab('set', 'networks.test.socket='), {'networks.test.socket={host = "test.example", port = 6667}'},
+        'a table inline')
+    T.eq(tab('set', 'networks.test.hide.1.nick='), {'networks.test.hide.1.nick=bot'}, 'by its number')
+    T.eq(tab('set', 'networks.test.registration='), {}, 'but not one holding a secret')
+    T.eq(tab('set', 'plugins.custom='), {}, "or a plugin's settings")
+    T.eq(tab('set', 'networks.test.identity.nick= '), {}, 'nothing past the first word')
+
+    edit.set('ui.theme', 'classic')
+    T.eq(tab('set', 'ui.theme='), {'ui.theme=classic', 'ui.theme=modern'}, 'the value as staged')
+    edit.set('networks.test.quit_message', 'true')
+    T.eq(tab('set', 'networks.test.quit_message='),
+        {'networks.test.quit_message="true"', 'networks.test.quit_message=quitting'}, 'text quoted to stay text')
+
+    edit.set('mention.patterns', {'a b', 'c'})
+    T.eq(tab('set', 'mention.patterns='), {'mention.patterns=["a b", "c"]'}, 'a list inline')
+    edit.set('plugins.directory', 'two\nlines')
+    T.eq(tab('set', 'plugins.directory='), {'plugins.directory="two\\nlines"'}, 'and to stay one line')
+    edit.append('networks.test.layers', 'tls')
+
+    T.eq(tab('unset', 'networks.o'), {'networks.other'}, '/unset stops at a table')
+    T.eq(tab('unset', 'networks.test.layers.1.t'), {}, 'but not the field that says what kind of entry it is')
+    T.eq(tab('set', 'networks.test.layers.1.t'), {'networks.test.layers.1.type='}, 'which /set takes')
+    T.eq(tab('unset', 'networks.test.identity.'), {'networks.test.identity.bot', 'networks.test.identity.nick',
+        'networks.test.identity.realname', 'networks.test.identity.user'}, 'and goes into it after its dot')
+end)
+
+T.case('Tab offers nothing past a value that is not a table where one belongs', function()
+    local _, file = edit_on(idle_network_toml)
+    -- the file as it is read, which would not load
+    write(file, idle_network_toml .. 'hide = 3\n[plugins]\ncustom = 3\n')
+    T.eq(T.complete_args('set ', 'networks.test.hide.'), {}, 'not its entries')
+    T.eq(T.complete_args('set ', 'networks.test.hi'), {'networks.test.hide='}, 'and it is set whole')
+    T.eq(T.complete_args('set ', 'plugins.c'), {'plugins.custom='}, 'as a table of any keys is')
+end)
+
 T.case('changes are refused on a file that changed since they were staged', function()
     local edit, file = edit_on(idle_network_toml)
     edit.set('networks.test.quit_message', 'bye')
