@@ -946,6 +946,7 @@ T.case('the diff of a large file with changes far apart is quick', function()
     edit.set('networks.test.watches.3000.pattern', 'last')
     local started = os.clock()
     local diff = edit.diff()
+    ---@cast diff -nil the edit has a preview
     T.ok(os.clock() - started < 0.5, string.format('took %.2f s', os.clock() - started))
     local marked = {}
     for _, entry in ipairs(diff) do
@@ -959,6 +960,7 @@ T.case('the diff of a large file with changes far apart is quick', function()
     edit.unset 'networks.test.watches'
     started = os.clock()
     diff = edit.diff()
+    ---@cast diff -nil
     T.ok(os.clock() - started < 0.5, string.format('past the limit took %.2f s', os.clock() - started))
     local removed = 0
     for _, entry in ipairs(diff) do
