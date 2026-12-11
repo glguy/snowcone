@@ -99,11 +99,21 @@ local function open_targets(net, targets)
 end
 
 M.commands = {
-    command('talk', '$g', 'target', 'Talk to a channel or nick: opens a buffer, joins or monitors',
-    function(ctx, target)
+    -- with text, as /query does elsewhere: /talk NickServ HELP
+    command('talk', '$a $T', 'target [text]',
+        'Talk to a channel or nick: opens a buffer, joins or monitors, and sends the text if any',
+    function(ctx, target, text)
+        if text ~= '' then
+            if chat.is_inbox(target) then
+                error('the inbox takes no messages', 0)
+            elseif chat.is_server_name(ctx.net, target) then
+                error(target .. ' is a server, which takes no messages', 0)
+            end
+        end
         chat.talk(ctx.net, target)
         bus.emit('chat.focus', {net = ctx.net, target = target})
-    end, completion.default_first()),
+        if text ~= '' then chat.say(ctx.net, target, text) end
+    end),
     command('close', '$R', '[target]', 'Close a buffer, the shown one by default, parting its channel',
     function(ctx, target)
         if target == '' then

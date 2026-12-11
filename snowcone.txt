@@ -121,7 +121,9 @@ COMMANDS
   C-s searches it as you type, and M-g shows the commands of every
   feature. To begin with:
 
-  /talk target      Open a buffer for a channel or nick, joining the channel
+  /talk target [text]
+                   Open a buffer for a channel or nick, joining the
+                   channel, and send text there if given
   /msg target text  Send a message
   /net id          Choose the current network
   /networks        Every network's state

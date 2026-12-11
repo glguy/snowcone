@@ -1118,6 +1118,29 @@ T.case('/msg opens the target\'s buffer', function()
     c:take()
 end)
 
+T.case('/talk with text opens the buffer and sends it there', function()
+    local c, chat = boot()
+    c:recv ':NickServ!s@services. NOTICE me :Welcome'
+    T.command 'talk NickServ HELP'
+    T.eq(c:take(), {'CHATHISTORY LATEST NickServ * 50', 'MONITOR + NickServ', 'PRIVMSG NickServ HELP'},
+        'opened, watched, then the line')
+    T.eq(texts(chat.buffer('test', 'NickServ')), {'NOTICE me Welcome', 'PRIVMSG NickServ HELP'},
+        'taking what the inbox had, then the line')
+    T.command 'talk #new  hello  there '
+    T.eq(c:take(), {'CHATHISTORY LATEST #new * 50', 'JOIN #new', 'PRIVMSG #new :hello  there '},
+        'a channel is joined first; the text as typed')
+    T.command 'talk carol'
+    T.eq(texts(chat.buffer('test', 'carol')), {}, 'without text, nothing sent')
+    c:take()
+
+    T.command 'talk *inbox* hi'
+    T.command 'talk irc.example hi'
+    T.eq(c:take(), {}, 'nothing to the inbox or a server')
+    local errors = T.log_lines 'error'
+    T.ok(errors[#errors - 1]:find('the inbox takes no messages', 1, true), errors[#errors - 1])
+    T.ok(errors[#errors]:find('irc.example is a server', 1, true), errors[#errors])
+end)
+
 T.case('/msg to a nick at its server uses the nick\'s buffer', function()
     local c, chat = boot()
     T.command('msg NickServ@services. HELP')
