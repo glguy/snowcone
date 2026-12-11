@@ -41,6 +41,7 @@ extern "C" {
 #include <cerrno>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <chrono>
 #include <climits>
 #include <cstdio>
@@ -511,12 +512,50 @@ auto l_print(lua_State* const L) -> int
     return 0;
 }
 
+/// Keep only the absolute entries of package[field] (path or cpath).
+/// Lua's defaults end with ./?.lua, ./?/init.lua and ./?.so, and an entry
+/// from LUA_PATH or LUA_CPATH may be relative too: each would find a module
+/// in whatever directory snowcone was started from. An optional module that
+/// isn't installed (rex_pcre2, mmdb) is looked for on every load, so a file
+/// of that name planted there would run.
+auto drop_relative_entries(lua_State* const L, char const* const field) -> void
+{
+    lua_getglobal(L, "package");
+    lua_getfield(L, -1, field);
+    std::string_view const path = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+    std::string kept;
+    for (std::size_t start = 0; start <= path.size();)
+    {
+        auto end = path.find(';', start);
+        if (end == std::string_view::npos)
+        {
+            end = path.size();
+        }
+        auto const entry = path.substr(start, end - start);
+        if (entry.starts_with('/'))
+        {
+            if (not kept.empty())
+            {
+                kept += ';';
+            }
+            kept += entry;
+        }
+        start = end + 1;
+    }
+    lua_pop(L, 1);
+    push_string(L, kept);
+    lua_setfield(L, -2, field);
+    lua_pop(L, 1);
+}
+
 } // end of lua support namespace
 
 auto prepare_globals(lua_State* const L, int const argc, char const* const* const argv) -> void
 {
     /* setup libraries */
     luaL_openlibs(L);
+    drop_relative_entries(L, "path");
+    drop_relative_entries(L, "cpath");
 
     luaL_requiref(L, "myopenssl", luaopen_myopenssl, 1);
     lua_pop(L, 1);
