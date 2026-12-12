@@ -51,7 +51,8 @@ local M = {}
 local buffer_commands <const> = {
     PRIVMSG = true, NOTICE = true, WALLOPS = true, OPERWALL = true,
     JOIN = true, PART = true, KICK = true, TOPIC = true, MODE = true,
-    QUIT = true, NICK = true, ACCOUNT = true, CHGHOST = true, INVITE = true,
+    QUIT = true, NICK = true, ACCOUNT = true, CHGHOST = true, SETNAME = true,
+    INVITE = true,
     [tostring(N.RPL_INVITING)] = true,
 }
 for numeric in pairs(channel_errors) do
@@ -131,6 +132,7 @@ M.presence = {
     NICK = true,
     ACCOUNT = true,
     CHGHOST = true,
+    SETNAME = true,
 }
 
 local built_in <const> = {hidden = true, rule = 'built-in'}

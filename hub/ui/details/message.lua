@@ -429,6 +429,11 @@ function summaries.CHGHOST(ctx, win, msg)
     line(ctx, win, 'host', stamped({{'now ' .. scrub(msg[1] or '?') .. '@' .. scrub(msg[2] or '?'), draw.bold}}, msg))
 end
 
+function summaries.SETNAME(ctx, win, msg)
+    line(ctx, win, 'realname', stamped({{'changed'}}, msg))
+    formatted(ctx, win, 'to', msg[1] or '')
+end
+
 local function wallops_summary(ctx, win, msg)
     line(ctx, win, 'sent', stamped({{msg.command == 'OPERWALL' and 'operwall' or 'wallops'}}, msg))
     formatted(ctx, win, 'text', msg[1] or '')

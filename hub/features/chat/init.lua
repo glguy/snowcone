@@ -449,6 +449,7 @@ local function user_change(net, irc, msg)
 end
 H.ACCOUNT = user_change
 H.CHGHOST = user_change
+H.SETNAME = user_change
 
 --- Errors about a channel, by numeric: which parameter names the
 --- channel (chat/channel_errors.lua).

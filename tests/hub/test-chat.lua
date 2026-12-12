@@ -422,9 +422,13 @@ T.case('statusmsg, echo and membership changes', function()
     T.eq(renamed.name, 'alicia', 'buffer follows the nick')
     T.eq(texts(chat.buffer('test', '#c'))[5], 'NICK alicia', 'nick change in the channel')
 
+    c:recv ':alicia!a@h SETNAME :Alicia A.'
+    T.eq(texts(chat.buffer('test', '#c'))[6], 'SETNAME Alicia A.', 'realname change in the channel')
+    T.eq(texts(renamed)[3], 'SETNAME Alicia A.', 'and in the private buffer')
+
     c:recv ':alicia!a@h QUIT :bye'
-    T.eq(texts(chat.buffer('test', '#c'))[6], 'QUIT bye', 'quit in the channel the user was in')
-    T.eq(texts(renamed)[3], 'QUIT bye', 'and in the private buffer')
+    T.eq(texts(chat.buffer('test', '#c'))[7], 'QUIT bye', 'quit in the channel the user was in')
+    T.eq(texts(renamed)[4], 'QUIT bye', 'and in the private buffer')
 end)
 
 T.case('channel lines keep the modes their sender had then', function()

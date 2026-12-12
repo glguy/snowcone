@@ -183,6 +183,13 @@ function renderer.CHGHOST(win, msg)
     win:waddstr(scrub(msg[1] or ''), '@', scrub(msg[2] or ''))
 end
 
+function renderer.SETNAME(win, msg)
+    draw.italic(win)
+    win:waddstr 'realname '
+    draw.italic_(win)
+    addircstr(win, msg[1] or '')
+end
+
 -- an error about a channel: the nick it names, if any, and the reason
 local function channel_error(win, msg)
     draw.italic(win)
@@ -339,6 +346,8 @@ local function hidden_summary(msg)
         return 'log-in', msg[1] or ''
     elseif command == 'CHGHOST' then
         return 'host', (msg[1] or '') .. '@' .. (msg[2] or '')
+    elseif command == 'SETNAME' then
+        return 'realname', msg[1] or ''
     elseif command == N.RPL_INVITING then
         return 'invited', msg[2] or ''
     elseif command == 'INVITE' then

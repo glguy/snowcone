@@ -574,6 +574,10 @@ T.case('the message detail sums up joins, parts, kicks, quits, nicks, modes and 
         '^    from: alicia a@h$',
         '^    host: now new@new.example, at ',
     })
+    expect(summary ':alicia!new@new.example SETNAME :Alicia A.', {
+        '^realname: changed, at ',
+        '^      to: Alicia A.$',
+    })
     expect(summary ':alicia!new@new.example ACCOUNT work', {
         '^ account: logged in as work, at ',
     })
