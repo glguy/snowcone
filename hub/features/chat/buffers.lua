@@ -68,6 +68,16 @@ function M.look(buffer)
     buffer.counted = nil
 end
 
+--- Dismiss a buffer's unseen messages without looking at it: it no
+--- longer counts as unseen, but keeps its first_unseen, so its line
+--- still marks where reading left off.
+---@param buffer hub.ChatBuffer
+function M.dismiss(buffer)
+    buffer.activity = 0
+    buffer.mention = false
+    buffer.counted = nil
+end
+
 --- A message's msgid, when it has one.
 ---@param msg hub.Message
 ---@return string|nil

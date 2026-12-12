@@ -42,6 +42,7 @@ end
 ---@field mention boolean
 ---@field first_unseen hub.Message|nil the message that made it unseen:
 --- the first to count as activity or a mention since it was last seen
+--- (dismissing a buffer's unseen messages keeps it: chat/buffers.lua M.dismiss)
 ---@field typing table<string, hub.ChatTyping>|nil by folded nick; nil
 --- while nobody is typing there (chat/typing.lua)
 ---@field newest_hidden integer|nil the number in messages of the newest

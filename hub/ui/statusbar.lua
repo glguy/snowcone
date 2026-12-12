@@ -12,7 +12,8 @@
 -- line break a reversed ␤. A password prompt shows only its label and a
 -- spinner.
 --
--- Otherwise, then the networks (click one to choose it), each marked !
+-- Otherwise, then the networks (click one to choose it, shift-click one
+-- to dismiss its unseen chat), each marked !
 -- for a mention waiting or + for other unseen chat, and then, while we
 -- are an operator there, the oper modes we have; the view's own
 -- fragments (view.status); its modes in yellow, with the scroll and
@@ -122,7 +123,8 @@ end
 -- colored by phase (yellow while on the way): the current one on a
 -- background of that color, so the bar's colors run through it. The first
 -- follows straight on from the title. Each has its unseen-chat marker and
--- oper modes (M.oper_letters). Click one to make it current.
+-- oper modes (M.oper_letters). Click one to make it current; shift-click
+-- it to dismiss its unseen chat and stay where we are.
 local function draw_nets(win, ctx, titlecolor)
     local current = ctx.net
     local first = true
@@ -147,7 +149,9 @@ local function draw_nets(win, ctx, titlecolor)
         local _, x1 = ncurses.getyx(win)
         win:waddstr(scrub(id))
         local _, x2 = ncurses.getyx(win)
-        ctx.add_click(tty_height - 1, x1, x2, function() control.set_current_net(id) end)
+        ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+            if shifted then talk.dismiss(id) else control.set_current_net(id) end
+        end)
 
         -- unseen chat: ! for a mention, + otherwise (in black on the
         -- current network, where the colors would vanish)

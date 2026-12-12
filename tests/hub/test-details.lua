@@ -3249,4 +3249,44 @@ T.case('the ban pane shows a kill, and has nothing to stage without oper', funct
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case("shift-clicking a network on the status bar dismisses its unseen chat", function()
+    local c = boot()
+    local chat = T.require 'hub.features.chat'
+    T.require 'hub.ui.control'.set_view 'console'
+    c:recv ':me!u@h JOIN #c'
+    c:recv ':alice!a@h PRIVMSG #c :hello me'
+    local alice = chat.buffer('test', '#c')
+    T.eq(chat.unseen 'test', 'activity', 'unseen chat waiting')
+    T.ok(status_bar():find('test+', 1, true), 'marked on the bar')
+
+    local bar = status_bar()
+    local at = bar:find('test+', 1, true)
+    HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, utf8.len(bar, 1, at) - 1, true)
+    T.eq({chat.unseen 'test', alice.activity, alice.mention}, {nil, 0, false}, 'dismissed')
+    T.ok(alice.first_unseen, 'where reading left off is kept')
+    T.ok(not status_bar():find('test+', 1, true), 'unmarked')
+    T.eq(HUB.state.ui.view, 'console', 'and we stay where we were')
+end)
+
+T.case("shift-clicking a buffer the buffer view lists as unseen dismisses it", function()
+    local c = boot()
+    local chat = T.require 'hub.features.chat'
+    local control = T.require 'hub.ui.control'
+    control.set_view 'buffer'
+    c:recv ':me!u@h JOIN #here'
+    c:recv ':me!u@h JOIN #there'
+    T.require 'hub.ui.talk'.set_target('test', '#here')
+    c:recv ':alice!a@h PRIVMSG #there :over there'
+    local there = chat.buffer('test', '#there')
+    T.ok(status_bar():find(' #there', 1, true), 'listed as unseen')
+
+    local bar = status_bar()
+    local at = bar:find(' #there', 1, true) + 1
+    HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, utf8.len(bar, 1, at) - 1, true)
+    T.eq({there.activity, there.mention}, {0, false}, 'dismissed')
+    T.ok(there.first_unseen, 'where reading left off is kept')
+    T.ok(not status_bar():find(' #there', 1, true), 'no longer listed')
+    T.eq(T.require 'hub.ui.talk'.target 'test', '#here', 'and we stay in the buffer we were in')
+end)
+
 T.run()

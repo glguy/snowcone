@@ -111,6 +111,7 @@ M.part = opening.part
 M.joined = opening.joined
 
 M.look = buffers.look
+M.dismiss = buffers.dismiss
 M.find = buffers.find
 M.newest = buffers.newest
 M.holder = buffers.holder

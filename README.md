@@ -113,11 +113,14 @@ Some things to know:
 - The status bar lists the networks in use, colored by state, with `+` or
   `!` for unseen chat and then your oper modes there (`o`, or the `a`,
   `h`, `p` of Solanum or the `a`, `S` of OFTC hybrid you have); click one, use M-1..9, or `/net <id>` to choose
-  the current network. A network without `autoconnect` stays off it until
+  the current network, or shift-click one to dismiss its unseen chat
+  without going there. A network without `autoconnect` stays off it until
   `/connect`, and `/shelve` disconnects one and takes it off again,
   discarding its buffers; `/disconnect` keeps them.
   `/networks` shows them all. In the buffer view, `←` before the buffer's
-  name goes back to the previous buffer, as M-s does.
+  name goes back to the previous buffer, as M-s does, and after it come
+  the buffers with unseen messages: click one to go there, or shift-click
+  it to dismiss its unseen messages and stay where you are.
 - Commands that act on a network can name one after the command:
   `/quote@oftc WHOIS someone`. `/quote` sends tags as typed:
   `/quote @+draft/react=👍;+draft/reply=abc TAGMSG #chan`.

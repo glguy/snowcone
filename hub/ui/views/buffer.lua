@@ -46,6 +46,8 @@
 -- two who most recently started typing there (not those who paused);
 -- then up to four buffers with unseen messages, mentions first, and a
 -- count of the rest, which opens the jump list (j, ui/details/jump.lua).
+-- Shift-click one of those, or the count, to dismiss the unseen messages
+-- there without going to them (talk.dismiss).
 --
 -- With no buffer chosen, the view shows one with a mention, else one with
 -- activity, else the first by name. Viewing a buffer while the terminal is
@@ -795,8 +797,9 @@ return {
             local _, x1 = ncurses.getyx(win)
             win:waddstr(scrub(name))
             local _, x2 = ncurses.getyx(win)
-            ctx.add_click(tty_height - 1, x1, x2, function()
-                talk.set_target(net, name)
+            -- shift-click dismisses its unseen messages instead
+            ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+                if shifted then talk.dismiss(net, {buffer}) else talk.set_target(net, name) end
             end)
         end
         if #active > active_shown then
@@ -805,8 +808,13 @@ return {
             local _, x1 = ncurses.getyx(win)
             win:waddstr('+', tostring(#active - active_shown))
             local _, x2 = ncurses.getyx(win)
-            ctx.add_click(tty_height - 1, x1, x2, function()
-                control.open_detail('jump', net, {})
+            -- shift-click dismisses the unseen messages of those it counts
+            ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+                if shifted then
+                    talk.dismiss(net, table.move(active, active_shown + 1, #active, 1, {}))
+                else
+                    control.open_detail('jump', net, {})
+                end
             end)
         end
         draw.normal(win)

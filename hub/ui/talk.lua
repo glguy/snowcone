@@ -165,6 +165,24 @@ function M.next_active(net)
     return chat.next_buffer(net, from or '', true, shown)
 end
 
+--- Dismiss the unseen messages of buffers on a network without going to
+--- them (chat.dismiss), and withdraw their notifications, so the next
+--- message notifies again. All the network's buffers when none are given.
+---@param net string
+---@param buffers hub.ChatBuffer[]|nil
+function M.dismiss(net, buffers)
+    if not buffers then
+        buffers = {}
+        for _, buffer in pairs(chat.get(net).buffers) do table.insert(buffers, buffer) end
+    end
+    for _, buffer in ipairs(buffers) do
+        if buffer.activity > 0 then
+            chat.dismiss(buffer)
+            dispatch.route 'notify.dismiss' (net, buffer.name)
+        end
+    end
+end
+
 --- Follow a buffer's rename (chat.rename): the shown and previous buffers
 --- that named it by its old name name it by its new one. Unlike a move to
 --- another buffer, it changes nothing M-s goes back to.
