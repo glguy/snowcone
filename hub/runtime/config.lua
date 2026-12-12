@@ -15,7 +15,7 @@ local file    <const> = require 'pl.file'
 local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
 local pin     <const> = require 'hub.lib.pin'
-local cmdline <const> = require 'hub.runtime.cmdline'
+local argv    <const> = require 'hub.runtime.argv'
 local schema  <const> = require 'hub.lib.schema'
 local cschema <const> = require 'hub.runtime.config_schema'
 local nav     <const> = require 'hub.runtime.config_nav'
@@ -405,7 +405,7 @@ end
 -- that can't apply says it is one: a file changed since hub started may
 -- no longer have what it names.
 local function from_file(raw, filename, args)
-    for _, o in ipairs(cmdline.parse(args).overrides) do
+    for _, o in ipairs(argv.parse(args).overrides) do
         local ok, err = pcall(M.apply_override, raw, o)
         if not ok then
             error('command-line override: ' .. tostring(err), 0)
@@ -437,7 +437,7 @@ function M.load(args, override, chosen)
         end
         return cfg
     end
-    local raw, filename = read_file(M.config_dir(), cmdline.parse(args), chosen)
+    local raw, filename = read_file(M.config_dir(), argv.parse(args), chosen)
     return from_file(raw, filename, args)
 end
 

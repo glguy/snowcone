@@ -1,6 +1,7 @@
 -- Drawing shared by the dashboard views: load averages, populations, a
 -- table's line when it has no rows, the action bar for K-Line staging,
--- and the load in the status bar.
+-- and the load in the status bar. Not a view itself; ui/init.lua lists
+-- the views.
 
 local config_schema <const> = require 'hub.runtime.config_schema'
 local control  <const> = require 'hub.ui.control'

@@ -1,4 +1,5 @@
--- hub's command line: --config=PATH, key.path=value overrides and --help.
+-- hub's arguments, as the process got them: --config=PATH, key.path=value
+-- overrides and --help. (The line typed in the UI is ui/cmdline.lua's.)
 --
 -- init.lua loads this file with loadfile, before the terminal is taken, so
 -- it requires nothing. config.lua reads the configuration's part from it.

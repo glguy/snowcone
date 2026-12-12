@@ -10,7 +10,7 @@
 
 local address_range <const> = require 'hub.lib.address_range'
 local control   <const> = require 'hub.ui.control'
-local dashboard <const> = require 'hub.ui.dashboard'
+local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local nettrack  <const> = require 'hub.features.snotice.nettrack'
 local queries   <const> = require 'hub.features.queries'

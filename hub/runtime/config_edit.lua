@@ -23,7 +23,7 @@
 -- load while hub runs with them.
 
 local config  <const> = require 'hub.runtime.config'
-local cmdline <const> = require 'hub.runtime.cmdline'
+local argv    <const> = require 'hub.runtime.argv'
 local diff    <const> = require 'hub.lib.diff'
 local file    <const> = require 'pl.file'
 local cschema <const> = require 'hub.runtime.config_schema'
@@ -761,7 +761,7 @@ end
 local function override_keys(preview)
     local out = {}
     local raw = tablex.deepcopy(preview)
-    for _, o in ipairs(cmdline.parse(HUB.boot and HUB.boot.args or {}).overrides) do
+    for _, o in ipairs(argv.parse(HUB.boot and HUB.boot.args or {}).overrides) do
         local ok, keys = pcall(function()
             local keypath = o:match '^([^=]+)='
             local resolved = config.resolve(raw, config.path_keys(keypath, o), o)

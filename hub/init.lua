@@ -14,14 +14,14 @@ local root <const> = opts.root or init:match '^(.*)/[^/]*$' or '.'
 -- Started as the program (not by a test, and not a reload): check the
 -- command line while the terminal is still the shell's, then take it.
 if given == nil and HUB == nil then
-    local cmdline <const> = assert(loadfile(root .. '/runtime/cmdline.lua'))()
-    local ok, parsed = pcall(cmdline.parse, arg)
+    local argv <const> = assert(loadfile(root .. '/runtime/argv.lua'))()
+    local ok, parsed = pcall(argv.parse, arg)
     if not ok then
         io.stderr:write('snowcone: ', tostring(parsed), "\nTry 'snowcone --help'.\n")
         os.exit(2)
     end
     if parsed.help then
-        io.write(cmdline.usage)
+        io.write(argv.usage)
         return
     end
     snowcone.start_ui()

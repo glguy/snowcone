@@ -16,7 +16,7 @@
 -- View state: scroll, filter.
 
 local control   <const> = require 'hub.ui.control'
-local dashboard <const> = require 'hub.ui.dashboard'
+local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'

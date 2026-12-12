@@ -8,7 +8,7 @@
 -- View state: scroll.
 
 local control   <const> = require 'hub.ui.control'
-local dashboard <const> = require 'hub.ui.dashboard'
+local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local scrub     <const> = require 'hub.lib.scrub'
 local stores    <const> = require 'hub.features.snotice.stores'

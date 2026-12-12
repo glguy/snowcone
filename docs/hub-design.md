@@ -438,7 +438,7 @@ These are always loaded, not per network:
 
 | Module | What it does |
 | --- | --- |
-| queries | WHO, WHOIS, WHOWAS, STATS, TRACE, ETRACE, MASKTRACE, CHANTRACE, LIST and the other listings on every network, each shown in the detail pane; and the lookups features make for themselves: a user for a ban, TESTMASK counts, the organization of an address. |
+| queries | WHO, WHOIS, WHOWAS, STATS, TRACE, ETRACE, MASKTRACE, CHANTRACE, LIST and the other listings on every network, each shown in the detail pane, among them ACCEPT's list, which `/accept` shows again after each change it makes; and the lookups features make for themselves: a user for a ban, TESTMASK counts, the organization of an address. |
 | notify | While the terminal is unfocused, a desktop or terminal notification of a mention, one per buffer until it is seen. |
 | plugins | Not a feature but the plugin host, at this layer so that plugins see what features see: loads plugins into each generation (section 7). |
 

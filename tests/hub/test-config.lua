@@ -59,13 +59,13 @@ end)
 
 T.case('the command line takes --config, --help and overrides, and nothing else', function()
     config_module()
-    local cmdline = T.require 'hub.runtime.cmdline'
-    T.eq(cmdline.parse {}, {help = false, overrides = {}}, 'nothing given')
-    T.eq(cmdline.parse {'--config=a.toml', 'ui.profile=chat', '--config', 'b.toml', 'x=a=b'},
+    local argv = T.require 'hub.runtime.argv'
+    T.eq(argv.parse {}, {help = false, overrides = {}}, 'nothing given')
+    T.eq(argv.parse {'--config=a.toml', 'ui.profile=chat', '--config', 'b.toml', 'x=a=b'},
         {config = 'b.toml', help = false, overrides = {'ui.profile=chat', 'x=a=b'}},
         'either form of --config, the last one counting; overrides in order')
-    T.eq(cmdline.parse {'-h'}.help, true, '-h')
-    T.eq(cmdline.parse {'ui.profile=chat', '--help'}.help, true, '--help')
+    T.eq(argv.parse {'-h'}.help, true, '-h')
+    T.eq(argv.parse {'ui.profile=chat', '--help'}.help, true, '--help')
     for bad, err in pairs {
         ['--conifg=x.toml'] = 'unknown option: --conifg=x.toml',
         ['-x'] = 'unknown option: -x',
@@ -74,7 +74,7 @@ T.case('the command line takes --config, --help and overrides, and nothing else'
         ['--config'] = '--config needs a file: --config=PATH',
         ['--config='] = '--config needs a file: --config=PATH',
     } do
-        T.raises(err, cmdline.parse, {bad})
+        T.raises(err, argv.parse, {bad})
     end
     T.raises('unknown option: --nope', config_module().load, {'--nope'})
 end)

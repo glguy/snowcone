@@ -19,7 +19,7 @@
 -- server, live and mark filters and the highlight. /prefilter sets a
 -- query (lib/matchdsl.lua) these views keep until it is cleared.
 --
--- The last row is the action bar (ui/dashboard.lua), with the oper
+-- The last row is the action bar (ui/views/dashboard.lua), with the oper
 -- feature. A K-Line staged from another view, as by /kline, shows
 -- cliconn, where it is sent.
 --
@@ -29,7 +29,7 @@
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local control   <const> = require 'hub.ui.control'
-local dashboard <const> = require 'hub.ui.dashboard'
+local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local manager   <const> = require 'hub.net.manager'
 local matchdsl  <const> = require 'hub.lib.matchdsl'
