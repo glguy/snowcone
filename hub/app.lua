@@ -39,6 +39,7 @@ local function module_names(opts)
         'hub.runtime.task',
         'hub.runtime.spell',
         'hub.runtime.geoip',
+        'hub.runtime.config_edit',
         'hub.net.send',
         'hub.net.manager',
         'hub.features.common',

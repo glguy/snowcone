@@ -11,8 +11,6 @@ local log         <const> = require 'hub.runtime.log'
 
 local M = {}
 
-M.init_state = config_edit.init_state
-
 -- Say what was staged at path, and the command-line overrides that will
 -- load in place of it, or of part of it
 local function staged(what, path)
