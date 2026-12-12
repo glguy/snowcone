@@ -325,17 +325,19 @@ end
 -- History search =====================================================
 --
 -- An incremental search back through the history in use, as readline's
--- C-r: each line found is shown as Up would show it, edits and all, so
--- taking it leaves it recalled, and abandoning the search goes back to the
--- line shown before, its undo too.
+-- C-r: each line found is shown as Up would show it, edits and all, with
+-- the cursor after the match, so taking it leaves it recalled there, and
+-- abandoning the search goes back to the line shown before, its undo too.
 
 ---@class hub.EditorSearch
 ---@field query string what is searched for
 ---@field failed boolean|nil no line has the query, or none further
+---@field len integer code points in the match the cursor follows: the last
+--- query found, which a failed query leaves in place; 0 before any
 ---@field from integer the line shown when the search began, as go_to numbers it
 ---@field cursor integer the cursor then
 ---@field undo hub.OrderedMap the undo then
----@field steps {query: string, failed: boolean|nil, k: integer, cursor: integer}[]
+---@field steps {query: string, failed: boolean|nil, len: integer, k: integer, cursor: integer}[]
 --- where the search was before each step, for backspace
 
 -- What line k shows when recalled: the line shown now, an edit left on
@@ -368,24 +370,26 @@ local function seek(self, k, dir, query, skip)
     end
 end
 
--- Show line k with the cursor where the query starts
+-- Show line k, found with the query starting at `at`, the cursor after it
 ---@param self hub.Editor
-local function show_found(self, k, at)
+---@param s hub.EditorSearch
+local function show_found(self, s, k, at, query)
+    s.len = utf8.len(query) --[[@as integer]] -- valid: the line has it
     go_to(self, k)
-    M.move(self, at)
+    M.move(self, at + s.len)
 end
 
 -- Remember where the search is, for backspace
 ---@param self hub.Editor
 ---@param s hub.EditorSearch
 local function step(self, s)
-    table.insert(s.steps, {query = s.query, failed = s.failed, k = here(self), cursor = self.cursor})
+    table.insert(s.steps, {query = s.query, failed = s.failed, len = s.len, k = here(self), cursor = self.cursor})
 end
 
 --- Start searching back from the line shown, with an empty query.
 ---@param self hub.Editor
 function M.search_start(self)
-    self.search = {query = '', from = here(self), cursor = self.cursor, undo = self.undo, steps = {}}
+    self.search = {query = '', len = 0, from = here(self), cursor = self.cursor, undo = self.undo, steps = {}}
     -- typing after the search is a change of its own, not more of a run
     -- of typing before it
     self.state = nil
@@ -402,7 +406,7 @@ function M.search_add(self, text)
     s.query = s.query .. text
     local k, at = seek(self, self.at or typing_number(self) - 1, -1, s.query)
     s.failed = not k
-    if k then show_found(self, k, at) end
+    if k then show_found(self, s, k, at, s.query) end
 end
 
 -- Show the next line with the query toward dir, passing lines the same as
@@ -417,7 +421,7 @@ local function search_step(self, dir)
     s.query = query
     local k, at = seek(self, here(self) + dir, dir, query, self.buffer)
     s.failed = not k
-    if k then show_found(self, k, at) end
+    if k then show_found(self, s, k, at, query) end
 end
 
 --- An older line with the query.
@@ -439,7 +443,7 @@ function M.search_back(self)
     ---@cast s -nil called only while searching
     local last = table.remove(s.steps)
     if not last then return end
-    s.query, s.failed = last.query, last.failed
+    s.query, s.failed, s.len = last.query, last.failed, last.len
     go_to(self, last.k)
     M.move(self, last.cursor)
 end

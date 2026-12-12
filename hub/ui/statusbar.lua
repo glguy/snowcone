@@ -388,8 +388,9 @@ function M.draw(win, textbox, layout, view, ctx)
         win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '',
             waiting > 0 and '+' .. waiting .. ' ' or '')
         if search then
-            -- what is searched for, quoted to show its spaces
-            win:waddstr(search.failed and 'no match ' or 'search ', "'", scrub(search.query), "' ")
+            -- the line shows the query found; one not found shows only
+            -- here, quoted to show its spaces
+            win:waddstr(search.failed and "no match '" .. scrub(search.query) .. "' " or 'search ')
         end
         transition(win, input_mode_color, nil)
 
@@ -408,7 +409,21 @@ function M.draw(win, textbox, layout, view, ctx)
         textbox:wmove(0, 0)
         draw_plain(textbox, ed.lines_before, input_mode_color)
         local x1
-        if mode == 'filter' then
+        if search then
+            -- plain while searching, the match underlined; the cursor
+            -- follows it, so it ends the text before the cursor
+            local before = ed.before_cursor
+            local split = search.len > 0 and utf8.offset(before, -search.len) or #before + 1
+            draw.normal(textbox)
+            ncurses.colorset(input_mode_color, select(2, draw.base(textbox)), textbox)
+            textbox:waddstr(scrub(before:sub(1, split - 1)))
+            draw.underline(textbox)
+            textbox:waddstr(scrub(before:sub(split)))
+            draw.underline_(textbox)
+            x1 = select(2, ncurses.getyx(textbox))
+            textbox:waddstr(scrub(ed.at_cursor))
+            draw.normal(textbox)
+        elseif mode == 'filter' then
             -- a pattern, in green when it compiles
             if matching.compile(editor.content(ed)) then
                 draw.green(textbox)

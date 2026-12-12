@@ -181,24 +181,43 @@ T.case('C-r searches history as it is typed', function()
         return {editor.content(ed), ed.cursor}
     end
 
+    -- the input line as drawn, and its underlined runs
+    local function drawn()
+        local bar = status_bar()
+        local textbox
+        for _, win in ipairs(fake_ncurses.windows) do
+            if win.kind == 'newpad' and win.h == 1 then textbox = win end
+        end
+        return bar, fake_ncurses.row(textbox, 0), fake_ncurses.underlines(textbox, 0)
+    end
+
     key('t')
     type_text 'abc'
     key('C-r')
-    T.ok(status_bar():find("search ''", 1, true), 'the query shows')
+    local bar, text, under = drawn()
+    T.ok(bar:find(' search ', 1, true), 'searching shows')
+    T.eq({text:match '^abc', under}, {'abc', {}}, 'nothing found yet')
     type_text 'o'
-    T.eq(line(), {'hello world', 5}, 'the newest line with it, the cursor where it starts')
+    T.eq(line(), {'hello world', 6}, 'the newest line with it, the cursor after it')
+    bar, text, under = drawn()
+    T.eq({bar:find("'o'", 1, true), text:match '^hello world', under}, {nil, 'hello world', {'o'}},
+        'the query shows only underlined in the line')
     key('C-r')
-    T.eq(line(), {'other thing', 1}, 'C-r an older one')
+    T.eq(line(), {'other thing', 2}, 'C-r an older one')
     key('C-r')
-    T.eq(line(), {'Hello Again', 5}, 'and older, either case')
+    T.eq(line(), {'Hello Again', 6}, 'and older, either case')
     key('backspace')
-    T.eq(line(), {'other thing', 1}, 'backspace undoes the step')
+    T.eq(line(), {'other thing', 2}, 'backspace undoes the step')
     key('C-s')
-    T.eq(line(), {'hello world', 5}, 'C-s a newer one')
+    T.eq(line(), {'hello world', 6}, 'C-s a newer one')
     key('C-s')
-    T.ok(status_bar():find("no match 'o'", 1, true), 'none newer')
+    bar, text, under = drawn()
+    T.eq({bar:find("no match 'o'", 1, true) ~= nil, text:match '^hello world', under}, {true, 'hello world', {'o'}}, 'none newer: the query shows, the last match stays')
     type_text 'r'
-    T.eq({line(), control.editor().at}, {{'hello world', 8}, 4}, 'the line shown, if it has the longer query')
+    T.eq({line(), control.editor().at}, {{'hello world', 10}, 4}, 'the line shown, if it has the longer query')
+    type_text 'x'
+    T.eq(select(3, drawn()), {'or'}, 'a query not found leaves the match it had')
+    key('backspace')
     key('C-r')
     T.ok(status_bar():find("no match 'or'", 1, true), 'stepping passes lines the same as the one shown')
 
@@ -210,7 +229,7 @@ T.case('C-r searches history as it is typed', function()
     -- a capital makes the search match case
     key('C-r')
     type_text 'He'
-    T.eq(line(), {'Hello Again', 1}, 'case matched')
+    T.eq(line(), {'Hello Again', 3}, 'case matched')
     key('enter')
     T.eq(c:take(), {}, 'Enter takes the line without sending it')
     T.eq(control.editor().search, nil, 'and ends the search')
@@ -230,7 +249,7 @@ T.case('C-r searches history as it is typed', function()
     key('t')
     key('C-r')
     key('C-r')
-    T.eq(line(), {'other thing', 1}, 'the last search again')
+    T.eq(line(), {'other thing', 6}, 'the last search again')
     key('esc')
     key('esc')
 
@@ -242,7 +261,7 @@ T.case('C-r searches history as it is typed', function()
     key('C-g')
     key('C-r')
     type_text 'ch'
-    T.eq(line(), {'talk #chan', 7}, 'but a command')
+    T.eq(line(), {'talk #chan', 9}, 'but a command')
     key('esc')
     key('esc')
 end)
