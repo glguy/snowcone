@@ -108,7 +108,9 @@ function M.at(raw, keys)
 end
 
 --- Where a change to the setting at path goes in raw, the file with the
---- changes applied: its schema and value. Raises, saying why, for a setting the schema doesn't have,
+--- changes applied: its schema and value. Under a setting of several
+--- table forms that isn't given yet, a key goes by the one form that has
+--- it (nav.form_with), as host makes a socket tcp. Raises, saying why, for a setting the schema doesn't have,
 --- one under a value that fits none of its kinds or isn't a table, and an
 --- entry of a list that isn't there; with `extend`, the last key may be
 --- one more entry at the end, to add. Tab offers what this takes.
@@ -135,11 +137,27 @@ function M.target(raw, path, extend)
                 error(string.format('no entry %d in %s', key, path), 0)
             end
         end
+        local up, up_value = s, value
         local unfit
         s, value, unfit = nav.descend(s, value, key)
+        local where = table.concat(table.move(named, 1, i - 1, 1, {}), '.')
         if s == nil and unfit then
-            local where = table.concat(table.move(named, 1, i - 1, 1, {}), '.')
             error(string.format('%s fits none of its kinds: set it whole, or remove it', where), 0)
+        elseif s == nil and up ~= ANY and up.oneOf then
+            local chosen = nav.choose(up, up_value)
+            local form, labels = nav.form_with(up, key)
+            if chosen.oneOf and form then
+                -- not given yet: the form that has this setting
+                s, value = nav.descend(form, up_value, key)
+            elseif chosen.oneOf then
+                error(string.format('%s has several forms, %s, and no one of them has %s', where,
+                    table.concat(labels, ', '), tostring(key)), 0)
+            elseif form then
+                error(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
+                    chosen.label or '?', tostring(key), form.label or '?'), 0)
+            else
+                error('no setting ' .. path, 0)
+            end
         elseif s == nil then
             error('no setting ' .. path, 0)
         end
@@ -157,15 +175,97 @@ end
 
 -- Staging ============================================================
 
---- Stage setting path to value, which must fit its schema.
+-- The field of a list's kinds of entry that says which kind each is, as
+-- a layer's type: one that only one value fits in each
+local function kind_field(elements)
+    for _, alternative in ipairs(elements.oneOf or {}) do
+        for name, field in pairs(alternative.fields or {}) do
+            if field.required and only_value(field) then return name end
+        end
+    end
+end
+
+-- When path is LIST.N.FIELD with N one past the list's last entry, the
+-- new entry setting FIELD to value adds: the list's path, the label of
+-- its kind for append ('' for a list of one kind), the schema of FIELD,
+-- and whether value is all FIELD says, being the field that says the
+-- kind. A list of several kinds goes by that field, or else by the one
+-- kind with FIELD. Nil for any other path.
+local function entry_by_field(path, value)
+    local keys = config.path_keys(path, path)
+    local n = keys[#keys - 1]
+    if #keys < 3 or math.type(n) ~= 'integer' then return nil end
+    local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
+    local v = M.view()
+    if not v.preview then return nil end
+    local ok, s, list = pcall(M.target, v.preview, list_path)
+    if not ok or s == ANY then return nil end
+    s = nav.choose(s, list)
+    local elements = s.elements
+    if not (elements and n == (type(list) == 'table' and #list or 0) + 1) then return nil end
+    local field = keys[#keys]
+    if elements.fields then
+        local f = elements.fields[field]
+        if not f then error('no setting ' .. path, 0) end
+        return list_path, '', f, false
+    end
+    if not elements.oneOf then return nil end
+    local by_kind = kind_field(elements)
+    for _, alternative in ipairs(elements.oneOf) do
+        local f = alternative.fields and alternative.fields[field]
+        if field == by_kind and f and only_value(f) == value then
+            return list_path, alternative.label, f, true
+        end
+    end
+    local form, labels = nav.form_with(elements, field)
+    if form and field ~= by_kind then return list_path, form.label, form.fields[field], false end
+    local where = string.format('%s.%d', list_path, n)
+    if by_kind == field then
+        local kinds = {}
+        for _, alternative in ipairs(elements.oneOf) do
+            local f = alternative.fields and alternative.fields[field]
+            kinds[#kinds + 1] = f and only_value(f) or nil
+        end
+        error(string.format("%s would be a new entry: its %s is one of %s", where, field,
+            table.concat(kinds, ', ')), 0)
+    elseif by_kind then
+        error(string.format('%s would be a new entry, of %s: give its %s first', where,
+            table.concat(labels, ', '), by_kind), 0)
+    end
+    error(string.format('%s would be a new entry, of %s, and no one of them has %s', where,
+        table.concat(labels, ', '), tostring(field)), 0)
+end
+
+-- Check value against s, leaving out what it holds that is required: a
+-- table is filled in a setting at a time, and the save checks the whole
+local function check_value(s, path, value)
+    if s == ANY then return end
+    local only = only_value(s)
+    if only and value ~= only then
+        error(path .. ' says what kind of entry it is: remove the entry, and add one of another kind', 0)
+    end
+    local ok, err = pcall(schema.check, s, value, {path}, true)
+    if not ok then error(err, 0) end
+end
+
+--- Stage setting path to value, which must fit its schema, but for what
+--- it holds that is required, which the save checks. A key of a setting
+--- of several table forms, not given yet, gives it the form that has
+--- the key (target); a field of the entry after a list's last adds that
+--- entry, of the kind the field says, as append does.
 ---@param path string
 ---@param value any
 function M.set(path, value)
-    local s = schema_at(path, true)
-    if s ~= ANY then
-        local ok, err = pcall(schema.check, s, value, {path})
-        if not ok then error(err, 0) end
+    local list_path, label, field_s, is_kind = entry_by_field(path, value)
+    if list_path then
+        -- checked before anything is staged
+        check_value(field_s, path, value)
+        M.append(list_path, label)
+        if not is_kind then M.set(path, value) end
+        return
     end
+    local s = schema_at(path, true)
+    check_value(s, path, value)
     local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
     add {op = 'set', path = path, value = value, record = record}
 end

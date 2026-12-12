@@ -65,7 +65,16 @@ local function key_names(s, v)
     local inside = v or {}
     if s ~= ANY then s = nav.choose(s, v) end
     local names = {}
-    if s ~= ANY and s.fields then
+    if s ~= ANY and s.oneOf then
+        -- not given yet: the keys of each table form, a key giving its form
+        local seen = {}
+        for _, alternative in ipairs(s.oneOf) do
+            for name in pairs(alternative.fields or {}) do
+                if not seen[name] then names[#names + 1], seen[name] = name, true end
+            end
+        end
+        table.sort(names)
+    elseif s ~= ANY and s.fields then
         for name in pairs(s.fields) do names[#names + 1] = name end
         table.sort(names)
     elseif s ~= ANY and s.elements then
@@ -91,6 +100,13 @@ local function holds_settings(s, v)
     if s == ANY then return v ~= nil end
     s = nav.choose(s, v)
     if s.fields or s.assocs then return true end
+    -- not given yet, and only tables, as a socket: filled in by key
+    if s.oneOf then
+        for _, alternative in ipairs(s.oneOf) do
+            if not alternative.fields then return false end
+        end
+        return true
+    end
     local elements = s.elements
     if elements then
         if elements.fields then return true end

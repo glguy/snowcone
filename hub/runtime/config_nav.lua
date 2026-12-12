@@ -76,6 +76,24 @@ function M.choose(s, value)
     return s
 end
 
+--- Of the table forms of a oneOf, the one with a setting named key, to be
+--- filled in a setting at a time: nil when none has it, or more than one
+--- does. Second, the labels of the forms, for saying which there are.
+---@param s table
+---@param key string|integer
+---@return table|nil
+---@return string[]
+function M.form_with(s, key)
+    local found, count, labels = nil, 0, {}
+    for _, alternative in ipairs(s.oneOf or {}) do
+        labels[#labels + 1] = alternative.label or '?'
+        if alternative.fields and alternative.fields[key] then
+            found, count = alternative, count + 1
+        end
+    end
+    return count == 1 and found or nil, labels
+end
+
 --- The schema and value of value[key], where s is value's schema; value
 --- and what is under it may be nil. An entry of a list that names its
 --- entries is found by name as well as by number. Under an unregulated

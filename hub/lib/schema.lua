@@ -68,11 +68,13 @@ end
 ---@param schema table
 ---@param value any
 ---@param path string[]|nil field names leading to value
-function M.check(schema, value, path)
+---@param partial boolean|nil leave out what is required inside value, as
+--- for a table being filled in a setting at a time; all else is checked
+function M.check(schema, value, path, partial)
     path = path or {}
 
     if value == nil then
-        if schema.required then
+        if schema.required and not partial then
             fail('Missing field: %s', table.concat(path, '.'))
         else
             return
@@ -83,7 +85,7 @@ function M.check(schema, value, path)
         local msg = "No alternatives available: " .. table.concat(path, '.')
         for i, subschema in ipairs(schema.oneOf) do
             -- a copy: a failed alternative leaves its own fields on it
-            local success, submsg = pcall(M.check, subschema, value, tablex.copy(path))
+            local success, submsg = pcall(M.check, subschema, value, tablex.copy(path), partial)
             if success then
                 return
             end
@@ -113,20 +115,20 @@ function M.check(schema, value, path)
                     validated[i] = true
                     -- named in errors as a KEY.PATH names it
                     table.insert(path, M.entry_key(value, by, i))
-                    M.check(schema.elements, elt, path)
+                    M.check(schema.elements, elt, path, partial)
                     table.remove(path)
                 end
             elseif schema.fields then
                 for k, v in pairs(schema.fields) do
                     validated[k] = true
                     table.insert(path, k)
-                    M.check(v, value[k], path)
+                    M.check(v, value[k], path, partial)
                     table.remove(path)
                 end
             elseif schema.assocs then
                 for k, v in pairs(value) do
                     table.insert(path, k)
-                    M.check(schema.assocs, v, path)
+                    M.check(schema.assocs, v, path, partial)
                     table.remove(path)
                 end
                 -- all fields are implicitly validated, skip unexpected check

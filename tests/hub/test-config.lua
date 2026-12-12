@@ -952,7 +952,8 @@ password = 'hunter2'
     edit.unset('networks.test.oper.credentials.1.password')
     edit.add_form('networks.test.oper.credentials.1.password', 'file')
     T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {}, 'a form to fill in')
-    T.raises('no setting', edit.set, 'networks.test.oper.credentials.1.password.command', 'pass')
+    T.raises('networks.test.oper.credentials.1.password is file, which has no command: remove it first to make it command',
+        edit.set, 'networks.test.oper.credentials.1.password.command', 'pass')
     edit.set('networks.test.oper.credentials.1.password.file', '/run/pass')
     T.eq(edit.view().preview.networks[1].oper.credentials[1].password, {file = '/run/pass'}, 'filled in')
     T.raises('is set: remove it first', edit.add_form, 'networks.test.oper.credentials.1.password', 'command')
@@ -964,7 +965,8 @@ password = 'hunter2'
     edit.unset('networks.test.socket')
     edit.add_form('networks.test.socket', 'unix')
     T.eq(edit.view().preview.networks[1].socket, {}, 'a socket to fill in')
-    T.raises('no setting', edit.set, 'networks.test.socket.host', 'h')
+    T.raises('networks.test.socket is unix, which has no host: remove it first to make it tcp',
+        edit.set, 'networks.test.socket.host', 'h')
     edit.set('networks.test.socket.path', '/tmp/irc.sock')
     T.eq(edit.view().preview.networks[1].socket, {path = '/tmp/irc.sock'}, 'filled in')
     edit.discard()
@@ -981,6 +983,73 @@ password = 'hunter2'
     T.raises('a path', edit.set, 'networks.test.registration.password', {file = ''})
     edit.set('networks.test.buffers.1', {name = '#x'})
     T.eq(#edit.changes(), 1, 'one more at the end is a new entry')
+end)
+
+T.case('/set fills in a setting of several forms a setting at a time, the key saying the form', function()
+    local edit = edit_on(idle_network_toml)
+    local function preview() return edit.view().preview.networks[1] end
+    edit.unset('networks.test.socket')
+    edit.set('networks.test.socket.host', 'h')
+    T.eq(preview().socket, {host = 'h'}, 'host makes it tcp, its port to come')
+    edit.set('networks.test.socket.port', 6697)
+    T.eq(preview().socket, {host = 'h', port = 6697}, 'and then its port')
+    T.raises('networks.test.socket is tcp, which has no path: remove it first to make it unix',
+        edit.set, 'networks.test.socket.path', '/run/irc')
+    edit.unset('networks.test.socket')
+    T.raises('networks.test.socket has several forms, tcp, unix, and no one of them has nope',
+        edit.set, 'networks.test.socket.nope', 1)
+    T.eq(T.complete_args('set ', 'networks.test.soc'),
+        {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port '},
+        'Tab goes into it, offering the keys of each form')
+    T.eq(T.complete_args('set ', 'networks.test.registration.p'), {'networks.test.registration.password '},
+        'but a secret, which can be text, is set whole')
+    edit.set('networks.test.socket', {path = '/run/irc'})
+    T.eq(preview().socket, {path = '/run/irc'}, 'or whole')
+    edit.unset('networks.test.socket')
+    edit.set('networks.test.socket', {host = 'h'})
+    T.eq(preview().socket, {host = 'h'}, 'whole, but for what is required, which the save checks')
+    T.raises('Missing field', edit.save)
+    edit.discard()
+
+    edit.set('networks.test.registration.password.command', 'pass')
+    edit.set('networks.test.registration.password.arguments', {'show', 'irc'})
+    T.eq(preview().registration.password, {command = 'pass', arguments = {'show', 'irc'}}, 'a secret by command')
+    edit.discard()
+    edit.set('networks.test.registration.password.file', '/run/pass')
+    T.eq(preview().registration.password, {file = '/run/pass'}, 'or by file')
+end)
+
+T.case('/set adds an entry after the last, of the kind the field it sets says', function()
+    local edit = edit_on(idle_network_toml)
+    local function preview() return edit.view().preview.networks[1] end
+    edit.set('networks.test.layers.1.type', 'socks5')
+    T.eq(preview().layers, {{type = 'socks5'}}, 'a socks5 layer, by its type')
+    T.eq(#edit.changes(), 1, 'one change, the entry')
+    edit.set('networks.test.layers.1.host', 'proxy')
+    edit.set('networks.test.layers.1.port', 1080)
+    T.eq(preview().layers, {{type = 'socks5', host = 'proxy', port = 1080}}, 'filled in')
+    T.raises('networks.test.layers.2 would be a new entry, of socks4, socks5, http, tls: give its type first',
+        edit.set, 'networks.test.layers.2.host', 'h')
+    T.raises('networks.test.layers.2 would be a new entry: its type is one of socks4, socks5, http, tls',
+        edit.set, 'networks.test.layers.2.type', 'nope')
+    T.raises('networks.test.layers.1.type says what kind of entry it is',
+        edit.set, 'networks.test.layers.1.type', 'tls')
+    T.raises('no entry 3 in', edit.set, 'networks.test.layers.3.type', 'tls')
+    edit.set('networks.test.layers.2.type', 'tls')
+    T.eq(preview().layers[2], {type = 'tls'}, 'another')
+
+    edit.set('networks.test.oper.credentials.1.mechanism', 'challenge')
+    T.eq(preview().oper.credentials, {{mechanism = 'challenge'}}, 'an oper credential by its mechanism')
+    edit.set('networks.test.oper.credentials.1.key.file', 'k.pem')
+    T.eq(preview().oper.credentials[1].key, {file = 'k.pem'}, 'its key, by the key that says the form')
+    edit.discard()
+
+    edit.set('networks.test.buffers.1.name', '#snowcone')
+    T.eq(preview().buffers, {{name = '#snowcone'}}, 'a list of one kind, by any field')
+    local n = #edit.changes()
+    T.raises('Type mismatch', edit.set, 'networks.test.buffers.2.join', 'yes')
+    T.eq(#edit.changes(), n, 'nothing staged when the value is refused')
+    T.raises('no setting networks.test.buffers.2.nope', edit.set, 'networks.test.buffers.2.nope', 1)
 end)
 
 T.case('an entry is named by its field only when that reads back, and no other has it', function()
