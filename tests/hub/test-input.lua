@@ -110,6 +110,56 @@ T.case('commands and chat lines keep apart histories', function()
     key('esc')
 end)
 
+T.case('down past the newest line keeps the line in history unsent', function()
+    local c = boot()
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    c:recv ':me!u@h JOIN #chan'
+    c:take()
+    key('/')
+    type_text 'talk #chan'
+    key('enter')
+    c:take()
+
+    key('t')
+    type_text 'for later'
+    key('M-enter')
+    type_text 'and more'
+    key('down')
+    T.eq(c:take(), {}, 'nothing sent')
+    T.eq({editor.content(control.editor()), HUB.state.ui.input.mode}, {'', 'talk'}, 'an empty line, still talking')
+    key('down')
+    T.eq(OrderedMap.size(control.editor().history), 1, 'an empty line is not kept')
+    type_text '  '
+    key('M-enter')
+    key('down')
+    T.eq(OrderedMap.size(control.editor().history), 1, 'nor one of spaces and line breaks')
+    T.eq(editor.content(control.editor()), '  \n', 'which stays')
+    editor.reset(control.editor())
+    type_text 'now'
+    key('enter')
+    key('t')
+    key('up')
+    key('up')
+    T.eq(editor.content(control.editor()), 'for later\nand more', 'kept whole, behind the line sent')
+    key('down')
+    key('down')
+    T.eq(editor.content(control.editor()), '', 'down from history only comes back')
+    T.eq(OrderedMap.size(control.editor().history), 2, 'and keeps nothing')
+    key('esc')
+
+    -- a command kept goes to the command history
+    key('/')
+    type_text 'join #later'
+    key('down')
+    key('esc')
+    key('/')
+    key('up')
+    T.eq(editor.content(control.editor()), 'join #later', 'command kept')
+    key('esc')
+end)
+
 T.case('keys reach input modes, views and commands', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

@@ -223,6 +223,15 @@ local function with_history(f)
     end
 end
 
+-- Down: a newer line while recalling, else keep the line being typed
+local function newer_or_keep(ed)
+    if ed.at then
+        editor.newer_history(ed)
+    else
+        editor.keep_line(ed)
+    end
+end
+
 -- Keys while an input mode is active
 M.input = {
     {key = 'enter', help = 'act on the first line, as the mode says', run = function()
@@ -278,7 +287,8 @@ M.input = {
         end},
 
     {key = 'up', help = 'older history', run = with_history(editor.older_history)},
-    {key = 'down', help = 'newer history', run = with_history(editor.newer_history)},
+    {key = 'down', help = 'newer history; past the newest, keep the line in history unsent',
+        run = with_history(newer_or_keep)},
     {key = 'M-<', help = 'oldest history', run = with_history(editor.oldest_history)},
     {key = 'M->', help = 'newest history', run = with_history(editor.newest_history)},
 }

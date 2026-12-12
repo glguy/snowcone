@@ -184,6 +184,12 @@ local function first_break(buffer)
     return tablex.find(buffer, newline) or #buffer + 1
 end
 
+-- Neither a space, a tab nor a line break. Words end at these rather than
+-- punctuation for C-w, as readline's do.
+local function not_space(c)
+    return c ~= 0x20 and c ~= 0x09 and c ~= newline
+end
+
 --- Empty the line, its undo and any recalling.
 ---@param self hub.Editor
 function M.reset(self)
@@ -291,6 +297,16 @@ function M.newest_history(self)
     go_to(self, typing_number(self))
 end
 
+--- Keep the line being typed for later: all of it, line breaks too, goes
+--- into history as the newest line, and the editor empties. Nothing while
+--- recalling, or with nothing typed but spaces and line breaks.
+---@param self hub.Editor
+function M.keep_line(self)
+    if self.at or not tablex.find_if(self.buffer, not_space) then return end
+    remember_line(self, self.buffer)
+    M.reset(self)
+end
+
 --- The line shown holds something typed: the line being typed, unless
 --- empty, or a recalled line changed from its history.
 ---@param self hub.Editor
@@ -391,11 +407,6 @@ end
 ---@param self hub.Editor
 function M.kill_to_end(self)
     kill(self, self.cursor, line_end(self) - 1, false)
-end
-
--- Words end at spaces rather than punctuation, as readline's C-w
-local function not_space(c)
-    return c ~= 0x20 and c ~= 0x09 and c ~= 0x0a
 end
 
 ---@param self hub.Editor
