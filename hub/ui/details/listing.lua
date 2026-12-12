@@ -5,12 +5,13 @@
 -- does (ui/details/reply.lua).
 --
 -- A table's columns are the reply's fields as the network names them
--- (net/replies/solanum.lua or hybrid.lua), its values read for what they
--- mean: times as dates, seconds and minutes as durations, ban types by
--- name, a reason apart from its oper reason, an address the server won't
--- give as "-", a channel or nick as a name that opens its pane. A reply the
--- network has a reader for (net/replies/read.lua: auth blocks, links,
--- modules) has the columns of what the reader makes of it. A reply the
+-- (ui/details/replies/solanum.lua or hybrid.lua), its values read for
+-- what they mean: times as dates, seconds and minutes as durations, ban
+-- types by name, a reason apart from its oper reason, an address the
+-- server won't give as "-", a channel or nick as a name that opens its
+-- pane. A reply the network has a reader for (ui/details/replies/read.lua:
+-- auth blocks, links, modules) has the columns of what the reader makes
+-- of it. A reply the
 -- network doesn't name the fields of is one column of text: its
 -- arguments, after our nick for a numeric. A listing of lines
 -- (hub.ListingLines) is one table of their text, whatever replies hold
@@ -27,8 +28,8 @@ local address_key <const> = require 'hub.lib.address_key'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
 local ircd    <const> = require 'hub.net.ircd'
-local read    <const> = require 'hub.net.replies.read'
-local replies <const> = require 'hub.net.replies'
+local read    <const> = require 'hub.ui.details.replies.read'
+local replies <const> = require 'hub.ui.details.replies'
 local scrub   <const> = require 'hub.lib.scrub'
 local tables  <const> = require 'hub.ui.table'
 local talk    <const> = require 'hub.ui.talk'
@@ -163,8 +164,8 @@ local function by_fields(meant, fields, relabel)
     end
 end
 
--- The columns of the replies a network reads (net/replies/read.lua), by
--- reader, and their cells from what the reader makes of a reply
+-- The columns of the replies a network reads (ui/details/replies/read.lua),
+-- by reader, and their cells from what the reader makes of a reply
 local read_columns <const> = {}
 
 read_columns[read.auth_block] = function()

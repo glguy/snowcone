@@ -1,10 +1,12 @@
 -- What a network's replies mean, by its ircd (net/ircd.lua): the fields
 -- of its numerics, and the letters and sigils in them
--- (net/replies/solanum.lua, which documents the fields, and hybrid.lua).
+-- (ui/details/replies/solanum.lua, which documents the fields, and
+-- hybrid.lua). The message detail and the listings' tables
+-- (ui/details/message.lua, listing.lua) show replies by them.
 
-local hybrid  <const> = require 'hub.net.replies.hybrid'
+local hybrid  <const> = require 'hub.ui.details.replies.hybrid'
 local ircd    <const> = require 'hub.net.ircd'
-local solanum <const> = require 'hub.net.replies.solanum'
+local solanum <const> = require 'hub.ui.details.replies.solanum'
 
 local M = {}
 

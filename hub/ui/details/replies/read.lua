@@ -2,8 +2,8 @@
 -- makes a reply into a record of what it says, for the message detail
 -- (ui/details/message.lua) and the listings' tables
 -- (ui/details/listing.lua) to show as each does. A network's replies
--- (net/replies/solanum.lua, hybrid.lua) name the readers of its numerics
--- in `readers`; `meant` is that table.
+-- (ui/details/replies/solanum.lua, hybrid.lua) name the readers of its
+-- numerics in `readers`; `meant` is that table.
 
 local M = {}
 

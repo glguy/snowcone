@@ -28,8 +28,8 @@ local ircd        <const> = require 'hub.net.ircd'
 local message_text <const> = require 'hub.lib.message_text'
 local numerics    <const> = require 'hub.lib.numerics'
 local OrderedMap  <const> = require 'hub.lib.OrderedMap'
-local read        <const> = require 'hub.net.replies.read'
-local replies     <const> = require 'hub.net.replies'
+local read        <const> = require 'hub.ui.details.replies.read'
+local replies     <const> = require 'hub.ui.details.replies'
 local scrub       <const> = require 'hub.lib.scrub'
 local snote       <const> = require 'hub.net.snote'
 local sorted      <const> = require 'hub.lib.sorted'
@@ -507,7 +507,8 @@ local function error_summary(ctx, win, msg)
     if #msg > 1 then formatted(ctx, win, 'text', msg[#msg]) end
 end
 
--- A reply's argument, by the kind its field gives it (net/replies/solanum.lua)
+-- A reply's argument, by the kind its field gives it
+-- (ui/details/replies/solanum.lua)
 local function reply_field(ctx, win, label, kind, value)
     local n = tonumber(value)
     if kind == 'text' then
@@ -535,8 +536,9 @@ local function reply_field(ctx, win, label, kind, value)
     end
 end
 
--- A reply with fields (net/replies/solanum.lua): each argument after the
--- target under its label, and any the fields don't name after them
+-- A reply with fields (ui/details/replies/solanum.lua): each argument
+-- after the target under its label, and any the fields don't name after
+-- them
 local function reply_summary(ctx, win, msg)
     reply_header(ctx, win, msg)
     local specs = replies.of(ctx.net).fields[msg.command]
@@ -562,7 +564,7 @@ local function reply_summary(ctx, win, msg)
 end
 
 -- An auth block (STATS I, or TESTLINE matching no ban), as the network
--- reads it (net/replies/read.lua)
+-- reads it (ui/details/replies/read.lua)
 summaries[numerics.RPL_STATSILINE] = function(ctx, win, msg)
     local b = read.auth_block(replies.of(ctx.net), msg)
     local flags = {}

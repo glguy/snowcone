@@ -1,11 +1,11 @@
 -- What OFTC hybrid's numeric replies mean, for their summaries in the
 -- message detail (ui/details/message.lua). Most have Solanum's arguments
--- (net/replies/solanum.lua, which documents the field kinds); these are
--- where hybrid's numbers or arguments differ.
+-- (ui/details/replies/solanum.lua, which documents the field kinds);
+-- these are where hybrid's numbers or arguments differ.
 
 local NH      <const> = require 'hub.lib.numerics_hybrid'
-local read    <const> = require 'hub.net.replies.read'
-local solanum <const> = require 'hub.net.replies.solanum'
+local read    <const> = require 'hub.ui.details.replies.read'
+local solanum <const> = require 'hub.ui.details.replies.solanum'
 local tablex  <const> = require 'pl.tablex'
 
 local M = {}

@@ -19,15 +19,16 @@
 --            does a field labeled nick)
 --
 -- The replies that take reading beyond their fields have a reader in
--- M.readers (net/replies/read.lua): the auth block (RPL_STATSILINE), whose
--- fields depend on its flags, a link (RPL_STATSLINKINFO), and a module
--- (RPL_MODLIST). Other replies not here, but for errors, have no summary.
+-- M.readers (ui/details/replies/read.lua): the auth block
+-- (RPL_STATSILINE), whose fields depend on its flags, a link
+-- (RPL_STATSLINKINFO), and a module (RPL_MODLIST). Other replies not
+-- here, but for errors, have no summary.
 -- Every numeric Solanum sends is here but RPL_WHOSPCRPL (WHOX), whose
 -- arguments are the fields its WHO asked for, which the reply doesn't
 -- say; features/queries/who.lua reads them knowing the format.
 
 local N    <const> = require 'hub.lib.numerics'
-local read <const> = require 'hub.net.replies.read'
+local read <const> = require 'hub.ui.details.replies.read'
 local shown_address <const> = require 'hub.lib.shown_address'
 
 local M = {}
