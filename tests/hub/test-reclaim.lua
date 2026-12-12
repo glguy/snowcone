@@ -200,7 +200,8 @@ T.case('a nick change refused as too fast waits as long as the server says', fun
     c:recv(':srv 438 ' .. temp .. ' ' .. temp .. ' me :Nick change too fast. Please wait 20 seconds.')
     T.eq(rec().irc.reclaim.held_until - T.require 'hub.runtime.clock'.now(), 21, 'held past the wait')
     advance(5)
-    T.eq(T.require 'hub.net.reclaim'.attempt 'test', false, 'a server notice waits too')
+    c:recv ':srv.example NOTICE * :*** Notice -- Client exiting: me (u@h.example) [Quit: bye] [192.0.2.1]'
+    T.eq(c:take(), {}, 'a server notice waits too')
     fire_reclaim_timeout()
     T.eq(c:take(), {'NICK me'}, 'tried again')
 end)
@@ -338,6 +339,30 @@ T.case('a nick held during registration gets a temporary one, and is reclaimed',
     T.eq(rec().irc.recover_nick, 'me', 'the wanted one reclaimed later')
 end)
 
+T.case('a server notice of its holder exiting or changing nick frees the nick, without snotice', function()
+    local no_snotice <const> = {snotice = false, oper = false, admin = false, topology = false}
+    local fake = boot {network('test', {features = no_snotice})}
+    local c = fake.last()
+    local temp = on_temp_nick(c)
+    local function notice(text)
+        c:recv(':srv.example NOTICE * :*** Notice -- ' .. text)
+        return c:take()
+    end
+    T.eq(notice 'Nick change: From me to ME [u@h.example]', {}, 'not for a change of case')
+    T.eq(notice 'Client exiting: other (u@h.example) [Quit: bye] [192.0.2.1]', {}, 'nor for another nick')
+    T.eq(notice 'Client exiting: ME (u@h.example) [Quit: bye] [192.0.2.1]', {'NICK me'}, 'its holder exited')
+    T.eq(notice 'Nick change: From me to other [u@h.example]', {}, 'not while the NICK is unanswered')
+    c:recv(':srv 433 ' .. temp .. ' me :Nickname is already in use')
+    T.eq(notice 'Nick change: From me to other [u@h.example]', {'NICK me'}, 'its holder changed nick')
+
+    -- OFTC hybrid tells its opers to their nick, without a header
+    fake = boot {network('test', {ircd = 'oftc-hybrid', features = no_snotice})}
+    c = fake.last()
+    temp = on_temp_nick(c)
+    c:recv(':srv.example NOTICE ' .. temp .. ' :Client exiting: me (u@h.example) [Quit: bye] [192.0.2.1]')
+    T.eq(c:take(), {'NICK me'}, 'on OFTC hybrid')
+end)
+
 T.case('without MONITOR, its holder quitting where we see it frees the nick', function()
     local fake = boot {network('test')}
     local c = fake.last()
@@ -369,8 +394,8 @@ T.case('with reclaim_nick off, the wanted nick is remembered but never taken', f
     T.eq(c:take(), {'MODE ' .. temp}, 'no MONITOR')
     T.eq({rec().irc.recover_nick, reclaim_task()}, {'me', nil}, 'remembered, with no task')
     c:recv(':srv 731 ' .. temp .. ' :me')
-    T.eq(T.require 'hub.net.reclaim'.attempt 'test', false, 'a server notice takes nothing')
-    T.eq(c:take(), {}, 'never taken')
+    c:recv ':srv.example NOTICE * :*** Notice -- Client exiting: me (u@h.example) [Quit: bye] [192.0.2.1]'
+    T.eq(c:take(), {}, 'never taken, nor on a server notice')
 end)
 
 T.case('a /nick held or refused as too fast is tried again later', function()

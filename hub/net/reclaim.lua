@@ -20,7 +20,8 @@
 -- The nick is watched with MONITOR while reclaiming (net/monitor.lua, as
 -- 'reclaim'). It comes free when MONITOR reports it offline, when whoever
 -- holds it quits or changes nick in a channel we share, or when a server
--- notice says so (M.attempt, from features/snotice). A refusal that only
+-- notice says they exited or changed nick (net/snote: on any network
+-- whose notices we see, whatever its features). A refusal that only
 -- holds for a while is tried again later:
 --
 --   437  held: nick delay after a netsplit, or services' NICKDELAY; a
@@ -36,6 +37,7 @@ local irc_model <const> = require 'hub.net.irc'
 local monitor   <const> = require 'hub.net.monitor'
 local N         <const> = require 'hub.lib.numerics'
 local send      <const> = require 'hub.net.send'
+local snote     <const> = require 'hub.net.snote'
 local task      <const> = require 'hub.runtime.task'
 
 local M = {}
@@ -76,8 +78,7 @@ local function names(irc, msg, nick)
 end
 
 --- Send NICK for the nick being reclaimed, unless reclaiming is off, the
---- server asked us to wait, or a NICK for it is still unanswered. Features
---- that see the nick come free (server notices) call it too.
+--- server asked us to wait, or a NICK for it is still unanswered.
 ---@param net string
 ---@return boolean # whether a NICK went out
 function M.attempt(net)
@@ -103,8 +104,21 @@ local function hold(t, r, nick, seconds, why)
     t:log('irc', 'nick %s %s; trying again in %d s', nick, why, seconds)
 end
 
+-- Whether a server notice says the nick came free: whoever had it exited,
+-- or changed nick to another (a change of case keeps it)
+local function noticed_free(net, irc, msg, key)
+    local note = snote.parse(net, msg)
+    if note == nil then return false end
+    if note.name == 'disconnect' then
+        return irc_model.fold(irc, note.nick) == key
+    elseif note.name == 'nick' then
+        return irc_model.fold(irc, note.old) == key and irc_model.fold(irc, note.new) ~= key
+    end
+    return false
+end
+
 local watched <const> = {
-    N.RPL_MONOFFLINE, 'QUIT', 'NICK',
+    N.RPL_MONOFFLINE, 'QUIT', 'NICK', 'NOTICE',
     N.ERR_NICKNAMEINUSE, N.ERR_UNAVAILRESOURCE, N.ERR_BANNICKCHANGE,
     N.ERR_NICKTOOFAST, N.ERR_ERRONEUSNICKNAME,
 }
@@ -151,6 +165,10 @@ local function run(t, nick)
             local new = msg[1]
             if msg.nick and new and irc_model.fold(irc, msg.nick) == key
                and irc_model.fold(irc, new) ~= key and not irc_model.is_me(irc, new) then
+                M.attempt(t.net)
+            end
+        elseif command == 'NOTICE' then
+            if noticed_free(t.net, irc, msg, key) then
                 M.attempt(t.net)
             end
         elseif names(irc, msg, nick) then

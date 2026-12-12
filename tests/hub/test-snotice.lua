@@ -729,21 +729,6 @@ T.case('the stores fold nicks with the casemapping the server announces', functi
     T.eq(OrderedMap.lookup(stores().users, 'a{b}').ip, '192.0.2.2', 'a{b} its own')
 end)
 
-T.case('the wanted nick is reclaimed when its holder leaves', function()
-    local c = boot {'snotice'}
-    HUB.state.nets.test.irc.recover_nick = 'me'
-    c:take()
-    notice(c, 'a.example', 'Client exiting: Me (u@h) [Client Quit] [192.0.2.1]')
-    T.eq(c:take(), {'NICK me'}, 'reclaimed')
-    notice(c, 'a.example', 'Nick change: From ME to other [u@h]')
-    T.eq(c:take(), {}, 'not while the NICK is unanswered')
-    local advance = T.stop_clock()
-    advance(11)
-    notice(c, 'a.example', 'Nick change: From other to ME [u@h]')
-    notice(c, 'a.example', 'Nick change: From ME to another [u@h]')
-    T.eq(c:take(), {'NICK me'}, 'reclaimed after a rename')
-end)
-
 T.case('the live replay builds consistent stores', function()
     local c = boot {'snotice'}
     for _, line in ipairs(lines_of 'snotes-live') do

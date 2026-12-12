@@ -11,18 +11,15 @@
 --   watches        connection masks to mark and alert on (/addwatch and
 --                  the network's `watches`)
 --
--- Notices may also send IRC: a reclaim when the wanted nick goes away. A
--- watch hit emits notify.alert instead of beeping.
+-- A watch hit emits notify.alert instead of beeping.
 
 local bus        <const> = require 'hub.runtime.bus'
 local common     <const> = require 'hub.features.common'
 local ip_org     <const> = require 'hub.features.queries.ip_org'
-local irc_model  <const> = require 'hub.net.irc'
 local loadavg    <const> = require 'hub.lib.loadavg'
 local matching   <const> = require 'hub.lib.matching'
 local nettrack   <const> = require 'hub.features.snotice.nettrack'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
-local reclaim    <const> = require 'hub.net.reclaim'
 
 local M = {}
 
@@ -117,15 +114,6 @@ end
 ---@return hub.Stores
 function M.get(net)
     return common.net_state('snotice', net, M.new)
-end
-
--- The wanted nick of a network became free
-local function maybe_reclaim(net, nick)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
-    if irc and irc.recover_nick and irc_model.fold(irc, nick) == irc_model.fold(irc, irc.recover_nick) then
-        reclaim.attempt(net)
-    end
 end
 
 --- A connection entry matches a pattern: its mask (nick!user@host#gecos)
@@ -252,8 +240,6 @@ function H.disconnect(S, ev)
         ban = entry and entry.ban,
         ban_key = entry and entry.ban_key,
     })
-
-    maybe_reclaim(ev.net, ev.nick)
 end
 
 function H.nick(S, ev)
@@ -263,7 +249,6 @@ function H.nick(S, ev)
         user.mask = user.nick .. '!' .. user.user .. '@' .. user.host .. '#' .. (user.gecos or '')
         OrderedMap.rekey(S.users, ev.old, ev.new)
     end
-    maybe_reclaim(ev.net, ev.old)
 end
 
 --- An entry of the bans view's store.
