@@ -64,7 +64,8 @@ These hold everywhere. A change that breaks one needs a decision recorded in
                 registration, sending, server software differences,
                 reading server notices
   2  runtime    generations' machinery: loader, state, events, routes,
-                tasks, native handles, configuration, secrets, log, terminal
+                tasks, native handles, configuration, secrets, log, terminal;
+                spell checking and the GeoIP databases
   1  lib        pure helpers with no state and no hub dependencies
      native     snowcone.*, ncurses, myopenssl, mybase64, mytoml, ...
 ```
@@ -74,8 +75,11 @@ These hold everywhere. A change that breaks one needs a decision recorded in
   `runtime` calls `newtimer`, `dnslookup`, `execute`, `setmodule`,
   `catch_signals`, `stop_input`, `start_input`, `set_title`,
   `write_private`, `replace_file`, `myhunspell.open` and
-  `mygeoip.open_db`; other layers use
-  its wrappers, so every handle is tracked.
+  `mygeoip.open_db`; other layers use its wrappers, so every handle is
+  tracked. Spell checking (`runtime/spell.lua`) and the GeoIP databases
+  (`runtime/geoip.lua`) are services over such handles, in runtime with
+  them: the commands and the UI both check spelling, and features look
+  addresses up.
 - A lower layer reaches upward only through a route name
   (`dispatch.route 'app.quit'`) or an event. Each route named below its
   layer is listed in the structure test, so a new one is a choice.
