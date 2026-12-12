@@ -1327,6 +1327,15 @@ T.case("a query's nick in the status bar opens what we know of it", function()
     control.back_detail()
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alicia'}, '← back to the nick')
 
+    -- [whowas] asks for its past uses
+    click_detail 'whowas'
+    T.eq(c:take(), {'WHOWAS alicia'}, 'sent whowas')
+    c:recv ':srv 314 me alicia a h.example * :Alicia'
+    c:recv ':srv 369 me alicia :End of WHOWAS'
+    T.eq(control.detail().kind, 'whowas', 'its reply shown')
+    control.back_detail()
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alicia'}, '← back to the nick')
+
     -- close closes the buffer, keeping the pane
     control.open_detail('nick', 'test', {name = 'alicia'})
     click_detail 'close]'

@@ -27,10 +27,11 @@ local N         <const> = require 'hub.lib.numerics'
 ---@field nick string
 ---@field entries hub.WhowasEntry[]
 ---@field at integer epoch seconds when the reply came
+---@field task integer the id of the task that asked
 
 return function(t, nick, count)
     ---@type hub.Whowas
-    local w = {nick = nick, entries = {}, at = os.time()}
+    local w = {nick = nick, entries = {}, at = os.time(), task = t.id}
     local entry -- the one the replies after a 314 describe
 
     local function fail(fmt, ...)

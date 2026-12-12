@@ -6,17 +6,19 @@
 -- and what is unseen.
 --
 -- [whois] asks the server for the rest and [wii] asks the nick's own
--- server, as /wii does, for its idle time too; [nickserv] asks NickServ
--- for INFO =nick, the account the nick is identified to now; [kline]
--- stages a K-Line for it, as /kline does, disabled without the oper
--- feature too; all four disabled while not connected;
+-- server, as /wii does, for its idle time too; [whowas] asks for its past
+-- uses, as /whowas does; [nickserv] asks NickServ for INFO =nick, the
+-- account the nick is identified to now; [kline] stages a K-Line for it,
+-- as /kline does, disabled without the oper feature too; all five
+-- disabled while not connected;
 -- [open|close] shows whether its private buffer is open, lit, and opens
 -- it, as /talk does, or closes it, as /close does. →buffer, last, shows
 -- the buffer when it isn't on screen already.
 --
 -- Detail data: {name}, the nick, which follows its changes of nick, shown
--- or in the pane's history; the detail keeps awaiting_whois, the id of the
--- task its [whois] or [wii] started, until that task's reply comes.
+-- or in the pane's history; the detail keeps awaiting, the kind and the
+-- id of the task its [whois], [wii] or [whowas] started, until that
+-- task's reply comes.
 
 local chat      <const> = require 'hub.features.chat'
 local draw      <const> = require 'hub.ui.draw'
@@ -46,16 +48,18 @@ function M.title(detail)
 end
 
 --- Whether a detail opening by event follows this one: the WHOIS its
---- [whois] or [wii] asked for, by its task, so ← comes back here.
+--- [whois] or [wii], or the WHOWAS its [whowas], asked for, by its task,
+--- so ← comes back here.
 ---@param detail hub.Detail this one
 ---@param kind string the kind opening
 ---@param net string|nil its network
 ---@param data any its data
 ---@return boolean
 function M.awaits(detail, kind, net, data)
-    if kind ~= 'whois' or net ~= detail.net or detail.awaiting_whois == nil then return false end
-    if data.task ~= detail.awaiting_whois then return false end
-    detail.awaiting_whois = nil
+    local awaiting = detail.awaiting
+    if awaiting == nil or kind ~= awaiting.kind or net ~= detail.net then return false end
+    if data.task ~= awaiting.task then return false end
+    detail.awaiting = nil
     return true
 end
 
@@ -153,19 +157,23 @@ function M.render(ctx, win)
 
     heading(win, scrub(buffer and buffer.name or name))
 
-    -- [whois] and [wii], disabled while not connected, a reply followed so
-    -- ← comes back; [nickserv], whose reply comes as NickServ's notices;
+    -- [whois], [wii] and [whowas], disabled while not connected, a reply
+    -- followed so ← comes back; [nickserv], whose reply comes as NickServ's notices;
     -- [kline], staged as by /kline;
     -- then the private buffer's state as one control, [open|close],
     -- the one it is in lit
     local vs = ctx.vs
     local offline = not manager.connected(net) and 'disabled' or nil
     ctx.add_chip(win, 'whois', function()
-        vs.awaiting_whois = queries.whois(net, name).id
+        vs.awaiting = {kind = 'whois', task = queries.whois(net, name).id}
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'wii', function()
-        vs.awaiting_whois = queries.whois(net, name, true).id
+        vs.awaiting = {kind = 'whois', task = queries.whois(net, name, true).id}
+    end, offline)
+    ctx.chip_gap(win)
+    ctx.add_chip(win, 'whowas', function()
+        vs.awaiting = {kind = 'whowas', task = queries.whowas(net, name).id}
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'nickserv', function()

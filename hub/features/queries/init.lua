@@ -84,6 +84,16 @@ function M.whois(net, nick, remote)
     return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
 end
 
+--- WHOWAS a nick, at most `count` entries if given; the reply opens in
+--- the detail pane.
+---@param net string
+---@param nick string
+---@param count integer|nil
+---@return hub.Task task the task asking, whose id the reply carries (hub.Whowas.task)
+function M.whowas(net, nick, count)
+    return task.spawn('whowas', {net = net, owner = M.name}, whowas, nick, count)
+end
+
 --- Ask services about a nick (NickServ INFO, of the nick: =name) or a
 --- channel (ChanServ INFO). The answer comes as notices, shown as any
 --- other.
@@ -343,7 +353,7 @@ M.commands = {
             n = math.tointeger(tonumber(count))
             if not n or n < 1 then error('count must be a positive number: ' .. count, 0) end
         end
-        task.spawn('whowas', {net = ctx.net, owner = M.name}, whowas, nick, n)
+        M.whowas(ctx.net, nick, n)
     end, completion.default_first()),
     command('masktrace', '$a $R', '[nick!]user@host [realname]',
         'MASKTRACE the users a mask matches, shown as a table',
