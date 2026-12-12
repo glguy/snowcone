@@ -259,16 +259,15 @@ end
 -- Loading ============================================================
 
 -- A plugin's errors are those whose origin starts 'plugin <name> ', as
--- report and the plugin's views and kinds name them; HUB.errors counts
--- them for the client's lifetime (runtime/log.lua)
+-- report and the plugin's views and kinds name them; log.errors counts
+-- them for the client's lifetime
 local function error_prefix(name)
     return 'plugin ' .. name .. ' '
 end
 
 local function count_errors(name)
     local prefix, n = error_prefix(name), 0
-    local errors = HUB.errors
-    for origin, count in pairs(errors and errors.by_origin or {}) do
+    for origin, count in pairs(log.errors().by_origin) do
         if origin:sub(1, #prefix) == prefix then n = n + count end
     end
     return n

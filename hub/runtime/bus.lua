@@ -33,6 +33,24 @@ function M.on(b, topic, owner, fn)
     table.insert(subs, {owner = owner, fn = fn})
 end
 
+--- The topics an owner subscribes to on the current generation's bus,
+--- sorted.
+---@param owner string
+---@return string[]
+function M.topics_of(owner)
+    local topics = {}
+    for topic, subs in pairs(HUB.current and HUB.current.bus.topics or {}) do
+        for _, sub in ipairs(subs) do
+            if sub.owner == owner then
+                table.insert(topics, topic)
+                break
+            end
+        end
+    end
+    table.sort(topics)
+    return topics
+end
+
 --- Deliver an event on a particular bus.
 function M.emit_on(b, topic, ev)
     local subs = b.topics[topic]

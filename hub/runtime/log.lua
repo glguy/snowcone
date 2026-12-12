@@ -134,6 +134,13 @@ local function count_error(where)
     errors.by_origin[where] = (errors.by_origin[where] or 0) + 1
 end
 
+--- The errors counted since the client started: how many, and how many
+--- from each origin. Not to be changed.
+---@return {total: integer, by_origin: table<string, integer>}
+function M.errors()
+    return HUB.errors or {total = 0, by_origin = {}}
+end
+
 --- An error for the detail pane (ui/details/error.lua): where it came
 --- from, its message, and the traceback an error from code carries. nil
 --- for a one-line error, as one raised for the user at level 0 is.

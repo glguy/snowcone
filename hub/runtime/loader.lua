@@ -138,8 +138,10 @@ end
 ---@field last_reload {at: integer, ok: boolean, error: string|nil}|nil
 ---@field config_file string|nil configuration file chosen by /reload
 ---@field plugins_started string[]|nil
----@field quitting boolean|nil
----@field shut_down boolean|nil
+---@field quitting boolean|nil quitting began (app.lua)
+---@field shut_down boolean|nil shutting down (runtime/dispatch.lua)
+---@field nets_closing boolean|nil every network was told to close, for
+--- quitting or shutdown, so none reconnects (net/manager.lua)
 
 -- Tell a generation a reload failed. If reporting fails too, stderr is
 -- what's left.

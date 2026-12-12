@@ -219,8 +219,8 @@ function M.build(gen, opts)
 end
 
 local function shutdown()
-    if HUB.shut_down then return end
-    HUB.shut_down = true
+    if dispatch.is_shut_down() then return end
+    dispatch.shut_down()
     -- networks first, so a closing connection can't schedule a reconnect
     manager.abandon_all()
     -- a task's lookup or child process would keep the event loop running

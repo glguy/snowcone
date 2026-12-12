@@ -359,6 +359,13 @@ T.case('quit sends QUIT and exits when the server closes', function()
     T.eq(rec('a').phase, 'closing', 'waiting for the server')
     T.ok(not HUB.shut_down, 'not yet shut down')
 
+    -- a network connected again while quitting doesn't come back when it drops
+    T.require 'hub.net.manager'.connect 'b'
+    local again = fake.last()
+    T.ok(again ~= fake.conns[2], 'connected again')
+    again:finish()
+    T.eq({rec('b').phase, rec('b').reconnect_timer}, {'idle', nil}, 'no reconnect while quitting')
+
     fake.conns[1]:finish()
     T.eq(rec('a').phase, 'idle', 'closed')
     T.ok(HUB.shut_down, 'shut down')

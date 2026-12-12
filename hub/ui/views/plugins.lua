@@ -20,11 +20,13 @@
 -- draw; a command, a jump to /help searching for it. Without plugins, it
 -- says where they load from and how to list them.
 
+local bus      <const> = require 'hub.runtime.bus'
 local control  <const> = require 'hub.ui.control'
 local draw     <const> = require 'hub.ui.draw'
 local fields   <const> = require 'hub.ui.fields'
 local matching <const> = require 'hub.lib.matching'
 local plugins  <const> = require 'hub.features.plugins'
+local resources <const> = require 'hub.runtime.resources'
 local scrub    <const> = require 'hub.lib.scrub'
 local task     <const> = require 'hub.runtime.task'
 
@@ -77,14 +79,13 @@ local function running(entry)
         if t.owner == own then table.insert(tasks, scrub(t.name)) end
     end
     table.sort(tasks)
-    local items = HUB.resources.items or {}
     local timers = 0
-    for _, r in pairs(items) do
+    for _, r in resources.each() do
         if r.owner == own and r.kind == 'timer' then timers = timers + 1 end
     end
     local listeners = {}
     for _, l in ipairs(entry.listeners) do
-        if items[l.id] then table.insert(listeners, scrub(l.host .. ':' .. l.service)) end
+        if resources.get(l.id) then table.insert(listeners, scrub(l.host .. ':' .. l.service)) end
     end
     return tasks, timers, listeners
 end
@@ -167,15 +168,7 @@ local function render_plugin(ctx, win, entry)
     end
 
     local topics = {}
-    for topic, subs in pairs(HUB.current.bus.topics) do
-        for _, sub in ipairs(subs) do
-            if sub.owner == own then
-                table.insert(topics, scrub(topic))
-                break
-            end
-        end
-    end
-    table.sort(topics)
+    for _, topic in ipairs(bus.topics_of(own)) do table.insert(topics, scrub(topic)) end
     if row('events', #topics) then words(ctx, win, name .. ' events', topics) end
 
     local tasks, timers, listeners = running(entry)

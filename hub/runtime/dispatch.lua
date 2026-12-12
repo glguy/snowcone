@@ -71,6 +71,18 @@ function M.add_detail_kind(kind)
     ui_route('ui.add_detail_kind', kind)
 end
 
+--- Record that the client is shutting down: the terminal is restored,
+--- so nothing draws again, and native callbacks still arriving are for
+--- code that is closing.
+function M.shut_down()
+    HUB.shut_down = true
+end
+
+---@return boolean # true once the client is shutting down
+function M.is_shut_down()
+    return HUB.shut_down == true
+end
+
 --- Draw when something changed and nothing holds drawing back.
 function M.flush()
     if HUB.defer_draw then

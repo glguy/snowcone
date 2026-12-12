@@ -50,6 +50,14 @@ local hub_owner <const> = {
     ['HUB%.state%.ui'] = 'ui',
     -- the live tasks: task.alive, task.find and task.list for the rest
     ['HUB%.tasks'] = 'runtime',
+    -- native handles: resources.each and resources.get for the rest
+    ['HUB%.resources'] = 'runtime',
+    -- error counts: log.errors for the rest
+    ['HUB%.errors'] = 'runtime',
+    -- shutting down: dispatch.shut_down and dispatch.is_shut_down
+    ['HUB%.shut_down'] = 'runtime',
+    ['HUB%.quitting'] = 'app',
+    ['HUB%.nets_closing'] = 'net',
 }
 
 -- Layer of a path relative to the hub root, like 'ui/views/status.lua'

@@ -15,11 +15,13 @@ local common     <const> = require 'hub.features.common'
 local control    <const> = require 'hub.ui.control'
 local draw       <const> = require 'hub.ui.draw'
 local fields     <const> = require 'hub.ui.fields'
+local log        <const> = require 'hub.runtime.log'
 local manager    <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
 local numerics   <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local pretty     <const> = require 'pl.pretty'
+local resources  <const> = require 'hub.runtime.resources'
 local scrub      <const> = require 'hub.lib.scrub'
 local task       <const> = require 'hub.runtime.task'
 
@@ -187,7 +189,7 @@ return {
 
         -- resources by kind, and by owner
         local kinds, owners = {}, {}
-        for _, entry in pairs(HUB.resources.items or {}) do
+        for _, entry in resources.each() do
             kinds[entry.kind] = (kinds[entry.kind] or 0) + 1
             owners[entry.owner] = (owners[entry.owner] or 0) + 1
         end
@@ -198,9 +200,9 @@ return {
             win:waddstr(top(owners, 6), '\n')
         end
 
-        local errors = HUB.errors
+        local errors = log.errors()
         label(win, 'errors')
-        if errors and errors.total > 0 then
+        if errors.total > 0 then
             draw.red(win)
             win:waddstr(tostring(errors.total))
             draw.normal(win)
