@@ -2,8 +2,8 @@
 /**
  * @file app.hpp
  * @author Eric Mertens (emertens@gmail.com)
- * @brief Core application model
- *
+ * @brief The application: the event loop, the Lua state, the terminal and
+ * signals, and the lifecycle that ties them together
  */
 
 #include "terminal/terminal.hpp"

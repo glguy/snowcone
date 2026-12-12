@@ -350,13 +350,15 @@ auto session_thread(
  *   for the TCP or local connection and then each layer in turn. `text` is
  *   for the user. `info` has `layer`, 0 for the first and then the index in
  *   `layers`; `type`, "tcp", "local" or the layer's type; and
- *   - tcp, socks4, socks5: `endpoint`, the address connected to, or that the proxy
- *     reported
+ *   - tcp, socks4, socks5: `endpoint`, the address connected to, or that
+ *     the proxy reported
  *   - socks4, socks5, http: `target`, the address and port sent to the proxy,
  *     only when `resolve` is "client" and `host` was a name resolved here
  *   - tls: `server_cert`, the certificate the server presented, and
  *     `client_cert`, the layer's client certificate when it has one, both
- *     DER encoded
+ *     DER encoded; and what the handshake negotiated: `tls_version`,
+ *     `cipher`, `group`, `server_signature` and `client_signature`, each
+ *     absent when there is none (LayerInfo, net/settings.hpp)
  *   - websocket: `subprotocol`, absent when the server chose none
  *   Closing the connection in a "done" callback keeps the next layer from
  *   sending anything.
@@ -374,9 +376,11 @@ auto session_thread(
  * or nil and "connection closed" once the connection has been closed, by
  * Lua or because the session ended. A send that would leave more than 4 MiB
  * unsent, as when the server stops reading, closes the connection instead:
- * it returns nil and the reason, and END carries the same reason. Dropping the handle doesn't end the
- * session: it runs, delivering events, until the server closes it. A client
- * may rely on this to send QUIT and let the server hang up.
+ * it returns nil and the reason, and END carries the same reason.
+ *
+ * Dropping the handle doesn't end the session: it runs, delivering events,
+ * until the server closes it. A client may rely on this to send QUIT and
+ * let the server hang up.
  *
  * @param L Lua state
  * @return int 1: the connection handle

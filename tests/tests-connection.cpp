@@ -1,3 +1,9 @@
+// The connection machinery without Lua (client/net): establishing a
+// connection through its layers (TCP or a local socket, TLS, SOCKS, HTTP
+// CONNECT, WebSocket), happy eyeballs, the address sent to a proxy, TLS's
+// names and what it reports, streams, and error descriptions. Peers are
+// local servers written in the tests.
+
 #include "net/connection.hpp"
 
 #include "net/cloexec.hpp"
@@ -2731,7 +2737,7 @@ TEST(HappyEyeballs, CancelAtAnyPointCompletesCleanly)
 }
 
 // A read in flight keeps its stream alive when the Stream handle moves on
-// to a new one (F-026): the old socket still completes the read
+// to a new one: the old socket still completes the read
 TEST(Stream, ReadSurvivesReset)
 {
     asio::io_context io;

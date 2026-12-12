@@ -1,10 +1,15 @@
-// Integration test for the Lua-facing IRC session (client/irc/session.cpp):
-// real Lua, real connection machinery, and a local TCP server.
+// Integration tests for the Lua bindings that run on the event loop: real
+// Lua, real connection machinery, and local servers.
 //
-// Checks the callback contract around local close():
-//  * a callback that closes the connection gets no further events
-//  * the session ends normally (END with nil) rather than with a read error
-//  * once a session ends the connection is closed, even with a write in flight
+// - snowcone.connect (client/irc/session.cpp): the callback contract
+//   around a local close (a callback that closes the connection gets no
+//   further events, the session ends with END and nil rather than a read
+//   error, and once it ends the connection is closed, even with a write in
+//   flight); progress through proxies and WebSocket; and the arguments it
+//   refuses before starting anything
+// - snowcone.execute (client/process.cpp)
+// - snowcone.newtimer (client/timer.cpp): delays, cancellation with a
+//   completion already queued, and collected or finalized timers
 
 #include "irc/session.hpp"
 #include "process.hpp"
@@ -207,7 +212,7 @@ auto run(Scenario const& s) -> bool
     return ok;
 }
 
-// F-001: a connection closed from outside its own callback, here from another
+// A connection closed from outside its own callback, here from another
 // connection's MSG callback, must get no further events, even when its read
 // completion is already queued. The server writes to both connections in one
 // handler, so both reads complete in the same poll; whichever MSG callback
@@ -312,9 +317,8 @@ function cert()
 end
 )lua";
 
-// Bad arguments must raise a Lua error before anything is started. A missing
-// layer `type` used to dereference a null pointer, and an unknown one was
-// silently skipped.
+// Bad arguments must raise a Lua error before anything is started: a
+// missing or unknown layer `type` among them, which must not be skipped.
 auto check_arguments(char const* const args, char const* const expected_error, char const* const fn = "connect") -> bool
 {
     Harness h;
@@ -834,7 +838,7 @@ now:start(-5, function() log('fired') end)
         any,
     });
 
-    // F-063: a wait whose success completion is already queued, when a
+    // A wait whose success completion is already queued, when a
     // callback that runs first cancels or restarts that timer. Timers that
     // expire together complete in the same poll.
     ok &= run({
@@ -891,7 +895,7 @@ b:start(0, function() log('b') end)
         any,
     });
 
-    // F-013: a wait started from a coroutine fires on the main thread after
+    // A wait started from a coroutine fires on the main thread after
     // that coroutine is gone
     ok &= run({
         "timer started from a collected coroutine",
@@ -908,7 +912,7 @@ collectgarbage()
         any,
     });
 
-    // F-064: the metatable is hidden, and a timer reached after its
+    // The metatable is hidden, and a timer reached after its
     // finalizer ran (here resurrected by another finalizer) is inert
     ok &= run({
         "finalized timer",

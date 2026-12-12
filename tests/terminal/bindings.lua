@@ -1,5 +1,6 @@
 -- Calls every ncurses binding, with good arguments and bad, for
--- tests-terminal (sanitized builds catch what a wrong call does to memory).
+-- tests-terminal (sanitized builds catch what a wrong call does to memory),
+-- and checks that tests/hub/fake_ncurses.lua has the real module's names.
 -- Reports "fail <check>: <why>" on descriptor 3 for each check that fails,
 -- then "done", and shuts down.
 

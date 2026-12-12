@@ -56,22 +56,9 @@ namespace { // lua support for app
 
 using namespace std::literals::string_view_literals;
 
-/**
- * @brief Lua binding for inet_pton.
- *
- * Converts an IP address string (argument 1) from presentation to network format.
- * It detects IPv6 if a colon (':') is present; otherwise, it treats the address as IPv4.
- * On success, it pushes the binary address on the Lua stack.
- * On failure, it pushes a failure indicator and an error message.
- *
- * param:     string txt presentation-format address
- * return[1]: string network-format address
- * return[2]: nil    failure indicator
- * return[2]: string error message
- *
- * @param L Lua state
- * @return int 1 on success; 2 on error
- */
+/// pton(address): the network-format bytes of a presentation-format
+/// address, IPv6 when it holds a colon and IPv4 otherwise; or nil and an
+/// error message when it isn't one. An embedded NUL raises.
 auto l_pton(lua_State* const L) -> int
 {
     auto const p = check_c_string(L, 1).data();
@@ -110,18 +97,8 @@ auto l_pton(lua_State* const L) -> int
     }
 }
 
-/**
- * @brief Lua binding for raise – send a signal to the current thread.
- *
- * Sends the specified signal (argument 1) to the current thread using the standard C raise() function.
- * On failure, raises a Lua error with the string representation of errno.
- *
- * param:     integer sig  signal number to send
- * error:     raises a Lua error with the error message on failure
- *
- * @param L Lua state
- * @return int 0 on success; raises Lua error on failure
- */
+/// raise(signal): send the signal to the calling thread, as raise(3).
+/// Returns nothing; a signal number out of range, or a failure, raises.
 auto l_raise(lua_State* const L) -> int
 {
     auto const s = luaL_checkinteger(L, 1);
@@ -144,19 +121,9 @@ auto l_setmodule(lua_State* const L) -> int
     return 0;
 }
 
-/**
- * @brief Lua binding for isalnum(3)
- *
- * Checks if the given integer value corresponds to an alphanumeric character (A-Z, a-z, 0-9).
- * Values outside 0..255 (Unicode code points, for example) are never alphanumeric here;
- * isalnum(3) is undefined for them.
- *
- * param: integer c integer value of the character
- * return: boolean true for alphanumeric input
- *
- * @param L Lua state
- * @return int 1
- */
+/// isalnum(c): whether the byte value c is alphanumeric, as isalnum(3)
+/// says in the C locale (A-Z, a-z, 0-9). Values outside 0..255, such as
+/// Unicode code points, are not; isalnum(3) is undefined for them.
 auto l_isalnum(lua_State* const L) -> int
 {
     auto const i = luaL_checkinteger(L, 1);
@@ -164,34 +131,18 @@ auto l_isalnum(lua_State* const L) -> int
     return 1;
 }
 
-/**
- * @brief Initiate the shutdown process for the client.
- *
- * This will tear down the signal and stdin handlers for the process and
- * restore the terminal. Afterwards SIGINT, SIGTERM, SIGHUP and SIGTSTP take
- * their default actions, so a ^C ends a process that fails to exit.
- *
- * @param L Lua state
- * @return int 0
- */
+/// shutdown(): close the terminal, restoring it, and stop handling
+/// signals: afterwards SIGINT, SIGTERM, SIGHUP and SIGTSTP take their
+/// default actions, so a ^C ends a process that fails to exit.
 auto l_shutdown(lua_State* const L) -> int
 {
     App::from_lua(L)->shutdown();
     return 0;
 }
 
-/**
- * @brief Seconds on a monotonic clock
- *
- * The clock only moves forward and isn't changed by setting the system
- * time, so differences between readings are durations. Its zero is
- * arbitrary.
- *
- * return: number seconds, with fractions
- *
- * @param L Lua state
- * @return int 1
- */
+/// monotime(): seconds, with fractions, on a clock that only moves forward
+/// and isn't changed by setting the system time, so differences between
+/// readings are durations. Its zero is arbitrary.
 auto l_monotime(lua_State* const L) -> int
 {
     using namespace std::chrono;
@@ -200,18 +151,8 @@ auto l_monotime(lua_State* const L) -> int
     return 1;
 }
 
-/**
- * @brief Lua binding for timespec_get(3)
- *
- * Gets the seconds and nanoseconds since the 1970 epoch.
- *
- * return: integer seconds
- * return: integer nanoseconds
- * raise:  error on failure
- *
- * @param L Lua state
- * @return int 2 on success; raises Lua error on failure
- */
+/// time(): the seconds and nanoseconds since the 1970 epoch, as
+/// timespec_get(3) gives them. A failure raises.
 auto l_time(lua_State* const L) -> int
 {
     timespec now;
@@ -336,8 +277,7 @@ auto l_write_private(lua_State* const L) -> int
 }
 
 /// replace_file(path, content[, private]): make path hold content, all or
-/// nothing.
-/// The content goes to a new file in the same directory, which is synced
+/// nothing. The content goes to a new file in the same directory, which is synced
 /// and renamed over the old one, so a crash or full disk leaves the old
 /// file or the new, never part of one. A symlink is followed, so the file
 /// it names is replaced and the link stays. An existing file is replaced

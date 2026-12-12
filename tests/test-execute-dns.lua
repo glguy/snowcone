@@ -1,6 +1,6 @@
 -- Starting a process doesn't wait for name lookups under way. A fork
 -- launcher would: Asio's resolver joins its threads before a fork, so the
--- event loop stalled until every getaddrinfo returned, which with an
+-- event loop would stall until every getaddrinfo returned, which with an
 -- unreachable DNS server is a long time.
 -- Run with:  snowcone tests/test-execute-dns.lua
 --

@@ -127,9 +127,9 @@ public:
             lua_pushnil(L);
             while (0 != lua_next(L, -2))
             {
-                // Only a string key: converting a number key in place would
-                // break lua_next. A number value is converted in place,
-                // which is harmless for a value.
+                // Only a string key: converting a number key in place
+                // would break lua_next. A number value is converted in
+                // place, which is harmless for a value.
                 auto const key = to_string_view(L, -2);
                 std::size_t len;
                 auto const val = lua_isstring(L, -1) ? lua_tolstring(L, -1, &len) : nullptr;

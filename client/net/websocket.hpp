@@ -45,9 +45,9 @@ inline constexpr char const* text_subprotocol = "text.ircv3.net";
  *
  * IRCv3 sends one IRC line per message, without its line ending. Reads give
  * each received message followed by "\n", and fail on a message holding CR
- * or LF. Writes send each complete line as
- * one message without its line ending, and hold a trailing incomplete line
- * until the rest of it is written. A message can't contain CR or LF, so
+ * or LF. Writes send each complete line as one message without its line
+ * ending, and hold a trailing incomplete line until the rest of it is
+ * written. A message can't contain CR or LF, so
  * either one ends a line, and empty lines are not sent. A text message
  * must be UTF-8, so in text mode each byte that isn't part of a valid
  * sequence is sent as U+FFFD.

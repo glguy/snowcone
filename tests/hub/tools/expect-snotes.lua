@@ -1,5 +1,5 @@
 -- Write the expected parse of a server-notice fixture, using the
--- reference parser in parse_snote.lua (the retired dashboard's).
+-- reference parser in parse_snote.lua.
 --
 --   snowcone tests/hub/tools/expect-snotes.lua FIXTURE.log FIXTURE.expected.lua
 --

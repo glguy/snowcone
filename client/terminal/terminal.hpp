@@ -16,9 +16,8 @@ struct lua_State;
  * Until open() it is untouched: no curses mode, no input read. Once open,
  * it reads keys, mouse and focus events, and bracketed pastes, and delivers
  * them to Lua's on_key (by the names in keys.hpp), on_mouse, on_wheel,
- * on_focus and on_paste, until input
- * is stopped (to hand the tty to a child, say) or the terminal is closed
- * for good. Signals are the App's; it tells the terminal what they mean
+ * on_focus and on_paste, until input is stopped (to hand the tty to a
+ * child, say) or the terminal is closed for good. Signals are the App's; it tells the terminal what they mean
  * for it.
  *
  * Lua may change its state from inside a callback, while the reader that

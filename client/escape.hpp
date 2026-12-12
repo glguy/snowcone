@@ -17,8 +17,7 @@
  * the C1 controls (U+0080 to U+009F, which some terminals obey). Overlong
  * forms, surrogates and code points past U+10FFFF aren't valid, so a
  * lenient decoder can't read one as a control. Any other byte is written
- * as \xNN. Nothing is allocated, so the panic handler can
- * use it.
+ * as \xNN. Nothing is allocated, so the panic handler can use it.
  */
 inline auto write_escaped(std::FILE* const out, std::string_view const str) -> void
 {

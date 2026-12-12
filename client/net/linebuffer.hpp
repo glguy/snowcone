@@ -2,12 +2,8 @@
 /**
  * @file linebuffer.hpp
  * @author Eric Mertens <emertens@gmail.com>
- * @brief A line buffering class
- * @version 0.1
- * @date 2023-08-22
- *
- * @copyright Copyright (c) 2023
- *
+ * @brief A fixed-size buffer that a stream reads into and that hands back
+ * complete lines
  */
 
 #include <boost/asio/buffer.hpp>
