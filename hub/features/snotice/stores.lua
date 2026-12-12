@@ -11,7 +11,8 @@
 --   watches        connection masks to mark and alert on (/addwatch and
 --                  the network's `watches`)
 --
--- A watch hit emits notify.alert instead of beeping.
+-- A watch hit marks the entry and emits notify.alert, which the UI
+-- answers with the watch's beep or flash.
 
 local bus        <const> = require 'hub.runtime.bus'
 local common     <const> = require 'hub.features.common'

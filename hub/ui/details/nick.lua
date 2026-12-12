@@ -5,15 +5,14 @@
 -- each (click one for its information), its typing, when it last spoke
 -- and what is unseen.
 --
--- [whois] asks the server for the rest and [wii] asks the nick's own
--- server, as /wii does, for its idle time too; [whowas] asks for its past
--- uses, as /whowas does; [nickserv] asks NickServ for INFO =nick, the
--- account the nick is identified to now; [kline] stages a K-Line for it,
--- as /kline does, disabled without the oper feature too; all five
--- disabled while not connected;
--- [open|close] shows whether its private buffer is open, lit, and opens
--- it, as /talk does, or closes it, as /close does. →buffer, last, shows
--- the buffer when it isn't on screen already.
+-- [whois] asks the server for the rest, [wii] the nick's own server for
+-- its idle time too (as /wii), [whowas] for its past uses, and
+-- [nickserv] asks NickServ for INFO =nick (the account it is identified
+-- to now); [kline] stages a K-Line for it as /kline does, disabled
+-- without the oper feature. All five are disabled while not connected.
+-- [open|close], the one in effect lit, opens its private buffer as /talk
+-- does or closes it as /close does, disabled without the chat feature.
+-- →buffer, last, shows the buffer when it isn't on screen already.
 --
 -- Detail data: {name}, the nick, which follows its changes of nick, shown
 -- or in the pane's history; the detail keeps awaiting, the kind and the
@@ -157,11 +156,10 @@ function M.render(ctx, win)
 
     heading(win, scrub(buffer and buffer.name or name))
 
-    -- [whois], [wii] and [whowas], disabled while not connected, a reply
-    -- followed so ← comes back; [nickserv], whose reply comes as NickServ's notices;
-    -- [kline], staged as by /kline;
-    -- then the private buffer's state as one control, [open|close],
-    -- the one it is in lit
+    -- [whois], [wii] and [whowas], their reply followed so ← comes back;
+    -- [nickserv], whose reply comes as NickServ's notices; [kline],
+    -- staged as by /kline; then the private buffer's state as one
+    -- control, [open|close], the one it is in lit
     local vs = ctx.vs
     local offline = not manager.connected(net) and 'disabled' or nil
     ctx.add_chip(win, 'whois', function()

@@ -11,9 +11,8 @@
 -- server won't give as "-", a channel or nick as a name that opens its
 -- pane. A reply the network has a reader for (ui/details/replies/read.lua:
 -- auth blocks, links, modules) has the columns of what the reader makes
--- of it. A reply the
--- network doesn't name the fields of is one column of text: its
--- arguments, after our nick for a numeric. A listing of lines
+-- of it. A reply the network doesn't name the fields of is one column of
+-- text: its arguments, after our nick for a numeric. A listing of lines
 -- (hub.ListingLines) is one table of their text, whatever replies hold
 -- them.
 --

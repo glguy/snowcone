@@ -52,8 +52,8 @@
 --
 -- Sending: replies to CTCP requests (paced, except to staff), CHATHISTORY
 -- for buffers but the inbox (chat/history.lua), MONITOR for private ones
--- (through net/monitor.lua), our typing (TAGMSG, chat/typing.lua), and what the
--- commands ask for, such as a channel's modes and topic
+-- (through net/monitor.lua), our typing (TAGMSG, chat/typing.lua), and
+-- what the commands ask for, such as a channel's modes and topic
 -- (chat/channels.lua). PRIVMSG and NOTICE go out only from commands and
 -- talk mode. Bans, quiets and kicks go out at once, unlike oper's staged
 -- K-Lines: they reach one channel and are easily undone. Our own PRIVMSG

@@ -201,9 +201,9 @@ local function settings_of(net, target, make)
     return vs.settings and vs.settings[net] and vs.settings[net][key]
 end
 
---- The settings the next line to a network's shown buffer goes out with
---- (D-006 of CHANNELS.md): at most one of a STATUSMSG prefix and a
---- whisper, and a message it answers. Each buffer keeps its own until a
+--- The settings the next line to a network's shown buffer goes out with:
+--- at most one of a STATUSMSG prefix and a whisper, and a message it
+--- answers. Each buffer keeps its own until a
 --- line is sent or they are cleared, so leaving one and coming back
 --- keeps them. Not to be changed: see the setters.
 ---@param net string
@@ -291,8 +291,8 @@ end
 
 --- The buffer a reply to a message would be set in: the one holding it,
 --- the shown one when it does; and why there can't be one, when not: the
---- message is no chat line with a msgid, or the network refuses +reply
---- (D-009 of CHANNELS.md).
+--- message is no chat line with a msgid, or the network refuses +reply.
+--- There is no fallback, such as a `nick: text` line.
 ---@param net string
 ---@param msg hub.Message
 ---@return hub.ChatBuffer|nil buffer
@@ -334,9 +334,9 @@ end
 
 --- Answer a message with the next line to the buffer holding it (`r`;
 --- reply_buffer), or stop answering it when the line already does. With
---- no audience chosen, the line goes to the audience of the message
---- (D-007): to the same STATUSMSG prefix, and to a private line shown in
---- a channel as a whisper back. Returns the buffer, or nil and why not.
+--- no audience chosen, the line goes to the audience of the message: to
+--- the same STATUSMSG prefix, and to a private line shown in a channel as
+--- a whisper back. Returns the buffer, or nil and why not.
 ---@param net string
 ---@param msg hub.Message
 ---@return hub.ChatBuffer|nil buffer

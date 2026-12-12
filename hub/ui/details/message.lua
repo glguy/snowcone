@@ -1,6 +1,6 @@
 -- An IRC message in the detail pane, at one of three levels, which the
 -- control at the top, [summary|message|raw], switches between (the level
--- shown in reverse video):
+-- shown lit):
 --
 --   summary  what it means, for a command that has one; the pane opens
 --            here when there is one. The channels and nicks it names
@@ -15,8 +15,8 @@
 -- scrolled to the message, marked as the one inspected; →console, for
 -- one the network's console holds, shows it there; →parent, for a reply
 -- whose buffer holds the message it answers, shows that message here,
--- ← coming back. A line under them names the hide rule
--- that decided the message in that buffer (chat/hide.lua), when one did.
+-- ← coming back. A line under them names the hide rule that decided the
+-- message in that buffer (chat/hide.lua), when one did.
 
 local chat        <const> = require 'hub.features.chat'
 local command_color <const> = require 'hub.ui.command_color'

@@ -19,11 +19,14 @@ M.name = 'notify'
 
 -- Backend modules by name, one for each the schema allows
 -- (config_schema.notification_backends), loaded with this module so one
--- that fails fails the load. A backend has
--- notify(previous, target, nick, text, net, key) -> handle and
--- dismiss(handle); text comes without its IRC formatting or an action's
--- CTCP framing (lib/message_text.lua), and key is the target folded,
--- which with net names the buffer.
+-- that fails fails the load. A backend has:
+--
+--   notify(previous, target, nick, text, net, key) -> handle
+--   dismiss(handle)
+--
+-- text comes without its IRC formatting or an action's CTCP framing
+-- (lib/message_text.lua), and key is the target folded, which with net
+-- names the buffer.
 
 local backends <const> = {
     bell = require 'hub.features.notify.bell',

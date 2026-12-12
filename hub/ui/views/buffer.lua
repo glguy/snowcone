@@ -1,71 +1,51 @@
--- A chat buffer of the current network.
+-- A chat buffer of the current network: its messages, the talk settings
+-- its next line goes out with, and moving between the network's buffers.
+-- The keys are the bindings below; the key listing (?) shows them.
 --
--- Keys:
+-- Talking: t, a and T start talk, action and notice modes; t and a tell
+-- the buffer we are typing, M-t talks without that. @, + (STATUSMSG), r
+-- (+reply) and w (a whisper, channel-context) only choose settings
+-- (ui/talk.lua) for those modes to send with: r t replies, w r t
+-- whispers a reply. Pressed again, r answers nothing and w whispers to
+-- the whole channel. A reply goes to the audience of the message it
+-- answers (its STATUSMSG prefix, or a whisper back to a whisper) unless
+-- one is chosen. Each buffer keeps its settings until a line is sent
+-- there or Esc clears them, and the status bar shows them after the
+-- buffer's name. Without a message inspected here, or the server's
+-- support, r and w do nothing. A line behind a STATUSMSG prefix or
+-- whispered sends no typing notices. A server's buffer and the inbox
+-- take no lines, and say so; a broadcast mask's does.
 --
---   t, a        talk and action modes, which tell the buffer we are typing
---   M-t      quiet talk mode, which doesn't
---   T           notice mode
---   @, +        toggle sending the next line to a channel's ops or voiced
---               users (STATUSMSG), shown before the channel's name in the
---               status bar and in the input mode; no typing notices go
---               there
---   r           answer the inspected message with the next line (+reply),
---               to its audience unless one is chosen: the same STATUSMSG
---               prefix, or a whisper back to a whisper; again, answer none
---   w           whisper the next line to the inspected message's sender,
---               in this channel (channel-context); again, to the whole
---               channel. /wmsg whispers to anyone
---   [, ]        inspect the message before or after the inspected one,
---               of those shown, in the detail pane, scrolled into view;
---               [ with none inspected starts at the newest
---   n, p        step through the network's buffers
---   j           list them in the detail pane, to jump to by label
---               (ui/details/jump.lua)
---   i           open the shown buffer's information in the detail pane,
---               as clicking its name in the status bar does
---   M-h      show the messages the hide rules hide (chat/hide.lua;
---               joins, parts, quits and identity changes unless configured
---               otherwise) in the shown buffer, which keeps that until
---               M-h there again; the mode reads `show` meanwhile
---   M-C-k close the shown buffer, as /close does
---   Esc         clear the talk settings
---
--- @, +, r and w only choose settings (ui/talk.lua) for t, a or T to send
--- with: r t replies, w r t whispers a reply. The status bar shows them
--- after the buffer's name. Each buffer keeps its own until a line is sent
--- there, or Esc clears them; without a message inspected here, or the
--- server's support, r and w do nothing. A server's buffer takes no lines:
--- there t, M-t, a, T, r and w only say so (a broadcast mask's does).
---
--- Messages: click a sender to inspect the message in the detail pane.
--- Before the sender, ▸ marks each message whose text matched the mention
--- settings (magenta; not every private message, though each is a mention
--- of its buffer) and the message that had made the buffer unseen when it
--- last came into sight (yellow): switched to, or seen again after another
--- view or with the terminal focused again. History never makes a buffer
--- unseen. A private message meant for a channel (channel-context, sent
--- with /wmsg) is shown there marked >, after its sender; ours marked <,
--- after its recipient. A reply (the +reply tag) starts with ↩: click it
--- to inspect the message it answers, scrolled into view. The inspected
--- message's sender is drawn as a button would be. A
+-- Messages: click a sender to inspect the message in the detail pane; [
+-- and ] step through the messages shown ([ with none inspected starts at
+-- the newest). Before the sender, ▸ marks each message whose text
+-- matched the mention settings (magenta; not every private message,
+-- though each is a mention of its buffer) and the message that had made
+-- the buffer unseen when it last came into sight (yellow): switched to,
+-- or seen again after another view or with the terminal focused again.
+-- History never makes a buffer unseen. A private message meant for a
+-- channel (channel-context, sent with /wmsg) is shown there marked >,
+-- after its sender; ours marked <, after its recipient. A reply (the
+-- +reply tag) starts with ↩: click it to inspect the message it answers.
+-- The inspected message's sender is drawn as a button would be. A
 -- channel's buffer shows why the server refused our JOIN, or a change we
 -- asked for there; when it forwards the JOIN elsewhere, both buffers say
 -- so and the view follows.
 --
--- While the hide rules hide messages (no filter, M-h off), the divider
+-- Hidden messages: M-h shows what the hide rules (chat/hide.lua) hide in
+-- the shown buffer until M-h there again, and the mode reads `show`
+-- meanwhile. While they are hidden (no filter, M-h off), the divider
 -- tells the newest hidden one, in its muted color: the sender (click to
 -- inspect it), what happened, and +N for the others hidden since the
 -- newest shown message. It goes when it would have scrolled off the
 -- screen were it shown.
 --
 -- Status bar: ← when there is a previous buffer, to click back to it as
--- M-s goes; the buffer's name; click a channel's for its information
--- (ui/details/channel.lua), a nick's or a server's for what we know of
--- it (ui/details/nick.lua, ui/details/server.lua). Then the two who most
--- recently started typing there (not those who paused), then up to four
--- buffers with unseen messages, mentions first, and a count of the rest,
--- which opens the jump
--- list.
+-- M-s goes; the buffer's name, which opens its pane as i does (a
+-- channel's information, or what we know of a nick or a server); the
+-- two who most recently started typing there (not those who paused);
+-- then up to four buffers with unseen messages, mentions first, and a
+-- count of the rest, which opens the jump list (j, ui/details/jump.lua).
 --
 -- With no buffer chosen, the view shows one with a mention, else one with
 -- activity, else the first by name. Viewing a buffer while the terminal is
@@ -838,9 +818,9 @@ return {
             end
         end)
         -- closing the shown buffer moves to one with a mention, else back
-        -- to the previous one (as after M-a into a query), else one
-        -- with activity, else the next by name; M-s no longer goes
-        -- back to a closed buffer
+        -- to the previous one (as after M-a into a query), else one with
+        -- activity, else the next by name; M-s never goes back to a
+        -- closed buffer
         sub.on('chat.buffer', function(ev)
             if ev.opened then return end
             local net = ev.net

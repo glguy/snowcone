@@ -4,8 +4,9 @@
 -- (ui/details/message.lua), as in a buffer. Server notices and
 -- PING/PONG/AWAY are hidden, as a buffer hides what its hide rules do:
 -- M-h shows them, and the mode reads `show` meanwhile.
--- View state: scroll, hscroll, filter, show_snow, reveal (a message
--- to scroll to on the next frame; ui/details/message.lua's [console]).
+--
+-- View state: scroll, hscroll, filter, show_snow, reveal (a message to
+-- scroll to on the next frame; ui/details/message.lua's →console).
 
 local addircstr     <const> = require 'hub.ui.irc_formatting'
 local command_color <const> = require 'hub.ui.command_color'

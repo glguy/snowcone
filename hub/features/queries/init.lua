@@ -5,16 +5,14 @@
 --   who.lua       WHO
 --   whois.lua     WHOIS
 --   whowas.lua    WHOWAS
---   listing.lua   STATS, TRACE, ETRACE, MASKTRACE, CHANTRACE, MOTD, INFO,
---                 HELP, LUSERS, PRIVS, SCAN, LIST (its filters in
---                 list.lua), and MODLIST for the admin feature
+--   listing.lua   the replies that list things: STATS, TRACE, MOTD, LIST
+--                 (its filters in list.lua) and the rest it names
 --   accept.lua    ACCEPT's list, after each change to it too
 --
--- and FINDFORWARDS, which the server answers with a notice that shows as
--- any other, as services answer INFO about a nick or a channel
--- (M.services_info).
+-- FINDFORWARDS and services' INFO about a nick or a channel
+-- (M.services_info) are answered by notices, which show as any other.
 --
--- and, for features to ask on the way to something else:
+-- For features to ask on the way to something else:
 --
 --   lookup.lua    a user's username, host and address, for a ban
 --   testmask.lua  reading TESTMASK's count

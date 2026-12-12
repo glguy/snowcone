@@ -4,8 +4,8 @@
 -- Two tables, most first: nicks that connected more than once, with how
 -- many times (counted while the store has kept the nick); and addresses
 -- more than one nick connected from, with how many nicks, the
--- connections from it the store holds, and its organization. A nick is green while connected and red once it has
--- exited, as in cliconn.
+-- connections from it the store holds, and its organization. A nick is
+-- green while connected and red once it has exited, as in cliconn.
 --
 -- Each table's heading stays on the top row while its rows scroll.
 --

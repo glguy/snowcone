@@ -122,8 +122,8 @@ end
 
 --- The table of rows under columns, kept on holder: its layout, and the
 --- rows the filter pattern shows (all of them without one), in the order
---- of holder.sort. A holder whose
---- columns aren't these, as after a reload, is worked out again.
+--- of holder.sort. A holder whose columns aren't these, as after a
+--- reload, is worked out again.
 ---@param holder table
 ---@param columns table[]
 ---@param rows any[]

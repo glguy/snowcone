@@ -1,16 +1,12 @@
 -- Tasks: coroutines that wait for IRC messages, events, timers, DNS,
 -- child processes and prompts.
 --
--- Tasks live in HUB.tasks, outside HUB.state. A task keeps running the code
--- it started with across a reload, but it is woken by the
--- task module of whichever generation is current. The two meet only here:
+-- Tasks live in HUB.tasks, outside HUB.state; other layers ask about them
+-- through alive, find and list. A task keeps running the code it started
+-- with across a reload, but it is woken by the task module of whichever
+-- generation is current. The two meet only here:
 --
---   record fields  id, name, owner, net, co, seq, wait, commands,
---                  reply_label, topic and predicate (wait_event), label
---                  (prompt), timer, lookup (a dnslookup handle),
---                  process (an execute handle), tty (true while the child
---                  has the terminal), wait_since (optional, for /client),
---                  secrets (runtime/secrets.lua)
+--   record fields  hub.Task, below
 --   wait kinds     irc, reply, event, sleep, dns, execute, prompt, and
 --                  tty (in execute, queued for the terminal)
 --   resume values  wait_irc    the message, or nil on timeout

@@ -4,9 +4,10 @@
 -- setting or a choice, or runs an action, is a chip (M.chip): its label
 -- on a color of its role, or in brackets on the classic theme, [↻], [x],
 -- [4h]. What folds rows under it is a disclosure (M.disclosure): plain,
--- ▸ before its text when folded and ▾ when open. Choices of one setting are one control with a segment each
--- (M.segments), the one in effect lit: [summary|message|raw] on the
--- classic theme. One that goes somewhere else, another view, buffer or
+-- ▸ before its text when folded and ▾ when open. Choices of one setting
+-- are one control with a segment each (M.segments), the one in effect
+-- lit: [summary|message|raw] on the classic theme. One that goes
+-- somewhere else, another view, buffer or
 -- detail, is plain and starts with an arrow: →console, ←BACK, ↩. A name
 -- that shows its own thing (a nick, a channel, a network) is plain text,
 -- and so is a swatch drawn as what it puts in (the formatting palette's

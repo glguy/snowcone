@@ -3,8 +3,8 @@
 --
 -- A renderer is {kind, render(ctx, win), title(detail), modes(detail),
 -- keys, keypress(ctx, key), filter, wide}, keys and keypress as a view's
--- (lib/bindings.lua); ctx.vs is the detail record. It may
--- also have awaits and subscribe (see M.subscribe, under Events). One with
+-- (lib/bindings.lua); ctx.vs is the detail record. It may also have
+-- awaits and subscribe (see M.subscribe, under Events). One with
 -- `filter` set takes the filter (C-s, /filter) while it is shown, and
 -- reads it with control.filter(ctx.id), as a view does. A `wide` one draws
 -- rows that don't wrap, which Left and Right scroll; the rest wrap at the
@@ -208,8 +208,8 @@ end
 --- (sideways too, for a `wide` kind, whose rows don't wrap), over a rule
 --- (a band on the modern theme) with a close button, a back button when
 --- it followed a click from what it showed, DISCARD when a log line holds
---- it, its title, its modes, its filter and the rows shown. Returns the rows it takes, and the
---- refresh to do.
+--- it, its title, its modes, its filter and the rows shown. Returns the
+--- rows it takes, and the refresh to do.
 ---@param detail hub.Detail
 ---@param kind table its renderer
 ---@param pad ncurses.Window
