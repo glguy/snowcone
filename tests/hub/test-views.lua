@@ -1076,8 +1076,8 @@ T.case('the status bar names a few buffers with unseen messages, mentions first'
     c:recv ':carol!c@h PRIVMSG me :psst'
 
     local bar = status_bar()
-    T.ok(bar:find(' carol .- #b .- #c .- #d .- %+2 *$'),
-        'the mention, then by name, then how many more')
+    T.ok(bar:find(' carol #b #c #d %+2 *$'),
+        'the mention, then by name, then how many more, in one fragment')
     T.ok(not bar:find('#e', 1, true) and not bar:find('#f', 1, true), 'the rest only counted')
 end)
 

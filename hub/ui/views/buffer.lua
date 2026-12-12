@@ -695,8 +695,8 @@ return {
     -- ← back to the previous buffer, the target behind its STATUSMSG
     -- prefix (red) and before its other talk settings (red), colored by whether we can reach it and in italics when
     -- it is a nick known to be away, who is typing there, then buffers
-    -- with unseen messages (magenta for mentions): a few, mentions first,
-    -- then how many more (click it for the jump list)
+    -- with unseen messages (magenta for mentions) in one fragment: a few,
+    -- mentions first, then how many more (click it for the jump list)
     status = function(ctx, win)
         local net = ctx.net
         if not (net and manager.enabled(net, 'chat')) then return end
@@ -784,9 +784,12 @@ return {
             end
         end
         table.move(others, 1, #others, #active + 1, active)
+        -- one fragment, its names apart by a space: names have none, and
+        -- each is colored, so separators would only cost columns
+        if #active > 0 then ctx.fragment(win) end
         for i = 1, math.min(#active, active_shown) do
             local buffer = active[i]
-            ctx.fragment(win)
+            if i > 1 then win:waddstr ' ' end
             if buffer.mention then draw.magenta(win) else draw.yellow(win) end
             local name = buffer.name
             local _, x1 = ncurses.getyx(win)
@@ -797,7 +800,7 @@ return {
             end)
         end
         if #active > active_shown then
-            ctx.fragment(win)
+            win:waddstr ' '
             if active[active_shown + 1].mention then draw.magenta(win) else draw.yellow(win) end
             local _, x1 = ncurses.getyx(win)
             win:waddstr('+', tostring(#active - active_shown))
