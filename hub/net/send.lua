@@ -109,8 +109,9 @@ local tag_escapes <const> = {
     [';'] = '\\:', [' '] = '\\s', ['\\'] = '\\\\', ['\r'] = '\\r', ['\n'] = '\\n',
 }
 
---- The wire form of message tags, '@a=1;b=2 ', or '' without any.
----@param tags table<string, string>|nil
+--- The wire form of message tags, '@a=1;b=2 ', or '' without any. A tag
+--- whose value is '' or true (as the parser gives one without) has none.
+---@param tags table<string, string|true>|nil
 ---@return string
 function M.tag_prefix(tags)
     if tags == nil or next(tags) == nil then return '' end
@@ -125,11 +126,30 @@ function M.tag_prefix(tags)
     table.sort(keys)
     for i, k in ipairs(keys) do
         local v = tags[k]
-        if v ~= '' then
+        if v ~= '' and v ~= true then
             keys[i] = k .. '=' .. string.gsub(v, '[; \\\r\n]', tag_escapes)
         end
     end
     return '@' .. table.concat(keys, ';') .. ' '
+end
+
+--- The line of a message as recorded (M.record), without CRLF: its tags,
+--- its source unless it is ours, its command, and its arguments, the last
+--- after a colon. An argument of ours that was secret is as masked.
+---@param msg hub.Message
+---@return string
+function M.wire(msg)
+    local parts = {M.tag_prefix(msg.tags)}
+    if msg.source and msg.source ~= '>>>' then
+        table.insert(parts, ':' .. msg.source .. ' ')
+    end
+    local command = msg.command
+    table.insert(parts, math.type(command) == 'integer' and string.format('%03d', command) or tostring(command))
+    local n = #msg
+    for i, p in ipairs(msg) do
+        table.insert(parts, (i == n and ' :' or ' ') .. p)
+    end
+    return table.concat(parts)
 end
 
 -- The send queue ====================================================

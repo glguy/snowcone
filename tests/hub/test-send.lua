@@ -141,11 +141,26 @@ T.case('a bare PING gets a PONG, and a command must be a word', function()
     T.eq(c:take(), {}, 'nothing sent')
 end)
 
+T.case('a recorded message has its line again', function()
+    boot {network('test')}
+    local send = T.require 'hub.net.send'
+    -- a parse is a message as the connection records it, less what it adds
+    local msg = assert(snowcone.parse_irc '@time=t;+typing :n!u@h PRIVMSG #c :hi there')
+    ---@cast msg hub.Message
+    T.eq(send.wire(msg), '@+typing;time=t :n!u@h PRIVMSG #c :hi there', 'tags, source, the last argument after a colon')
+    local numeric = assert(snowcone.parse_irc ':srv 001 me :Welcome')
+    ---@cast numeric hub.Message
+    T.eq(send.wire(numeric), ':srv 001 me :Welcome', 'a numeric as three digits')
+    local _, ours = send.build('PASS', {content = 'hunter2', secret = true})
+    T.eq(send.wire(ours), 'PASS :\x0304*', 'ours without a source, a secret as masked')
+end)
+
 T.case('tags are escaped and not counted in the line length', function()
     local fake = boot {network('test')}
     local send = T.require 'hub.net.send'
     T.eq(send.tag_prefix {}, '', 'no tags')
     T.eq(send.tag_prefix {b = 'x y;z\\', a = ''}, '@a;b=x\\sy\\:z\\\\ ', 'escaped, in order')
+    T.eq(send.tag_prefix {a = true}, '@a ', 'a tag the parser gives without a value')
 
     local c = fake.last()
     T.register(c, {caps = 'batch labeled-response'})

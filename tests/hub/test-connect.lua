@@ -407,6 +407,7 @@ T.case('/dump writes the console as client and server lines, tags escaped', func
     T.register(c)
     c:recv [[@msgid=x;note=a\sb\:c :srv NOTICE me :hello there]]
     local file = os.tmpname()
+    os.remove(file) -- a file that doesn't exist yet is made
     T.cleanup(function() os.remove(file) end)
     T.command('dump ' .. file)
     local lines = {}

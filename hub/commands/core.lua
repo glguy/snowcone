@@ -311,39 +311,12 @@ M.commands = {
         scope = 'net',
         help = "Write the network's console to a file, as client and server lines",
         fn = function(ctx, filename)
-            local out, err = io.open(config.user_path(filename), 'w')
-            if not out then error(err, 0) end
+            local lines = {}
             for msg in OrderedMap.reveach(HUB.state.nets[ctx.net].console) do
-                out:write(msg.source == '>>>' and 'C: ' or 'S: ')
-                if next(msg.tags) then
-                    local sep = '@'
-                    for k, v in pairs(msg.tags) do
-                        out:write(sep, k)
-                        if v ~= '' and v ~= true then
-                            out:write('=', (v:gsub('[;\n\r\\ ]', {
-                                ['\\'] = '\\\\', [' '] = '\\s', [';'] = '\\:',
-                                ['\n'] = '\\n', ['\r'] = '\\r',
-                            })))
-                        end
-                        sep = ';'
-                    end
-                    out:write ' '
-                end
-                if msg.source and msg.source ~= '>>>' then
-                    out:write(':', msg.source, ' ')
-                end
-                if type(msg.command) == 'number' then
-                    out:write(string.format('%03d', msg.command))
-                else
-                    out:write(msg.command)
-                end
-                local n = #msg
-                for i, p in ipairs(msg) do
-                    out:write(i == n and ' :' or ' ', p)
-                end
-                out:write '\n'
+                table.insert(lines, (msg.source == '>>>' and 'C: ' or 'S: ') .. send.wire(msg) .. '\n')
             end
-            out:close()
+            local ok, err = files.replace(config.user_path(filename), table.concat(lines))
+            if not ok then error(err, 0) end
         end,
     },
     {
