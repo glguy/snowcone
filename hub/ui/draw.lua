@@ -273,35 +273,10 @@ function M.fade_time(win, timestamp, time)
     end
 end
 
--- Lay out a rolling window of entries around a divider that rotates as new
--- entries arrive. While scrolled back, vs.pin holds the number of the
--- newest entry from when scrolling started, so the viewport stays put as
--- entries arrive; the scroll counts the shown (matching) entries back from
--- it. The pin is the view's, not the map's, so two views of one map don't
--- fight over it. Returns the window and the number of matching entries up
--- to the pin, for the scroll limit.
---
--- The divider follows the map's ticker, shifted by the view's offset for
--- that map (vs.rotation, weak-keyed by map). vs.realign, set by C-l
--- (ui/keymap.lua), chooses the offset that puts the oldest shown entry on
--- the first row and the newest just above the divider, so new entries
--- finish the screen and then write over it from the top.
-local function rotating_window(vs, source, rows, predicate)
-    OrderedMap.set_predicate(source, predicate)
-
-    local newest, skip
-    if vs.scroll > 0 then
-        -- a map emptied since (OrderedMap.reset) numbers from 1 again
-        newest = math.min(vs.pin or source.n, source.n)
-        vs.pin = newest
-        skip = vs.scroll
-    else
-        vs.pin = nil
-        newest = source.n
-        skip = 0
-    end
-
-    -- newest first
+-- The entries to place, newest first, from entry number newest back:
+-- `skip` matching ones passed over, then as many as rows leave room for
+-- beside the divider. Also the number of matching entries up to newest.
+local function collect(source, newest, skip, rows, predicate)
     local placed = {}
     local matching = 0
     for entry in OrderedMap.each(source, source.n - newest) do
@@ -318,22 +293,109 @@ local function rotating_window(vs, source, rows, predicate)
             end
         end
     end
+    return placed, matching
+end
+
+--- What a frame drew of a rolling log at its newest entries (roll).
+---@class hub.Rotation
+---@field rows integer
+---@field divider integer the divider's row, from 0
+---@field seen integer the number of the newest entry then
+---@field placed table[] the entries drawn, newest first
+
+-- Whether this frame's entries, newest first, carry on from the last
+-- frame's: after `fresh` new ones, the last frame's entries that still
+-- fit. A last frame that drew none has nothing to carry on from.
+local function continues(placed, last, fresh, rows)
+    if #last == 0 then return false end
+    for i = 1, math.min(#last, rows - 1 - fresh) do
+        if placed[fresh + i] ~= last[i] then return false end
+    end
+    return true
+end
+
+-- The divider's row, from 0, for a log at its newest entries. The view
+-- keeps a record by map (vs.rolling, weak-keyed) of what the last frame
+-- drew. The divider moves down a row for each shown entry since, so the
+-- screen changes a line at a time, new entries writing over the oldest.
+-- Otherwise it realigns: the oldest shown entry on the first row and the
+-- newest just above the divider, so new entries finish the screen and
+-- then write over it from the top. That is when vs.realign asks (C-l,
+-- ui/keymap.lua, and leaving the scrollback), for a log first drawn, when
+-- the rows change, when a screen's worth or more arrived, and when the
+-- entries shown don't carry on from the last frame's: a filter changed,
+-- the map was emptied, or the last frame drew none.
+local function roll(vs, source, rows, placed, predicate)
+    local records = vs.rolling
+    if not records then
+        records = setmetatable({}, {__mode = 'k'})
+        vs.rolling = records
+    end
+    local last = records[source]
+    local divider
+    if last and last.rows == rows and not vs.realign then
+        -- the shown entries since, as far as a screen's worth
+        local fresh = 0
+        for k = math.max(last.seen + 1, OrderedMap.first(source)), source.n do
+            if fresh >= rows - 1 then break end
+            if not predicate or predicate(OrderedMap.get(source, k)) then
+                fresh = fresh + 1
+            end
+        end
+        if fresh < rows - 1 and continues(placed, last.placed, fresh, rows) then
+            divider = (last.divider + fresh) % rows
+        end
+    end
+    divider = divider or #placed % rows
+    records[source] = {rows = rows, divider = divider, seen = source.n, placed = placed}
+    return divider
+end
+
+-- Lay out a rolling window of entries around a divider that rotates as new
+-- entries arrive. While scrolled back, vs.pin holds the number of the
+-- newest entry from when scrolling started, so the viewport stays put as
+-- entries arrive; the scroll counts the shown (matching) entries back from
+-- it. The pin is the view's, not the map's, so two views of one map don't
+-- fight over it. When too few shown entries are left behind the pin to
+-- fill the screen (entries dropped off the old end, a narrower filter,
+-- more rows), it shows the oldest page, pinned afresh.
+-- Returns the window and the number of matching entries up to the pin,
+-- for the scroll limit.
+--
+-- At the newest entries the divider's row comes from roll. Scrolled
+-- back, it is on the last row, so leaving the scrollback realigns: the
+-- step down to the newest entries moves the screen up a line rather than
+-- back to wherever the divider stood before.
+local function rotating_window(vs, source, rows, predicate)
+    local newest, skip = source.n, 0
+    if vs.scroll > 0 then
+        -- a map emptied since (OrderedMap.reset) numbers from 1 again
+        newest = math.min(vs.pin or source.n, source.n)
+        skip = vs.scroll
+    end
+    local placed, matching = collect(source, newest, skip, rows, predicate)
+    if skip > 0 and matching - skip < rows - 1 then
+        -- too few left behind the pin to fill the screen
+        newest = source.n
+        local _, all = collect(source, newest, 0, rows, predicate)
+        skip = math.max(0, all - (rows - 1))
+        placed, matching = collect(source, newest, skip, rows, predicate)
+    end
+    vs.scroll = skip
+    if skip > 0 then
+        vs.pin = newest
+    else
+        if vs.pin then vs.realign = true end
+        vs.pin = nil
+    end
 
     local window = {}
     if rows > 0 then
         local divider
-        if vs.scroll > 0 then
+        if skip > 0 then
             divider = rows - 1
         else
-            local offsets = vs.rotation
-            if not offsets then
-                offsets = setmetatable({}, {__mode = 'k'})
-                vs.rotation = offsets
-            end
-            if vs.realign then
-                offsets[source] = (#placed - source.ticker) % rows
-            end
-            divider = source.ticker + (offsets[source] or 0)
+            divider = roll(vs, source, rows, placed, predicate)
         end
         for n, entry in ipairs(placed) do
             window[(divider - n) % rows + 1] = entry
@@ -471,7 +533,9 @@ function M.scroll_to(vs, rows, data, show_entry, target)
     if not found then return false end
     local s = newer - (rows - 2) // 2
     vs.scroll = math.max(0, math.min(s, shown - (rows - 1)))
-    vs.pin = nil
+    -- pinned as of now, so landing on the newest realigns as scrolling
+    -- down to them does
+    vs.pin = data.n
     return true
 end
 

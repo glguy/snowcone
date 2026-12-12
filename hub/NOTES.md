@@ -28,10 +28,11 @@ what someone might otherwise undo, not the history of what changed.
 - **No state versions or migrations.** `init_state` only adds, and that
   has been enough. A change that must reshape existing state needs a
   decision first.
-- **Functions stay out of state.** An OrderedMap's ticker predicate lives
-  in a weak-keyed table in the module (the renderer sets it every frame),
-  and the scroll pin lives in the view state, since two views of one map
-  would fight over a pin kept in the map. Click regions hold their
+- **Functions stay out of state.** A rolling log's filter is a function
+  the view makes each frame, so maps never hold it: the renderer counts
+  the entries new since the last frame against it. The scroll pin and
+  the rolling record live in the view state, since two views of one map
+  would fight over them kept in the map. Click regions hold their
   actions, so they live in `ui/clicks.lua`, rebuilt every frame.
 - **One draw per burst.** The screen is not redrawn per inbound message:
   code that changes what is shown calls `dispatch.dirty()`, and the

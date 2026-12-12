@@ -270,8 +270,8 @@ end
 ---@field page integer|nil rows a page key moves, set by the renderer
 ---@field max_scroll integer|nil set by the renderer
 ---@field pin integer|nil entry number that holds a rotating log still (ui/draw.lua)
----@field rotation table<hub.OrderedMap, integer>|nil divider offset by map, weak-keyed (ui/draw.lua)
----@field realign boolean|nil C-l asks the next frame to lay the log out from the top
+---@field rolling table<hub.OrderedMap, hub.Rotation>|nil what the last frame drew of each map, weak-keyed (ui/draw.lua)
+---@field realign boolean|nil asks the next frame to lay a rolling log out from the top (ui/draw.lua)
 ---@field filter string|nil the saved filter
 ---@field expanded table<string, boolean>|nil open lists (ui/fields.lua)
 ---@field [string] any
@@ -294,6 +294,7 @@ function M.set_view(id)
         ui.view = id
         local vs = M.view_state(id)
         vs.scroll = 0
+        vs.pin = nil
         vs.hscroll = 0
     end
     dispatch.dirty()

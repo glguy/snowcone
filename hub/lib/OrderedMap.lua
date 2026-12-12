@@ -14,17 +14,11 @@ local casemap <const> = require 'hub.lib.casemap'
 
 local M = {}
 
--- Predicates for the ticker, which counts only matching inserts. They are
--- functions, so they can't live in the record; the renderer sets one each
--- frame. Weak keys let a dropped map take its predicate with it.
-local predicates <const> = setmetatable({}, {__mode = 'k'})
-
 ---@class hub.OrderedMap
 ---@field kind 'OrderedMap'
 ---@field max integer capacity
 ---@field n integer number of the newest entry
 ---@field lo integer number of the oldest entry held
----@field ticker integer inserts counted by the predicate
 ---@field keys table<integer, any> by slot
 ---@field vals table<integer, any> by slot
 ---@field index table<any, integer> slot by folded key
@@ -40,7 +34,6 @@ function M.new(max, casemapping)
         max = max,
         n = 0,
         lo = 1,
-        ticker = 0,
         keys = {},
         vals = {},
         index = {},
@@ -70,13 +63,6 @@ local function getindex(om, key)
     return om.index[fold(om, key)]
 end
 
---- Count only inserts whose value satisfies p in om.ticker; nil counts all.
----@param om hub.OrderedMap
----@param p (fun(val: any): boolean)|nil
-function M.set_predicate(om, p)
-    predicates[om] = p
-end
-
 --- Add the newest entry, dropping the oldest when full. A key already in
 --- the map then looks up the new entry; the old one stays in the order.
 ---@param om hub.OrderedMap
@@ -102,11 +88,6 @@ function M.insert(om, key, val)
 
     om.keys[i] = key
     om.vals[i] = val
-
-    local p = predicates[om]
-    if p == nil or p(val) then
-        om.ticker = om.ticker + 1
-    end
 end
 
 ---@param om hub.OrderedMap
@@ -256,8 +237,7 @@ function M.find(om, p)
     end
 end
 
---- Remove every entry, keeping the capacity, casemapping and ticker
---- (which counts inserts, for rotating views).
+--- Remove every entry, keeping the capacity and casemapping.
 ---@param om hub.OrderedMap
 function M.reset(om)
     om.index = {}

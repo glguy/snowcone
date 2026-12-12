@@ -149,6 +149,7 @@ function M.set_target(net, target)
         vs.previous[net] = current
         vs.targets[net] = target
         vs.scroll = 0
+        vs.pin = nil
     end
     dispatch.dirty()
 end

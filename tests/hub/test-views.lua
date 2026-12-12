@@ -447,6 +447,22 @@ local function rotation(vs, om, rows, show)
     return list
 end
 
+-- The text on each row of a rolling log as drawn, '-' for the divider,
+-- '' for an empty row
+local function rolling_screen(vs, om, rows, show)
+    -- as wide as the divider, which a view's pad holds unwrapped
+    local win = ncurses.newwin(rows, 1000)
+    T.require 'hub.ui.draw'.draw_rotation(win, vs, 0, rows, om, show, function(w, entry)
+        w:waddstr('|' .. entry.text)
+    end)
+    local out = {}
+    for y = 0, rows - 1 do
+        local row = fake_ncurses.row(win, y)
+        out[y + 1] = row:match '|([^·]*)' or (row:find('·', 1, true) and '-') or ''
+    end
+    return out
+end
+
 T.case('a scrolled rolling view stays put, counting the entries it shows', function()
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
@@ -473,26 +489,58 @@ T.case('a scrolled rolling view stays put, counting the entries it shows', funct
     T.eq(rotation(vs, om, 5), {'new 8', 'new 7', 'new 6', 'new 5'}, 'and unscrolled')
 end)
 
+T.case('scrolled back, a full map keeps the screen full as it drops entries', function()
+    boot()
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local om = OrderedMap.new(10)
+    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    for i = 1, 10 do add('m' .. i) end
+    local vs = {scroll = 0}
+    local function screen() return rolling_screen(vs, om, 5) end
+
+    screen()
+    vs.scroll = vs.max_scroll
+    T.eq(screen(), {'m1', 'm2', 'm3', 'm4', '-'}, 'the oldest page')
+    add 'm11'
+    add 'm12'
+    T.eq(screen(), {'m3', 'm4', 'm5', 'm6', '-'}, 'still the oldest page')
+    T.eq({vs.scroll, vs.pin}, {6, 12}, 'pinned afresh')
+    for i = 13, 30 do add('m' .. i) end
+    T.eq(screen(), {'m21', 'm22', 'm23', 'm24', '-'}, 'its pin dropped too')
+
+    -- fewer matches than a screen: back at the newest
+    local function fives(entry) return tonumber(entry.text:sub(2)) % 5 == 0 end
+    vs.scroll, vs.pin = 1, 30
+    T.eq(rolling_screen(vs, om, 5, fives), {'m25', 'm30', '-', '', ''}, 'unscrolled, aligned')
+    T.eq({vs.scroll, vs.pin}, {0}, 'and unpinned')
+end)
+
+T.case('bringing an entry into view among the newest realigns', function()
+    boot()
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local draw = T.require 'hub.ui.draw'
+    local om = OrderedMap.new(100)
+    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    for i = 1, 20 do add('m' .. i) end
+    local vs = {scroll = 0}
+    local function screen() return rolling_screen(vs, om, 5) end
+    vs.realign = true
+    screen()
+    add 'm21'
+    T.eq(screen(), {'-', 'm18', 'm19', 'm20', 'm21'}, 'rolled on')
+    vs.scroll = 10
+    screen()
+    local target = OrderedMap.get(om, 20)
+    draw.scroll_to(vs, 5, om, nil, function(entry) return entry == target end)
+    T.eq(screen(), {'m18', 'm19', 'm20', 'm21', '-'}, 'laid out from the top')
+end)
+
 T.case('C-l lays a rolling view out from the top', function()
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om = OrderedMap.new(100)
     local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
-    local rows = 5
-    -- the text on each row, '-' for the divider, '' for an empty row
-    local function screen(vs)
-        -- as wide as the divider, which a view's pad holds unwrapped
-        local win = ncurses.newwin(rows, 1000)
-        T.require 'hub.ui.draw'.draw_rotation(win, vs, 0, rows, om, nil, function(w, entry)
-            w:waddstr('|' .. entry.text)
-        end)
-        local out = {}
-        for y = 0, rows - 1 do
-            local row = fake_ncurses.row(win, y)
-            out[y + 1] = row:match '|([^·]*)' or (row:find('·', 1, true) and '-') or ''
-        end
-        return out
-    end
+    local function screen(vs) return rolling_screen(vs, om, 5) end
     for i = 1, 7 do add('m' .. i) end
     local vs = {scroll = 3}
 
@@ -512,6 +560,86 @@ T.case('C-l lays a rolling view out from the top', function()
     T.eq(screen(vs), {'a', 'b', '-', '', ''}, 'a short log')
     add 'c'
     T.eq(screen(vs), {'a', 'b', 'c', '-', ''}, 'continues below')
+
+    -- leaving the scrollback lays the screen out as C-l does
+    OrderedMap.reset(om)
+    for i = 1, 9 do add('m' .. i) end
+    vs.realign = true
+    T.eq(screen(vs), {'m6', 'm7', 'm8', 'm9', '-'}, 'aligned')
+    add 'm10'
+    add 'm11'
+    T.eq(screen(vs), {'m11', '-', 'm8', 'm9', 'm10'}, 'rolled on')
+    vs.scroll = 1
+    T.eq(screen(vs), {'m7', 'm8', 'm9', 'm10', '-'}, 'scrolled back a line')
+    add 'm12'
+    vs.scroll = 0
+    T.eq(screen(vs), {'m9', 'm10', 'm11', 'm12', '-'}, 'down to the newest: up a line, divider kept at the bottom')
+    add 'm13'
+    T.eq(screen(vs), {'-', 'm10', 'm11', 'm12', 'm13'}, 'and rolling from there')
+end)
+
+T.case('a rolling view realigns when the rows or what it shows change', function()
+    boot()
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local om, other = OrderedMap.new(100), OrderedMap.new(100)
+    local function add(text, map) OrderedMap.insert(map or om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local vs = {scroll = 0}
+    local even
+    local function screen(rows, map)
+        -- a new closure each frame, as views make them
+        local show = even and function(entry) return tonumber(entry.text:sub(2)) % 2 == 0 end
+        return rolling_screen(vs, map or om, rows or 5, show)
+    end
+    for i = 1, 9 do add('m' .. i) end
+    T.eq(screen(), {'m6', 'm7', 'm8', 'm9', '-'}, 'first drawn: aligned')
+    add 'm10'
+    add 'm11'
+    T.eq(screen(), {'m11', '-', 'm8', 'm9', 'm10'}, 'rolled on')
+
+    T.eq(screen(6), {'m7', 'm8', 'm9', 'm10', 'm11', '-'}, 'taller')
+    T.eq(screen(), {'m8', 'm9', 'm10', 'm11', '-'}, 'and back')
+    add 'm12'
+    T.eq(screen(), {'-', 'm9', 'm10', 'm11', 'm12'}, 'rolled on')
+
+    even = true
+    T.eq(screen(), {'m6', 'm8', 'm10', 'm12', '-'}, 'filtered')
+    add 'm13'
+    T.eq(screen(), {'m6', 'm8', 'm10', 'm12', '-'}, 'unshown, unmoved')
+    add 'm14'
+    T.eq(screen(), {'-', 'm8', 'm10', 'm12', 'm14'}, 'shown, rolled on')
+
+    -- another map drawn meanwhile keeps its own
+    add('x2', other)
+    T.eq(screen(5, other), {'x2', '-', '', '', ''}, 'another map')
+    add 'm16'
+    T.eq(screen(), {'m16', '-', 'm10', 'm12', 'm14'}, 'this one rolls on')
+
+    for i = 17, 30 do add('m' .. i) end
+    T.eq(screen(), {'m24', 'm26', 'm28', 'm30', '-'}, 'a screen at once: aligned')
+
+    even = nil
+    OrderedMap.reset(om)
+    add 'm1'
+    T.eq(screen(), {'m1', '-', '', '', ''}, 'emptied: aligned')
+
+    -- drawn empty in between: nothing to carry on from
+    for i = 2, 7 do add('m' .. i) end
+    T.eq(screen(), {'m4', 'm5', 'm6', 'm7', '-'}, 'aligned')
+    OrderedMap.reset(om)
+    T.eq(screen(), {'-', '', '', '', ''}, 'drawn empty')
+    add 'm1'
+    T.eq(screen(), {'m1', '-', '', '', ''}, 'the next starts at the top')
+    add 'm2'
+    T.eq(screen(), {'m1', 'm2', '-', '', ''}, 'and continues below')
+
+    -- a filter changed as matching entries arrived
+    add 'm3'
+    add 'm5'
+    T.eq(screen(), {'m1', 'm2', 'm3', 'm5', '-'}, 'aligned')
+    add 'm6'
+    add 'm8'
+    even = true
+    T.eq(screen(), {'m2', 'm6', 'm8', '-', ''}, 'the old entries lost: aligned')
 end)
 
 T.case('choosing another network unscrolls its views', function()
@@ -527,6 +655,28 @@ T.case('choosing another network unscrolls its views', function()
     control.set_current_net 'test'
     T.eq({vs.scroll, vs.pin}, {0}, 'a network view unscrolled')
     T.eq(status.scroll, 2, 'a global view kept')
+end)
+
+T.case('choosing another buffer or view unscrolls it', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local vs = control.view_state 'buffer'
+    talk.set_target('test', '#a')
+    vs.scroll, vs.pin = 3, 10
+    talk.set_target('test', '#a')
+    T.eq({vs.scroll, vs.pin}, {3, 10}, 'the same buffer: kept')
+    talk.set_target('test', '#b')
+    T.eq({vs.scroll, vs.pin}, {0}, 'another buffer: unscrolled')
+
+    control.set_view 'console'
+    local console = control.view_state 'console'
+    console.scroll, console.pin = 3, 10
+    control.set_view 'console'
+    T.eq({console.scroll, console.pin}, {3, 10}, 'the same view: kept')
+    control.set_view 'status'
+    control.set_view 'console'
+    T.eq({console.scroll, console.pin}, {0}, 'back to it: unscrolled')
 end)
 
 -- The pad document views draw into: the newest one as wide as the screen,
@@ -801,7 +951,9 @@ T.case('the buffer view with none chosen shows one with activity, else the first
 end)
 
 T.case('the status bar shows the modes of the view as one fragment', function()
-    boot()
+    local c = boot()
+    -- enough to scroll back through
+    for i = 1, 60 do c:recv(':irc.test NOTICE * :x ' .. i) end
     local control = T.require 'hub.ui.control'
     local sep = T.require 'hub.ui.statusbar'.thin_separator
     control.set_view 'console'
@@ -1620,15 +1772,20 @@ T.case('hide rules leave messages out of the buffer view until M-h shows them th
 
     -- only what is shown moves the view's divider
     local buffer = chat.buffer('test', '#audit')
-    main_rows()
-    local ticker = buffer.messages.ticker
+    local function divider_at()
+        local rows = main_rows()
+        for y, row in pairs(rows) do
+            if row:find('····', 1, true) then return y, #rows + 1 end
+        end
+    end
+    local at, height = divider_at()
     c:recv ':bob!b@h JOIN #audit'
     c:recv ':OperServ!s@services PRIVMSG #audit :KLINE:EXPIRE: *@192.0.2.4'
-    T.eq(buffer.messages.ticker, ticker, 'hidden messages leave it')
+    T.eq(divider_at(), at, 'hidden messages leave it')
     T.ok(divider_row():find('OperServ KLINE:EXPIRE: *@192.0.2.4 +2 ', 1, true),
         'the divider counts the others hidden since the newest shown')
     c:recv ':bob!b@h PRIVMSG #audit :hello'
-    T.eq(buffer.messages.ticker, ticker + 1, 'a shown one moves it')
+    T.eq(divider_at(), (at + 1) % height, 'a shown one moves it')
 
     -- the detail pane names the rule
     local hidden

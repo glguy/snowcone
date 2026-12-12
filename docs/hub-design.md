@@ -501,7 +501,9 @@ don't send IRC or change stores themselves.
 - **Streams** draw with `draw.draw_rotation` (principle 6), which records
   the page size and scroll limit, so every stream scrolls the same way. A
   scrolled view pins the number of the newest entry and counts its scroll
-  in the entries it shows, so neither new entries nor a filter move it.
+  in the entries it shows, so new entries don't move it. When too few
+  shown entries are left behind the pin to fill the screen, it shows the
+  oldest page instead.
 - **Filters:** every view, and a detail kind with `filter`, takes a
   pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns
   otherwise. The connection views also take a structured query
