@@ -41,6 +41,24 @@ T.case('task timeouts, cancellation and DNS', function()
     T.eq(next(HUB.tasks), nil, 'no tasks left')
 end)
 
+T.case('a task is found while it lives, by id or by name and network', function()
+    T.boot {} -- no network, so no connect task
+    local task = T.require 'hub.runtime.task'
+    local a = task.spawn('waiter', {net = 'test'}, function(t) t:sleep(60000) end)
+    local b = task.spawn('waiter', {}, function(t) t:sleep(60000) end)
+    T.eq({task.alive(a.id), task.alive(nil)}, {true, false}, 'alive by id')
+    T.eq(task.find('waiter', 'test'), a, 'by name and network')
+    T.eq(task.find('waiter', nil), b, 'without a network')
+    T.eq(task.find('waiter', 'other'), nil, 'not on another network')
+    local list = task.list()
+    table.sort(list, function(x, y) return x.id < y.id end)
+    T.eq(list, {a, b}, 'listed')
+    table.insert(list, 'mine')
+    T.eq(#task.list(), 2, "the list is the caller's own")
+    task.cancel(a.id)
+    T.eq({task.alive(a.id), task.find('waiter', 'test')}, {false, nil}, 'gone once canceled')
+end)
+
 T.case('a labeled request gets its whole reply', function()
     local fake = boot {network('test')}
     local c = fake.last()

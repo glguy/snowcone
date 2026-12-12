@@ -123,7 +123,7 @@ function M.labeled(net, msg)
         end
         dispatch.dirty()
     end)
-    if HUB.tasks[t.id] then
+    if task.alive(t.id) then
         waiting[t.id] = reply
     end
 end

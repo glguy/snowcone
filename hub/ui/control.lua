@@ -443,7 +443,7 @@ end
 local function next_prompt()
     local input = HUB.state.ui.input
     local prompts = input.prompts
-    while prompts[1] and not HUB.tasks[prompts[1].task] do
+    while prompts[1] and not task.alive(prompts[1].task) do
         table.remove(prompts, 1)
     end
     local prompt = prompts[1]

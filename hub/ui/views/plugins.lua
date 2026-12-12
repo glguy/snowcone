@@ -26,6 +26,7 @@ local fields   <const> = require 'hub.ui.fields'
 local matching <const> = require 'hub.lib.matching'
 local plugins  <const> = require 'hub.features.plugins'
 local scrub    <const> = require 'hub.lib.scrub'
+local task     <const> = require 'hub.runtime.task'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
@@ -72,7 +73,7 @@ end
 local function running(entry)
     local own = plugins.owner(entry.name)
     local tasks = {}
-    for _, t in pairs(HUB.tasks) do
+    for _, t in ipairs(task.list()) do
         if t.owner == own then table.insert(tasks, scrub(t.name)) end
     end
     table.sort(tasks)

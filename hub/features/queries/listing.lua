@@ -52,6 +52,7 @@ local ircd      <const> = require 'hub.net.ircd'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
+local task      <const> = require 'hub.runtime.task'
 
 --- A listing: what was asked, and the replies.
 ---@class hub.Listing
@@ -211,7 +212,7 @@ local function owner(net, irc, key, msg)
     if S.claim and S.claim.msg == msg then return S.claim.id end
     local q = queue(net, key)
     for i = #q, 1, -1 do
-        if not HUB.tasks[q[i].id] then table.remove(q, i) end
+        if not task.alive(q[i].id) then table.remove(q, i) end
     end
     local id = false
     for i, entry in ipairs(q) do

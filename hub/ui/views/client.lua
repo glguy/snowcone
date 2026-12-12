@@ -21,6 +21,7 @@ local numerics   <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local pretty     <const> = require 'pl.pretty'
 local scrub      <const> = require 'hub.lib.scrub'
+local task       <const> = require 'hub.runtime.task'
 
 local numeric_names = {}
 for name, n in pairs(numerics) do numeric_names[n] = name end
@@ -210,9 +211,8 @@ return {
         win:waddstr '\n'
 
         -- tasks, longest waiting first
-        local tasks = {}
+        local tasks = task.list()
         local now = clock.now()
-        for _, t in pairs(HUB.tasks) do table.insert(tasks, t) end
         table.sort(tasks, function(a, b) return (a.wait_since or now) < (b.wait_since or now) end)
         ctx.keep_heading(win, heading(win, string.format('Tasks (%d)', #tasks)))
         if tasks[1] then

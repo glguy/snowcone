@@ -225,10 +225,7 @@ end
 
 -- A LIST running on a network: another would stop it, and list nothing
 local function listing_channels(net)
-    for _, t in pairs(HUB.tasks) do
-        if t.name == 'list' and t.net == net then return true end
-    end
-    return false
+    return task.find('list', net) ~= nil
 end
 
 local function list_command()

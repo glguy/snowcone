@@ -48,6 +48,8 @@ local shared_state_reads <const> = {
 -- Parts of HUB that only one layer reads or writes
 local hub_owner <const> = {
     ['HUB%.state%.ui'] = 'ui',
+    -- the live tasks: task.alive, task.find and task.list for the rest
+    ['HUB%.tasks'] = 'runtime',
 }
 
 -- Layer of a path relative to the hub root, like 'ui/views/status.lua'

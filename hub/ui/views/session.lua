@@ -23,6 +23,7 @@ local own_nick <const> = require 'hub.net.nick'
 local scrub  <const> = require 'hub.lib.scrub'
 local sorted <const> = require 'hub.lib.sorted'
 local tablex <const> = require 'pl.tablex'
+local task   <const> = require 'hub.runtime.task'
 local talk   <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -300,7 +301,9 @@ local function render_connection(ctx, win, rec, now)
 
     label(win, 'tasks')
     local tasks = {}
-    for _, t in sorted.pairs(HUB.tasks) do
+    local live = task.list()
+    table.sort(live, function(a, b) return a.id < b.id end)
+    for _, t in ipairs(live) do
         if t.net == rec.id then table.insert(tasks, scrub(t.name)) end
     end
     words(ctx, win, 'tasks', tasks)

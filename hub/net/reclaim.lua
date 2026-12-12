@@ -203,7 +203,7 @@ function M.start(rec, irc, nick)
     irc.recover_nick = nick
     if not (rec.cfg.reclaim_nick and rec.phase == 'connected') then return end
     local r = state(irc)
-    if r.task and HUB.tasks[r.task] then return end
+    if task.alive(r.task) then return end
     r.task = task.spawn('nick recovery', {net = rec.id, owner = 'net'}, run, nick).id
 end
 

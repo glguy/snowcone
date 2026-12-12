@@ -189,6 +189,31 @@ function M.spawn(name, opts, fn, ...)
     return t
 end
 
+--- Whether a task is live: spawned, and not yet done or canceled.
+---@param id integer|nil
+---@return boolean
+function M.alive(id)
+    return id ~= nil and HUB.tasks[id] ~= nil
+end
+
+--- A live task of a name on a network, or nil.
+---@param name string
+---@param net string|nil
+---@return hub.Task|nil
+function M.find(name, net)
+    for _, t in pairs(HUB.tasks) do
+        if t.name == name and t.net == net then return t end
+    end
+end
+
+--- The live tasks, in no order, in a list of the caller's own.
+---@return hub.Task[]
+function M.list()
+    local list = {}
+    for _, t in pairs(HUB.tasks) do table.insert(list, t) end
+    return list
+end
+
 --- Stop a task wherever it is waiting.
 function M.cancel(id)
     local t = HUB.tasks[id]

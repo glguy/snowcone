@@ -83,11 +83,9 @@ end
 --- once it is done.
 ---@param net string
 function M.fetch(net)
-    for _, t in pairs(HUB.tasks) do
-        if t.name == M.name and t.net == net then
-            get(net).again = true
-            return
-        end
+    if task.find(M.name, net) then
+        get(net).again = true
+        return
     end
     task.spawn(M.name, {net = net, owner = 'queries'}, run)
 end
