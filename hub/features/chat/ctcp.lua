@@ -25,7 +25,7 @@ end
 -- A fixed string: a reply shouldn't start a process (such as git) to
 -- find a version
 function M.VERSION()
-    return 'snowcone hub'
+    return 'snowcone'
 end
 
 return M
