@@ -216,6 +216,13 @@ local function with_editor(f)
     return function() f(control.editor()) end
 end
 
+-- f on the editor, in a mode with a history (control.input_history)
+local function with_history(f)
+    return function()
+        if control.input_history() then f(control.editor()) end
+    end
+end
+
 -- Keys while an input mode is active
 M.input = {
     {key = 'enter', help = 'act on the first line, as the mode says', run = function()
@@ -270,10 +277,10 @@ M.input = {
             editor.hexinput(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
         end},
 
-    {key = 'up', help = 'older history', run = with_editor(editor.older_history)},
-    {key = 'down', help = 'newer history', run = with_editor(editor.newer_history)},
-    {key = 'M-<', help = 'oldest history', run = with_editor(editor.oldest_history)},
-    {key = 'M->', help = 'newest history', run = with_editor(editor.newest_history)},
+    {key = 'up', help = 'older history', run = with_history(editor.older_history)},
+    {key = 'down', help = 'newer history', run = with_history(editor.newer_history)},
+    {key = 'M-<', help = 'oldest history', run = with_history(editor.oldest_history)},
+    {key = 'M->', help = 'newest history', run = with_history(editor.newest_history)},
 }
 
 -- What the scrolling keys move, the detail pane when `detail` and it is

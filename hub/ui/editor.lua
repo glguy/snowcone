@@ -7,13 +7,18 @@
 -- Enter, first line first (M.next_line). The cursor's line is the one
 -- drawn as it will be seen; before_cursor and at_cursor are its two
 -- sides.
+--
+-- History: the editor keeps several histories by name and uses one at a
+-- time (M.use_history), so lines entered for one purpose are never
+-- recalled for another; the kill ring is shared by all. A recalled line is
+-- edited in place of the history line, which never changes.
 
 local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local tablex        <const> = require 'pl.tablex'
 
 local M = {}
 
--- Lines kept in history, changes kept for undo and kills kept for
+-- Lines kept in each history, changes kept for undo and kills kept for
 -- yanking; the oldest are dropped first
 local history_limit <const> = 1000
 local undo_limit    <const> = 100
@@ -53,15 +58,18 @@ local function codepoints(text)
     return t
 end
 
----@return hub.Editor # a new, empty editor record
+---@return hub.Editor # a new, empty editor record, using a history
+--- called 'default' until told otherwise
 function M.new()
     ---@class hub.Editor
     ---@field buffer integer[] code points of the line
     ---@field cursor integer index into buffer
-    ---@field history hub.OrderedMap lines entered, numbered from 1
-    ---@field edits table<integer, integer[]> edits to recalled lines, by
-    --- number; the line being typed is number last(history) + 1. Cleared
-    --- with the line.
+    ---@field histories table<string, hub.OrderedMap> each history by name
+    ---@field history hub.OrderedMap the history in use (M.use_history):
+    --- lines entered, numbered from 1
+    ---@field edits table<integer, integer[]> edits to recalled lines of the
+    --- history in use, by number; the line being typed is number
+    --- last(history) + 1. Cleared with the line.
     ---@field undo hub.OrderedMap {buffer, cursor} before each change
     ---@field kills hub.OrderedMap killed text, as code points
     ---@field lines_before string rendered text of the lines before the
@@ -82,11 +90,11 @@ function M.new()
     --- line breaks went in as spaces, when state is yank
     local self = {}
     self.buffer = {}
-    self.history = OrderedMap.new(history_limit)
-    self.edits = {}
     self.cursor = 1
     self.undo = OrderedMap.new(undo_limit)
     self.kills = OrderedMap.new(kill_limit)
+    self.histories = {}
+    M.use_history(self, 'default')
     render(self)
     return self
 end
@@ -117,6 +125,11 @@ end
 ---@param self hub.Editor
 function M.size(self)
     return #self.buffer
+end
+
+---@param self hub.Editor
+function M.is_empty(self)
+    return not self.buffer[1]
 end
 
 ---@param self hub.Editor
@@ -166,10 +179,16 @@ function render(self)
     self.lines_after = chars(b, hi)
 end
 
+-- The index of the first line break, or one past the end
+local function first_break(buffer)
+    return tablex.find(buffer, newline) or #buffer + 1
+end
+
+--- Empty the line, its undo and any recalling.
 ---@param self hub.Editor
 function M.reset(self)
     self.buffer = {}
-    OrderedMap.reset(self.undo)
+    self.undo = OrderedMap.new(undo_limit)
     self.edits = {}
     self.at = nil
     M.move(self, 1)
@@ -182,6 +201,30 @@ function M.forget(self)
     OrderedMap.reset(self.kills)
 end
 
+-- History ============================================================
+--
+-- Each history numbers its lines from 1, oldest first; the line being
+-- typed is number last + 1, so moving through history is moving along the
+-- numbers. Moving away from a line keeps what it shows in edits, and
+-- coming back finds it as it was left.
+
+--- Use the history called name, empty the first time. Changing history
+--- ends recalling: the line shown stays, now as the line
+--- being typed, and edits to the other history's lines are dropped.
+---@param self hub.Editor
+---@param name string
+function M.use_history(self, name)
+    local history = self.histories[name]
+    if not history then
+        history = OrderedMap.new(history_limit)
+        self.histories[name] = history
+    end
+    if history == self.history then return end
+    self.history = history
+    self.at = nil
+    self.edits = {}
+end
+
 -- Two lines hold the same characters in the same order. Order matters:
 -- otherwise an anagram of the last line would be dropped from history.
 local function same_line(a, b)
@@ -192,10 +235,72 @@ local function same_line(a, b)
     return true
 end
 
--- The index of the first line break, or one past the end
-local function first_break(buffer)
-    return tablex.find(buffer, newline) or #buffer + 1
+-- Add line to history as its newest, unless it is that already
+---@param self hub.Editor
+local function remember_line(self, line)
+    local history = self.history
+    local newest = OrderedMap.get(history, OrderedMap.last(history))
+    if not (newest and same_line(newest, line)) then
+        OrderedMap.insert(history, nil, line)
+    end
 end
+
+-- The number of the line being typed
+---@param self hub.Editor
+local function typing_number(self)
+    return OrderedMap.last(self.history) + 1
+end
+
+-- The number of the line shown: the one recalled, or the line being typed
+---@param self hub.Editor
+local function here(self)
+    return self.at or typing_number(self)
+end
+
+-- Show line k, keeping the line shown in edits. Each line starts its own
+-- undo.
+---@param self hub.Editor
+local function go_to(self, k)
+    local from, line = here(self), OrderedMap.get(self.history, k)
+    if k == from or not (line or k == typing_number(self)) then return end
+    self.edits[from] = self.buffer
+    self.buffer = self.edits[k] or tablex.copy(line or {})
+    self.at = line and k or nil
+    self.undo = OrderedMap.new(undo_limit)
+    M.move(self, first_break(self.buffer))
+end
+
+---@param self hub.Editor
+function M.older_history(self)
+    go_to(self, here(self) - 1)
+end
+
+---@param self hub.Editor
+function M.newer_history(self)
+    if self.at then go_to(self, self.at + 1) end
+end
+
+---@param self hub.Editor
+function M.oldest_history(self)
+    go_to(self, OrderedMap.first(self.history))
+end
+
+-- back to the line being typed before recalling
+---@param self hub.Editor
+function M.newest_history(self)
+    go_to(self, typing_number(self))
+end
+
+--- The line shown holds something typed: the line being typed, unless
+--- empty, or a recalled line changed from its history.
+---@param self hub.Editor
+function M.typed(self)
+    if not self.at then return not M.is_empty(self) end
+    local line = OrderedMap.get(self.history, self.at)
+    return not (line and same_line(line, self.buffer))
+end
+
+-- Lines waiting ======================================================
 
 --- The first line, which Enter sends.
 ---@param self hub.Editor
@@ -224,12 +329,7 @@ function M.next_line(self, remember)
     local b = self.buffer
     local n = first_break(b)
     if remember then
-        local line = table.move(b, 1, n - 1, 1, {})
-        local history = self.history
-        local newest = OrderedMap.get(history, OrderedMap.last(history))
-        if not (newest and same_line(newest, line)) then
-            OrderedMap.insert(history, nil, line)
-        end
+        remember_line(self, table.move(b, 1, n - 1, 1, {}))
     end
     while b[n + 1] == newline do n = n + 1 end
     local rest = table.move(b, n + 1, #b, 1, {})
@@ -238,56 +338,7 @@ function M.next_line(self, remember)
     M.move(self, first_break(rest))
 end
 
--- Show line k: a line from history, or last(history) + 1 for the line being
--- typed. What was shown is kept in edits, so coming back to it finds it
--- as it was left; history itself never changes.
----@param self hub.Editor
-local function go_to(self, k)
-    local typing = OrderedMap.last(self.history) + 1
-    local here = self.at or typing
-    local line = OrderedMap.get(self.history, k)
-    if k == here or not (line or k == typing) then return end
-    self.edits[here] = self.buffer
-    self.buffer = self.edits[k] or tablex.copy(line or {})
-    self.at = line and k or nil
-    OrderedMap.reset(self.undo)
-    M.move(self, first_break(self.buffer))
-end
-
----@param self hub.Editor
-function M.older_history(self)
-    go_to(self, (self.at or OrderedMap.last(self.history) + 1) - 1)
-end
-
----@param self hub.Editor
-function M.newer_history(self)
-    if self.at then go_to(self, self.at + 1) end
-end
-
----@param self hub.Editor
-function M.oldest_history(self)
-    go_to(self, OrderedMap.first(self.history))
-end
-
--- back to the line being typed before recalling
----@param self hub.Editor
-function M.newest_history(self)
-    go_to(self, OrderedMap.last(self.history) + 1)
-end
-
----@param self hub.Editor
-function M.is_empty(self)
-    return not self.buffer[1]
-end
-
---- The line shown holds something typed: the line being typed, unless
---- empty, or a recalled line changed from its history.
----@param self hub.Editor
-function M.typed(self)
-    if not self.at then return self.buffer[1] ~= nil end
-    local line = OrderedMap.get(self.history, self.at)
-    return not (line and same_line(line, self.buffer))
-end
+-- Editing ============================================================
 
 ---@param self hub.Editor
 function M.backspace(self)
@@ -634,9 +685,9 @@ function M.capitalize_word(self)
     end)
 end
 
--- Insert kill k at the cursor, remembering where for paste_older
+-- Insert kill k at the cursor, remembering where for paste_older; with
+-- one_line, its line breaks as spaces
 ---@param self hub.Editor
--- Insert kill k at the cursor; with one_line, its line breaks as spaces
 local function yank(self, k, one_line)
     local t = OrderedMap.get(self.kills, k)
     if one_line then

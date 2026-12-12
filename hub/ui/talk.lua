@@ -406,6 +406,9 @@ end
 --- goes out as.
 M.modes = {talk = 'PRIVMSG', quiet = 'PRIVMSG', action = 'PRIVMSG', notice = 'NOTICE'}
 
+-- whatever the mode, a line said in a buffer goes into the one history
+for mode in pairs(M.modes) do control.input_histories[mode] = 'chat' end
+
 --- Where a line in a talk mode stops reaching others, when the server
 --- relays it to the network's shown buffer: the bytes that do, whole
 --- characters of them, and how far over the line is. Nothing when it all

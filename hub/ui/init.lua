@@ -246,7 +246,7 @@ local typing_modes <const> = {talk = true, action = true}
 -- gets.
 local function compose()
     local input = HUB.state.ui.input
-    local ed = input.editor
+    local ed = control.editor()
     local net = typing_modes[input.mode] and control.current_net() or nil
     if net and (talk.statusmsg(net) or talk.settings(net).whisper) then net = nil end
     local target = net and talk.target(net)

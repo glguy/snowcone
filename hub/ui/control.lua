@@ -317,12 +317,27 @@ end
 function M.next_view() step_view(1) end
 function M.prev_view() step_view(-1) end
 
----@return hub.Editor # the editor record for the current input mode
+--- The history each input mode recalls and adds to, by name; a mode not
+--- here has none. Commands keep theirs apart from the lines said in
+--- buffers (ui/talk.lua adds its modes as 'chat'), so a recalled command
+--- is never said in a buffer, nor a recalled line run as a command.
+M.input_histories = {command = 'command'}
+
+---@return string|nil # the name of the current input mode's history, if
+--- it has one
+function M.input_history()
+    return M.input_histories[HUB.state.ui.input.mode]
+end
+
+---@return hub.Editor # the editor record for the current input mode,
+--- using that mode's history when it has one
 function M.editor()
     local input = HUB.state.ui.input
     if input.mode == 'password' then
         return input.secret
     end
+    local history = M.input_history()
+    if history then editor.use_history(input.editor, history) end
     return input.editor
 end
 

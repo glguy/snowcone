@@ -58,6 +58,58 @@ T.case('the cursor stays on screen however narrow the input is', function()
     assert(ok, err)
 end)
 
+T.case('commands and chat lines keep apart histories', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    c:recv ':me!u@h JOIN #chan'
+    c:take()
+    key('/')
+    type_text 'talk #chan'
+    key('enter')
+    for _, mode in ipairs {'t', 'a', 'M-t'} do
+        key(mode)
+        type_text('said ' .. mode)
+        key('enter')
+    end
+    key('/')
+    type_text 'nick other'
+    key('enter')
+    c:take()
+
+    local function recall(start)
+        key(start)
+        local seen = {}
+        for _ = 1, 5 do
+            key('up')
+            local text = editor.content(control.editor())
+            if seen[#seen] ~= text then table.insert(seen, text) end
+        end
+        key('esc')
+        return seen
+    end
+    T.eq(recall '/', {'nick other', 'talk #chan'}, 'a command recalls only commands')
+    T.eq(recall 't', {'said M-t', 'said a', 'said t'}, 'talk recalls the lines of every talk mode')
+    T.eq(recall 'a', {'said M-t', 'said a', 'said t'}, 'and so does action')
+
+    -- a command recalled and abandoned leaves nothing for chat to recall
+    key('/')
+    key('up')
+    key('esc')
+    key('t')
+    T.eq({editor.content(control.editor()), control.editor().at}, {'', nil}, 'chat starts on an empty line')
+    key('up')
+    T.eq(editor.content(control.editor()), 'said M-t', 'from its own history')
+    key('esc')
+
+    -- a filter has no history
+    key('C-s')
+    type_text 'needle'
+    for _, k in ipairs {'up', 'down', 'M-<', 'M->'} do key(k) end
+    T.eq(editor.content(control.editor()), 'needle', 'history keys do nothing in a filter')
+    key('esc')
+end)
+
 T.case('keys reach input modes, views and commands', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

@@ -663,6 +663,12 @@ The input modes are command, filter (live, per view or for the detail
 pane), talk, and password. A prompt from a task has its own editor, so a
 half-typed command survives and secrets stay out of history.
 
+History is kept per input mode (`control.input_histories`): commands have
+one and the talk modes share another, so Up never brings a command back
+to be said, nor a chat line to be run; filter and password modes have
+none. Enter adds the line it acts on. A recalled line is changed in
+place of the history line, which never changes.
+
 Talk and command modes take several lines, from a paste or M-Enter:
 Enter sends the first, and the rest wait, counted beside the mode, which
 stays on until none are left. Empty lines are never sent, and a paste
