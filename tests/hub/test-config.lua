@@ -97,8 +97,9 @@ T.case('networks are checked as a whole: ids, reconnect delays, rate limits', fu
         return n
     end
     T.raises('Duplicate network id: test', config.normalize, {networks = {net(), net()}})
-    for _, id in ipairs {'a.b', 'a b', 'a=b', 'a@b', ''} do
-        T.raises('Pattern failure in networks.' .. id .. '.id: expected letters, digits, _ and -',
+    -- named in the error as a KEY.PATH names it: by number when its id can't be
+    for id, name in pairs {['a.b'] = 1, ['a b'] = 1, ['a=b'] = 1, ['a@b'] = 'a@b', [''] = 1} do
+        T.raises('Pattern failure in networks.' .. name .. '.id: expected letters, digits, _ and -',
             config.normalize, {networks = {net {id = id}}})
     end
     for _, id in ipairs {'1', '-1', '0x1', '1e3'} do
@@ -796,14 +797,14 @@ T.case('/set, /unset and /config stage, discard and save changes to the file', f
         local lines = T.log_lines 'config'
         return lines[#lines]
     end
-    T.command 'set networks.test.quit_message=bye'
+    T.command 'set networks.test.quit_message bye'
     T.eq(said(), 'set networks.test.quit_message; 1 change staged, /config shows them', 'staged')
     T.command 'unset networks.test.autoconnect'
     T.eq(said(), 'unset networks.test.autoconnect; 2 changes staged, /config shows them', 'and another')
     T.command 'config discard'
     T.eq({#edit.changes(), said()}, {0, 'staged changes discarded'}, 'discarded')
 
-    T.command 'set networks.test.quit_message=bye'
+    T.command 'set networks.test.quit_message bye'
     local generation = HUB.current.id
     T.command 'config save'
     T.eq(said(), 'saved into ' .. file .. '; reloading', 'saved')
@@ -812,9 +813,11 @@ T.case('/set, /unset and /config stage, discard and save changes to the file', f
 
     T.command 'config nonsense'
     T.command 'set nonsense'
+    T.command 'set networks.test.quit_message=bye'
     local errors = T.log_lines 'error'
-    T.ok(errors[#errors - 1]:find('config takes save or discard, not nonsense', 1, true), errors[#errors - 1])
-    T.ok(errors[#errors]:find('set needs KEY.PATH=value', 1, true), errors[#errors])
+    T.ok(errors[#errors - 2]:find('config takes save or discard, not nonsense', 1, true), errors[#errors - 2])
+    T.ok(errors[#errors - 1]:find('usage: /set KEY.PATH value', 1, true), errors[#errors - 1])
+    T.ok(errors[#errors]:find('usage: /set KEY.PATH value', 1, true), errors[#errors])
 end)
 
 T.case('Tab completes /set and /unset paths from the schema and the file, and /set values', function()
@@ -830,52 +833,52 @@ identity = {nick = 'me'}
 level = 3
 ]==])
     local function tab(command, seed) return T.complete_args(command .. ' ', seed) end
-    T.eq(tab('set', 'u'), {'ui.profile=', 'ui.separators=', 'ui.theme='}, 'into the one table that fits')
+    local function value(path, seed) return T.complete_args('set ' .. path .. ' ', seed) end
+    T.eq(tab('set', 'u'), {'ui.profile ', 'ui.separators ', 'ui.theme '}, 'into the one table that fits')
     T.eq(tab('set', 'networks.'), {'networks.test.', 'networks.other.'}, 'networks by id, in order')
     T.eq(tab('set', 'networks.test.re'),
-        {'networks.test.reclaim_nick=', 'networks.test.reconnect.', 'networks.test.registration.'},
+        {'networks.test.reclaim_nick ', 'networks.test.reconnect.', 'networks.test.registration.'},
         'settings and tables of them')
-    T.eq(tab('set', 'networks.test.mention.p'), {'networks.test.mention.patterns='}, 'a list of words is set whole')
+    T.eq(tab('set', 'networks.test.mention.p'), {'networks.test.mention.patterns '}, 'a list of words is set whole')
     T.eq(tab('unset', 'networks.test.hide.'), {'networks.test.hide.1'}, 'a list of tables by entry')
-    T.eq(tab('set', 'networks.test.hide.'), {'networks.test.hide.1.account=', 'networks.test.hide.1.action=',
-        'networks.test.hide.1.buffer=', 'networks.test.hide.1.command=', 'networks.test.hide.1.nick=',
-        'networks.test.hide.1.pattern=', 'networks.test.hide.1.regex='}, 'into the one entry')
-    T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level='}, 'any keys, as the file has them')
+    T.eq(tab('set', 'networks.test.hide.'), {'networks.test.hide.1.account ', 'networks.test.hide.1.action ',
+        'networks.test.hide.1.buffer ', 'networks.test.hide.1.command ', 'networks.test.hide.1.nick ',
+        'networks.test.hide.1.pattern ', 'networks.test.hide.1.regex '}, 'into the one entry')
+    T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level '}, 'any keys, as the file has them')
     T.eq(tab('set', 'networks.test.nope.'), {}, 'nothing under what is not there')
     T.eq(tab('set', 'networks.nope.'), {}, 'nor under a network')
     T.eq(tab('set', 'networks.3.'), {}, 'or an entry')
     T.eq(tab('set', 'networks.test.hide.2.'), {}, 'that is not there')
     T.eq(tab('set', 'networks..'), {}, 'nor under an empty key')
 
-    T.eq(tab('set', 'ui.theme='), {'ui.theme=modern', 'ui.theme=classic'}, 'the default, then the words it takes')
-    T.eq(tab('set', 'networks.test.autoconnect='),
-        {'networks.test.autoconnect=false', 'networks.test.autoconnect=true'}, 'the value set now first')
-    T.eq(tab('set', 'networks.test.ircd=SOL'), {'networks.test.ircd=solanum'}, 'that match, in any case')
-    T.eq(tab('set', 'networks.test.quit_message='), {'networks.test.quit_message=quitting'}, 'a default')
-    T.eq(tab('set', 'networks.test.registration.password='), {}, 'never a secret')
-    T.eq(tab('set', 'plugins.custom.mine.level='), {}, 'nor what a plugin keeps')
-    T.eq(tab('set', 'networks.test.socket='), {'networks.test.socket={host = "test.example", port = 6667}'},
-        'a table inline')
-    T.eq(tab('set', 'networks.test.hide.1.nick='), {'networks.test.hide.1.nick=bot'}, 'by its number')
-    T.eq(tab('set', 'networks.test.registration='), {}, 'but not one holding a secret')
-    T.eq(tab('set', 'plugins.custom='), {}, "or a plugin's settings")
-    T.eq(tab('set', 'networks.test.identity.nick= '), {}, 'nothing past the first word')
+    T.eq(value('ui.theme', ''), {'modern', 'classic'}, 'the default, then the words it takes')
+    T.eq(value('networks.test.autoconnect', ''), {'false', 'true'}, 'the value set now first')
+    T.eq(value('networks.test.ircd', 'SOL'), {'solanum'}, 'that match, in any case')
+    T.eq(value('networks.test.quit_message', ''), {'quitting'}, 'a default')
+    T.eq(value('networks.test.registration.password', ''), {}, 'never a secret')
+    T.eq(value('plugins.custom.mine.level', ''), {}, 'nor what a plugin keeps')
+    T.eq(value('networks.test.socket', ''), {'{host = "test.example", port = 6667}'}, 'a table inline')
+    T.eq(value('networks.test.hide.1.nick', ''), {'bot'}, 'by its number')
+    T.eq(value('networks.test.registration', ''), {}, 'but not one holding a secret')
+    T.eq(value('plugins.custom', ''), {}, "or a plugin's settings")
+    T.eq(value('networks.test.identity.nick', 'M'), {'me'}, 'after spaces between')
+    T.eq(T.complete_args('set networks.test.identity.nick me ', ''), {}, 'nothing past the first word')
+    T.eq(T.complete_args('set  ', 'u'), {'ui.profile ', 'ui.separators ', 'ui.theme '}, 'the path after spaces')
 
     edit.set('ui.theme', 'classic')
-    T.eq(tab('set', 'ui.theme='), {'ui.theme=classic', 'ui.theme=modern'}, 'the value as staged')
+    T.eq(value('ui.theme', ''), {'classic', 'modern'}, 'the value as staged')
     edit.set('networks.test.quit_message', 'true')
-    T.eq(tab('set', 'networks.test.quit_message='),
-        {'networks.test.quit_message="true"', 'networks.test.quit_message=quitting'}, 'text quoted to stay text')
+    T.eq(value('networks.test.quit_message', ''), {'"true"', 'quitting'}, 'text quoted to stay text')
 
     edit.set('mention.patterns', {'a b', 'c'})
-    T.eq(tab('set', 'mention.patterns='), {'mention.patterns=["a b", "c"]'}, 'a list inline')
+    T.eq(value('mention.patterns', ''), {'["a b", "c"]'}, 'a list inline')
     edit.set('plugins.directory', 'two\nlines')
-    T.eq(tab('set', 'plugins.directory='), {'plugins.directory="two\\nlines"'}, 'and to stay one line')
+    T.eq(value('plugins.directory', ''), {'"two\\nlines"'}, 'and to stay one line')
     edit.append('networks.test.layers', 'tls')
 
     T.eq(tab('unset', 'networks.o'), {'networks.other'}, '/unset stops at a table')
     T.eq(tab('unset', 'networks.test.layers.1.t'), {}, 'but not the field that says what kind of entry it is')
-    T.eq(tab('set', 'networks.test.layers.1.t'), {'networks.test.layers.1.type='}, 'which /set takes')
+    T.eq(tab('set', 'networks.test.layers.1.t'), {'networks.test.layers.1.type '}, 'which /set takes')
     T.eq(tab('unset', 'networks.test.identity.'), {'networks.test.identity.bot', 'networks.test.identity.nick',
         'networks.test.identity.realname', 'networks.test.identity.user'}, 'and goes into it after its dot')
 end)
@@ -885,8 +888,8 @@ T.case('Tab offers nothing past a value that is not a table where one belongs', 
     -- the file as it is read, which would not load
     write(file, idle_network_toml .. 'hide = 3\n[plugins]\ncustom = 3\n')
     T.eq(T.complete_args('set ', 'networks.test.hide.'), {}, 'not its entries')
-    T.eq(T.complete_args('set ', 'networks.test.hi'), {'networks.test.hide='}, 'and it is set whole')
-    T.eq(T.complete_args('set ', 'plugins.c'), {'plugins.custom='}, 'as a table of any keys is')
+    T.eq(T.complete_args('set ', 'networks.test.hi'), {'networks.test.hide '}, 'and it is set whole')
+    T.eq(T.complete_args('set ', 'plugins.c'), {'plugins.custom '}, 'as a table of any keys is')
 end)
 
 T.case('changes are refused on a file that changed since they were staged', function()
@@ -958,11 +961,15 @@ end)
 
 T.case('an entry is named by its field only when that reads back, and no other has it', function()
     local config = config_module()
-    local list = {{id = 'one'}, {id = 'libera'}, {id = '1'}, {id = 'a.b'}, {id = '0x1'}, {id = 'two'}, {id = 'two'}}
+    local list = {{id = 'one'}, {id = 'libera'}, {id = '1'}, {id = 'a.b'}, {id = '0x1'}, {id = 'two'}, {id = 'two'},
+        {id = '#a=b'}, {id = 'a b'}, {id = ''}}
     local keys = {}
-    for i = 1, #list do keys[i] = config.entry_key(list, 'id', i) end
-    T.eq(keys, {'one', 'libera', 3, 4, 5, 6, 7}, 'by id when it reads back and is the only one')
-    T.eq(config.entry_key(list, nil, 2), 2, 'by number in a list that names none')
+    local schema = T.require 'hub.lib.schema'
+    for i = 1, #list do keys[i] = schema.entry_key(list, 'id', i) end
+    T.eq(keys, {'one', 'libera', 3, 4, 5, 6, 7, 8, 9, 10}, 'by id when it reads back and is the only one')
+    T.raises('= or a space in a key in a.#a=b', config.path_keys, 'a.#a=b', 'a.#a=b')
+    T.raises('= or a space in a key in a.x y', config.path_keys, 'a.x y', 'a.x y')
+    T.eq(schema.entry_key(list, nil, 2), 2, 'by number in a list that names none')
 end)
 
 T.case('a buffer is named by its name, as a network is by its id', function()
@@ -996,6 +1003,59 @@ name = 'nick.with.dots'
         {'networks.test.buffers.#snowcone.', 'networks.test.buffers.2.'}, 'and so does Tab')
     edit.unset('networks.test.buffers.#snowcone')
     T.eq(#edit.view().preview.networks[1].buffers, 1, 'removed by name')
+end)
+
+T.case('only the save of the staged changes writes the file while they are staged', function()
+    local edit, file = edit_on(idle_network_toml)
+    local config = T.require 'hub.runtime.config'
+    edit.set('ui.theme', 'classic')
+    T.raises('changes to the configuration file are staged: /config save or /config discard them first',
+        config.save, function(raw) raw.ui = {theme = 'modern'} end)
+    T.eq(require 'pl.file'.read(file), idle_network_toml, 'the file left alone')
+    T.eq(edit.view().error, nil, 'and the changes still fit it')
+    edit.discard()
+    local generation = HUB.current.id
+    config.save(function(raw) raw.ui = {theme = 'modern'} end)
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(file)).ui.theme, 'modern', 'once there are none')
+    T.wait_until(function() return HUB.current.id ~= generation end, 'reloaded')
+end)
+
+T.case('the command-line overrides that cover a setting are found as a load applies them', function()
+    local edit = edit_on(idle_network_toml)
+    local saved = HUB.boot.args
+    T.cleanup(function() HUB.boot.args = saved end)
+    HUB.boot.args = {'ui.theme=modern', 'networks.test.id=renamed', 'networks.renamed.quit_message=bye'}
+    T.eq(edit.overrides 'ui.theme', {over = {'ui.theme=modern'}, under = {}}, 'one that sets it')
+    T.eq(edit.overrides 'ui', {over = {}, under = {'ui.theme=modern'}}, 'one inside it')
+    T.eq(edit.overrides 'ui.profile', {over = {}, under = {}}, 'none')
+    T.eq(edit.overrides 'networks.test.quit_message', {over = {'networks.renamed.quit_message=bye'}, under = {}},
+        'named as it is once the overrides before it apply')
+    T.eq(edit.overrides 'networks.test.id', {over = {'networks.test.id=renamed'}, under = {}}, 'and the one before')
+    T.eq(edit.overrides 'networks.nope', {over = {}, under = {}}, 'nothing for what is not there')
+
+    local function said()
+        local lines = T.log_lines 'config'
+        return lines[#lines]
+    end
+    T.command 'set ui.theme classic'
+    T.eq(said(), 'the command-line override ui.theme=modern loads in place of ui.theme while hub runs with it',
+        '/set says so')
+    T.command 'unset ui'
+    T.eq(said(), 'the command-line override ui.theme=modern loads in place of part of ui while hub runs with it',
+        'and /unset, of part of it')
+    T.command 'set ui.profile chat'
+    T.eq(said(), 'set ui.profile; 1 change staged, /config shows them', 'and nothing when none covers it')
+end)
+
+T.case('a save the command-line overrides would not load on names them', function()
+    local edit = edit_on(idle_network_toml)
+    local saved = HUB.boot.args
+    T.cleanup(function() HUB.boot.args = saved end)
+    HUB.boot.args = {'networks.test.quit_message=bye'}
+    edit.set('networks.test.id', 'other')
+    T.eq(edit.overrides 'networks.other.quit_message', {over = {}, under = {}}, 'one that no longer applies')
+    T.raises('command-line override: no entry test in networks: networks.test.quit_message=bye', edit.save)
+    T.eq(#edit.changes(), 1, 'still staged')
 end)
 
 T.case('a save that would not load keeps its changes and says why', function()

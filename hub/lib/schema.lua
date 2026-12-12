@@ -2,12 +2,64 @@
 -- including a field the schema doesn't name, raises an error. Of the keys
 -- that describe a field rather than check it (runtime/config_schema.lua),
 -- only `label` is used here: it names an alternative in errors. An array
--- with `name_by` names each element in errors by that field, such as a
--- network by its id, when it is a string.
+-- with `name_by` names each element in errors as a KEY.PATH names it
+-- (M.entry_key), such as a network by its id, so an error's path can be
+-- given to /set.
 
 local tablex <const> = require 'pl.tablex'
 
 local M = {}
+
+-- Naming entries =====================================================
+--
+-- A KEY.PATH is keys joined by dots, a number indexing a list. A list
+-- whose schema has `name_by` names its entries by that field, as
+-- networks.libera names a network by its id: by its value when that
+-- reads back as the same key and no other entry has it, else by the
+-- entry's number.
+
+--- Whether a key reads back as itself in a KEY.PATH: not empty, not a
+--- number, which indexes a list, and without a dot, which splits keys,
+--- or an = or space, which end the path in an override and in /set.
+---@param key string
+---@return boolean
+function M.nameable(key)
+    return key ~= '' and not key:find '[.=%s]' and tonumber(key) == nil
+end
+
+--- The position of the entry of list whose `by` field is name: nil when
+--- none is, false when more than one is.
+---@param list table
+---@param by string
+---@param name string
+---@return integer|false|nil
+function M.entry_position(list, by, name)
+    local found
+    for i, entry in ipairs(list) do
+        if type(entry) == 'table' and entry[by] == name then
+            if found then return false end
+            found = i
+        end
+    end
+    return found
+end
+
+--- How entry i of list is named in a KEY.PATH, when the list's schema
+--- names its entries by the field `by`.
+---@param list table
+---@param by string|nil
+---@param i integer
+---@return string|integer
+function M.entry_key(list, by, i)
+    local entry = list[i]
+    local name = by and type(entry) == 'table' and entry[by]
+    if type(name) == 'string' and M.nameable(name) and M.entry_position(list, by, name) == i then
+        return name
+    end
+    return i
+end
+
+-- Checking ===========================================================
 
 local function fail(fmt, ...)
     error(string.format(fmt, ...), 0)
@@ -59,9 +111,8 @@ function M.check(schema, value, path)
                 local by = schema.name_by
                 for i, elt in ipairs(value) do
                     validated[i] = true
-                    -- named in errors by its `name_by` field, else its position
-                    local name = by and type(elt) == 'table' and type(elt[by]) == 'string' and elt[by] or i
-                    table.insert(path, name)
+                    -- named in errors as a KEY.PATH names it
+                    table.insert(path, M.entry_key(value, by, i))
                     M.check(schema.elements, elt, path)
                     table.remove(path)
                 end

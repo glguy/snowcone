@@ -261,13 +261,21 @@ data, `HUB.state.config` once applied.
 
 ### Editing the file
 
-`/set KEY.PATH=value` and `/unset KEY.PATH` stage changes to the file in
+`/set KEY.PATH value` and `/unset KEY.PATH` stage changes to the file in
 `HUB.state.config_edit` (`runtime/config_edit.lua`), named as command-line
 overrides name settings. Each is checked against the schema as it is
 staged; the whole only when saved, so a setting that needs another can be
 made in steps. `/config` shows the file with the changes applied in the
 detail pane (`ui/details/config.lua`), where they can also be made by
 clicking, and saves or discards them.
+
+Everything that follows a KEY.PATH down the schema goes one key at a time
+through `config_nav.descend`: loading overrides (`config.resolve`),
+staging, Tab and the pane, so they agree on what is under what, a
+setting with several forms going by the form its value takes. Where a
+change can go is `config_edit.target`, which staging enforces and Tab
+offers. Entries of a list are named as `lib/schema.lua`'s `entry_key`
+says, in paths and in the load's errors alike.
 
 Changes hold for the file and the text they were staged on: if the file
 changes outside hub, or `/reload FILE` switches to another, they are

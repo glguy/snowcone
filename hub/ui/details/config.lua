@@ -12,7 +12,7 @@
 -- file's settings in its order, then those the schema has that the file
 -- doesn't, muted, with their default. A setting's controls:
 --   true or false, or one of a few words   the choices, the one in effect lit
---   anything else                          [edit]: /set KEY.PATH=value in
+--   anything else                          [edit]: /set KEY.PATH value in
 --                                          the input line, to change and run
 --   a secret, or several forms that are    not set, a +form for each form;
 --   tables, as a socket                    set, its form: text with [edit],
@@ -29,7 +29,9 @@
 --                                          [+kind] for each kind it takes
 --   an optional setting that is set,       x, to unset it
 --   or a required one with several forms
--- A required setting that isn't set reads `required`, in red.
+-- A required setting that isn't set reads `required`, in red. One a
+-- command-line override covers, which loads in place of the file's, has
+-- `override` after its name, in magenta, and [?] shows the override.
 -- What [add] or +kind adds starts open, to be filled in. [?] shows each
 -- setting's doc under it. diff shows the lines of the file the staged
 -- changes alter.
@@ -37,6 +39,8 @@
 local config      <const> = require 'hub.runtime.config'
 local cschema     <const> = require 'hub.runtime.config_schema'
 local config_edit <const> = require 'hub.runtime.config_edit'
+local nav         <const> = require 'hub.runtime.config_nav'
+local schema      <const> = require 'hub.lib.schema'
 local control     <const> = require 'hub.ui.control'
 local draw        <const> = require 'hub.ui.draw'
 local editor      <const> = require 'hub.ui.editor'
@@ -51,6 +55,10 @@ local value_cells <const> = 60
 
 local literal <const> = config.literal
 
+-- The view being drawn, read once for all its rows
+---@type hub.ConfigView|nil
+local drawing
+
 local function path_text(keys)
     local parts = {}
     for i, k in ipairs(keys) do parts[i] = tostring(k) end
@@ -63,13 +71,13 @@ local function append(keys, key)
     return copy
 end
 
--- Put /set path=text in the input line, to change and run; not while a
+-- Put /set path text in the input line, to change and run; not while a
 -- prompt holds the line
 local function prefill(path, text)
     if control.current_prompt() then return end
     local ed = control.editor()
     editor.reset(ed)
-    editor.insert(ed, 'set ' .. path .. '=' .. text)
+    editor.insert(ed, 'set ' .. path .. ' ' .. text)
     control.set_input_mode 'command'
 end
 
@@ -187,8 +195,8 @@ end
 
 -- A setting's name at its indent, in yellow when changed, cyan when set
 -- and muted when not; one that folds what is under it has its ▸ or ▾ in
--- the two columns before the name
-local function name_cell(ctx, win, name, is_changed, indent, set, fold)
+-- the two columns before the name. One an override covers says so.
+local function name_cell(ctx, win, name, is_changed, indent, set, fold, overridden)
     if is_changed then draw.yellow(win) elseif set then draw.cyan(win) else draw.muted(win) end
     if fold then
         win:waddstr(string.rep(' ', indent - 2))
@@ -198,6 +206,11 @@ local function name_cell(ctx, win, name, is_changed, indent, set, fold)
     end
     draw.normal(win)
     win:waddstr ' '
+    if overridden then
+        draw.magenta(win)
+        win:waddstr 'override '
+        draw.normal(win)
+    end
 end
 
 -- A list whose values are each on a row, to edit, move and remove
@@ -212,9 +225,14 @@ local function muted(win, text)
     draw.normal(win)
 end
 
-local function doc_line(ctx, win, s, indent)
+-- A setting's doc, and the overrides that cover it, when [?] shows them
+local function doc_line(ctx, win, s, indent, over)
     if ctx.vs.docs and s and s.doc then
         muted(win, string.rep(' ', indent + 4) .. s.doc .. '\n')
+    end
+    if ctx.vs.docs and over and over[1] then
+        muted(win, string.rep(' ', indent + 4) .. 'loads as the command line has it: '
+            .. scrub(table.concat(over, ', ')) .. '\n')
     end
 end
 
@@ -226,16 +244,18 @@ end
 local function setting(ctx, win, s, name, v, base, keys, indent, required)
     local vs = ctx.vs
     local path = path_text(keys)
-    local chosen = config_edit.choose(s, v)
+    local chosen = nav.choose(s, v)
     local is_changed = changed(v, base)
     local open = vs.open[path]
+    -- the command-line overrides that load in place of it
+    local over = config_edit.overrides(path, drawing).over
     -- a table there is opens and folds its rows under it
     local fold
     if v ~= nil and not s.secret and chosen.type == 'table'
         and (chosen.fields or #config_edit.addable(chosen) > 0 or value_list(chosen)) then
         fold = {open = open, action = function() vs.open[path] = not open or nil end}
     end
-    name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold)
+    name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold, over[1] ~= nil)
 
     -- x for what may go: a required setting with several forms too, to
     -- be added again in another before the file loads; after a gap unless
@@ -268,12 +288,12 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             end, 'accent')
         end
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         return
     end
 
     if s.secret then
-        local form = config_edit.choose(s, v)
+        local form = nav.choose(s, v)
         draw.blue(win)
         win:waddstr(form.label or '?')
         draw.normal(win)
@@ -287,7 +307,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         end
         unset_chip()
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         -- a form that is a table shows its own settings
         if type(v) == 'table' and form.fields then
             render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
@@ -313,7 +333,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         if v == nil and s.default ~= nil then muted(win, ' default') end
         unset_chip()
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         return
     end
 
@@ -338,7 +358,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         end
         unset_chip(v ~= nil and not s.oneOf)
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         if open and type(v) == 'table' then
             render_record(ctx, win, chosen, v, base, keys, indent + 2)
         end
@@ -367,7 +387,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         -- not there is not the same as empty
         muted(win, 'not set')
         add_chips(1, 0)
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         return
     end
     if chosen.type == 'table' and #addable > 0 then
@@ -377,15 +397,15 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         if not open then return end
         local elements = chosen.elements
         local by = chosen.name_by
         for i, entry in ipairs(list) do
-            local key = config.entry_key(list, by, i)
+            local key = schema.entry_key(list, by, i)
             local entry_keys = append(keys, key)
             local entry_path = path_text(entry_keys)
-            local alternative = config_edit.choose(elements, entry)
+            local alternative = nav.choose(elements, entry)
             local base_entry = type(base) == 'table' and base[i] or nil
             -- open by its name, or by its number, which a new entry has
             -- before it is named
@@ -439,7 +459,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             muted(win, 'not set ')
             add_chip()
             win:waddstr '\n'
-            doc_line(ctx, win, s, indent)
+            doc_line(ctx, win, s, indent, over)
             return
         end
         local list = v
@@ -448,7 +468,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         if not open then return end
         for i, item in ipairs(list) do
             local item_path = path_text(append(keys, i))
@@ -476,12 +496,12 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
 
     -- a field only one value fits says what kind its entry is, chosen as
     -- the entry was added: nothing to change
-    if config_edit.only_value(s) and v ~= nil then
+    if nav.only_value(s) and v ~= nil then
         draw.blue(win)
         win:waddstr(scrub(literal(v)))
         draw.normal(win)
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent)
+        doc_line(ctx, win, s, indent, over)
         return
     end
 
@@ -507,7 +527,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     end)
     unset_chip()
     win:waddstr '\n'
-    doc_line(ctx, win, s, indent)
+    doc_line(ctx, win, s, indent, over)
 end
 
 -- The settings of a table, by its schema
@@ -585,6 +605,7 @@ function M.render(ctx, win)
     local vs = ctx.vs
     vs.open = vs.open or {ui = true, networks = true}
     local v = config_edit.view()
+    drawing = v
     header(ctx, win, v)
     if not v.preview then return end
     win:waddstr '\n'

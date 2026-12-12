@@ -18,6 +18,7 @@ local pin     <const> = require 'hub.lib.pin'
 local cmdline <const> = require 'hub.runtime.cmdline'
 local schema  <const> = require 'hub.lib.schema'
 local cschema <const> = require 'hub.runtime.config_schema'
+local nav     <const> = require 'hub.runtime.config_nav'
 local timer   <const> = require 'hub.runtime.timer'
 
 local M = {}
@@ -40,69 +41,17 @@ function M.path_keys(keypath, src)
         if key == '' then
             error('empty key in ' .. src, 0)
         end
+        if key:find '[=%s]' then
+            error('= or a space in a key in ' .. src, 0)
+        end
         table.insert(keys, math.tointeger(tonumber(key)) or key)
     end
     return keys
 end
 
--- Naming entries =====================================================
---
--- A list whose schema has `name_by` names its entries in a KEY.PATH by
--- that field, as networks.libera names a network by its id: by its value
--- when that reads back as the same key, and no other entry has it, else
--- by the entry's number.
-
---- The position of the entry of list whose `by` field is name: nil when
---- none is, false when more than one is.
----@param list table
----@param by string
----@param name string
----@return integer|false|nil
-function M.entry_position(list, by, name)
-    local found
-    for i, entry in ipairs(list) do
-        if type(entry) == 'table' and entry[by] == name then
-            if found then return false end
-            found = i
-        end
-    end
-    return found
-end
-
---- How entry i of list is named in a KEY.PATH, when the list's schema
---- names its entries by the field `by`.
----@param list table
----@param by string|nil
----@param i integer
----@return string|integer
-function M.entry_key(list, by, i)
-    local entry = list[i]
-    local name = by and type(entry) == 'table' and entry[by]
-    if type(name) == 'string' and name ~= '' and not name:find('.', 1, true) and tonumber(name) == nil
-        and M.entry_position(list, by, name) == i then
-        return name
-    end
-    return i
-end
-
--- The schema of value[key], where s is value's: a oneOf goes by the
--- alternative value fits, and nil is past what the schema can say
-local function schema_under(s, value, key)
-    if s and s.oneOf then
-        local fitting
-        for _, alternative in ipairs(s.oneOf) do
-            if pcall(schema.check, alternative, value) then fitting = alternative end
-        end
-        s = fitting
-    end
-    if s == nil then return nil end
-    if s.fields then return s.fields[key] end
-    return s.elements or s.assocs
-end
-
---- The keys with each name of an entry, in a list that names them,
---- turned to the entry's position in raw. `src` names the setting in
---- errors.
+--- The keys with each name of an entry, in a list that names them
+--- (schema.entry_key), turned to the entry's position in raw. `src` names
+--- the setting in errors.
 ---@param raw table
 ---@param keys (string|integer)[]
 ---@param src string
@@ -111,19 +60,19 @@ function M.resolve(raw, keys, src)
     local out = {}
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
-        local by = s and s.name_by
+        local list = s and s ~= nav.ANY and nav.choose(s, value)
+        local by = list and list.name_by
         if by and type(key) == 'string' then
-            local at = M.entry_position(type(value) == 'table' and value or {}, by, key)
+            local at = schema.entry_position(type(value) == 'table' and value or {}, by, key)
             if not at then
-                local list = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
+                local where = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
                 error(string.format(at == false and 'more than one entry is %s in %s: %s'
-                    or 'no entry %s in %s: %s', key, list, src), 0)
+                    or 'no entry %s in %s: %s', key, where, src), 0)
             end
             key = at
         end
         out[i] = key
-        s = schema_under(s, value, key)
-        value = type(value) == 'table' and value[key] or nil
+        if s then s, value = nav.descend(s, value, key) end
     end
     return out
 end
@@ -153,7 +102,7 @@ function M.walk(tab, keys, src, create)
     return tab, keys[#keys]
 end
 
---- A value as written after KEY.PATH=: read as a TOML value (true, 3,
+--- A value as written in an override or /set: read as a TOML value (true, 3,
 --- 'text', [1, 2]), or else taken as text.
 ---@param text string
 ---@return any
@@ -420,10 +369,15 @@ function M.normalize(raw)
 end
 
 -- The configuration a file's tables make, once the command line's
--- overrides apply: normalized, with the servers files read
+-- overrides apply: normalized, with the servers files read. An override
+-- that can't apply says it is one: a file changed since hub started may
+-- no longer have what it names.
 local function from_file(raw, filename, args)
     for _, o in ipairs(cmdline.parse(args).overrides) do
-        M.apply_override(raw, o)
+        local ok, err = pcall(M.apply_override, raw, o)
+        if not ok then
+            error('command-line override: ' .. tostring(err), 0)
+        end
     end
     local cfg = M.normalize(raw)
     cfg.file = filename
@@ -464,8 +418,17 @@ end
 --- whole (snowcone.replace_file), so a failed write leaves the old one; it
 --- keeps its permissions and stays the file a symlink names. The reload
 --- follows once the caller returns.
+---
+--- While /set and /unset have changes staged (runtime/config_edit.lua),
+--- only their own save, `staged`, may write: another would change the
+--- text they were staged on, and leave them to be discarded.
 ---@param edit fun(raw: table)
-function M.save(edit)
+---@param staged boolean|nil the save of the staged changes
+function M.save(edit, staged)
+    local pending = HUB.state.config_edit
+    if not staged and pending and #pending.changes > 0 then
+        error('changes to the configuration file are staged: /config save or /config discard them first', 0)
+    end
     local cfg = HUB.state.config
     local filename = cfg and cfg.file
     if filename == nil or filename == '(provided)' then

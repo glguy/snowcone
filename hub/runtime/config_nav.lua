@@ -1,0 +1,113 @@
+-- Finding the way down the configuration schema (runtime/config_schema.lua)
+-- alongside a value: from a table's schema and value to those of one of
+-- its keys. Loading (config.resolve), staging (config_edit), Tab
+-- (commands/config.lua) and the config pane (ui/details/config.lua) all go
+-- down by descend, so they agree on what is under what.
+--
+-- A setting with several forms (oneOf) goes by the form its value takes
+-- (choose). A value being filled in may fit none yet, so it goes by the
+-- form it was added as, or the one it is on its way to being.
+
+local schema <const> = require 'hub.lib.schema'
+
+local M = {}
+
+--- What an unregulated table (plugins.custom) holds: anything
+M.ANY = {any = true}
+
+--- The one value a field fits, as a layer's `type` has: its pattern is
+--- ^word$. Nil for any other field.
+---@param field table
+---@return string|nil
+function M.only_value(field)
+    local only = field.type == 'string' and field.pattern and field.pattern:match '^%^([%w_.%-]+)%$$'
+    if only and not only:find '%%' then return only end
+end
+local only_value <const> = M.only_value
+
+-- Whether value, perhaps not yet complete, is on its way to being the
+-- table alternative: it has only the alternative's keys, and the value
+-- of each that only one value fits
+local function fits(alternative, value)
+    if not (alternative.fields and type(value) == 'table') then return false end
+    for k in pairs(value) do
+        if not alternative.fields[k] then return false end
+    end
+    for name, field in pairs(alternative.fields) do
+        local only = only_value(field)
+        if only and value[name] ~= only then return false end
+    end
+    return true
+end
+
+-- The form each table added as one was added as: until filled in, it may
+-- not show which it is
+local added_as <const> = setmetatable({}, {__mode = 'k'})
+
+--- Remember that the table value was added as the form named label, for
+--- choose, while it can't show it.
+---@param value table
+---@param label string
+function M.added_as(value, label)
+    added_as[value] = label
+end
+
+--- Of a oneOf's alternatives, the one value was added as, or the one it
+--- takes, or else the table it is on its way to being, as a list entry
+--- just added is; the oneOf itself when value is nil or fits none. Any
+--- other schema is itself.
+---@param s table
+---@param value any
+---@return table
+function M.choose(s, value)
+    if not s.oneOf or value == nil then return s end
+    local label = type(value) == 'table' and added_as[value]
+    if label then
+        for _, alternative in ipairs(s.oneOf) do
+            if alternative.label == label then return alternative end
+        end
+    end
+    for _, alternative in ipairs(s.oneOf) do
+        if pcall(schema.check, alternative, value) then return alternative end
+    end
+    for _, alternative in ipairs(s.oneOf) do
+        if fits(alternative, value) then return alternative end
+    end
+    return s
+end
+
+--- The schema and value of value[key], where s is value's schema; value
+--- and what is under it may be nil. An entry of a list that names its
+--- entries is found by name as well as by number. Under an unregulated
+--- table the schema is M.ANY. Nil past what the schema can say, and then
+--- true third when it is because value fits none of its forms.
+---@param s table
+---@param value any
+---@param key string|integer
+---@return table|nil schema
+---@return any value
+---@return boolean|nil unfit
+function M.descend(s, value, key)
+    local inside = type(value) == 'table' and value or nil
+    local function under() if inside then return inside[key] end end
+    if s == M.ANY then return M.ANY, under() end
+    s = M.choose(s, value)
+    if s.oneOf then
+        return nil, nil, value ~= nil or nil
+    elseif s.fields then
+        return s.fields[key], under()
+    elseif s.elements then
+        if s.name_by and type(key) == 'string' then
+            local at = inside and schema.entry_position(inside, s.name_by, key)
+            return s.elements, at and inside[at] or nil
+        elseif math.type(key) == 'integer' then
+            return s.elements, under()
+        end
+    elseif s.assocs then
+        return s.assocs, under()
+    elseif s.type == 'table' then
+        return M.ANY, under()
+    end
+end
+
+return M

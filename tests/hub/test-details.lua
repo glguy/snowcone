@@ -2780,6 +2780,23 @@ T.case('the config pane shows the file by its schema', function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case('the config pane marks what a command-line override covers', function()
+    config_pane(config_toml)
+    local saved = HUB.boot.args
+    HUB.boot.args = {'ui.profile=all'}
+    T.cleanup(function() HUB.boot.args = saved end)
+    -- they don't change while hub runs, so the view keeps what it found
+    T.require 'hub.runtime.config_edit'.refresh()
+    local vs = T.require 'hub.ui.control'.detail()
+    local text = detail_text()
+    T.ok(text:find('profile override ', 1, true), 'the setting it covers: ' .. text)
+    T.ok(not text:find('theme override', 1, true), 'and no other: ' .. text)
+    vs.docs = true
+    text = detail_text()
+    T.ok(text:find('loads as the command line has it: ui.profile=all', 1, true), 'the override, with [?]: ' .. text)
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('the config pane stages from its controls, and saves', function()
     local file = config_pane(config_toml)
     local control = T.require 'hub.ui.control'
@@ -2796,7 +2813,7 @@ T.case('the config pane stages from its controls, and saves', function()
     detail_text()
     click_detail('id "test"', #'id "test" ')
     T.eq({HUB.state.ui.input.mode, editor.content(control.editor())},
-        {'command', 'set networks.test.id="test"'}, '[edit] puts /set in the input line')
+        {'command', 'set networks.test.id "test"'}, '[edit] puts /set in the input line')
 
     vs.diff = true
     local diff = detail_text()
@@ -2902,9 +2919,9 @@ T.case('a list of values has a row for each, and adds through the input line', f
     local preview = edit.view().preview
     T.eq(preview.networks[1].mention.patterns, {'two', 'one'}, 'moved up')
     click_detail('[+add]', 1)
-    T.eq(editor.content(control.editor()), "set networks.test.mention.patterns.3=''", '+add is /set of the next')
+    T.eq(editor.content(control.editor()), "set networks.test.mention.patterns.3 ''", '+add is /set of the next')
     click_detail('1 "two" [edit]', utf8.len '1 "two" [')
-    T.eq(editor.content(control.editor()), 'set networks.test.mention.patterns.1="two"', 'edit is /set of it')
+    T.eq(editor.content(control.editor()), 'set networks.test.mention.patterns.1 "two"', 'edit is /set of it')
 end)
 
 T.case('a required setting with several forms can be removed, to add another', function()

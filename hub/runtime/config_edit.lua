@@ -17,11 +17,17 @@
 --
 -- The pane shows the file with the changes applied: view() reads the file
 -- each time, and replays the changes once per change or new text.
+--
+-- The command line's overrides apply over the file at every load:
+-- overrides() says which cover a setting, so what is staged there won't
+-- load while hub runs with them.
 
 local config  <const> = require 'hub.runtime.config'
+local cmdline <const> = require 'hub.runtime.cmdline'
 local diff    <const> = require 'hub.lib.diff'
 local file    <const> = require 'pl.file'
 local cschema <const> = require 'hub.runtime.config_schema'
+local nav     <const> = require 'hub.runtime.config_nav'
 local schema  <const> = require 'hub.lib.schema'
 local tablex  <const> = require 'pl.tablex'
 local toml_layout <const> = require 'hub.lib.toml_layout'
@@ -78,68 +84,15 @@ local function add(change)
     M.settle()
 end
 
--- Schemas ============================================================
+-- Where /set goes =====================================================
 
---- What an unregulated table (plugins.custom) holds: anything
-M.ANY = {any = true}
-
---- The one value a field fits, as a layer's `type` has: its pattern is
---- ^word$. Nil for any other field.
----@param field table
----@return string|nil
-function M.only_value(field)
-    local only = field.type == 'string' and field.pattern and field.pattern:match '^%^([%w_.%-]+)%$$'
-    if only and not only:find '%%' then return only end
-end
-local only_value <const> = M.only_value
-
--- Whether value, perhaps not yet complete, is on its way to being the
--- table alternative: it has only the alternative's keys, and the value
--- of each that only one value fits
-local function fits(alternative, value)
-    if not (alternative.fields and type(value) == 'table') then return false end
-    for k in pairs(value) do
-        if not alternative.fields[k] then return false end
-    end
-    for name, field in pairs(alternative.fields) do
-        local only = only_value(field)
-        if only and value[name] ~= only then return false end
-    end
-    return true
-end
-
--- The form each table add_form staged was added as, by the table replay
--- made of it: until filled in, it may not show which it is
-local added_as <const> = setmetatable({}, {__mode = 'k'})
-
---- Of a oneOf's alternatives, the one value was added as, or the one it
---- takes, or else the table it is on its way to being, as a list entry
---- just added is; the oneOf itself when value is nil or fits none. Any
---- other schema is itself.
----@param s table
----@param value any
----@return table
-function M.choose(s, value)
-    if not s.oneOf or value == nil then return s end
-    local label = type(value) == 'table' and added_as[value]
-    if label then
-        for _, alternative in ipairs(s.oneOf) do
-            if alternative.label == label then return alternative end
-        end
-    end
-    for _, alternative in ipairs(s.oneOf) do
-        if pcall(schema.check, alternative, value) then return alternative end
-    end
-    for _, alternative in ipairs(s.oneOf) do
-        if fits(alternative, value) then return alternative end
-    end
-    return s
-end
+local ANY <const> = nav.ANY
+local only_value <const> = nav.only_value
 
 --- The schema of the setting at keys, and its value in raw, which may
 --- be nil: nil for a setting the schema doesn't have, and then, when it
 --- is because a value on the way fits none of its kinds, the number of
---- keys to it. Under an unregulated table it is M.ANY.
+--- keys to it. Under an unregulated table it is nav.ANY.
 ---@param raw table|nil
 ---@param keys (string|integer)[]
 ---@return table|nil
@@ -147,78 +100,62 @@ end
 function M.at(raw, keys)
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
-        if s == M.ANY then
-            value = type(value) == 'table' and value[key] or nil
-        else
-            s = M.choose(s, value)
-            if s.oneOf and value ~= nil then return nil, i - 1 end
-            local inside = type(value) == 'table' and value or nil
-            if s.fields then
-                s = s.fields[key]
-                value = inside and inside[key]
-            elseif s.elements then
-                if s.name_by and type(key) == 'string' then
-                    local at = inside and config.entry_position(inside, s.name_by, key)
-                    value = at and inside[at]
-                elseif math.type(key) == 'integer' then
-                    value = inside and inside[key]
-                else
-                    return nil
-                end
-                s = s.elements
-            elseif s.assocs then
-                s = s.assocs
-                value = inside and inside[key]
-            elseif s.type == 'table' then
-                s = M.ANY
-                value = inside and inside[key]
-            else
-                return nil
-            end
-            if s == nil then return nil end
-        end
+        local unfit
+        s, value, unfit = nav.descend(s, value, key)
+        if s == nil then return nil, unfit and i - 1 or nil end
     end
     return s, value
 end
 
--- Refuse an entry of a list that isn't there: past the end, but for one
--- more at the end when `extend`; one named by a field is already found
-local function check_entries(preview, keys, path, extend)
-    local t = preview
-    for i, key in ipairs(config.resolve(preview, keys, path)) do
-        -- what isn't there yet is empty
-        if t == nil then t = {} end
-        if type(t) ~= 'table' then return end
-        if math.type(key) == 'integer' then
-            local limit = #t + ((extend and i == #keys) and 1 or 0)
+--- Where a change to the setting at path goes in raw, the file with the
+--- changes applied: its schema and value, and whether a secret is on the
+--- way to it. Raises, saying why, for a setting the schema doesn't have,
+--- one under a value that fits none of its kinds or isn't a table, and an
+--- entry of a list that isn't there; with `extend`, the last key may be
+--- one more entry at the end, to add. Tab offers what this takes.
+---@param raw table|nil
+---@param path string
+---@param extend boolean|nil
+---@return table schema
+---@return any value
+---@return boolean secret
+function M.target(raw, path, extend)
+    -- named as given, for errors; entries' names checked and turned to
+    -- their numbers, to find them by
+    local named = config.path_keys(path, path)
+    local keys = raw and config.resolve(raw, named, path) or named
+    local s, value, secret = cschema.file, raw, false
+    for i, key in ipairs(keys) do
+        if value ~= nil and type(value) ~= 'table' then
+            error('a value that is not a table is in the way: ' .. path, 0)
+        end
+        -- an entry by its number: one that is there, or the next to add
+        local container = s ~= ANY and nav.choose(s, value)
+        if math.type(key) == 'integer' and (s == ANY or container.elements) then
+            local limit = (value and #value or 0) + ((extend and i == #keys) and 1 or 0)
             if key < 1 or key > limit then
                 error(string.format('no entry %d in %s', key, path), 0)
             end
         end
-        t = t[key]
+        local unfit
+        s, value, unfit = nav.descend(s, value, key)
+        if s == nil and unfit then
+            local where = table.concat(table.move(named, 1, i - 1, 1, {}), '.')
+            error(string.format('%s fits none of its kinds: set it whole, or remove it', where), 0)
+        elseif s == nil then
+            error('no setting ' .. path, 0)
+        end
+        secret = secret or s.secret == true
     end
+    return s, value, secret
 end
 
--- The schema at a KEY.PATH, refusing one the schema doesn't have, or
--- staging on changes the file no longer fits
+-- Where a change to path goes in the file with the changes applied, as
+-- target says; none can be staged on changes the file no longer fits
 local function schema_at(path, extend)
-    local keys = config.path_keys(path, path)
     local v = M.view()
-    if #state().changes > 0 and v.error then error(v.error, 0) end
-    local preview = v.preview
-    if preview then
-        -- a network that isn't there, or a value in the way
-        config.walk(preview, keys, path, false)
-        check_entries(preview, keys, path, extend)
-    end
-    local s, unfit = M.at(preview, keys)
-    if s == nil and unfit then
-        local where = table.concat(table.move(keys, 1, unfit, 1, {}), '.')
-        error(string.format('%s fits none of its kinds: set it whole, or remove it', where), 0)
-    elseif s == nil then
-        error('no setting ' .. path, 0)
-    end
-    return s, keys
+    if not v.preview then error(v.error, 0) end
+    return M.target(v.preview, path, extend)
 end
 
 -- Staging ============================================================
@@ -228,7 +165,7 @@ end
 ---@param value any
 function M.set(path, value)
     local s = schema_at(path, true)
-    if s ~= M.ANY then
+    if s ~= ANY then
         local ok, err = pcall(schema.check, s, value, {path})
         if not ok then error(err, 0) end
     end
@@ -276,7 +213,7 @@ function M.add_form(path, label)
     if not s.oneOf then
         error(path .. ' has only one form', 0)
     end
-    if select(2, M.at(M.view().preview, config.path_keys(path, path))) ~= nil then
+    if select(2, schema_at(path, true)) ~= nil then
         error(path .. ' is set: remove it first', 0)
     end
     local form
@@ -294,11 +231,11 @@ end
 --- it needs set is checked when saved, as a new entry's is.
 ---@param path string
 function M.add_table(path)
-    local s = schema_at(path, true)
+    local s, value = schema_at(path, true)
     if not (s.type == 'table' and s.fields) then
         error(path .. ' is not a table of settings', 0)
     end
-    if select(2, M.at(M.view().preview, config.path_keys(path, path))) ~= nil then
+    if value ~= nil then
         error(path .. ' is set', 0)
     end
     add {op = 'set', path = path, value = {}, record = true}
@@ -349,10 +286,9 @@ end
 ---@param from integer
 ---@param to integer
 function M.move(path, from, to)
-    local s = schema_at(path)
-    local _, list = M.at(M.view().preview, config.path_keys(path, path))
+    local s, list = schema_at(path)
     -- a setting that is a list in one of its forms, as a hide rule's nick
-    if not M.choose(s, list).elements then
+    if not nav.choose(s, list).elements then
         error(path .. ' is not a list', 0)
     end
     local n = type(list) == 'table' and #list or 0
@@ -440,7 +376,7 @@ function M.replay(raw)
             local value = tablex.deepcopy(change.value)
             toml_layout.keep_comments(parent, key)
             parent[key] = change.record and toml_layout.table(value, change.order or {}) or value
-            if change.form then added_as[value] = change.form end
+            if change.form then nav.added_as(value, change.form) end
         elseif change.op == 'move' then
             local parent, key = config.walk(raw, keys, path, false)
             local list = parent and parent[key]
@@ -484,6 +420,7 @@ end
 ---@field error string|nil
 ---@field diff table|nil
 ---@field differences string[]|nil
+---@field overrides {text: string, keys: (string|integer)[]}[]|nil
 
 -- The file and the changes, read and replayed once per change
 ---@type hub.ConfigView|{key: string}
@@ -551,7 +488,7 @@ function M.save()
         st.error = v.error
         error(v.error, 0)
     end
-    local ok, err = pcall(config.save, M.replay)
+    local ok, err = pcall(config.save, M.replay, true)
     if not ok then
         st.error = tostring(err)
         error(err, 0)
@@ -563,11 +500,8 @@ end
 -- The schema of value[key] where s is value's, for differing: nil past
 -- what the schema says
 local function under(s, value, key)
-    if s == nil or s == M.ANY then return s end
-    s = M.choose(s, value)
-    if s.fields then return s.fields[key] end
-    if s.elements or s.assocs then return s.elements or s.assocs end
-    if s.type == 'table' then return M.ANY end
+    if s == nil then return nil end
+    return (nav.descend(s, value, key))
 end
 
 -- The settings where a and b differ, as KEY.PATHs under prefix, where s
@@ -588,13 +522,13 @@ local function differing(a, b, prefix, out, s)
         local keys = {}
         for k in pairs(a) do keys[k] = true end
         for k in pairs(b) do keys[k] = true end
-        local list = s and s ~= M.ANY and M.choose(s, b)
+        local list = s and s ~= ANY and nav.choose(s, b)
         local by = list and list.name_by
         for k in pairs(keys) do
             local name = k
             -- an entry by its name, as paths in the changed file name it
             if by and math.type(k) == 'integer' then
-                name = config.entry_key(b[k] ~= nil and b or a, by, k)
+                name = schema.entry_key(b[k] ~= nil and b or a, by, k)
             end
             differing(a[k], b[k], prefix and prefix .. '.' .. tostring(name) or tostring(name), out,
                 under(s, b[k] ~= nil and b or a, k))
@@ -616,6 +550,69 @@ function M.differences()
         table.sort(v.differences)
     end
     return v.differences
+end
+
+-- Overrides ==========================================================
+--
+-- The command line's KEY.PATH=value overrides apply on top of the file at
+-- every load, so a setting one covers loads as the override has it, not
+-- as the file does. They are found in the file with the changes applied,
+-- one after another as a load applies them, each by entry position: an
+-- override names entries as they are once the ones before it apply.
+
+-- Whether keys a start keys b, or are them
+local function starts(a, b)
+    if #a > #b then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+-- Each override with the keys it sets, by position in the preview with
+-- the overrides before it applied; it and those after it left out at the
+-- first that can't apply, which the save will refuse
+local function override_keys(preview)
+    local out = {}
+    local raw = tablex.deepcopy(preview)
+    for _, o in ipairs(cmdline.parse(HUB.boot and HUB.boot.args or {}).overrides) do
+        local ok, keys = pcall(function()
+            local keypath = o:match '^([^=]+)='
+            local resolved = config.resolve(raw, config.path_keys(keypath, o), o)
+            config.apply_override(raw, o)
+            return resolved
+        end)
+        if not ok then break end
+        out[#out + 1] = {text = o, keys = keys}
+    end
+    return out
+end
+
+--- The command-line overrides that cover the setting at path: `over`, one
+--- that sets it or a table holding it, so what the file has there doesn't
+--- load; and `under`, those that set something inside it. Empty when the
+--- path can't be found in the file with the changes applied. `v` is
+--- view(), when the caller has it.
+---@param path string
+---@param v hub.ConfigView|nil
+---@return {over: string[], under: string[]}
+function M.overrides(path, v)
+    local result = {over = {}, under = {}}
+    v = v or M.view()
+    if not v.preview then return result end
+    local ok, keys = pcall(function()
+        return config.resolve(v.preview, config.path_keys(path, path), path)
+    end)
+    if not ok then return result end
+    v.overrides = v.overrides or override_keys(v.preview)
+    for _, o in ipairs(v.overrides) do
+        if starts(o.keys, keys) then
+            result.over[#result.over + 1] = o.text
+        elseif starts(keys, o.keys) then
+            result.under[#result.under + 1] = o.text
+        end
+    end
+    return result
 end
 
 --- Drop the staged changes once together they change nothing, so there
