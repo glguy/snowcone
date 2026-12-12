@@ -1,10 +1,11 @@
 -- The organization and AS number of an address: MaxMind's
 -- GeoLite2-ASN.mmdb in the configuration directory through the optional
--- mmdb library, else the legacy GeoIP databases through mygeoip, else
--- nothing.
+-- mmdb library, which reads the file in Lua, else the legacy GeoIP
+-- databases (runtime/geoip.lua), else nothing.
 
 local path   <const> = require 'pl.path'
 local config <const> = require 'hub.runtime.config'
+local geoip  <const> = require 'hub.runtime.geoip'
 
 local M = {}
 
@@ -31,18 +32,15 @@ local function open()
     end
 
     if mygeoip then
-        ---@type boolean, mygeoip.Db|nil
-        local ok4, geoip4 = pcall(mygeoip.open_db, mygeoip.GEOIP_ISP_EDITION)
-        ---@type boolean, mygeoip.Db|nil
-        local ok6, geoip6 = pcall(mygeoip.open_db, mygeoip.GEOIP_ASNUM_EDITION_V6)
-        if not ok4 then geoip4 = nil end
-        if not ok6 then geoip6 = nil end
+        local isp, asn6 = mygeoip.GEOIP_ISP_EDITION, mygeoip.GEOIP_ASNUM_EDITION_V6
+        -- through runtime/geoip each time: a reload closes the databases
         return function(addr)
-            if geoip4 and addr:find '%.' then
-                return geoip4:get_name_by_addr(addr)
-            end
-            if geoip6 and addr:find ':' then
-                return geoip6:get_name_by_addr_v6(addr)
+            if addr:find '%.' then
+                local db = geoip.open(isp)
+                return db and db:get_name_by_addr(addr)
+            elseif addr:find ':' then
+                local db = geoip.open(asn6)
+                return db and db:get_name_by_addr_v6(addr)
             end
         end
     end

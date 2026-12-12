@@ -80,6 +80,7 @@ local native_owner = {
     ['snowcone.write_private'] = 'runtime',
     ['snowcone.replace_file'] = 'runtime',
     ['myhunspell.open'] = 'runtime',
+    ['mygeoip.open_db'] = 'runtime',
 }
 
 local function strip_comments(src)

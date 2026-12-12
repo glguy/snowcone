@@ -648,6 +648,9 @@ function GeoipDb:get_name_by_addr(addr) end
 ---@return string|nil
 function GeoipDb:get_name_by_addr_v6(addr) end
 
+--- Free the database; again does nothing, and a lookup then raises.
+function GeoipDb:close() end
+
 ---@class mygeoip.lib
 ---@field GEOIP_COUNTRY_EDITION integer
 ---@field GEOIP_ISP_EDITION integer

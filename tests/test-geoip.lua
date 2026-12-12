@@ -37,4 +37,10 @@ getmetatable(country).__close(country)
 getmetatable(country).__close(country)
 raises('database is closed', country.get_name_by_addr, country, '192.0.2.1')
 
+-- close is the same, as a method
+local again = mygeoip.open_db(mygeoip.GEOIP_COUNTRY_EDITION)
+again:close()
+again:close()
+raises('database is closed', again.get_name_by_addr, again, '192.0.2.1')
+
 print 'ok'

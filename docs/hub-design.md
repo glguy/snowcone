@@ -73,7 +73,8 @@ These hold everywhere. A change that breaks one needs a decision recorded in
 - Only `ui` touches `ncurses`. Only `net` calls `snowcone.connect`. Only
   `runtime` calls `newtimer`, `dnslookup`, `execute`, `setmodule`,
   `catch_signals`, `stop_input`, `start_input`, `set_title`,
-  `write_private`, `replace_file` and `myhunspell.open`; other layers use
+  `write_private`, `replace_file`, `myhunspell.open` and
+  `mygeoip.open_db`; other layers use
   its wrappers, so every handle is tracked.
 - A lower layer reaches upward only through a route name
   (`dispatch.route 'app.quit'`) or an event. Each route named below its
@@ -700,7 +701,7 @@ hub relies on these parts of the `snowcone` table (see `client/`):
 | `set_title(text)` | Sets the terminal's window title and icon name (OSC 0) while the client has the terminal; nothing without a UI or while a child has it. |
 | `start_httpd`, `parse_irc`, `parse_irc_tags`, `irccase`, `pton`, `shutdown`, `raise`, `isalnum`, `stop_input`, `start_input` | As documented in `client/`. |
 
-Optional libraries (`mystringprep`, `mmdb`, `rex_pcre2`) are detected,
+Optional libraries (`mystringprep`, `mygeoip`, `mmdb`, `rex_pcre2`) are detected,
 never assumed.
 
 ## 10. Testing

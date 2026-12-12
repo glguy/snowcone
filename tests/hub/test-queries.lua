@@ -418,6 +418,41 @@ T.case('listings sent before and after a reload each get their own reply', funct
     T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
+T.case('GeoIP databases are held as resources, opened once, and closed by a reload', function()
+    T.boot {}
+    local opens, closed = {}, {}
+    local real = rawget(_G, 'mygeoip')
+    rawset(_G, 'mygeoip', {
+        GEOIP_ISP_EDITION = 4, GEOIP_ASNUM_EDITION_V6 = 21,
+        open_db = function(edition)
+            table.insert(opens, edition)
+            if edition ~= 4 then error 'no such database' end
+            local db = {n = #opens}
+            function db.close(d) table.insert(closed, d.n) end
+            return db
+        end,
+    })
+    T.cleanup(function() rawset(_G, 'mygeoip', real) end)
+    local geoip = T.require 'hub.runtime.geoip'
+    local resources = T.require 'hub.runtime.resources'
+
+    local db = T.ok(geoip.open(4), 'opened')
+    T.eq(geoip.open(4), db, 'the same, again')
+    T.eq(geoip.open(21), nil, 'one that fails')
+    T.eq(geoip.open(21), nil, 'fails again')
+    T.eq(opens, {4, 21}, 'each opened once')
+    local kinds = {}
+    for _, entry in resources.each() do kinds[entry.kind] = (kinds[entry.kind] or 0) + 1 end
+    T.eq(kinds.geoip, 1, 'held as a resource')
+
+    T.reload()
+    geoip = T.require 'hub.runtime.geoip'
+    T.eq(closed, {1}, 'closed by the reload')
+    T.ok(geoip.open(4) ~= db, 'opened afresh')
+    T.eq(geoip.open(21), nil, 'the one that failed, tried again')
+    T.eq(opens, {4, 21, 4, 21}, 'once each in the new generation')
+end)
+
 T.case('queries and our modes need no feature', function()
     local c = boot {}
     for _, line in ipairs {'whois bob', 'wii bob', 'who #a', 'whowas bob', 'stats k', 'trace', 'etrace',

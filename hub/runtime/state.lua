@@ -18,6 +18,8 @@ local M = {}
 ---@field clock {started: number}
 ---@field ui hub.UiState (ui/control.lua)
 ---@field spell hub.SpellState the open dictionary (runtime/spell.lua)
+---@field geoip table<integer, integer|false> the open GeoIP databases' resource
+--- ids by edition, false for one that failed to open (runtime/geoip.lua)
 ---@field config_edit hub.ConfigEdit changes to the configuration file, staged
 --- (runtime/config_edit.lua)
 

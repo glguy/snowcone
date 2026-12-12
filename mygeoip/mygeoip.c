@@ -56,7 +56,7 @@ static GeoIP* check_db_edition(lua_State* L, char const* method, int const* edit
     return NULL;
 }
 
-/// __gc and __close: frees the database of any edition and nulls the
+/// close, __gc and __close: frees the database of any edition and nulls the
 /// pointer, so a repeated call is a no-op.
 static int close_db(lua_State* L)
 {
@@ -129,6 +129,7 @@ static luaL_Reg M[] = {
 static luaL_Reg DbM[] = {
     {"get_name_by_addr", get_name_by_addr},
     {"get_name_by_addr_v6", get_name_by_addr_v6},
+    {"close", close_db},
     {0},
 };
 
