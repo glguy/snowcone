@@ -34,6 +34,19 @@ M.auth_flags = {
 M.auth_redirects = false
 M.auth_passwords = false
 
+M.prefix_names = solanum.prefix_names
+
+--- Names of the other channel modes, by letter (src/channel_mode.c's
+--- ModeTable). +c strips colors, as Solanum's; +p is "paranoid": only ops
+--- invite, and halfops can't change halfops.
+M.mode_names = {
+    b = 'ban', e = 'ban exception', I = 'invite exception', q = 'quiet',
+    i = 'invite only', m = 'moderated', n = 'no outside messages', s = 'secret',
+    p = 'only ops invite', t = 'topic set by ops', k = 'key', l = 'limit',
+    c = 'colors stripped', z = 'ops see moderated',
+    M = 'registered users speak', R = 'registered users only', S = 'TLS only',
+}
+
 local text <const> = {'text:text'}
 
 M.fields = tablex.copy(solanum.fields)

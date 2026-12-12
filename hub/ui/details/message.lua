@@ -33,7 +33,6 @@ local replies     <const> = require 'hub.net.replies'
 local scrub       <const> = require 'hub.lib.scrub'
 local snote       <const> = require 'hub.net.snote'
 local sorted      <const> = require 'hub.lib.sorted'
-local solanum     <const> = require 'hub.net.replies.solanum'
 local tablex      <const> = require 'pl.tablex'
 local talk        <const> = require 'hub.ui.talk'
 
@@ -468,7 +467,8 @@ function summaries.MODE(ctx, win, msg)
         local name
         if chan_irc then
             local prefix = chan_irc.mode_to_prefix[flag]
-            name = prefix and solanum.prefix_names[prefix] or solanum.mode_names[flag]
+            local meant = replies.of(ctx.net)
+            name = prefix and meant.prefix_names[prefix] or meant.mode_names[flag]
         end
         if name then
             draw.blue(win)

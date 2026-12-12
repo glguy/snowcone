@@ -211,6 +211,13 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
     local rows, msg = summary ':srv 728 me victim :Is UnCaptured.'
     expect(rows, {'^   reply: RPL_ISUNCAPTURED %(728%) to me, at '})
     T.eq(T.require 'hub.ui.command_color'('test', msg.command), nil, 'not an error')
+    -- hybrid's own mode letters, and +p, which isn't Solanum's private
+    expect(summary ':op!o@h MODE #c +MpS-c', {
+        '^   modes: %+M registered users speak$',
+        '^          %+p only ops invite$',
+        '^          %+S TLS only$',
+        '^          %-c colors stripped$',
+    })
 
     local _, snote = summary ':a.example NOTICE me :Client connecting: n (~u@h.example) [192.0.2.1] {users} [Real]'
     local note = T.require 'hub.net.snote'.parse('test', snote)
