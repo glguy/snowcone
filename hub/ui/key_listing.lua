@@ -55,7 +55,10 @@ local function sections(ctx)
     end
 
     local typing = HUB.state.ui.input.mode ~= nil
-    if typing then add('While typing', keymap.input) end
+    if typing then
+        add('While typing', keymap.input)
+        add('While searching history', keymap.search)
+    end
     local replaced = ctx.vs.data.replaced
     local kind = replaced and details.kinds[replaced]
     if kind then
@@ -64,7 +67,10 @@ local function sections(ctx)
     local view = control.current_view()
     add(string.format('The %s view', scrub(view.title or view.id)), view.keys)
     add('Everywhere', keymap.global)
-    if not typing then add('While typing', keymap.input) end
+    if not typing then
+        add('While typing', keymap.input)
+        add('While searching history', keymap.search)
+    end
     return list
 end
 

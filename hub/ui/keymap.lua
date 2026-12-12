@@ -4,6 +4,7 @@
 --
 -- M.input, while an input mode is active: editing, history, completion
 -- and spelling suggestions, and Enter, which acts as the mode says.
+-- M.search before it while searching history.
 -- Commands and talking take several lines (M.takes_lines): M-Enter
 -- breaks the line, and Enter acts on the first line, leaving the rest,
 -- and the mode, for the next Enter.
@@ -291,6 +292,19 @@ M.input = {
         run = with_history(newer_or_keep)},
     {key = 'M-<', help = 'oldest history', run = with_history(editor.oldest_history)},
     {key = 'M->', help = 'newest history', run = with_history(editor.newest_history)},
+    {key = 'C-r', help = 'search history back as you type', run = with_history(editor.search_start)},
+}
+
+-- Keys while searching history, before M.input. Text goes into the
+-- search; any other key takes the line found and then acts as usual.
+M.search = {
+    {key = 'C-r', help = 'an older line with the search; the last search, when empty',
+        run = with_editor(editor.search_older)},
+    {key = 'C-s', help = 'a newer line with the search', run = with_editor(editor.search_newer)},
+    {key = {'backspace', 'C-h'}, help = 'back a step of the search', run = with_editor(editor.search_back)},
+    {key = 'enter', help = 'take the line found, to change or send', run = with_editor(editor.search_accept)},
+    {key = {'esc', 'C-g'}, help = 'abandon the search, back to the line as it was',
+        run = with_editor(editor.search_cancel)},
 }
 
 -- What the scrolling keys move, the detail pane when `detail` and it is

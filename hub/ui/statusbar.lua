@@ -384,8 +384,13 @@ function M.draw(win, textbox, layout, view, ctx)
             over = select(2, talk.overflow(net, mode, editor.first_line(ed)))
         end
         local waiting = editor.waiting(ed)
+        local search = ed.search
         win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '',
             waiting > 0 and '+' .. waiting .. ' ' or '')
+        if search then
+            -- what is searched for, quoted to show its spaces
+            win:waddstr(search.failed and 'no match ' or 'search ', "'", scrub(search.query), "' ")
+        end
         transition(win, input_mode_color, nil)
 
         if mode == 'password' then

@@ -259,6 +259,18 @@ local function keyboard(key)
     dispatch.dirty()
     local mode = HUB.state.ui.input.mode
 
+    -- searching history, text goes into the search, and a key the search
+    -- doesn't take ends it, with the line found, before acting
+    local ed = mode and control.editor()
+    if ed and ed.search then
+        if utf8.len(key) == 1 then
+            editor.search_add(ed, key)
+            return
+        end
+        if bindings.press(keymap.search, nil, key) then return end
+        editor.search_accept(ed)
+    end
+
     -- text goes to the input box: a key of one character (keys of more
     -- are named, as in keymap)
     if mode and utf8.len(key) == 1 then
@@ -309,7 +321,13 @@ function entry.on_paste(paste, size)
         return
     end
     local mode = HUB.state.ui.input.mode
-    if keymap.takes_lines[mode] then
+    local ed = mode and control.editor()
+    if ed and ed.search then
+        -- searched for as typed, up to its first line break
+        local first = paste:match '^[^%z\r\n]*'
+        if first ~= '' then editor.search_add(ed, first) end
+        dispatch.dirty()
+    elseif keymap.takes_lines[mode] then
         -- a line can't hold a NUL
         local lines = {}
         for line in (paste:gsub('%z', ''):gsub('\r\n?', '\n') .. '\n'):gmatch '(.-)\n' do

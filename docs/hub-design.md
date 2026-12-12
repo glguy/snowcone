@@ -669,7 +669,11 @@ to be said, nor a chat line to be run; filter and password modes have
 none. Enter adds the line it acts on. Down on the line being typed keeps
 it, all its lines, as the newest in history without sending it, and
 empties the line. A recalled line is changed in place of the history
-line, which never changes.
+line, which never changes. C-r searches the mode's history back as the
+query is typed, as readline's does: a query without capitals matches
+either case, each line found is shown recalled, Enter takes it to change
+or send, Esc goes back to the line as it was, and any other key takes it
+and acts.
 
 Talk and command modes take several lines, from a paste or M-Enter:
 Enter sends the first, and the rest wait, counted beside the mode, which

@@ -107,6 +107,8 @@ T.case('commands and chat lines keep apart histories', function()
     type_text 'needle'
     for _, k in ipairs {'up', 'down', 'M-<', 'M->'} do key(k) end
     T.eq(editor.content(control.editor()), 'needle', 'history keys do nothing in a filter')
+    key('C-r')
+    T.eq(control.editor().search, nil, 'nor does a search start')
     key('esc')
 end)
 
@@ -157,6 +159,91 @@ T.case('down past the newest line keeps the line in history unsent', function()
     key('/')
     key('up')
     T.eq(editor.content(control.editor()), 'join #later', 'command kept')
+    key('esc')
+end)
+
+T.case('C-r searches history as it is typed', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    c:recv ':me!u@h JOIN #chan'
+    key('/')
+    type_text 'talk #chan'
+    key('enter')
+    for _, line in ipairs {'hello world', 'Hello Again', 'other thing', 'hello world'} do
+        key('t')
+        type_text(line)
+        key('enter')
+    end
+    c:take()
+    local function line()
+        local ed = control.editor()
+        return {editor.content(ed), ed.cursor}
+    end
+
+    key('t')
+    type_text 'abc'
+    key('C-r')
+    T.ok(status_bar():find("search ''", 1, true), 'the query shows')
+    type_text 'o'
+    T.eq(line(), {'hello world', 5}, 'the newest line with it, the cursor where it starts')
+    key('C-r')
+    T.eq(line(), {'other thing', 1}, 'C-r an older one')
+    key('C-r')
+    T.eq(line(), {'Hello Again', 5}, 'and older, either case')
+    key('backspace')
+    T.eq(line(), {'other thing', 1}, 'backspace undoes the step')
+    key('C-s')
+    T.eq(line(), {'hello world', 5}, 'C-s a newer one')
+    key('C-s')
+    T.ok(status_bar():find("no match 'o'", 1, true), 'none newer')
+    type_text 'r'
+    T.eq({line(), control.editor().at}, {{'hello world', 8}, 4}, 'the line shown, if it has the longer query')
+    key('C-r')
+    T.ok(status_bar():find("no match 'or'", 1, true), 'stepping passes lines the same as the one shown')
+
+    key('esc')
+    T.eq({line(), HUB.state.ui.input.mode, control.editor().search}, {{'abc', 4}, 'talk', nil}, 'Esc is back where it was')
+    key('C-_')
+    T.eq(line(), {'', 1}, 'with its undo')
+
+    -- a capital makes the search match case
+    key('C-r')
+    type_text 'He'
+    T.eq(line(), {'Hello Again', 1}, 'case matched')
+    key('enter')
+    T.eq(c:take(), {}, 'Enter takes the line without sending it')
+    T.eq(control.editor().search, nil, 'and ends the search')
+    key('enter')
+    T.eq(c:take(), {'PRIVMSG #chan :Hello Again'}, 'the next Enter sends it')
+
+    -- another key takes the line and then acts
+    key('t')
+    key('C-r')
+    type_text 'other'
+    key('C-e')
+    type_text '!'
+    T.eq(line(), {'other thing!', 13}, 'C-e took the line and went to its end')
+    key('C-g')
+
+    -- an empty search repeats the last
+    key('t')
+    key('C-r')
+    key('C-r')
+    T.eq(line(), {'other thing', 1}, 'the last search again')
+    key('esc')
+    key('esc')
+
+    -- commands search their own history
+    key('/')
+    key('C-r')
+    type_text 'hello'
+    T.ok(status_bar():find("no match 'hello'", 1, true), 'never a chat line')
+    key('C-g')
+    key('C-r')
+    type_text 'ch'
+    T.eq(line(), {'talk #chan', 7}, 'but a command')
+    key('esc')
     key('esc')
 end)
 

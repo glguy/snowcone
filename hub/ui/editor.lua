@@ -11,7 +11,8 @@
 -- History: the editor keeps several histories by name and uses one at a
 -- time (M.use_history), so lines entered for one purpose are never
 -- recalled for another; the kill ring is shared by all. A recalled line is
--- edited in place of the history line, which never changes.
+-- edited in place of the history line, which never changes, and an
+-- incremental search (M.search_start) shows the lines it finds recalled.
 
 local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local tablex        <const> = require 'pl.tablex'
@@ -79,6 +80,8 @@ function M.new()
     ---@field lines_after string the lines after the cursor's, each after
     --- its line break
     ---@field at integer|nil the number of the history line shown, while recalling
+    ---@field search hub.EditorSearch|nil the history search going on
+    ---@field last_search string|nil the query of the last history search
     ---@field state 'insert'|'erase'|'kill'|'tab'|'spell'|'yank'|nil the last
     --- change: typing, deleting a character, ...; nil for an edit
     ---@field tablist any[]|nil completions, when state is tab, or spellings
@@ -190,13 +193,14 @@ local function not_space(c)
     return c ~= 0x20 and c ~= 0x09 and c ~= newline
 end
 
---- Empty the line, its undo and any recalling.
+--- Empty the line, its undo and any recalling or search.
 ---@param self hub.Editor
 function M.reset(self)
     self.buffer = {}
     self.undo = OrderedMap.new(undo_limit)
     self.edits = {}
     self.at = nil
+    self.search = nil
     M.move(self, 1)
 end
 
@@ -215,7 +219,7 @@ end
 -- coming back finds it as it was left.
 
 --- Use the history called name, empty the first time. Changing history
---- ends recalling: the line shown stays, now as the line
+--- ends recalling and any search: the line shown stays, now as the line
 --- being typed, and edits to the other history's lines are dropped.
 ---@param self hub.Editor
 ---@param name string
@@ -229,6 +233,7 @@ function M.use_history(self, name)
     self.history = history
     self.at = nil
     self.edits = {}
+    self.search = nil
 end
 
 -- Two lines hold the same characters in the same order. Order matters:
@@ -264,7 +269,8 @@ local function here(self)
 end
 
 -- Show line k, keeping the line shown in edits. Each line starts its own
--- undo.
+-- undo; the old one is replaced rather than emptied, so a search can give
+-- it back when abandoned.
 ---@param self hub.Editor
 local function go_to(self, k)
     local from, line = here(self), OrderedMap.get(self.history, k)
@@ -314,6 +320,152 @@ function M.typed(self)
     if not self.at then return not M.is_empty(self) end
     local line = OrderedMap.get(self.history, self.at)
     return not (line and same_line(line, self.buffer))
+end
+
+-- History search =====================================================
+--
+-- An incremental search back through the history in use, as readline's
+-- C-r: each line found is shown as Up would show it, edits and all, so
+-- taking it leaves it recalled, and abandoning the search goes back to the
+-- line shown before, its undo too.
+
+---@class hub.EditorSearch
+---@field query string what is searched for
+---@field failed boolean|nil no line has the query, or none further
+---@field from integer the line shown when the search began, as go_to numbers it
+---@field cursor integer the cursor then
+---@field undo hub.OrderedMap the undo then
+---@field steps {query: string, failed: boolean|nil, k: integer, cursor: integer}[]
+--- where the search was before each step, for backspace
+
+-- What line k shows when recalled: the line shown now, an edit left on
+-- it, or the history line
+---@param self hub.Editor
+local function shown(self, k)
+    if k == here(self) then return self.buffer end
+    return self.edits[k] or OrderedMap.get(self.history, k)
+end
+
+-- Where query starts in the code points t, or nil. A query without capitals
+-- matches either case; only ASCII letters have cases here.
+local function find(t, query)
+    local text = chars(t, 1)
+    if not query:find '%u' then text = text:lower() end
+    local at = text:find(query, 1, true)
+    return at and utf8.len(text, 1, at - 1) + 1
+end
+
+-- The first history line from k toward dir (-1 older, 1 newer), k
+-- included, that has the query and isn't the same as `skip`: its number and
+-- where the query starts
+local function seek(self, k, dir, query, skip)
+    local first, last = OrderedMap.first(self.history), OrderedMap.last(self.history)
+    while first <= k and k <= last do
+        local t = shown(self, k)
+        local at = find(t, query)
+        if at and not (skip and same_line(t, skip)) then return k, at end
+        k = k + dir
+    end
+end
+
+-- Show line k with the cursor where the query starts
+---@param self hub.Editor
+local function show_found(self, k, at)
+    go_to(self, k)
+    M.move(self, at)
+end
+
+-- Remember where the search is, for backspace
+---@param self hub.Editor
+---@param s hub.EditorSearch
+local function step(self, s)
+    table.insert(s.steps, {query = s.query, failed = s.failed, k = here(self), cursor = self.cursor})
+end
+
+--- Start searching back from the line shown, with an empty query.
+---@param self hub.Editor
+function M.search_start(self)
+    self.search = {query = '', from = here(self), cursor = self.cursor, undo = self.undo, steps = {}}
+    -- typing after the search is a change of its own, not more of a run
+    -- of typing before it
+    self.state = nil
+end
+
+--- Add text to the query, and show the line found: the one shown, if it
+--- still has the query, or an older one.
+---@param self hub.Editor
+---@param text string
+function M.search_add(self, text)
+    local s = self.search
+    ---@cast s -nil called only while searching
+    step(self, s)
+    s.query = s.query .. text
+    local k, at = seek(self, self.at or typing_number(self) - 1, -1, s.query)
+    s.failed = not k
+    if k then show_found(self, k, at) end
+end
+
+-- Show the next line with the query toward dir, passing lines the same as
+-- the one shown. An empty query is the last search's.
+---@param self hub.Editor
+local function search_step(self, dir)
+    local s = self.search
+    ---@cast s -nil called only while searching
+    local query = s.query ~= '' and s.query or self.last_search
+    if not query then return end
+    step(self, s)
+    s.query = query
+    local k, at = seek(self, here(self) + dir, dir, query, self.buffer)
+    s.failed = not k
+    if k then show_found(self, k, at) end
+end
+
+--- An older line with the query.
+---@param self hub.Editor
+function M.search_older(self)
+    search_step(self, -1)
+end
+
+--- A newer line with the query.
+---@param self hub.Editor
+function M.search_newer(self)
+    search_step(self, 1)
+end
+
+--- Back to where the search was before its last step.
+---@param self hub.Editor
+function M.search_back(self)
+    local s = self.search
+    ---@cast s -nil called only while searching
+    local last = table.remove(s.steps)
+    if not last then return end
+    s.query, s.failed = last.query, last.failed
+    go_to(self, last.k)
+    M.move(self, last.cursor)
+end
+
+-- End the search, remembering its query for the next
+local function end_search(self)
+    local query = self.search.query
+    if query ~= '' then self.last_search = query end
+    self.search = nil
+end
+
+--- Take the line found, to edit as a recalled line.
+---@param self hub.Editor
+function M.search_accept(self)
+    end_search(self)
+end
+
+--- Abandon the search: back to the line shown before, as it was.
+---@param self hub.Editor
+function M.search_cancel(self)
+    local s = self.search
+    ---@cast s -nil called only while searching
+    end_search(self)
+    go_to(self, s.from)
+    self.undo = s.undo
+    M.move(self, s.cursor)
 end
 
 -- Lines waiting ======================================================
