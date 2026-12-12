@@ -11,7 +11,8 @@
 --   accept.lua    ACCEPT's list, after each change to it too
 --
 -- and FINDFORWARDS, which the server answers with a notice that shows as
--- any other.
+-- any other, as services answer INFO about a nick or a channel
+-- (M.services_info).
 --
 -- and, for features to ask on the way to something else:
 --
@@ -81,6 +82,20 @@ end
 ---@return hub.Task task the task asking, whose id the reply carries (hub.Whois.task)
 function M.whois(net, nick, remote)
     return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
+end
+
+--- Ask services about a nick (NickServ INFO, of the nick: =name) or a
+--- channel (ChanServ INFO). The answer comes as notices, shown as any
+--- other.
+---@param net string
+---@param name string
+function M.services_info(net, name)
+    local irc = model(net)
+    if irc and irc_model.is_channel_name(irc, name) then
+        send.send(net, 'PRIVMSG', 'ChanServ', 'INFO ' .. name)
+    else
+        send.send(net, 'PRIVMSG', 'NickServ', 'INFO =' .. name)
+    end
 end
 
 --- Ask a server for a listing as the command of the same name does: its

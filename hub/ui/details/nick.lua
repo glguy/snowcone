@@ -28,7 +28,6 @@ local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local oper      <const> = require 'hub.features.oper'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
-local send      <const> = require 'hub.net.send'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -170,7 +169,7 @@ function M.render(ctx, win)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'nickserv', function()
-        send.send(net, 'PRIVMSG', 'NickServ', 'INFO =' .. name)
+        queries.services_info(net, name)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'kline', function()

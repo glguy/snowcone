@@ -29,8 +29,8 @@ local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
+local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
-local send      <const> = require 'hub.net.send'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -248,7 +248,7 @@ local function buttons(ctx, win, name)
         close = function() chat.close(net, buffer and buffer.name or name) end,
     }
     ctx.add_chip(win, 'chanserv', function()
-        send.send(net, 'PRIVMSG', 'ChanServ', 'INFO ' .. name)
+        queries.services_info(net, name)
     end, not manager.connected(net) and 'disabled' or nil)
     ctx.chip_gap(win)
     local segments = {}

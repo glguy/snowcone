@@ -1411,6 +1411,20 @@ T.case("a nick pane follows its nick's changes without a buffer, and in the pane
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'carla'}, 'followed in the history')
 end)
 
+T.case("the nick and channel panes ask services about their nick and channel", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :me carol'
+    c:take()
+    control.open_detail('nick', 'test', {name = 'carol'})
+    click_detail 'nickserv'
+    T.eq(c:take(), {'PRIVMSG NickServ :INFO =carol'}, 'NickServ, of the nick')
+    control.open_detail('channel', 'test', {name = '#chan'})
+    click_detail 'chanserv'
+    T.eq(c:take(), {'PRIVMSG ChanServ :INFO #chan'}, 'ChanServ')
+end)
+
 T.case('a server buffer opens a server pane, from the status bar or /serverinfo, not /nickinfo', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
