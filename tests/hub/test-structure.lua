@@ -103,6 +103,19 @@ local function sources()
     return list
 end
 
+-- The hub modules a source loads, in order: by require, or through a
+-- task's t:api, which requires in the current generation
+local function required(src)
+    local names = {}
+    for _, pattern in ipairs {
+        'require%s*%(?%s*[\'"](hub%.[%w_.]+)[\'"]',
+        ':api%s*%(?%s*[\'"](hub%.[%w_.]+)[\'"]',
+    } do
+        for name in src:gmatch(pattern) do table.insert(names, name) end
+    end
+    return names
+end
+
 local function module_exists(name)
     local rel = name:gsub('^hub%.', ''):gsub('%.', '/')
     return path.isfile(path.join(root, rel .. '.lua'))
@@ -114,7 +127,7 @@ T.case('modules only require their own layer or below', function()
     for _, f in ipairs(sources()) do
         local mine = layer_of_path(f.rel)
         T.ok(layer_rank[mine], 'known layer for ' .. f.rel)
-        for name in f.src:gmatch 'require%s*%(?%s*[\'"](hub%.[%w_.]+)[\'"]' do
+        for _, name in ipairs(required(f.src)) do
             local theirs = layer_of_module(name)
             if not layer_rank[theirs] then
                 table.insert(problems, f.rel .. ': unknown layer in ' .. name)
@@ -144,9 +157,9 @@ T.case('ui modules only require their own tier or below', function()
     local problems = {}
     for _, f in ipairs(sources()) do
         if layer_of_path(f.rel) == 'ui' then
-            for name in f.src:gmatch 'require%s*%(?%s*[\'"](hub%.ui[%w_.]*)[\'"]' do
-                local theirs = module_path(name)
-                if tier_of(theirs) > tier_of(f.rel) then
+            for _, name in ipairs(required(f.src)) do
+                local theirs = (name == 'hub.ui' or name:find '^hub%.ui%.') and module_path(name)
+                if theirs and tier_of(theirs) > tier_of(f.rel) then
                     table.insert(problems, string.format('%s (tier %d) requires %s (tier %d)',
                         f.rel, tier_of(f.rel), name, tier_of(theirs)))
                 end
@@ -174,10 +187,10 @@ T.case('features use each other only as they require', function()
         -- a feature's own directory, or nil for a shared helper (features/*.lua)
         local mine = f.rel:match '^features/([^/]+)/'
         if layer_of_path(f.rel) == 'features' then
-            for name in f.src:gmatch 'require%s*%(?%s*[\'"]hub%.features%.([%w_.]+)[\'"]' do
-                local theirs = name:match '^[^.]+'
+            for _, name in ipairs(required(f.src)) do
+                local theirs = name:match '^hub%.features%.([^.]+)'
                 -- a shared helper is anyone's; a feature's directory is its own
-                if path.isdir(path.join(root, 'features', theirs)) and theirs ~= mine then
+                if theirs and path.isdir(path.join(root, 'features', theirs)) and theirs ~= mine then
                     if mine == nil then
                         table.insert(problems, f.rel .. ': a shared helper requires feature ' .. theirs)
                     elseif not feature_allowed(mine, theirs) then
@@ -220,6 +233,32 @@ T.case("features read only the state of features they may use", function()
     end
     table.sort(problems)
     T.eq(problems, {}, 'feature state problems')
+end)
+
+T.case('modules load others by name, where the checks above see it', function()
+    -- the generation's require, by a name built at run time, is the
+    -- loader's and app's, and t:api's (counted as a require above)
+    local allowed <const> = {['runtime/loader.lua'] = true, ['runtime/task.lua'] = true, ['app.lua'] = true}
+    local problems = {}
+    for _, f in ipairs(sources()) do
+        if not allowed[f.rel] and f.src:find 'gen%.require' then
+            table.insert(problems, f.rel .. ': requires through the generation')
+        end
+    end
+    T.eq(problems, {}, 'indirect requires')
+end)
+
+T.case('notify loads a backend for each the schema allows', function()
+    local backends = dofile(path.join(root, 'runtime/config_schema.lua')).notification_backends
+    local notify = assert(file.read(path.join(root, 'features/notify/init.lua')))
+    local problems = {}
+    for _, name in ipairs(backends) do
+        local module = 'hub.features.notify.' .. name
+        if not (module_exists(module) and notify:find("require '" .. module .. "'", 1, true)) then
+            table.insert(problems, name)
+        end
+    end
+    T.eq(problems, {}, 'backends notify does not load')
 end)
 
 -- Routes named in a layer below the one defining them: how a lower layer

@@ -17,12 +17,19 @@ local M = {}
 
 M.name = 'notify'
 
--- Backend modules, hub.features.notify.<name> for each name the schema
--- allows (config_schema.notification_backends). A backend has
+-- Backend modules by name, one for each the schema allows
+-- (config_schema.notification_backends), loaded with this module so one
+-- that fails fails the load. A backend has
 -- notify(previous, target, nick, text, net, key) -> handle and
 -- dismiss(handle); text comes without its IRC formatting or an action's
 -- CTCP framing (lib/message_text.lua), and key is the target folded,
 -- which with net names the buffer.
+
+local backends <const> = {
+    bell = require 'hub.features.notify.bell',
+    iterm2 = require 'hub.features.notify.iterm2',
+    mac = require 'hub.features.notify.mac',
+}
 
 ---@class hub.NotifyState
 ---@field muted table<string, table<string, any>> the backend's handle of each
@@ -36,9 +43,8 @@ end
 local function backend()
     local cfg = HUB.state.config and HUB.state.config.notifications
     local name = cfg and cfg.backend
-    if not name then return nil end
     -- the schema refused any other name
-    return HUB.current.gen.require('hub.features.notify.' .. name)
+    return name and backends[name]
 end
 
 local function muted(net)
