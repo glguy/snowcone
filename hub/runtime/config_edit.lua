@@ -108,8 +108,7 @@ function M.at(raw, keys)
 end
 
 --- Where a change to the setting at path goes in raw, the file with the
---- changes applied: its schema and value, and whether a secret is on the
---- way to it. Raises, saying why, for a setting the schema doesn't have,
+--- changes applied: its schema and value. Raises, saying why, for a setting the schema doesn't have,
 --- one under a value that fits none of its kinds or isn't a table, and an
 --- entry of a list that isn't there; with `extend`, the last key may be
 --- one more entry at the end, to add. Tab offers what this takes.
@@ -118,13 +117,12 @@ end
 ---@param extend boolean|nil
 ---@return table schema
 ---@return any value
----@return boolean secret
 function M.target(raw, path, extend)
     -- named as given, for errors; entries' names checked and turned to
     -- their numbers, to find them by
     local named = config.path_keys(path, path)
     local keys = raw and config.resolve(raw, named, path) or named
-    local s, value, secret = cschema.file, raw, false
+    local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
         if value ~= nil and type(value) ~= 'table' then
             error('a value that is not a table is in the way: ' .. path, 0)
@@ -145,9 +143,8 @@ function M.target(raw, path, extend)
         elseif s == nil then
             error('no setting ' .. path, 0)
         end
-        secret = secret or s.secret == true
     end
-    return s, value, secret
+    return s, value
 end
 
 -- Where a change to path goes in the file with the changes applied, as
@@ -173,14 +170,21 @@ function M.set(path, value)
     add {op = 'set', path = path, value = value, record = record}
 end
 
---- Stage removing the setting at path; an entry of a list is taken out,
---- and the ones after it move up. A required setting can go, to be given
---- again in another form before saving, but not a field that says what
---- kind of entry it is in (a layer's type): the entry goes instead.
+--- Whether a setting with schema s can be removed: any can, a required
+--- one to be given again before saving, but a field that says what kind
+--- of entry it is in (a layer's type): the entry goes instead.
+---@param s table
+---@return boolean
+function M.removable(s)
+    return s == ANY or not (only_value(s) and s.required)
+end
+
+--- Stage removing the setting at path, as removable says it can be; an
+--- entry of a list is taken out, and the ones after it move up.
 ---@param path string
 function M.unset(path)
     local s = schema_at(path)
-    if only_value(s) and s.required then
+    if not M.removable(s) then
         error(path .. ' says what kind of entry it is in: remove the entry, and add one of another kind', 0)
     end
     add {op = 'unset', path = path}
@@ -717,19 +721,43 @@ local function lines_of(text)
     return lines
 end
 
+-- What a secret's text is shown as: the same in both, or changed
+local hidden_text <const> = '(hidden)'
+local changed_text <const> = '(hidden, changed)'
+
+-- A copy of t, with schema s, whose secrets' text is hidden: as
+-- hidden_text where the file's counterpart of each table, file_of(t),
+-- has the same text, else as changed_text. It keeps t's layout.
+local function hiding(t, s, file_of)
+    local out = setmetatable({}, getmetatable(t))
+    local counterpart = file_of(t)
+    for k, v in pairs(t) do
+        local under_s = s and (nav.descend(s, t, k))
+        if type(v) == 'table' then
+            out[k] = hiding(v, under_s, file_of)
+        elseif under_s and under_s.secret and type(v) == 'string' then
+            out[k] = counterpart and counterpart[k] == v and hidden_text or changed_text
+        else
+            out[k] = v
+        end
+    end
+    return out
+end
+
 --- What the changes do to the file, as lines of the file written both
 --- ways, so only what changed differs: each {mark, line}, mark '+' for
 --- added, '-' for removed and ' ' for the lines around a change, with
---- {'…'} between runs. Nil and why when either can't be written. Kept
---- with the view.
+--- {'…'} between runs. A secret's text is hidden, saying whether the
+--- changes change it. Nil and why when either can't be written. Kept with
+--- the view.
 ---@return {[1]: string, [2]: string|nil}[]|nil
 ---@return string|nil
 function M.diff()
     local v = M.view()
     if not (v.base and v.preview) then return nil, v.error end
     if v.diff then return v.diff end
-    local before, err1 = mytoml.format_toml(v.base)
-    local after, err2 = mytoml.format_toml(v.preview)
+    local before, err1 = mytoml.format_toml(hiding(v.base, cschema.file, function(t) return t end))
+    local after, err2 = mytoml.format_toml(hiding(v.preview, cschema.file, function(t) return origin[t] end))
     if not (before and after) then return nil, err1 or err2 end
     local a, b = lines_of(before), lines_of(after)
 

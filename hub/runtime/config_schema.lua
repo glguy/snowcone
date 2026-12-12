@@ -4,7 +4,8 @@
 -- Besides what hub/lib/schema.lua checks, a schema may say:
 --   doc      what the field is for, in words found in docs/CONFIG.md
 --   default  the value an omitted field has, where it is a plain value
---   secret   true for a secret (docs/CONFIG.md "Secrets"), never shown
+--   secret   true for a secret (docs/CONFIG.md "Secrets"), its text hidden in
+--            the config pane until asked for, by [edit] or Tab
 --   label    on each oneOf alternative, the name it is offered by
 -- A test keeps these in step with docs/CONFIG.md.
 

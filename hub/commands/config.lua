@@ -35,8 +35,7 @@ end
 -- id) and the keys of a table of any keys. After KEY.PATH, the value set
 -- now, a table or list written inline, its default, and the values the
 -- schema lists: true and false, or the words it takes. The value set now
--- is left out when it is or holds a secret, or a setting of a table of
--- any keys (plugins.custom), which can't say it is one.
+-- is offered even when it is or holds a secret: Tab is asking for it.
 
 local ANY <const> = nav.ANY
 
@@ -52,13 +51,12 @@ local function in_the_way(v)
     return v ~= nil and type(v) ~= 'table'
 end
 
--- The schema and value at path, the whole file's for none, and whether
--- a secret is on the way, as config_edit.target finds them; nil where
--- /set refuses to go
+-- The schema and value at path, the whole file's for none, as
+-- config_edit.target finds them; nil where /set refuses to go
 local function locate(raw, path)
     if path == nil then return config_edit.at(raw, {}) end
-    local ok, s, v, secret = pcall(config_edit.target, raw, path)
-    if ok then return s, v, secret end
+    local ok, s, v = pcall(config_edit.target, raw, path)
+    if ok then return s, v end
 end
 
 -- The names of the keys under the setting with schema s and value v
@@ -132,7 +130,7 @@ local function complete_path(raw, seed, assign)
             local text = before .. name
             if assign then
                 t[#t + 1] = text .. (child_s and holds_settings(child_s, child_v) and '.' or ' ')
-            elseif not (child_s and child_s ~= ANY and child_s.required and nav.only_value(child_s)) then
+            elseif not child_s or config_edit.removable(child_s) then
                 t[#t + 1] = text
             end
         end
@@ -147,25 +145,12 @@ end
 -- A value as it is written after KEY.PATH: text bare when it is one
 -- line that reads back as itself, else as TOML writes it on one line
 local function value_text(value)
-    if type(value) == 'string' and value:match '^%S' and not value:find '%c'
-        and config.parse_value(value) == value then
-        return value
+    if type(value) == 'string' and value:match '^%S' and not value:find '%c' then
+        -- text that reads as TOML, or that TOML refuses, is quoted
+        local ok, read = pcall(config.parse_value, value)
+        if ok and read == value then return value end
     end
     return config.literal(value)
-end
-
--- Whether the setting at keys, with schema s and value v, is or holds
--- what Tab must not show: a secret, or a setting whose schema can't say
--- it is one, as a plugin's own are
-local function hides(raw, keys, s, v)
-    if s == nil or s == ANY or s.secret then return true end
-    if type(v) ~= 'table' then return false end
-    for k in pairs(v) do
-        local under = table.move(keys, 1, #keys, 1, {})
-        under[#under + 1] = k
-        if hides(raw, under, config_edit.at(raw, under)) then return true end
-    end
-    return false
 end
 
 -- The values the schema s lists, in order: true and false, the words it
@@ -187,11 +172,8 @@ end
 
 -- Tab's candidates for the value after KEY.PATH
 local function complete_value(path, part)
-    local keys = keys_of(path)
-    if not keys then return {} end
-    local raw = configuration()
-    local s, v, secret = locate(raw, path)
-    if s == nil or s == ANY then return {} end
+    local s, v = locate(configuration(), path)
+    if s == nil then return {} end
     local t, seen = {}, {}
     part = part:lower()
     local function add(value)
@@ -202,7 +184,9 @@ local function complete_value(path, part)
             t[#t + 1] = text
         end
     end
-    if not (secret or hides(raw, keys, s, v)) then add(v) end
+    -- a secret too: Tab is asking for it
+    add(v)
+    if s == ANY then return t end
     add(s.default)
     choices(s, add)
     return t

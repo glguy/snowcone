@@ -30,8 +30,8 @@ function M.config_dir()
     return path.join(config_home, 'snowcone')
 end
 
---- The keys of a KEY.PATH: split at dots, a number indexing a list.
---- `src` names the setting in errors.
+--- The keys of a KEY.PATH: split at dots, a key of decimal digits
+--- indexing a list. `src` names the setting in errors.
 ---@param keypath string
 ---@param src string
 ---@return (string|integer)[]
@@ -44,7 +44,7 @@ function M.path_keys(keypath, src)
         if key:find '[=%s]' then
             error('= or a space in a key in ' .. src, 0)
         end
-        table.insert(keys, math.tointeger(tonumber(key)) or key)
+        table.insert(keys, key:find '^%d+$' and math.tointeger(tonumber(key)) or key)
     end
     return keys
 end
@@ -80,7 +80,8 @@ end
 --- Follow keys from raw configuration to the table holding the last one,
 --- an entry of a list named as M.resolve says. With `create`, a missing
 --- table on the way is made; without, nil is returned. Returns the table
---- and the last key.
+--- and the last key. A number past the entries there and one more, which
+--- would leave a gap in the list, is refused.
 ---@param tab table
 ---@param keys (string|integer)[]
 ---@param src string names the setting in errors
@@ -89,8 +90,12 @@ end
 ---@return string|integer
 function M.walk(tab, keys, src, create)
     keys = M.resolve(tab, keys, src)
-    for i = 1, #keys - 1 do
+    for i = 1, #keys do
         local key = keys[i]
+        if math.type(key) == 'integer' and (key < 1 or key > #tab + 1) then
+            error(string.format('no entry %d in %s', key, src), 0)
+        end
+        if i == #keys then break end
         if tab[key] == nil then
             if not create then return nil, keys[#keys] end
             tab[key] = {}
@@ -102,16 +107,42 @@ function M.walk(tab, keys, src, create)
     return tab, keys[#keys]
 end
 
+-- Whether a table read with its layout has a comment anywhere in it
+local function has_comment(t)
+    local mt = getmetatable(t)
+    local layout = mt and mt.__toml
+    if layout then
+        if layout.comments and layout.comments[1] then return true end
+        for _, item in pairs(layout.items or {}) do
+            if item.comments and item.comments[1] then return true end
+        end
+    end
+    for _, v in pairs(t) do
+        if type(v) == 'table' and has_comment(v) then return true end
+    end
+    return false
+end
+
 --- A value as written in an override or /set: read as a TOML value (true, 3,
---- 'text', [1, 2]), or else taken as text.
+--- 'text', [1, 2]), or else taken as text. TOML that is more than the one
+--- value, as a line break and another key, or has a comment, is refused
+--- rather than cut short.
 ---@param text string
 ---@return any
 function M.parse_value(text)
-    local parsed = mytoml.parse_toml('v = ' .. text)
-    if parsed then
-        return parsed.v
+    local laid = mytoml.parse_toml('v = ' .. text, {layout = true})
+    if not laid then
+        return text
     end
-    return text
+    for k in pairs(laid) do
+        if k ~= 'v' then
+            error('more than one TOML value: ' .. text, 0)
+        end
+    end
+    if has_comment(laid) then
+        error('a TOML value with a comment: ' .. text, 0)
+    end
+    return mytoml.parse_toml('v = ' .. text).v
 end
 
 -- A key as TOML writes it: bare when it can be
@@ -245,18 +276,19 @@ end
 
 local network_fields <const> = cschema.network.fields
 
--- What the schema can't say about a network, which it has checked
-local function normalize_network(net)
-    -- a key path reads a number as a list position (M.path_keys)
-    if tonumber(net.id) then
-        error(string.format('networks.%s.id: reads as a number; a key path would take it for a position', net.id), 0)
+-- What the schema can't say about a network, which it has checked;
+-- `where` names it in errors as a KEY.PATH does
+local function normalize_network(net, where)
+    -- a key path reads digits as a list position (M.path_keys)
+    if net.id:find '^%d+$' then
+        error(string.format('%s.id: is all digits; a key path would take it for a position', where), 0)
     end
 
     for _, section in ipairs {'sasl', 'oper'} do
         local cfg = net[section]
         for _, name in ipairs(cfg and cfg.automatic or {}) do
             if not M.get_credential(cfg.credentials, name) then
-                error(string.format('networks.%s.%s.automatic: no credential named %s', net.id, section, name), 0)
+                error(string.format('%s.%s.automatic: no credential named %s', where, section, name), 0)
             end
         end
     end
@@ -275,7 +307,7 @@ local function normalize_network(net)
     for name in pairs(set) do
         for _, needed in ipairs(cschema.feature_requires[name] or {}) do
             if not set[needed] then
-                error(string.format('networks.%s.features: %s requires %s', net.id, name, needed), 0)
+                error(string.format('%s.features: %s requires %s', where, name, needed), 0)
             end
         end
     end
@@ -290,17 +322,17 @@ local function normalize_network(net)
     net.reconnect.min_delay = net.reconnect.min_delay or delays.min_delay.default
     net.reconnect.max_delay = net.reconnect.max_delay or delays.max_delay.default
     if net.reconnect.max_delay < net.reconnect.min_delay then
-        error(string.format('networks.%s.reconnect: max_delay is below min_delay', net.id), 0)
+        error(string.format('%s.reconnect: max_delay is below min_delay', where), 0)
     end
     if net.rate_limit and net.rate_limit.interval <= 0 then
-        error(string.format('networks.%s.rate_limit: interval must be above 0', net.id), 0)
+        error(string.format('%s.rate_limit: interval must be above 0', where), 0)
     end
     net.layers = net.layers or {}
     for i, layer in ipairs(net.layers) do
         if layer.type == 'tls' and layer.pin then
             local ok, err = pcall(pin.parse, layer.pin)
             if not ok then
-                error(string.format('networks.%s.layers[%d].pin: %s', net.id, i, err), 0)
+                error(string.format('%s.layers.%d.pin: %s', where, i, err), 0)
             end
         end
     end
@@ -346,8 +378,8 @@ function M.normalize(raw)
 
     local networks = {}
     local seen = {}
-    for _, net in ipairs(raw.networks or {}) do
-        normalize_network(net)
+    for i, net in ipairs(raw.networks or {}) do
+        normalize_network(net, 'networks.' .. tostring(schema.entry_key(raw.networks, 'id', i)))
         if seen[net.id] then
             error('Duplicate network id: ' .. net.id, 0)
         end

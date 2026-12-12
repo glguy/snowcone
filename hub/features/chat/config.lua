@@ -5,6 +5,7 @@
 local casemap    <const> = require 'hub.lib.casemap'
 local luapattern <const> = require 'hub.lib.luapattern'
 local regex      <const> = require 'hub.lib.regex'
+local schema     <const> = require 'hub.lib.schema'
 local store      <const> = require 'hub.features.chat.store'
 
 local M = {}
@@ -52,21 +53,25 @@ function M.check(cfg)
         check_mention(net.mention, string.format('networks.%s.mention', net.id))
         -- names alike in ASCII case are alike in every casemapping
         local names, labels = {}, {}
-        for n, buffer in ipairs(net.buffers or {}) do
+        local buffers = net.buffers or {}
+        -- a buffer named as a KEY.PATH names it
+        local function at(n)
+            return string.format('networks.%s.buffers.%s', net.id, tostring(schema.entry_key(buffers, 'name', n)))
+        end
+        for n, buffer in ipairs(buffers) do
             local key = casemap.fold('ascii', buffer.name)
             if names[key] then
-                error(string.format('networks.%s.buffers.%d: %s is already buffers.%d',
-                    net.id, n, buffer.name, names[key]), 0)
+                error(string.format('%s: the same buffer as %s', at(n), at(names[key])), 0)
             end
             names[key] = n
-            check_mention(buffer.mention, string.format('networks.%s.buffers.%d.mention', net.id, n))
+            check_mention(buffer.mention, at(n) .. '.mention')
             local key_label = buffer.label
             if key_label == true then
-                error(string.format('networks.%s.buffers.%d.label: a letter or digit, or false for none', net.id, n), 0)
+                error(at(n) .. '.label: a letter or digit, or false for none', 0)
             elseif key_label then
                 if labels[key_label] then
-                    error(string.format('networks.%s.buffers.%d.label: %s is already the label of buffers.%d',
-                        net.id, n, key_label, labels[key_label]), 0)
+                    error(string.format('%s.label: %s is already the label of %s', at(n), key_label,
+                        at(labels[key_label])), 0)
                 end
                 labels[key_label] = n
             end

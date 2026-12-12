@@ -102,8 +102,11 @@ T.case('networks are checked as a whole: ids, reconnect delays, rate limits', fu
         T.raises('Pattern failure in networks.' .. name .. '.id: expected letters, digits, _ and -',
             config.normalize, {networks = {net {id = id}}})
     end
-    for _, id in ipairs {'1', '-1', '0x1', '1e3'} do
-        T.raises('networks.' .. id .. '.id: reads as a number', config.normalize, {networks = {net {id = id}}})
+    for _, id in ipairs {'1', '0', '01'} do
+        T.raises('networks.1.id: is all digits', config.normalize, {networks = {net {id = id}}})
+    end
+    for _, id in ipairs {'-1', '0x1', '1e3'} do
+        T.eq(config.normalize {networks = {net {id = id}}}.networks[1].id, id, 'not all digits: ' .. id)
     end
     T.eq(config.normalize {networks = {net {id = '2600net'}}}.networks[1].id, '2600net', 'digits first')
     T.raises('networks.test.reconnect: max_delay is below min_delay', config.normalize,
@@ -180,11 +183,13 @@ T.case('buffers are checked for repeated names and labels', function()
     end
     T.ok(load {{name = '#a', label = 'a', activity = false, mention = {patterns = {}}}, {name = '#b', label = false, hidden = true}}, 'accepted')
     local ok, err = load {{name = '#a'}, {name = '#A'}}
-    T.ok(not ok and err:find('networks.x.buffers.2: #A is already buffers.1', 1, true), tostring(err))
+    T.ok(not ok and err:find('networks.x.buffers.#A: the same buffer as networks.x.buffers.#a', 1, true),
+        tostring(err))
     ok, err = load {{name = '#a', label = 'q'}, {name = '#b', label = 'q'}}
-    T.ok(not ok and err:find('networks.x.buffers.2.label: q is already the label of buffers.1', 1, true), tostring(err))
+    T.ok(not ok and err:find('networks.x.buffers.#b.label: q is already the label of networks.x.buffers.#a', 1, true),
+        tostring(err))
     ok, err = load {{name = '#a', label = true}}
-    T.ok(not ok and err:find('networks.x.buffers.1.label', 1, true), tostring(err))
+    T.ok(not ok and err:find('networks.x.buffers.#a.label', 1, true), tostring(err))
     ok, err = load {{name = '#a', label = 'ab'}}
     T.ok(not ok and err:find('one letter or digit', 1, true), tostring(err))
     ok, err = load {{name = '#a', level = 'quiet'}}
@@ -247,13 +252,13 @@ T.case('mention regexes are checked at load, and need rex_pcre2', function()
         ok, err = load {networks = {network('x', {mention = {regexes = {'[a'}}})}}
         T.ok(not ok and err:find('networks.x.mention.regexes.1: ', 1, true), tostring(err))
     else
-        T.ok(not ok and err:find('networks.x.buffers.1.mention.regexes.1: regular expressions need rex_pcre2', 1, true),
+        T.ok(not ok and err:find('networks.x.buffers.#a.mention.regexes.1: regular expressions need rex_pcre2', 1, true),
             tostring(err))
     end
     ok, err = load {mention = {patterns = {'^ok', 'me('}}}
     T.ok(not ok and err:find('mention.patterns.2: unfinished capture', 1, true), tostring(err))
     ok, err = load {networks = {network('x', {buffers = {{name = '#a', mention = {patterns = {'a['}}}}})}}
-    T.ok(not ok and err:find("networks.x.buffers.1.mention.patterns.1: malformed pattern (missing ']')", 1, true),
+    T.ok(not ok and err:find("networks.x.buffers.#a.mention.patterns.1: malformed pattern (missing ']')", 1, true),
         tostring(err))
     ok, err = load {networks = {network('x', {watches = {{pattern = 'fine'}, {pattern = 'x('}}})}}
     T.ok(not ok and err:find('networks.x.watches.2.pattern: ', 1, true), tostring(err))
@@ -279,7 +284,7 @@ T.case('an invalid configuration on reload leaves the old one active', function(
     -- what the modules check themselves (check_config)
     for needle, net in pairs {
         ['networks.x.hide.1: matches every message'] = network('x', {hide = {{action = 'hide'}}}),
-        ['networks.x.buffers.2: #A is already'] = network('x', {buffers = {{name = '#a'}, {name = '#A'}}}),
+        ['networks.x.buffers.#A: the same buffer as'] = network('x', {buffers = {{name = '#a'}, {name = '#A'}}}),
         ['networks.x.mention.patterns.1: '] = network('x', {mention = {patterns = {'('}}}),
         ['networks.x.watches.1.pattern: '] = network('x', {watches = {{pattern = '('}}}),
     } do
@@ -577,6 +582,25 @@ T.case('overrides reach any setting, with TOML values', function()
         local ok, err = pcall(config.apply_override, raw, bad)
         T.ok(not ok and not tostring(err):find 'traceback', bad .. ': ' .. tostring(err))
     end
+    T.raises('no entry 4 in networks.4.id=x', config.apply_override, raw, 'networks.4.id=x')
+    T.raises('no entry 0 in networks.0.id=x', config.apply_override, raw, 'networks.0.id=x')
+    config.apply_override(raw, 'networks.3.id=x')
+    T.eq(raw.networks[3], {id = 'x'}, 'one more at the end, but no gap')
+    T.raises('no entry 0x1 in networks', config.apply_override, raw, 'networks.0x1.id=y')
+end)
+
+T.case('a value is one TOML value, or text; anything more is refused', function()
+    T.boot {}
+    local config = T.require 'hub.runtime.config'
+    T.eq(config.parse_value "'bye'", 'bye', 'a string')
+    T.eq(config.parse_value '[1, 2]', {1, 2}, 'a list')
+    T.eq(config.parse_value 'back soon', 'back soon', 'text that is not TOML')
+    T.eq(config.parse_value 'a # b', 'a # b', 'all of it')
+    T.raises('more than one TOML value', config.parse_value, '1\nb = 2')
+    T.raises('a TOML value with a comment', config.parse_value, "'bye' # note")
+    T.raises('a TOML value with a comment', config.parse_value, '[1, # one\n2]')
+    T.raises('command-line override: no entry 3 in networks.3.x=1', config.load,
+        {'--config=' .. write(tempdir() .. '/a.toml', network_toml), 'networks.3.x=1'})
 end)
 
 -- A network that stays unconnected, so a case leaves no connection behind
@@ -855,12 +879,12 @@ level = 3
     T.eq(value('networks.test.autoconnect', ''), {'false', 'true'}, 'the value set now first')
     T.eq(value('networks.test.ircd', 'SOL'), {'solanum'}, 'that match, in any case')
     T.eq(value('networks.test.quit_message', ''), {'quitting'}, 'a default')
-    T.eq(value('networks.test.registration.password', ''), {}, 'never a secret')
-    T.eq(value('plugins.custom.mine.level', ''), {}, 'nor what a plugin keeps')
+    T.eq(value('networks.test.registration.password', ''), {'hunter2'}, 'a secret, asked for')
+    T.eq(value('plugins.custom.mine.level', ''), {'3'}, 'and what a plugin keeps')
     T.eq(value('networks.test.socket', ''), {'{host = "test.example", port = 6667}'}, 'a table inline')
     T.eq(value('networks.test.hide.1.nick', ''), {'bot'}, 'by its number')
-    T.eq(value('networks.test.registration', ''), {}, 'but not one holding a secret')
-    T.eq(value('plugins.custom', ''), {}, "or a plugin's settings")
+    T.eq(value('networks.test.registration', ''), {'{password = "hunter2"}'}, 'and one holding a secret')
+    T.eq(value('plugins.custom', ''), {'{mine = {level = 3}}'}, "or a plugin's settings")
     T.eq(value('networks.test.identity.nick', 'M'), {'me'}, 'after spaces between')
     T.eq(T.complete_args('set networks.test.identity.nick me ', ''), {}, 'nothing past the first word')
     T.eq(T.complete_args('set  ', 'u'), {'ui.profile ', 'ui.separators ', 'ui.theme '}, 'the path after spaces')
@@ -966,7 +990,7 @@ T.case('an entry is named by its field only when that reads back, and no other h
     local keys = {}
     local schema = T.require 'hub.lib.schema'
     for i = 1, #list do keys[i] = schema.entry_key(list, 'id', i) end
-    T.eq(keys, {'one', 'libera', 3, 4, 5, 6, 7, 8, 9, 10}, 'by id when it reads back and is the only one')
+    T.eq(keys, {'one', 'libera', 3, 4, '0x1', 6, 7, 8, 9, 10}, 'by id when it reads back and is the only one')
     T.raises('= or a space in a key in a.#a=b', config.path_keys, 'a.#a=b', 'a.#a=b')
     T.raises('= or a space in a key in a.x y', config.path_keys, 'a.x y', 'a.x y')
     T.eq(schema.entry_key(list, nil, 2), 2, 'by number in a list that names none')
@@ -1096,6 +1120,23 @@ autoconnect = false
     edit.append('networks.test.hide', '')
     T.eq(edit.differences(), {'networks.test.hide.1.nick', 'networks.test.hide.2'},
         'one taken out and one added, not the one after it changed')
+end)
+
+T.case("the diff hides a secret's text, saying whether it changed", function()
+    local edit = edit_on(idle_network_toml .. "registration.password = 'hunter2'\nquit_message = 'bye'\n")
+    edit.set('networks.test.quit_message', 'later')
+    local text = {}
+    for _, line in ipairs(assert(edit.diff())) do text[#text + 1] = (line[1] .. ' ' .. (line[2] or '')) end
+    text = table.concat(text, '\n')
+    T.ok(text:find("password = '(hidden)'", 1, true) and not text:find('hunter2', 1, true), 'the same: ' .. text)
+    edit.set('networks.test.registration.password', 'swordfish')
+    text = {}
+    for _, line in ipairs(assert(edit.diff())) do text[#text + 1] = (line[1] .. ' ' .. (line[2] or '')) end
+    text = table.concat(text, '\n')
+    T.ok(text:find("- registration.password = '(hidden)'", 1, true)
+        and text:find("+ registration.password = '(hidden, changed)'", 1, true),
+        'changed: ' .. text)
+    T.ok(not text:find('hunter2', 1, true) and not text:find('swordfish', 1, true), 'neither shown: ' .. text)
 end)
 
 T.case('a table a change made goes when what it holds is taken out, however the path names its entry', function()

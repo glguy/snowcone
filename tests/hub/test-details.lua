@@ -2776,7 +2776,8 @@ T.case('the config pane shows the file by its schema', function()
     T.ok(text:find('profile', 1, true) and text:find('dashboard', 1, true), 'a choice: ' .. text)
     T.ok(text:find('1 test', 1, true), 'a network by its id')
     T.ok(text:find('quit_message "quitting" default', 1, true), 'what is not set, with its default')
-    T.ok(text:find('password text "hunter2"', 1, true), 'a secret by its form, and its text: ' .. text)
+    T.ok(text:find('password text hidden ', 1, true), 'a secret by its form, its text hidden: ' .. text)
+    T.ok(not text:find('hunter2', 1, true), 'nowhere: ' .. text)
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
@@ -2936,7 +2937,7 @@ T.case('a required setting with several forms can be removed, to add another', f
     vs.open['networks.test.oper.credentials.1'] = true
     local text = detail_text()
     T.ok(text:find('key file [x]', 1, true), 'x on the key: ' .. text)
-    T.ok(text:find('username "op" [edit]\n', 1, true), 'none on a required setting of one form: ' .. text)
+    T.ok(text:find('username "op" [edit] [x]\n', 1, true), 'x on a required setting too, as /unset takes: ' .. text)
     T.ok(text:find('mechanism "challenge"\n', 1, true), 'nor anything on what says its kind: ' .. text)
     click_detail('key file [x]', utf8.len 'key file [')
     T.ok(detail_text():find('key required [+text]', 1, true), 'required, its forms to add: ' .. detail_text())

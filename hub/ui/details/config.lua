@@ -16,9 +16,11 @@
 --                                          the input line, to change and run
 --   a secret, or several forms that are    not set, a +form for each form;
 --   tables, as a socket                    set, its form: text with [edit],
---                                          a table form with its own
---                                          settings under it. Another form
---                                          is x, then +form.
+--                                          a secret's text shown `hidden`
+--                                          until [edit] puts it in the
+--                                          input line; a table form with
+--                                          its own settings under it.
+--                                          Another form is x, then +form.
 --   a field only one value fits            its value, as a layer's type:
 --                                          another kind is another entry
 --   a list of values                       each on its row, with [edit],
@@ -27,8 +29,8 @@
 --   a list of tables                       each entry, ↑ and ↓ to move it,
 --                                          x to remove it, and a
 --                                          [+kind] for each kind it takes
---   an optional setting that is set,       x, to unset it
---   or a required one with several forms
+--   a setting that is set                  x, to unset it, as /unset
+--                                          takes (config_edit.removable)
 -- A required setting that isn't set reads `required`, in red. One a
 -- command-line override covers, which loads in place of the file's, has
 -- `override` after its name, in magenta, and [?] shows the override.
@@ -257,11 +259,10 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     end
     name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold, over[1] ~= nil)
 
-    -- x for what may go: a required setting with several forms too, to
-    -- be added again in another before the file loads; after a gap unless
-    -- it is first after the name
+    -- x for what /unset takes, a required setting too, to be given again
+    -- before the file loads; after a gap unless it is first after the name
     local function unset_chip(first)
-        if v ~= nil and (not required or s.oneOf) then
+        if v ~= nil and config_edit.removable(s) then
             if not first then gap(ctx, win) end
             ctx.add_chip(win, 'x', function() stage(config_edit.unset, path) end, 'danger')
         end
@@ -298,10 +299,9 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         win:waddstr(form.label or '?')
         draw.normal(win)
         if type(v) == 'string' then
+            -- not on show, but [edit] is asking for it
             win:waddstr ' '
-            draw.green(win)
-            win:waddstr(scrub(draw.cut(literal(v), value_cells)))
-            draw.normal(win)
+            muted(win, 'hidden')
             win:waddstr ' '
             ctx.add_chip(win, 'edit', function() prefill(path, literal(v)) end)
         end
