@@ -42,6 +42,7 @@ local bindings  <const> = require 'hub.lib.bindings'
 local clock     <const> = require 'hub.runtime.clock'
 local file      <const> = require 'pl.file'
 local files     <const> = require 'hub.runtime.files'
+local httpd     <const> = require 'hub.runtime.httpd'
 local path      <const> = require 'pl.path'
 local config    <const> = require 'hub.runtime.config'
 local dispatch  <const> = require 'hub.runtime.dispatch'
@@ -247,8 +248,7 @@ local function make_api(name, entry, current)
 
     function api.httpd(host, service, handler)
         local id = register_callback(guarded(name, 'httpd', handler))
-        local listener = snowcone.start_httpd(host, service, dispatch.trampoline('plugins.callback', id))
-        local rid = resources.add('httpd', owner(name), listener, 'close')
+        local rid = httpd.start(owner(name), host, service, 'plugins.callback', id)
         table.insert(entry.listeners, {id = rid, host = host, service = tostring(service)})
         return rid
     end

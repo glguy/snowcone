@@ -74,7 +74,7 @@ These hold everywhere. A change that breaks one needs a decision recorded in
 - Only `ui` touches `ncurses`. Only `net` calls `snowcone.connect`. Only
   `runtime` calls `newtimer`, `dnslookup`, `execute`, `setmodule`,
   `catch_signals`, `stop_input`, `start_input`, `set_title`,
-  `write_private`, `replace_file`, `myhunspell.open` and
+  `write_private`, `replace_file`, `start_httpd`, `myhunspell.open` and
   `mygeoip.open_db`; other layers use its wrappers, so every handle is
   tracked. Spell checking (`runtime/spell.lua`) and the GeoIP databases
   (`runtime/geoip.lua`) are services over such handles, in runtime with
