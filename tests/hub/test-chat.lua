@@ -1963,6 +1963,22 @@ T.case('the bell rings once until the buffer is seen', function()
     T.eq(written, {'\x07'}, 'one bell')
 end)
 
+T.case('a bell waits while a child process has the terminal', function()
+    boot()
+    local written = capture_stdout()
+    local tty = T.require 'hub.runtime.tty'
+    local bell = T.require 'hub.features.notify.bell'
+    local child <const> = 1000 -- a task id no task has
+    T.eq(tty.acquire(child), true, 'a child has the terminal')
+    T.cleanup(function() tty.release(child) end)
+    ---@diagnostic disable-next-line: redundant-parameter
+    bell.notify(nil, 'bob', 'bob', 'hi')
+    T.eq(written, {}, 'nothing written over the child')
+    tty.release(child)
+    T.eq(written, {'\x07'}, 'rung once the terminal is back')
+    T.eq(HUB.tty_held, nil, 'none held')
+end)
+
 T.case('iTerm2 notifications carry no control characters of the message', function()
     boot()
     local written = capture_stdout()

@@ -128,6 +128,7 @@ end
 ---@field tty_queue integer[]|nil tasks waiting for the terminal, in the order they asked
 ---@field tty_unfocused true|nil the terminal said it lost focus
 ---@field tty_title string|nil the window title last written
+---@field tty_held string[]|nil escapes waiting for a child to give the terminal back
 ---@field dirty boolean|nil the screen needs drawing
 ---@field defer_draw boolean|nil
 ---@field drawn_at number|nil clock when the screen was last drawn

@@ -40,7 +40,8 @@ These hold everywhere. A change that breaks one needs a decision recorded in
 7. **Features never draw.** Features update data and emit events; the UI
    decides what to show, beep or flash. Notify's backends are the one
    exception: a desktop notification is not drawing, and the bell and
-   iTerm2 ones write their escape to the terminal themselves.
+   iTerm2 ones write their escape through `runtime/tty.lua`, which holds
+   it while a child process has the terminal.
 8. **Failures stay where they happen, and are reported in one place.** An
    error in a route, subscriber, handler, plugin or command goes through
    `log.error` to the status view with its origin, and the rest of the

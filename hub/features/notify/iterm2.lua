@@ -2,14 +2,14 @@
 -- https://iterm2.com/documentation-escape-codes.html
 
 local scrub <const> = require 'hub.lib.scrub'
+local tty   <const> = require 'hub.runtime.tty'
 
 local M = {}
 
 function M.notify(previous, buffer, nick, msg)
     -- one until the buffer is seen
     if previous then return previous end
-    io.stdout:write('\x1b]9;' .. scrub(buffer) .. ' <' .. scrub(nick) .. '> ' .. scrub(msg) .. '\x07')
-    io.stdout:flush()
+    tty.write_escape('\x1b]9;' .. scrub(buffer) .. ' <' .. scrub(nick) .. '> ' .. scrub(msg) .. '\x07')
     return true
 end
 

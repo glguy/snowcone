@@ -1,5 +1,8 @@
--- The terminal: lending it to a child process, whether it has focus, and
--- its window title.
+-- The terminal: lending it to a child process, whether it has focus, its
+-- window title, and escapes written to it outside the screen (a bell).
+-- While a child has the terminal, nothing of ours reaches it: the title
+-- waits for the next frame, and an escape is held until the terminal is
+-- back.
 --
 -- One child at a time has the terminal. Two would both read it, so their
 -- prompts and keystrokes would mix, and one restoring the echo the other
@@ -9,7 +12,7 @@
 --
 -- All live in HUB so a reload doesn't lose track of them: the task
 -- holding the terminal and those queued for it, focus as the UI last
--- heard it, and the title last written.
+-- heard it, the title last written, and the escapes held.
 
 local dispatch <const> = require 'hub.runtime.dispatch'
 
@@ -50,6 +53,9 @@ function M.release(id)
     HUB.tty_holder = next_id
     if next_id == nil then
         snowcone.start_input()
+        local held = HUB.tty_held
+        HUB.tty_held = nil
+        for _, escape in ipairs(held or {}) do M.write_escape(escape) end
         -- the child may have set a title of its own
         M.forget_title()
         dispatch.dirty()
@@ -72,6 +78,20 @@ end
 --- always true without a UI
 function M.focused()
     return not HUB.tty_unfocused
+end
+
+--- Write an escape sequence to the terminal now, or once a child process
+--- has given it back.
+---@param escape string the whole sequence, any text in it scrubbed
+--- (hub.lib.scrub)
+function M.write_escape(escape)
+    if HUB.tty_holder ~= nil then
+        HUB.tty_held = HUB.tty_held or {}
+        table.insert(HUB.tty_held, escape)
+        return
+    end
+    io.stdout:write(escape)
+    io.stdout:flush()
 end
 
 --- Set the window title and icon name (OSC 0), unless it is the one last
