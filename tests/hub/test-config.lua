@@ -1058,6 +1058,57 @@ T.case('a save the command-line overrides would not load on names them', functio
     T.eq(#edit.changes(), 1, 'still staged')
 end)
 
+T.case('the changes are compared with the file entry by entry, wherever each moved', function()
+    local edit = edit_on(idle_network_toml .. [==[
+[[networks.hide]]
+nick = 'a'
+[[networks.hide]]
+nick = 'b'
+[[networks]]
+id = 'other'
+socket = {host = 'other.example', port = 6667}
+identity = {nick = 'me'}
+autoconnect = false
+]==])
+    edit.unset('networks.test')
+    local differences = edit.differences()
+    T.ok(#differences > 0, 'a difference')
+    for _, path in ipairs(differences) do
+        T.ok(path:find('^networks%.test%.'), 'only the network taken out: ' .. path)
+    end
+    local v = edit.view()
+    T.eq({edit.pair_entries(v.base.networks, v.preview.networks)}, {{2}, {1}},
+        'the one left is the file\'s second, and the first is gone')
+    edit.discard()
+
+    edit.move('networks.test.hide', 1, 2)
+    T.eq(edit.differences(), {'networks.test.hide'}, 'a move changes the order, and nothing in the entries')
+    edit.move('networks.test.hide', 2, 1)
+    T.eq(#edit.changes(), 0, 'and moving back changes nothing')
+
+    edit.set('networks.test.hide', {{nick = 'a'}, {nick = 'b'}})
+    T.eq(#edit.changes(), 0, 'a list set whole as it is changes nothing')
+    edit.set('networks.test.hide.2', {nick = 'c'})
+    T.eq(edit.differences(), {'networks.test.hide.2.nick'}, 'an entry set whole, against the one at its place')
+    edit.discard()
+
+    edit.unset('networks.test.hide.1')
+    edit.append('networks.test.hide', '')
+    T.eq(edit.differences(), {'networks.test.hide.1.nick', 'networks.test.hide.2'},
+        'one taken out and one added, not the one after it changed')
+end)
+
+T.case('a table a change made goes when what it holds is taken out, however the path names its entry', function()
+    local edit, file = edit_on(idle_network_toml)
+    edit.set('networks.test.sasl.automatic', {})
+    edit.unset('networks.1.sasl.automatic')
+    T.eq(#edit.changes(), 0, 'by number after by name: nothing left')
+    edit.set('networks.1.sasl.automatic', {})
+    edit.unset('networks.test.sasl.automatic')
+    T.eq(#edit.changes(), 0, 'by name after by number')
+    T.eq(require 'pl.file'.read(file), idle_network_toml, 'the file untouched')
+end)
+
 T.case('a save that would not load keeps its changes and says why', function()
     local edit, file = edit_on(idle_network_toml)
     edit.append('networks.test.layers', 'socks5')

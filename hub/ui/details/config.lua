@@ -401,12 +401,14 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         if not open then return end
         local elements = chosen.elements
         local by = chosen.name_by
+        -- each entry against the file's entry it is, wherever it moved
+        local match = config_edit.pair_entries(type(base) == 'table' and base or nil, list)
         for i, entry in ipairs(list) do
             local key = schema.entry_key(list, by, i)
             local entry_keys = append(keys, key)
             local entry_path = path_text(entry_keys)
             local alternative = nav.choose(elements, entry)
-            local base_entry = type(base) == 'table' and base[i] or nil
+            local base_entry = match[i] and base[match[i]] or nil
             -- open by its name, or by its number, which a new entry has
             -- before it is named
             local number_path = path_text(append(keys, i))

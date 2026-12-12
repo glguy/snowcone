@@ -320,30 +320,39 @@ end
 
 -- Replaying ===========================================================
 
--- The tables on the way to keys that walking there would make, so a
--- later unset can take them away again
-local function made_on_the_way(raw, keys, path, made)
+-- Walk to the table holding the last of keys, as config.walk does,
+-- making what is missing on the way and putting each table made in
+-- `made`, so a later unset can take it away again. Keys go by position.
+local function walk_making(raw, keys, path, made)
+    local t = raw
     for i = 1, #keys - 1 do
-        local parent, key = config.walk(raw, table.move(keys, 1, i, 1, {}), path, false)
-        if parent == nil or parent[key] == nil then
-            -- this and everything after it is made
-            for j = i, #keys - 1 do made[table.concat(table.move(keys, 1, j, 1, {}), '\0')] = true end
-            return
+        local key = keys[i]
+        if t[key] == nil then
+            t[key] = {}
+            made[t[key]] = true
+        elseif type(t[key]) ~= 'table' then
+            error('a value that is not a table is in the way: ' .. path, 0)
         end
+        t = t[key]
     end
+    return t, keys[#keys]
 end
 
 -- After an unset, take away the tables above it that it left empty, of
 -- those a set made on its way: as if never made, so setting and unsetting
--- leaves no empty table behind
-local function prune(raw, keys, path, made)
-    for i = #keys - 1, 1, -1 do
-        local prefix = table.move(keys, 1, i, 1, {})
-        if not made[table.concat(prefix, '\0')] then return end
-        local parent, key = config.walk(raw, prefix, path, false)
-        local t = parent and parent[key]
-        if not (type(t) == 'table' and next(t) == nil) then return end
-        parent[key] = nil
+-- leaves no empty table behind, however each named the entries. Keys go
+-- by position.
+local function prune(raw, keys, made)
+    local chain = {raw}
+    for i = 1, #keys - 1 do
+        local t = chain[i][keys[i]]
+        if type(t) ~= 'table' then break end
+        chain[i + 1] = t
+    end
+    for i = #chain, 2, -1 do
+        local t = chain[i]
+        if not (made[t] and next(t) == nil) then return end
+        chain[i - 1][keys[i - 1]] = nil
     end
 end
 
@@ -365,14 +374,14 @@ end
 --- Apply the staged changes, in order, to raw configuration.
 ---@param raw table
 function M.replay(raw)
+    -- the tables replay made, by identity
     local made = {}
     for _, change in ipairs(state().changes) do
         local path = change.path
-        local keys = config.path_keys(path, path)
+        -- by position: a name means the entry it names now, before this change
+        local keys = config.resolve(raw, config.path_keys(path, path), path)
         if change.op == 'set' then
-            made_on_the_way(raw, keys, path, made)
-            local parent, key = config.walk(raw, keys, path, true)
-            ---@cast parent -nil made when missing
+            local parent, key = walk_making(raw, keys, path, made)
             local value = tablex.deepcopy(change.value)
             toml_layout.keep_comments(parent, key)
             parent[key] = change.record and toml_layout.table(value, change.order or {}) or value
@@ -396,19 +405,66 @@ function M.replay(raw)
                 toml_layout.keep_comments(parent, key)
                 parent[key] = nil
             end
-            prune(raw, keys, path, made)
+            prune(raw, keys, made)
         else
-            made_on_the_way(raw, keys, path, made)
-            local parent, key = config.walk(raw, keys, path, true)
-            ---@cast parent -nil made when missing
+            local parent, key = walk_making(raw, keys, path, made)
             if parent[key] == nil then
                 -- the list too, so removing what it holds takes it away
-                made[table.concat(keys, '\0')] = true
                 parent[key] = {}
+                made[parent[key]] = true
             end
             table.insert(parent[key], toml_layout.table(tablex.deepcopy(change.value), change.order))
         end
     end
+end
+
+-- Entries ===========================================================
+--
+-- An entry of a list keeps who it is as the changes move it, or take out
+-- others before it: it is the table the file's entry was read as. So the
+-- file and the changes are compared entry by entry, wherever each is.
+
+-- The table of the file each table of the preview was read as
+local origin <const> = setmetatable({}, {__mode = 'k'})
+
+-- Pair each table of the preview, before replay, with the file's
+-- table it was read as from the same text
+local function read_as(base, preview)
+    origin[preview] = base
+    for k, v in pairs(preview) do
+        if type(v) == 'table' and type(base[k]) == 'table' then read_as(base[k], v) end
+    end
+end
+
+--- Which entry of the file's list a each entry of the changed list b is:
+--- the one it was read as, else the one at its place when that is not
+--- another's. match[j] is that entry's number in a; removed lists those
+--- of a no entry of b is.
+---@param a table|nil
+---@param b table|nil
+---@return table<integer, integer> match
+---@return integer[] removed
+function M.pair_entries(a, b)
+    a, b = a or {}, b or {}
+    local index = {}
+    for i, entry in ipairs(a) do
+        if type(entry) == 'table' then index[entry] = i end
+    end
+    local match, taken = {}, {}
+    for j, entry in ipairs(b) do
+        local i = type(entry) == 'table' and origin[entry] and index[origin[entry]]
+        if i and not taken[i] then match[j], taken[i] = i, true end
+    end
+    -- set whole, an entry or the list it is in is read as nothing: it is
+    -- the one at its place
+    for j = 1, #b do
+        if not match[j] and j <= #a and not taken[j] then match[j], taken[j] = j, true end
+    end
+    local removed = {}
+    for i = 1, #a do
+        if not taken[i] then removed[#removed + 1] = i end
+    end
+    return match, removed
 end
 
 --- The file, and with the changes applied, as view() gives them.
@@ -467,6 +523,8 @@ function M.view()
         return cache
     end
     local preview = assert(mytoml.parse_toml(text, {layout = true}))
+    -- read from the same text, each table is the file's counterpart
+    read_as(base, preview)
     local ok, replay_err = pcall(M.replay, preview)
     if ok then
         cache.preview = preview
@@ -508,7 +566,31 @@ end
 -- is their schema; a table that is only on one side differs in each of
 -- its settings, or itself when it is empty, as a section or list entry
 -- just added is
-local function differing(a, b, prefix, out, s)
+local differing
+
+-- The settings where the lists a and b differ, entry by entry as
+-- pair_entries pairs them, each named by its name or number in the list
+-- it is in; and the list itself when the entries in both are in another
+-- order
+local function differing_entries(a, b, prefix, out, s, by)
+    local function at(list, i) return prefix .. '.' .. tostring(schema.entry_key(list, by, i)) end
+    local match, removed = M.pair_entries(a, b)
+    local last, reordered = 0, false
+    for j = 1, #b do
+        local i = match[j]
+        if i then
+            if i < last then reordered = true end
+            last = i
+        end
+        differing(i and a[i], b[j], at(b, j), out, under(s, b, j))
+    end
+    for _, i in ipairs(removed) do
+        differing(a[i], nil, at(a, i), out, under(s, a, i))
+    end
+    if reordered then out[#out + 1] = prefix end
+end
+
+function differing(a, b, prefix, out, s)
     local one_side = (a == nil) ~= (b == nil)
     if one_side and (type(a) == 'table' or type(b) == 'table') then
         local t = a or b
@@ -518,19 +600,15 @@ local function differing(a, b, prefix, out, s)
         end
         a, b = a or {}, b or {}
     end
-    if type(a) == 'table' and type(b) == 'table' then
+    local list = s and s ~= ANY and type(b) == 'table' and nav.choose(s, b)
+    if prefix and list and list.elements and type(a) == 'table' then
+        differing_entries(a, b, prefix, out, list, list.name_by)
+    elseif type(a) == 'table' and type(b) == 'table' then
         local keys = {}
         for k in pairs(a) do keys[k] = true end
         for k in pairs(b) do keys[k] = true end
-        local list = s and s ~= ANY and nav.choose(s, b)
-        local by = list and list.name_by
         for k in pairs(keys) do
-            local name = k
-            -- an entry by its name, as paths in the changed file name it
-            if by and math.type(k) == 'integer' then
-                name = schema.entry_key(b[k] ~= nil and b or a, by, k)
-            end
-            differing(a[k], b[k], prefix and prefix .. '.' .. tostring(name) or tostring(name), out,
+            differing(a[k], b[k], prefix and prefix .. '.' .. tostring(k) or tostring(k), out,
                 under(s, b[k] ~= nil and b or a, k))
         end
     elseif a ~= b then
@@ -546,8 +624,12 @@ function M.differences()
     local v = M.view()
     if not (v.base and v.preview) then return {} end
     if not v.differences then
-        v.differences = differing(v.base, v.preview, nil, {}, cschema.file)
-        table.sort(v.differences)
+        local found, seen = {}, {}
+        for _, path in ipairs(differing(v.base, v.preview, nil, {}, cschema.file)) do
+            if not seen[path] then found[#found + 1], seen[path] = path, true end
+        end
+        table.sort(found)
+        v.differences = found
     end
     return v.differences
 end
