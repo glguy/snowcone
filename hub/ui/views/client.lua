@@ -15,6 +15,7 @@ local common     <const> = require 'hub.features.common'
 local control    <const> = require 'hub.ui.control'
 local draw       <const> = require 'hub.ui.draw'
 local fields     <const> = require 'hub.ui.fields'
+local loader     <const> = require 'hub.runtime.loader'
 local log        <const> = require 'hub.runtime.log'
 local manager    <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
@@ -172,7 +173,7 @@ return {
         win:waddstr(tostring(HUB.current.id))
         key(win, 'config')
         win:waddstr(scrub(HUB.current.config.file or '?'))
-        local last = HUB.last_reload
+        local last = loader.last_reload()
         if last then
             key(win, 'last load')
             win:waddstr(os.date('%H:%M:%S', last.at), ' ')

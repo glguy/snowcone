@@ -115,33 +115,49 @@ end
 ---@field config table|nil
 ---@field transport {connect: fun(...): snowcone.Connection}|nil
 
---- The one global, which survives reloads.
+--- The one global, which survives reloads. state, current and boot are
+--- for every layer, by their own rules (docs/hub-design.md); each other
+--- field is its owner's, named here, and only its owner's layer uses it
+--- (tests/hub/test-structure.lua).
 ---@class hub.Root
 ---@field state hub.State
 ---@field resources table native handles (runtime/resources.lua)
----@field tasks table<integer, hub.Task> live tasks by id
+---@field tasks table<integer, hub.Task> live tasks by id (runtime/task.lua)
 ---@field current hub.Current|nil the active generation
----@field generation integer id of the active generation
+---@field generation integer id of the active generation (runtime/loader.lua)
 ---@field boot hub.Boot
----@field task_next_id integer|nil
----@field tty_holder integer|nil the task whose child has the terminal
----@field tty_queue integer[]|nil tasks waiting for the terminal, in the order they asked
----@field tty_unfocused true|nil the terminal said it lost focus
----@field tty_title string|nil the window title last written
----@field tty_held string[]|nil escapes waiting for a child to give the terminal back
----@field dirty boolean|nil the screen needs drawing
----@field defer_draw boolean|nil
----@field drawn_at number|nil clock when the screen was last drawn
----@field draw_timer integer|nil resource id of the timer for a held draw
----@field entry_installed boolean|nil
----@field errors {total: integer, by_origin: table<string, integer>}|nil
----@field last_reload {at: integer, ok: boolean, error: string|nil}|nil
----@field config_file string|nil configuration file chosen by /reload
----@field plugins_started string[]|nil
+---@field task_next_id integer|nil (runtime/task.lua)
+---@field tty_holder integer|nil the task whose child has the terminal (runtime/tty.lua)
+---@field tty_queue integer[]|nil tasks waiting for the terminal, in the order they asked (runtime/tty.lua)
+---@field tty_unfocused true|nil the terminal said it lost focus (runtime/tty.lua)
+---@field tty_title string|nil the window title last written (runtime/tty.lua)
+---@field tty_held string[]|nil escapes waiting for a child to give the terminal back (runtime/tty.lua)
+---@field dirty boolean|nil the screen needs drawing (runtime/dispatch.lua)
+---@field defer_draw boolean|nil (runtime/dispatch.lua)
+---@field drawn_at number|nil clock when the screen was last drawn (runtime/dispatch.lua)
+---@field draw_timer integer|nil resource id of the timer for a held draw (runtime/pace.lua)
+---@field entry_installed boolean|nil (runtime/dispatch.lua)
+---@field errors {total: integer, by_origin: table<string, integer>}|nil (runtime/log.lua)
+---@field last_reload {at: integer, ok: boolean, error: string|nil}|nil how the
+--- last load ended (runtime/loader.lua)
+---@field config_file string|nil configuration file chosen by /reload (app.lua)
+---@field plugins_started string[]|nil (features/plugins)
 ---@field quitting boolean|nil quitting began (app.lua)
 ---@field shut_down boolean|nil shutting down (runtime/dispatch.lua)
 ---@field nets_closing boolean|nil every network was told to close, for
 --- quitting or shutdown, so none reconnects (net/manager.lua)
+
+-- Record how the last load ended, for /client
+local function record(ok, err)
+    HUB.last_reload = {at = os.time(), ok = ok, error = err and tostring(err):match '^[^\n]*' or nil}
+end
+
+--- How the last load ended: when, whether it succeeded, and the first
+--- line of its error if not. nil before the first ends.
+---@return {at: integer, ok: boolean, error: string|nil}|nil
+function M.last_reload()
+    return HUB.last_reload
+end
 
 -- Tell a generation a reload failed. If reporting fails too, stderr is
 -- what's left.
@@ -201,6 +217,7 @@ function M.reload(root, init, app, opts)
         local old = HUB.current
         if old then
             -- the old generation keeps running and reports the failure
+            record(false, new)
             report_failure(old, traceback, new)
             return false, new
         end
@@ -219,9 +236,11 @@ function M.reload(root, init, app, opts)
             snowcone.shutdown()
             error(err, 0)
         end
+        record(false, err)
         report_failure(new, traceback, err)
         return false, err
     end
+    record(true)
     return true
 end
 

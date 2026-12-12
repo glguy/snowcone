@@ -239,7 +239,6 @@ end
 local function activate(first)
     local current = HUB.current
     ---@cast current -nil the loader makes the generation current first
-    HUB.last_reload = {at = os.time(), ok = true}
     HUB.state.config = current.config
     if current.config_file then
         -- remembered only once a load of it succeeds
@@ -300,7 +299,6 @@ local function reload(file)
 end
 
 local function reload_failed(err)
-    HUB.last_reload = {at = os.time(), ok = false, error = tostring(err):match '^[^\n]*'}
     log.error('reload', err)
     dispatch.show_view 'status'
 end

@@ -162,7 +162,12 @@ headless.
 | `boot` | First-load options: ui, tick, strict, test transport, command line. |
 
 The other fields are one module's bookkeeping: drawing, the terminal, task
-ids, the plugins started, reload results, error counts, quitting.
+ids, the plugins started, reload results, error counts, quitting and
+shutting down. Each is used only in its owner's layer, which the
+structure test checks for every field; other layers ask the owner
+(`task.alive`, `resources.each`, `log.errors`, `dispatch.is_shut_down`,
+`loader.last_reload`). `resources` and `tasks` are runtime's in the same
+way.
 
 ### Routes, dispatch and drawing
 
@@ -188,7 +193,8 @@ every topic, and a test checks that every literal topic emitted is listed.
 - `resources.add(kind, owner, handle, finalizer)` keeps a handle reachable
   (a collected timer never fires) and closable. Shutdown closes them all.
 - `timer.start(owner, ms, route, ...)` is a one-shot timer firing into a
-  route; repeat by starting another.
+  route; repeat by starting another. `httpd.start(owner, host, service,
+  route, ...)` is an HTTP listener answering through a route the same way.
 - `task.spawn(name, {net, owner}, fn, ...)` runs a coroutine that can
   `wait_irc(commands, timeout)`, `wait_reply`, `wait_event`, `sleep`,
   `dnslookup`, `execute` and `prompt`, and calls `t:send`, `t:log`,
@@ -196,6 +202,8 @@ every topic, and a test checks that every literal topic emitted is listed.
   `t:request(commands, timeout, cmd, ...)` sends a command and iterates
   over its replies: the labeled reply when the network has
   `labeled-response`, else `wait_irc` steps.
+- `task.alive(id)`, `task.find(name, net)` and `task.list()` say which
+  tasks are live.
 - A task scoped to a network is canceled when its connection ends; a task
   canceled while it runs ends at its next wait, and canceling emits
   `task.canceled`, which takes its prompt away.

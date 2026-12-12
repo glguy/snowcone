@@ -45,19 +45,38 @@ local shared_state_reads <const> = {
     ['features/common.lua'] = {topology = true},
 }
 
--- Parts of HUB that only one layer reads or writes
+-- Parts of HUB that only one layer reads or writes: HUB.state.ui, and
+-- every field of HUB but state, current and boot (hub.Root in
+-- runtime/loader.lua), which other layers reach through their owner's
+-- functions
 local hub_owner <const> = {
     ['HUB%.state%.ui'] = 'ui',
-    -- the live tasks: task.alive, task.find and task.list for the rest
+    -- task.alive, task.find and task.list for the rest
     ['HUB%.tasks'] = 'runtime',
-    -- native handles: resources.each and resources.get for the rest
+    ['HUB%.task_next_id'] = 'runtime',
+    -- resources.each and resources.get for the rest
     ['HUB%.resources'] = 'runtime',
-    -- error counts: log.errors for the rest
+    -- log.errors for the rest
     ['HUB%.errors'] = 'runtime',
-    -- shutting down: dispatch.shut_down and dispatch.is_shut_down
+    -- dispatch.shut_down and dispatch.is_shut_down for the rest
     ['HUB%.shut_down'] = 'runtime',
-    ['HUB%.quitting'] = 'app',
+    -- loader.last_reload for the rest
+    ['HUB%.last_reload'] = 'runtime',
+    ['HUB%.generation'] = 'runtime',
+    ['HUB%.tty_holder'] = 'runtime',
+    ['HUB%.tty_queue'] = 'runtime',
+    ['HUB%.tty_unfocused'] = 'runtime',
+    ['HUB%.tty_title'] = 'runtime',
+    ['HUB%.tty_held'] = 'runtime',
+    ['HUB%.dirty'] = 'runtime',
+    ['HUB%.defer_draw'] = 'runtime',
+    ['HUB%.drawn_at'] = 'runtime',
+    ['HUB%.draw_timer'] = 'runtime',
+    ['HUB%.entry_installed'] = 'runtime',
     ['HUB%.nets_closing'] = 'net',
+    ['HUB%.plugins_started'] = 'features',
+    ['HUB%.quitting'] = 'app',
+    ['HUB%.config_file'] = 'app',
 }
 
 -- Layer of a path relative to the hub root, like 'ui/views/status.lua'
@@ -344,6 +363,19 @@ T.case('each part of HUB is used only by its layer', function()
     end
     table.sort(problems)
     T.eq(problems, {}, 'HUB ownership problems')
+end)
+
+T.case('every field of HUB but state, current and boot has a layer', function()
+    local loader = assert(file.read(path.join(root, 'runtime/loader.lua')))
+    local block = assert(loader:match '%-%-%-@class hub%.Root\n(.-)\n[^%-]', 'hub.Root found')
+    local missing, n = {}, 0
+    for name in block:gmatch '%-%-%-@field ([%w_]+)' do
+        n = n + 1
+        local shared = name == 'state' or name == 'current' or name == 'boot'
+        if not shared and not hub_owner['HUB%.' .. name] then table.insert(missing, name) end
+    end
+    T.ok(n > 10, 'fields read')
+    T.eq(missing, {}, 'fields of HUB without a layer')
 end)
 
 T.case('native APIs are used only from their layer', function()
