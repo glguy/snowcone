@@ -1,14 +1,15 @@
 -- Chat's commands: opening, parting and closing buffers (/talk, /part,
 -- /close), talking (/msg, /notice, /ctcp, and /wmsg, a private message
 -- shown in a channel), a channel's, nick's or server's information
--- (/chaninfo, /nickinfo, /serverinfo), inviting to a channel (/invite)
--- and setting a channel's topic (/topic). The channel operator commands
+-- (/chaninfo, /nickinfo, /serverinfo), inviting to a channel (/invite),
+-- setting a channel's topic (/topic) and our away message (/away). The channel operator commands
 -- are in chat/modes.lua.
 
 local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local intent    <const> = require 'hub.net.intent'
 local irc_model <const> = require 'hub.net.irc'
 local modes     <const> = require 'hub.features.chat.modes'
 local send      <const> = require 'hub.net.send'
@@ -213,6 +214,18 @@ M.commands = {
         send.send(ctx.net, 'TOPIC', channel, text)
         chat.refetch_observed(ctx.net, channel)
     end, complete_topic),
+    -- the line, sent or not, is what the next registration sets
+    -- (net/intent.lua); before registering, only that
+    command('away', '$T', '[message]', 'Go away with a message, or come back', function(ctx, text)
+        local rec = HUB.state.nets[ctx.net]
+        if rec.phase ~= 'registering' and rec.phase ~= 'connected' then
+            intent.sent(rec, 'AWAY', {text})
+        elseif text ~= '' then
+            send.send(ctx.net, 'AWAY', text)
+        else
+            send.send(ctx.net, 'AWAY')
+        end
+    end),
 }
 
 return M

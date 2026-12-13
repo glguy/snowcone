@@ -1449,6 +1449,31 @@ T.case('part leaves the shown channel, with or without a reason, and keeps its b
     T.eq(HUB.state.nets.test.intent.channels, {}, 'gone from the intent')
 end)
 
+T.case('away sets our away message, or clears it, and offline only for the next connection', function()
+    local c = boot()
+    local intent = HUB.state.nets.test.intent
+    T.command('away gone fishing', nil, nil)
+    T.eq(c:take(), {'AWAY :gone fishing'}, 'with a message')
+    T.eq(intent.away, 'gone fishing', 'kept for the next connection')
+    c:recv ':srv 306 me :You have been marked as being away'
+    T.eq(HUB.state.nets.test.irc.away, 'gone fishing', 'away, with it')
+
+    T.command('away', nil, nil)
+    T.eq(c:take(), {'AWAY'}, 'with none, back')
+    T.eq(intent.away, nil, 'nor on the next connection')
+    c:recv ':srv 305 me :You are no longer marked as being away'
+    T.eq(HUB.state.nets.test.irc.away, false, 'here')
+
+    T.require 'hub.net.manager'.disconnect 'test'
+    c:finish()
+    c:take()
+    T.command('away brb', nil, nil)
+    T.eq(c:take(), {}, 'offline: nothing sent')
+    T.eq(intent.away, 'brb', 'set on the next connection')
+    T.command('away', nil, nil)
+    T.eq(intent.away, nil, 'and cleared')
+end)
+
 T.case('topic sets and clears, and Tab offers the current one to edit', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
