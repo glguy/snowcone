@@ -57,7 +57,7 @@ The plugin listens for HTTP on `[::1]` at port 8000. Change the port with `/gh_s
 
 A delivery whose signature doesn't match its authid's secret is refused. So is one for a project that the authid isn't authorized for. Deliveries for unknown projects or events that aren't enabled are accepted and ignored. The status log shows what was announced or ignored, and why.
 
-Supported events: `push` (including tags and force pushes), `issues`, `issue_comment`, `commit_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, and `deploy` for r10k deployments.
+Supported events: `push` (including tags and force pushes), `issues`, `issue_comment`, `commit_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, `workflow_run`, and `deploy` for r10k deployments. A check suite names only the app that ran it, such as GitHub Actions; `workflow_run` names each workflow, so enable `workflow_run:completed` to see which ones ran.
 
 ## Client commands
 

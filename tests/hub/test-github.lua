@@ -253,12 +253,12 @@ T.case('long text is cut on a character boundary', function()
     T.ok(plain(line):find(string.rep('a', 98) .. '…', 1, true), 'cut before the split character')
 end)
 
-T.case('check suites name their branch, deploys count environments', function()
+T.case('check suites name their branch, workflow runs their workflow, deploys count environments', function()
     local c, listener = boot {
         [REPO] = {
             channel = '#rutile',
             authorized = {gh = true},
-            events = {['check_suite:completed'] = true, deploy = true},
+            events = {['check_suite:completed'] = true, ['workflow_run:completed'] = true, deploy = true},
             push_limit = 1,
         },
     }
@@ -273,6 +273,19 @@ T.case('check suites name their branch, deploys count environments', function()
     T.eq(plain_all(c:take()), {
         'NOTICE #rutile :[Libera-Chat/rutile] Check suite CI for main 012345678: success',
     }, 'the branch is named')
+
+    T.eq(deliver(listener, 'workflow_run', payload {
+        action = 'completed',
+        workflow_run = {
+            name = 'Build', head_branch = 'main', head_sha = '0123456789abcdef',
+            conclusion = 'failure', pull_requests = array {{number = 7}},
+            html_url = 'https://github.com/Libera-Chat/rutile/actions/runs/1',
+        },
+    }), 204, 'workflow run')
+    T.eq(plain_all(c:take()), {
+        'NOTICE #rutile :[Libera-Chat/rutile] Workflow Build for PR #7 012345678: failure \z
+        - https://github.com/Libera-Chat/rutile/actions/runs/1',
+    }, 'the workflow is named')
 
     for _, case in ipairs {{'prod', '1 environment'}, {'prod dev', '2 environments'}, {'a b c', '3 environments'}} do
         T.eq(deliver(listener, 'deploy', payload {environment = case[1]}), 204, 'deploy ' .. case[1])

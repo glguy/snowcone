@@ -238,6 +238,28 @@ local function match_rule(rule, event, body)
     return true
 end
 
+--- Set x_target, x_commit_id and x_action for a check suite or workflow
+--- run: the PR or branch it ran for, its commit, and its state
+--- @param body table event payload
+--- @param run table its check_suite or workflow_run
+local function describe_run(body, run)
+    local top_pr = run.pull_requests[1]
+    body.x_commit_id = format_commit_id(run.head_sha)
+    if top_pr then
+        body.x_target = interpolate(top_pr, "PR #{#.number}")
+    elseif run.head_branch then
+        body.x_target = '\x0302' .. interpolate(run, '{.head_branch}') .. '\x0f'
+    else
+        body.x_target = 'commit'
+    end
+
+    if body.action == 'completed' then
+        body.x_action = format_conclusion(run.conclusion)
+    else
+        body.x_action = format_action(body.action)
+    end
+end
+
 local common_prefix = '[{.repository.owner.login}/\x02{.repository.name}\x02] '
 local action_prefix = common_prefix .. '\x02{.sender.login}\x02 {#.x_action} '
 
@@ -379,24 +401,17 @@ local formatters = {
     end,
 
     check_suite = function(body)
-        local top_pr = body.check_suite.pull_requests[1]
-        body.x_commit_id = format_commit_id(body.check_suite.head_sha)
-        if top_pr then
-            body.x_target = interpolate(top_pr, "PR #{#.number}")
-        elseif body.check_suite.head_branch then
-            body.x_target = interpolate(body, '\x0302{.check_suite.head_branch}\x0f')
-        else
-            body.x_target = 'commit'
-        end
-
-        if body.action == 'completed' then
-            body.x_action = format_conclusion(body.check_suite.conclusion)
-        else
-            body.x_action = format_action(body.action)
-        end
+        describe_run(body, body.check_suite)
         return {interpolate(body,
             common_prefix .. 'Check suite \x02{.check_suite.app.name}\x02 for {#.x_target} \z
             {#.x_commit_id}: {#.x_action}')}
+    end,
+
+    workflow_run = function(body)
+        describe_run(body, body.workflow_run)
+        return {interpolate(body,
+            common_prefix .. 'Workflow \x02{.workflow_run.name}\x02 for {#.x_target} \z
+            {#.x_commit_id}: {#.x_action} - \x0308{#.workflow_run.html_url}')}
     end,
 
     -- Special event for r10k deployments
