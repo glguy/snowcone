@@ -2,9 +2,10 @@
    .screen of .row lines, each a run of cells. Every row is one cell tall,
    with its colors filling the whole of it, and a character outside ASCII
    (.c) takes exactly one column whatever font draws it. */
-.doc .screen-frame { container-type: inline-size; margin: 1rem 0; }
+.doc .screen-frame { container-type: inline-size; margin: 1rem 0; overflow-x: auto; }
 /* as large as fits the page's width, all of its columns (a cell is about
-   0.6em wide) and its padding, up to a readable size */
+   0.6em wide) and its padding, up to a readable size; never so small it
+   can't be read, scrolling sideways instead */
 .doc .screen {
   --cell: 1.3em;
   width: max-content;
@@ -13,7 +14,7 @@
   background: #292c3c;
   color: #c6d0f5;
   font-family: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-  font-size: min(0.85rem, calc(100cqi / (var(--cols) * 0.61 + 1.5)));
+  font-size: clamp(0.5rem, calc(100cqi / (var(--cols) * 0.61 + 1.5)), 0.85rem);
   line-height: var(--cell);
   white-space: pre;
   font-variant-ligatures: none;

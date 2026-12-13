@@ -14,6 +14,8 @@ ui:
   supplemental_files: ./ui
 antora:
   extensions:
+  # before the search extension, which it hides the screenshots from
+  - ./lib/unindexed-screens.js
   - '@antora/lunr-extension'
 runtime:
   log:

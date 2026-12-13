@@ -59,8 +59,10 @@ function M.has(attrs, name)
     return attrs & constant_values['WA_' .. name:upper()] ~= 0
 end
 
--- Color pairs as attrget hands them out: {fore, back}; 0 is the default
+-- Color pairs as attrget hands them out: {fore, back}, 0 the default; and
+-- each pair's number, by "fore,back", so a pair is made once
 local color_pairs = {[0] = {-1, -1}}
+local pair_numbers = {['-1,-1'] = 0}
 
 -- Every window made, in order
 M.windows = {}
@@ -222,8 +224,14 @@ local defined = {
     end,
     attrget = function(win)
         if type(win) ~= 'table' then return 0, 0 end
-        table.insert(color_pairs, {win.fore, win.back})
-        return win.attrs, #color_pairs
+        local key = win.fore .. ',' .. win.back
+        local pair = pair_numbers[key]
+        if not pair then
+            table.insert(color_pairs, {win.fore, win.back})
+            pair = #color_pairs
+            pair_numbers[key] = pair
+        end
+        return win.attrs, pair
     end,
     colorset = function(fore, back, ...)
         local win = window_of(...)

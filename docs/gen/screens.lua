@@ -6,12 +6,18 @@
 --
 -- A picture is a block of rows of cells, each cell its character in its
 -- colors, as the terminal would show them on direct color, and the cursor
--- where snowcone shows it. docs/ui/css/
--- screen.css lays them out; it draws the Powerline glyphs of the status
--- bar itself, so the page needs no font that has them. Times are shown in
--- UTC, whatever the machine's zone (npm run gen sets TZ).
+-- where snowcone shows it. docs/ui/css/screen.css lays them out; it draws
+-- the Powerline glyphs of the status bar itself, so the page needs no font
+-- that has them. Times are shown in UTC, whatever the machine's zone (npm
+-- run gen sets TZ).
 --
--- The run fails on a scene that logs an error, and on one no page
+-- A picture is the same on every run: the clock and the random numbers
+-- start the same, and the servers answer every PING, so no connection
+-- times out while a scene's clock runs.
+--
+-- The run fails on a scene that logs an error, leaves a network
+-- unconnected, has no alt text, shares a name, or shows a character a
+-- terminal draws wider or narrower than one cell; and on a scene no page
 -- includes, or that one includes twice.
 
 local here = arg[0]:match '^(.*)/[^/]*$' or '.'
@@ -41,6 +47,41 @@ local DIRECT <const> = 1 << 24
 -- 2026-01-01 09:00:00 UTC, when every scene starts
 local start <const> = 1767258000
 
+-- The scenes' clock, stopped but for s.at, in place of snowcone's own:
+-- its monotonic clock, which runtime/clock.lua takes as it loads, so it
+-- is the scene's from boot on, and the time of day snowcone formats
+local now = 0.0 + start
+---@diagnostic disable-next-line: duplicate-set-field
+snowcone.monotime = function() return now end
+local real_time <const>, real_date <const> = os.time, os.date
+---@diagnostic disable-next-line: duplicate-set-field
+os.time = function(t) return t and real_time(t) or math.floor(now) end
+---@diagnostic disable-next-line: duplicate-set-field
+os.date = function(fmt, t) return real_date(fmt, t or math.floor(now)) end
+
+-- Close what the scene before left, as the tests do between cases
+local function shutdown()
+    if HUB and HUB.current then
+        HUB.current.gen.require 'hub.runtime.task'.cancel_all()
+        HUB.current.gen.require 'hub.runtime.resources'.close_all()
+    end
+    HUB = nil
+end
+
+-- A server's side of a connection: whatever the client sent, answered
+-- where registration or liveness needs it
+local function serve(c)
+    for _, line in ipairs(c:take()) do
+        local req = line:match '^CAP REQ :?(.*)$'
+        local ping = line:match '^PING :?(.*)$'
+        if req then
+            c:recv(':srv CAP me ACK :' .. req)
+        elseif ping then
+            c:recv(':srv PONG srv :' .. ping)
+        end
+    end
+end
+
 local function boot(scene)
     fake_ncurses.install(scene.cols, scene.rows, DIRECT)
     fake_ncurses.windows = {}
@@ -66,7 +107,9 @@ local function boot(scene)
         os.remove(personal)
         config.spell = {dictionary = path.abspath(here .. '/spell/en'), personal = personal}
     end
-    HUB = nil
+    shutdown()
+    now = 0.0 + start
+    math.randomseed(1)
     assert(loadfile(init))({init = init, ui = true, strict = true, transport = transport, config = config})
     if not (HUB and HUB.current) then
         io.stderr:write(scene.name .. ': snowcone failed to load; see the error above\n')
@@ -77,19 +120,13 @@ local function boot(scene)
     for i, id in ipairs(scene.networks) do
         local c = transport.conns[i]
         conns[id] = c
-        local function take()
-            for _, line in ipairs(c:take()) do
-                local req = line:match '^CAP REQ :?(.*)$'
-                if req then c:recv(':srv CAP me ACK :' .. req) end
-            end
-        end
         c:con()
         c:recv ':srv CAP * LS :server-time message-tags'
-        take()
+        serve(c)
         c:recv ':srv 001 me :Welcome'
         c:recv(':srv 005 me CHANTYPES=# PREFIX=(ov)@+ NETWORK=' .. id .. ' :are supported')
         c:recv ':srv 376 me :End of MOTD'
-        take()
+        serve(c)
     end
     return conns
 end
@@ -97,16 +134,12 @@ end
 local function play(scene)
     local conns = boot(scene)
     local gen = HUB.current.gen
-    local clock = gen.require 'hub.runtime.clock'
-    local now = 0.0 + start
-    ---@diagnostic disable-next-line: duplicate-set-field
-    clock.now = function() return now end
-    -- and the times snowcone formats for itself, as the divider's
-    local time, date = os.time, os.date
-    ---@diagnostic disable-next-line: duplicate-set-field
-    os.time = function(t) return t and time(t) or math.floor(now) end
-    ---@diagnostic disable-next-line: duplicate-set-field
-    os.date = function(fmt, t) return date(fmt, t or math.floor(now)) end
+
+    -- the servers answer what each step sent
+    local function served(...)
+        for _, id in ipairs(scene.networks) do serve(conns[id]) end
+        return ...
+    end
 
     -- the clock moves on to t, ticking each whole second on the way, as
     -- the app does (app.lua), so rates and ages keep up
@@ -114,7 +147,7 @@ local function play(scene)
     local function advance(to)
         while math.floor(now) + 1 <= to do
             now = math.floor(now) + 1.0
-            bus.emit('clock.tick', {now = now})
+            served(bus.emit('clock.tick', {now = now}))
         end
         now = math.max(now, to)
     end
@@ -127,21 +160,28 @@ local function play(scene)
         local whole = math.floor(t)
         return string.format('%s.%03dZ ', os.date('!@time=%Y-%m-%dT%H:%M:%S', whole), math.floor((t - whole) * 1000))
     end
-    function s.recv(net, line) conns[net]:recv(line) end
-    function s.key(k) HUB.current.routes['ui.entry']('on_key', k) end
+    function s.recv(net, line)
+        local c = conns[net] or error('no network ' .. tostring(net) .. ' in the scene', 2)
+        served(c:recv(line))
+    end
+    function s.key(k) served(HUB.current.routes['ui.entry']('on_key', k)) end
     function s.type(text)
         for _, c in utf8.codes(text) do s.key(utf8.char(c)) end
     end
-    function s.command(text)
-        local control = gen.require 'hub.ui.control'
-        gen.require 'hub.commands.run'.execute(text, {net = control.current_net()})
-    end
+    -- as typed: on the current network, from the buffer shown
+    function s.command(text) served(gen.require 'hub.ui.cmdline'.execute(text)) end
     scene.play(s)
     HUB.current.routes['ui.draw']()
 
     local OrderedMap = gen.require 'hub.lib.OrderedMap'
     for entry in OrderedMap.reveach(HUB.state.log) do
         if entry.category == 'error' then fail('%s: %s', scene.name, entry.text) end
+    end
+    for _, id in ipairs(scene.networks) do
+        local rec = HUB.state.nets[id]
+        if not (rec and rec.phase == 'connected') then
+            fail('%s: %s is %s, not connected', scene.name, id, rec and rec.phase or 'gone')
+        end
     end
 end
 
@@ -163,18 +203,33 @@ end
 
 -- fore over back, by weight w of fore
 local function mix(fore, back, w)
-    local out = 0
+    local mixed = 0
     for shift = 0, 16, 8 do
         local f, b = fore >> shift & 0xff, back >> shift & 0xff
-        out = out | math.floor(f * w + b * (1 - w) + 0.5) << shift
+        mixed = mixed | math.floor(f * w + b * (1 - w) + 0.5) << shift
     end
-    return out
+    return mixed
 end
 
 local function hex(n) return string.format('#%06x', n) end
 
 local function html(text)
     return (text:gsub('[&<>]', {['&'] = '&amp;', ['<'] = '&lt;', ['>'] = '&gt;'}))
+end
+
+-- Characters a terminal draws in no cell or in two, which the fake
+-- terminal, like snowcone, gives one: combining marks, joiners and
+-- variation selectors; and wide CJK and emoji
+local odd_widths <const> = {
+    {0x0300, 0x036F}, {0x200B, 0x200F}, {0xFE00, 0xFE0F},
+    {0x1100, 0x115F}, {0x2E80, 0xA4CF}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF},
+    {0xFE30, 0xFE4F}, {0xFF00, 0xFF60}, {0xFFE0, 0xFFE6}, {0x1F300, 0x1FAFF}, {0x20000, 0x3FFFD},
+}
+local function odd_width(cp)
+    for _, r in ipairs(odd_widths) do
+        if cp >= r[1] and cp <= r[2] then return true end
+    end
+    return false
 end
 
 -- The Powerline glyphs screen.css draws, by code point
@@ -213,7 +268,7 @@ end
 -- A row of the screen: runs of ASCII text in one look, and each other
 -- character, and the cursor at column cursor_x, in a cell of its own, one
 -- column wide whatever the font has
-local function draw_row(row, cols, cursor_x)
+local function draw_row(scene, row, cols, cursor_x)
     local parts = {}
     local run, run_key, run_style, run_classes = {}, nil, nil, nil
     local function flush()
@@ -225,6 +280,9 @@ local function draw_row(row, cols, cursor_x)
         local c = cell and cell[1] or ' '
         local style, classes, fore = look(cell, x == cursor_x)
         local cp = utf8.codepoint(c)
+        if odd_width(cp) then
+            fail('%s: U+%04X takes no cell or two in a terminal, but one here', scene.name, cp)
+        end
         if cp < 0x80 and x ~= cursor_x then
             local key = style .. '|' .. table.concat(classes, ' ')
             if key ~= run_key then
@@ -253,10 +311,12 @@ local function picture(scene)
     local rows = {}
     local cursor = fake_ncurses.cursor_shown and fake_ncurses.cursor
     for y = 0, scene.rows - 1 do
-        rows[#rows + 1] = draw_row(fake_ncurses.screen[y] or {}, scene.cols, cursor and cursor[1] == y and cursor[2] or nil)
+        local cursor_x = cursor and cursor[1] == y and cursor[2] or nil
+        rows[#rows + 1] = draw_row(scene, fake_ncurses.screen[y] or {}, scene.cols, cursor_x)
     end
-    return string.format('<div class="screen-frame"><div class="screen" style="--cols:%d" role="img" aria-label="%s">%s</div></div>',
-        scene.cols, html(scene.alt or ('snowcone: ' .. scene.name)), table.concat(rows))
+    return string.format(
+        '<div class="screen-frame"><div class="screen" style="--cols:%d" role="img" aria-label="%s">%s</div></div>',
+        scene.cols, html(scene.alt or ''), table.concat(rows))
 end
 
 ---------------------------------------------------------------------------
@@ -280,15 +340,27 @@ end
 dir.makepath(out)
 for _, old in ipairs(dir.getfiles(out, '*.adoc')) do os.remove(old) end
 
-for _, scene in ipairs(scenes) do
-    play(scene)
-    assert(file.write(out .. '/' .. scene.name .. '.adoc', table.concat({
-        '// Generated by docs/gen/screens.lua from its scene in docs/gen/scenes.lua; do not edit.',
-        '++++',
-        picture(scene),
-        '++++',
-    }, '\n') .. '\n'))
-    if not included[scene.name] then fail('no page includes the screen %s', scene.name) end
+-- An error in a scene ends the run: left to itself, it would leave the
+-- run waiting on the timers the scene's snowcone started
+local names = {}
+local ok, err = xpcall(function()
+    for _, scene in ipairs(scenes) do
+        if names[scene.name] then fail('two scenes are named %s', scene.name) end
+        names[scene.name] = true
+        if not scene.alt then fail('%s: no alt text', scene.name) end
+        play(scene)
+        assert(file.write(out .. '/' .. scene.name .. '.adoc', table.concat({
+            '// Generated by docs/gen/screens.lua from its scene in docs/gen/scenes.lua; do not edit.',
+            '++++',
+            picture(scene),
+            '++++',
+        }, '\n') .. '\n'))
+        if not included[scene.name] then fail('no page includes the screen %s', scene.name) end
+    end
+end, debug.traceback)
+if not ok then
+    io.stderr:write(tostring(err), '\n')
+    os.exit(1)
 end
 
 print(string.format('%d screens drawn', #scenes))

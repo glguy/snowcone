@@ -41,6 +41,7 @@ GitHub Actions builds the handbook the same way for every pull request and push 
 |gen/check-links.lua |The anchor check.
 |CMakeLists.txt, Doxyfile.in |The Doxygen reference of the C++ code, built with the program when Doxygen is installed; separate from the handbook.
 |ui/ |Changes to Antora's default theme: the header, a stylesheet, and `css/screen.css` for the screenshots.
+|lib/unindexed-screens.js |An Antora extension that keeps the screenshots out of the search index.
 |===
 
 == The configuration reference
@@ -107,7 +108,9 @@ The screenshots are drawn by snowcone itself, not captured from a terminal. `gen
 }
 ----
 
-`s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line. The clock stands still at 09:00 UTC on 2026-01-01, so a screenshot changes only when snowcone or its scene does. `s.at(seconds)` moves it on to that many seconds after 09:00, or 17 seconds without an argument, and ticks each whole second on the way, as snowcone's clock does, so rates and their graphs fill in.
+`s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line as if typed, from the buffer shown. The servers answer what snowcone sends them where it matters: capability requests and PINGs.
+
+A screenshot is the same on every run, so it changes only when snowcone or its scene does. snowcone's clock stands still at 09:00 UTC on 2026-01-01, from before it starts, and its random numbers start the same. `s.at(seconds)` moves the clock on to that many seconds after 09:00, or 17 seconds without an argument, and ticks each whole second on the way, as snowcone's clock does, so rates and their graphs fill in.
 
 A scene with `spell = true` checks spelling with `gen/spell/en`, a dictionary of only the words the scenes spell right, so every machine underlines the same words. Add a scene's words to `gen/spell/en.dic`, and its count on the first line. Such a scene needs snowcone built with hunspell, and the generator fails without it.
 
@@ -118,9 +121,9 @@ A page places a screenshot with an include:
 \include::partial$generated/screens/buffer.adoc[]
 ----
 
-The terminal has direct color and the modern theme's palette. The cursor is drawn as a block where snowcone leaves it, when it shows it. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The stand-in for ncurses gives every character one column, so a scene shouldn't use emoji or other wide characters.
+The terminal has direct color and the modern theme's palette. The cursor is drawn as a block where snowcone leaves it, when it shows it. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page, down to a size that can still be read; a wider screen scrolls sideways. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The screenshots' text stays out of the search index, where its times, nicks and addresses would match searches that aren't about them (`lib/unindexed-screens.js`). The stand-in for ncurses gives every character one column, as snowcone does, where a terminal gives emoji and CJK two and combining marks none.
 
-The generator fails on a scene that logs an error, and on one no page includes, or that one includes twice.
+The generator fails on a scene that raises or logs an error, leaves one of its networks unconnected, has no `alt` text, shares its name, or shows a character a terminal draws in no cell or two; and on a scene no page includes, or that one includes twice.
 
 == Writing
 
