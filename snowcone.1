@@ -79,8 +79,8 @@ act on the current network. In the buffer view the bar then starts with
 \[<-] while there is a buffer to go back to, as M-s goes.
 .PP
 Commands start with / and are typed on the bottom line. A command that
-acts on a network can name another one with @id first, for example
-/quote @oftc WHOIS someone.
+acts on a network can name another one after the command name, for
+example /quote@oftc WHOIS someone.
 .PP
 Many things on screen can be clicked: a network, a column title to
 sort by it, a connection to stage a K-Line for it (or, when a ban hit
@@ -265,14 +265,21 @@ Users per address range
 .B
 watches
 Connection watches and their hits
+.TP
+.B
+repeats
+Nicks and addresses that keep reconnecting
+.TP
+.B
+banload, spamload
+K-Line and spam filter rates by name
 .PP
-For chat: buffer (the shown buffer) and list (/list results). For
-everyone: console (raw IRC traffic), status, networks, session, stats,
-help and plugins.
+For chat: buffer (the shown buffer). For everyone: console (raw IRC
+traffic), status, networks, session, client, help and plugins.
 .SH PLUGINS
 Plugins are Lua files in ~/.config/\fBsnowcone\fP/plugins, named in the
 [plugins] modules setting. A plugin returns a function that receives
-the plugin api; the README has an example.
+the plugin api; the handbook's "Writing plugins" page describes it.
 .SH SIGNALS
 .TP
 .B

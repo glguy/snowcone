@@ -9,7 +9,7 @@ Matched exactly, not as a mask, so one holding `!`, `@`, `*`, `?`, a comma or a 
 A message without one never matches. Matched exactly, as `nick` is.
 // end::account[]
 // tag::command[]
-`PRIVMSG`, `NOTICE`, `WALLOPS`, `OPERWALL`, `JOIN`, `PART`, `KICK`, `TOPIC`, `MODE`, `QUIT`, `NICK`, `ACCOUNT`, `CHGHOST`, or a channel error's numeric by its digits, such as `'474'`. A command that never reaches a buffer fails the load.
+`PRIVMSG`, `NOTICE`, `WALLOPS`, `OPERWALL`, `JOIN`, `PART`, `KICK`, `TOPIC`, `MODE`, `QUIT`, `NICK`, `ACCOUNT`, `CHGHOST`, `SETNAME`, `INVITE`, or a numeric by its digits: a channel error such as `'474'`, the reply to our INVITE `'341'`, or an INVITE's refusal such as `'401'`. A command that never reaches a buffer fails the load.
 // end::command[]
 // tag::pattern[]
 See <<matching-text>>.

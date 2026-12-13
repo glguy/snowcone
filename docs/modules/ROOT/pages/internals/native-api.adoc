@@ -14,10 +14,9 @@ The Lua code relies on these parts of the `snowcone` table (see `client/`):
 |`+start_ui()+` |Takes over the terminal (ncurses, bracketed paste, keyboard input, signal handling, the window title and icon name, saved to restore at exit) and defines `ncurses`, `+tty_width+` and `+tty_height+`. Without it a program has no terminal and `print` writes to stdout; tests never call it. One-way; does nothing on a reload. `hub/init.lua` calls it when run as the program.
 |`+catch_signals(on)+` |SIGINT, SIGTERM and SIGHUP arrive as `+on_signal(name)+`; otherwise the terminal is restored and the default action taken. `shutdown()` restores the terminal and the defaults for good, so a ^C then ends a process that fails to exit. ^Z (SIGTSTP) is handled natively: the terminal is restored, the process group stops, and SIGCONT redraws through `+on_resize+`.
 |`+write_private(path, content)+` |Creates a file only its owner can read and write; an existing file is left alone and is an error. Returns true, or nil and a message.
-|`+replace_file(path, content)+` |Makes a file hold content, all or nothing: a synced new file in the same directory, renamed over the old. A symlink is followed and stays. An existing file must be writable, so a read-only one stays as it is; its mode, and its owner and group where allowed, carry over. Returns true, or nil and a message.
+|`+replace_file(path, content, private)+` |Makes a file hold content, all or nothing: a synced new file in the same directory, renamed over the old. A symlink is followed and stays. An existing file must be writable, so a read-only one stays as it is; its mode, and its owner and group where allowed, carry over. With `private`, the file is mode 0600, new or not. Returns true, or nil and a message.
 |`+set_title(text)+` |Sets the terminal's window title and icon name (OSC 0) while the client has the terminal; nothing without a UI or while a child has it.
 |`+start_httpd+`, `+parse_irc+`, `+parse_irc_tags+`, `irccase`, `pton`, `shutdown`, `raise`, `isalnum`, `+stop_input+`, `+start_input+` |As documented in `client/`.
 |===
 
-Optional libraries (`mystringprep`, `mygeoip`, `mmdb`, `+rex_pcre2+`) are detected,
-never assumed.
+Optional libraries (`mystringprep`, `mygeoip`, `mmdb`, `+rex_pcre2+`) are detected, never assumed.

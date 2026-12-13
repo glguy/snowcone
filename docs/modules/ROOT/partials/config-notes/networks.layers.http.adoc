@@ -1,9 +1,9 @@
 // fields: type host port username password resolve
 // tag::username[]
-With `password`, the CONNECT request carries Basic authentication. It can't contain `:`.
+With `password`, the CONNECT request carries Basic authentication. It can't contain `:`. Give it with `password`, or neither.
 // end::username[]
 // tag::password[]
-It may be empty.
+It may be empty. One without the other is a configuration error: the network stays down until you fix it and `/connect`, rather than connecting without authentication.
 // end::password[]
 // tag::resolve[]
 See <<resolving-a-proxy-layers-host>>.

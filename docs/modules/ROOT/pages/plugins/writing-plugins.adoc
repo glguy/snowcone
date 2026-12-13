@@ -166,6 +166,7 @@ A spec is words separated by spaces. The arguments must fit it entirely. A word 
 |===
 |Spec |Argument
 |`$g` |A word: anything up to a space.
+|`$a` |A word that can go before a line's last IRC parameter, so it can't start with `:`. Use it for an argument passed to `api.send` as a middle parameter.
 |`$p` |A path name, as a word.
 |`$v` |An identifier: ASCII letters, digits and `+_+`, not starting with a digit.
 |`$i` |An integer.
@@ -366,7 +367,7 @@ Both run `fn` until its first wait and then return the task record. A task ends 
 |Method |Waits for |Returns
 |`t:sleep(ms)` |A delay. |Nothing.
 |`+t:wait_event(topic, predicate, timeout_ms)+` |An event for which `predicate(ev)` is true; `predicate` and the timeout may be nil. |The event, or nil on timeout.
-|`t:dnslookup(name)` |A DNS lookup. |`nil, address...`, or an error.
+|`t:dnslookup(name)` |A DNS lookup. |`nil, address...`, or an error message.
 |`t:execute(command, args, input, opts)` |A child process. Pass a string as `input`, even `''`: without one, the child takes over the terminal, after waiting for any other child that has it. |`code, stdout, stderr`, or `nil, error`.
 |`t:prompt(label)` |The user to answer in the input line, for a secret. |The answer, or nil when aborted.
 |`+t:wait_irc(commands, timeout_ms)+` |A message on the task's network whose command is listed. |The message, or nil on timeout.
@@ -456,4 +457,4 @@ Only `api` is meant for plugins. Everything else is snowcone's internals, and sn
 
 == Testing
 
-Plugins run headless, without a terminal or a network, using the harness hub's own tests use: https://github.com/glguy/snowcone/blob/main/tests/hub/test-plugins.lua[tests/hub/test-plugins.lua] tests the api this way, and https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] drives a whole plugin, with a fake transport playing the server, requests sent straight to its HTTP handler and commands through `T.command`. Plugins in this repository's `plugins/` directory are also checked by `luacheck`.
+Plugins run headless, without a terminal or a network, using the harness snowcone's own tests use: https://github.com/glguy/snowcone/blob/main/tests/hub/test-plugins.lua[tests/hub/test-plugins.lua] tests the api this way, and https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] drives a whole plugin, with a fake transport playing the server, requests sent straight to its HTTP handler and commands through `T.command`. Plugins in this repository's `plugins/` directory are also checked by `luacheck`.

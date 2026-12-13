@@ -1,79 +1,21 @@
 = Testing
 
-All tests run in snowcone without a UI, from CTest, with `luacheck` over
-`hub/`. The Lua Language Server checks the types (below).
+All tests run in snowcone without a UI, from CTest, with `luacheck` over `hub/`. The Lua Language Server checks the types (below).
 
-* `tests/hub/lib.lua`: assertions, `T.boot`/`T.reload` (headless, strict,
-with an empty configuration unless given one), asynchronous cases with
-`T.sleep`, and a watchdog that fails a run when a case doesn't finish in
-time, naming it.
-Every case runs, and the run fails at the end if any did; each starts
-from a fresh HUB, the previous case's tasks canceled and resources
-closed. `T.cleanup` undoes what a case changed, pass or fail.
-`+T.wait_until+` waits on a condition for what a test doesn't control (a
-child process, a lookup); a test never sleeps for a fixed time to let
-something happen.
-* One path boots and registers a network: `T.network` makes its
-configuration (every feature off), `+T.boot_networks+` boots it on the
-fake transport, and `T.register` registers it, returning what the
-client sent. `+T.boot_registered+` does all three for one network, test,
-with every feature on unless given; a test file's own `boot` wraps it,
-adding only what that file needs. Registration is scripted by hand only
-where it is what's tested. `+T.stop_clock+` stops `clock.now` and returns
-a function that moves it on. `netlib.lua` and `viewlib.lua` hold the
-helpers the network and UI tests share.
-* `T.command(text, net, target)` runs a command line headless, through
-`commands/run.lua`, on a named network and buffer.
-* `+fake_transport.lua+` stands in for `snowcone.connect`; tests play the
-server line by line.
-* `+fake_ncurses.lua+` lets the whole UI load and draw, so `test-views.lua`
-renders every view after replaying real traffic, and the UI's tests
-drive keys through the native entry point. It has exactly the real
-module's names and raises an error for any other; `tests-terminal`
-checks the two match.
-* `tests-terminal` runs the client on a pseudo-terminal, keeping the screen
-with libvterm: it types bytes and checks the key, paste, mouse and resize
-callbacks the scripts in `tests/terminal/` report, calls every ncurses
-binding, checks what is drawn (attributes, colors, wide characters,
-redraws on resize, stop_input), runs snowcone itself through its command
-line, and checks the terminal is restored however the client ends. It is
-built only when libvterm is found.
-* Golden replay: `fixtures/snotes-live.log` (captured from a live network,
-anonymized by `tests/hub/tools/anonymize-snotes.lua`) and
-`snotes-synthetic.log`, replayed through the snotice feature and checked
-against `+*.expected.lua+`, which `tests/hub/tools/expect-snotes.lua`
-writes from the reference parser in `+tests/hub/tools/parse_snote.lua+`.
-Fixtures never contain personal data.
-* `test-structure.lua` enforces layering, native API ownership and the
-event catalog. The handbook's generator fails on a setting no page
-describes, or a note for one that doesn't exist.
-* Two tools measure the tests themselves. `tests/hub/tools/coverage.sh`
-runs them all under luacov and lists each module's line coverage, worst
-first. `tests/hub/tools/mutate.lua FILE...` comments out each line of the
-modules named, in turn, and lists those no test notices: what they do is
-unchecked, or unobservable. Coverage counts what runs; the mutation
-score, what is checked.
+* `tests/hub/lib.lua`: assertions, `T.boot`/`T.reload` (headless, strict, with an empty configuration unless given one), asynchronous cases with `T.sleep`, and a watchdog that fails a run when a case doesn't finish in time, naming it. Every case runs, and the run fails at the end if any did; each starts from a fresh HUB, the previous case's tasks canceled and resources closed. `T.cleanup` undoes what a case changed, pass or fail. `+T.wait_until+` waits on a condition for what a test doesn't control (a child process, a lookup); a test never sleeps for a fixed time to let something happen.
+* One path boots and registers a network: `T.network` makes its configuration (every feature off), `+T.boot_networks+` boots it on the fake transport, and `T.register` registers it, returning what the client sent. `+T.boot_registered+` does all three for one network, test, with every feature on unless given; a test file's own `boot` wraps it, adding only what that file needs. Registration is scripted by hand only where it is what's tested. `+T.stop_clock+` stops `clock.now` and returns a function that moves it on. `netlib.lua` and `viewlib.lua` hold the helpers the network and UI tests share.
+* `T.command(text, net, target)` runs a command line headless, through `commands/run.lua`, on a named network and buffer.
+* `+fake_transport.lua+` stands in for `snowcone.connect`; tests play the server line by line.
+* `+fake_ncurses.lua+` lets the whole UI load and draw, so `test-views.lua` renders every view after replaying real traffic, and the UI's tests drive keys through the native entry point. It has exactly the real module's names and raises an error for any other; `tests-terminal` checks the two match.
+* `tests-terminal` runs the client on a pseudo-terminal, keeping the screen with libvterm: it types bytes and checks the key, paste, mouse and resize callbacks the scripts in `tests/terminal/` report, calls every ncurses binding, checks what is drawn (attributes, colors, wide characters, redraws on resize, stop_input), runs snowcone itself through its command line, and checks the terminal is restored however the client ends. It is built only when libvterm is found.
+* Golden replay: `fixtures/snotes-live.log` (captured from a live network, anonymized by `tests/hub/tools/anonymize-snotes.lua`) and `snotes-synthetic.log`, replayed through the snotice feature and checked against `+*.expected.lua+`, which `tests/hub/tools/expect-snotes.lua` writes from the reference parser in `+tests/hub/tools/parse_snote.lua+`. Fixtures never contain personal data.
+* `test-structure.lua` enforces layering, native API ownership and the event catalog. The handbook's generator fails on a setting no page describes, or a note for one that doesn't exist.
+* Two tools measure the tests themselves. `tests/hub/tools/coverage.sh` runs them all under luacov and lists each module's line coverage, worst first. `tests/hub/tools/mutate.lua FILE...` comments out each line of the modules named, in turn, and lists those no test notices: what they do is unchecked, or unobservable. Coverage counts what runs; the mutation score, what is checked.
 
 == Type checks
 
-`scripts/luals-check.sh` runs the Lua Language Server's checks over the
-whole repository, which it takes as the workspace (a directory checked
-alone loses `hub/types.lua` and the modules it requires), and exits nonzero
-when it finds anything; the repository checks clean. It uses `$LUALS`, else
-`lua-language-server` on `PATH`, else the newest VS Code Lua extension's
-server. `.luarc.json` at the root is the configuration for it and for an
-editor: Lua 5.4, modules found from the root (`hub.net.irc` is
-`hub/net/irc.lua`), `out/` left out, and `T.require` read as `require`, so
-a test's modules have their types.
+`scripts/luals-check.sh` runs the Lua Language Server's checks over the whole repository, which it takes as the workspace (a directory checked alone loses `hub/types.lua` and the modules it requires), and exits nonzero when it finds anything; the repository checks clean. It uses `$LUALS`, else `lua-language-server` on `PATH`, else the newest VS Code Lua extension's server. `.luarc.json` at the root is the configuration for it and for an editor: Lua 5.4, modules found from the root (`hub.net.irc` is `hub/net/irc.lua`), `out/` left out, and `T.require` read as `require`, so a test's modules have their types.
 
-* `hub/types.lua` declares the native globals (`snowcone`, `ncurses`, the
-`+my*+` libraries) for the checks; nothing loads it. A native function or
-field the Lua code uses is declared there.
-* Annotations follow the code: a warning is answered with an annotation
-(`---@type`, `---@cast`, a narrower `---@param`) or a
-`---@diagnostic disable-next-line` naming the check, never by reshaping
-code for the checker.
-* A test file whose cases index what they expect to be there starts with
-`---@diagnostic disable: need-check-nil`, as a nil fails the test anyway.
-Tests replacing a module's function, such as `clock.now`, mark the line
-`duplicate-set-field`.
+* `hub/types.lua` declares the native globals (`snowcone`, `ncurses`, the `+my*+` libraries) for the checks; nothing loads it. A native function or field the Lua code uses is declared there.
+* Annotations follow the code: a warning is answered with an annotation (`---@type`, `---@cast`, a narrower `---@param`) or a `---@diagnostic disable-next-line` naming the check, never by reshaping code for the checker.
+* A test file whose cases index what they expect to be there starts with `---@diagnostic disable: need-check-nil`, as a nil fails the test anyway. Tests replacing a module's function, such as `clock.now`, mark the line `duplicate-set-field`.

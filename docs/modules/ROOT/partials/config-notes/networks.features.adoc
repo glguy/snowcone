@@ -1,9 +1,9 @@
 // fields: chat snotice oper admin topology
 // tag::snotice[]
-The views are cliconn, cliexit, connload, exitload, bans, channels, netcount and watches. It also sets the snomask after opering, and runs watches.
+The views are cliconn, cliexit, connload, exitload, bans, channels, netcount, watches, repeats, banload and spamload, and its commands are the watch commands and `/prefilter`. It also sets the snomask after opering, and runs watches.
 // end::snotice[]
 // tag::oper[]
-Plus `/testline`, `/testkline`, `/testgecos`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from the action bar of cliconn and cliexit. `/oper` doesn't need it.
+The K-Line workflow's `/kline`, `/duration`, `/tag` and `/droptag`. Plus `/testline`, `/testkline`, `/testgecos`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from the action bar of cliconn and cliexit. `/oper` doesn't need it.
 // end::oper[]
 // tag::admin[]
 On Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart` (CONNECT, SQUIT, REHASH, DIE, RESTART); and on Solanum `/grant`, `/dehelper` and `/shedding`. Turn it off for opers without these privileges, so the commands don't show.

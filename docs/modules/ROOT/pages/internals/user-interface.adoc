@@ -23,42 +23,18 @@ A view is a record:
 |`feature` |The feature it belongs to.
 |===
 
-A view module returns a view or a list of them, and may bring `commands`
-and a `subscribe(sub)` for the events it follows; `ui/init.lua` lists the
-modules once. Views read feature state and call feature functions; they
-don't send IRC or change stores themselves.
+A view module returns a view or a list of them, and may bring `commands` and a `subscribe(sub)` for the events it follows; `ui/init.lua` lists the modules once. Views read feature state and call feature functions; they don't send IRC or change stores themselves.
 
-* *Networks:* one network is current; net-scoped views and commands use
-it, and a command names another after its name (`/quote@network`).
-Choosing another network unscrolls the net-scoped views.
-* *Features:* a view with a `feature` behaves as if absent on a network
-without it: it leaves the rotation, its command is refused like any
-feature command, and the UI moves off it when the current network or a
-reload takes the feature away.
-* *Profiles:* `+[ui] profile+` (`dashboard`, `chat` or `all`) chooses the
-view rotation. The schema's list and `ui/control.lua`{apos}s rotations are
-kept in step by a test.
-* *Scopes:* three pages show three scopes of state: `/client` the
-client, `/session` a network across its connections, `/networks` the
-overview. `/client` shows counts, never sizes.
-* *Streams* draw with `+draw.draw_rotation+` (principle 6), which records
-the page size and scroll limit, so every stream scrolls the same way. A
-scrolled view pins the number of the newest entry and counts its scroll
-in the entries it shows, so new entries don't move it. When too few
-shown entries are left behind the pin to fill the screen, it shows the
-oldest page instead.
-* *Filters:* every view, and a detail kind with `filter`, takes a
-pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns
-otherwise. The connection views also take a structured query
-(`/prefilter`).
+* *Networks:* one network is current; net-scoped views and commands use it, and a command names another after its name (`/quote@network`). Choosing another network unscrolls the net-scoped views.
+* *Features:* a view with a `feature` behaves as if absent on a network without it: it leaves the rotation, its command is refused like any feature command, and the UI moves off it when the current network or a reload takes the feature away.
+* *Profiles:* `+[ui] profile+` (`dashboard`, `chat` or `all`) chooses the view rotation. The schema's list and `ui/control.lua`{apos}s rotations are kept in step by a test.
+* *Scopes:* three pages show three scopes of state: `/client` the client, `/session` a network across its connections, `/networks` the overview. `/client` shows counts, never sizes.
+* *Streams* draw with `+draw.draw_rotation+` (principle 6), which records the page size and scroll limit, so every stream scrolls the same way. A scrolled view pins the number of the newest entry and counts its scroll in the entries it shows, so new entries don't move it. When too few shown entries are left behind the pin to fill the screen, it shows the oldest page instead.
+* *Filters:* every view, and a detail kind with `filter`, takes a pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns otherwise. The connection views also take a structured query (`/prefilter`).
 
 == The detail pane
 
-One pane for the client shows one thing in full above the view.
-`state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view
-state, so it holds the scroll and the kind's own fields; `+detail_back+` is
-the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and
-draws the pane's frame around them.
+One pane for the client shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
 
 A kind is a record:
 
@@ -77,162 +53,55 @@ A kind is a record:
 |`subscribe(sub)` |Optional: subscribes to more events, as the nick pane follows a nick's changes.
 |===
 
-Everything a kind draws from a server, a plugin or a file is scrubbed, or
-drawn with `+irc_formatting+`.
+Everything a kind draws from a server, a plugin or a file is scrubbed, or drawn with `+irc_formatting+`.
 
-*A view or the pane.* A view is a place: what a network or the client
-has all the time, kept up to date whether or not anyone is looking (a
-stream, a store's counts, a page about a scope). There is one of each, per
-network when it is net-scoped; the user goes there by its command or the
-rotation and comes back to it as they left it. The pane shows a thing, one
-the user asked for, over the view they were in, which stays in sight below
-it. A thing is one of:
+*A view or the pane.* A view is a place: what a network or the client has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it as they left it. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
 
-* *An answer* to something sent: a WHO, a WHOIS, a listing, a /quote's
-reply. It is what the server said then, logged as one line in /status
-that reopens it, until [DISCARD] drops it.
-* *One item in full*, from a view or an answer: a message, an error, a
-channel. It may be live, but it is about that one item.
-* *A tool* for the line being typed, the view under it or the client:
-the buffers to jump to and the formatting palette, which close once
-used, and the configuration file with its staged changes.
-* *Something private*, opened with `+dispatch.open_detail+` and held only
-by the pane (below).
+* *An answer* to something sent: a WHO, a WHOIS, a listing, a /quote's reply. It is what the server said then, logged as one line in /status that reopens it, until [DISCARD] drops it.
+* *One item in full*, from a view or an answer: a message, an error, a channel. It may be live, but it is about that one item.
+* *A tool* for the line being typed, the view under it or the client: the buffers to jump to and the formatting palette, which close once used, and the configuration file with its staged changes.
+* *Something private*, opened with `+dispatch.open_detail+` and held only by the pane (below).
 
 To choose:
 
-* What exists before anyone asks is a view; what comes of asking (a
-command sent, a click on an item) is a thing in the pane.
-* What there is one of, per network or for the client, is a view; what
-there can be many of, one each time it is asked for, goes in the pane,
-and the log holds the rest.
-* A view's command only shows it. A command that asks the server
-something shows the answer in the pane; it doesn't fill a view.
-* Something the user works with alongside a view (a reply to read while
-typing, a message beside its buffer) goes in the pane, so the view stays
-in sight.
-* The pane never holds the only copy of a stream: what keeps coming is a
-view's.
+* What exists before anyone asks is a view; what comes of asking (a command sent, a click on an item) is a thing in the pane.
+* What there is one of, per network or for the client, is a view; what there can be many of, one each time it is asked for, goes in the pane, and the log holds the rest.
+* A view's command only shows it. A command that asks the server something shows the answer in the pane; it doesn't fill a view.
+* Something the user works with alongside a view (a reply to read while typing, a message beside its buffer) goes in the pane, so the view stays in sight.
+* The pane never holds the only copy of a stream: what keeps coming is a view's.
 
-*Events or `+dispatch.open_detail+`.* A feature never opens the pane. It
-logs one line with the detail (`+log.add_detail+`), which reopens it, and
-emits an event the UI answers by opening it when the user asked for the
-thing. Plugins hear these events. Anything private opens with
-`+dispatch.open_detail+` instead, which no subscriber hears, and is held only
-by the pane: never logged, never in an event, gone once the pane shows
-something else.
+*Events or `+dispatch.open_detail+`.* A feature never opens the pane. It logs one line with the detail (`+log.add_detail+`), which reopens it, and emits an event the UI answers by opening it when the user asked for the thing. Plugins hear these events. Anything private opens with `+dispatch.open_detail+` instead, which no subscriber hears, and is held only by the pane: never logged, never in an event, gone once the pane shows something else.
 
-Code below the UI opens things only through `+dispatch.show_view+` and
-`+dispatch.open_detail+`. They do nothing without a UI and raise an error for
-an unknown view or kind. A plugin has them as `+api.show_view+` and
-`+api.open_detail+`, and adds kinds of its own with `api.detail`, into
-`details.kinds`, which is the generation's, so they end with it. A plugin's
-kinds don't open on `events`, which are read when the generation is built;
-a plugin subscribes and calls `+api.open_detail+` instead.
+Code below the UI opens things only through `+dispatch.show_view+` and `+dispatch.open_detail+`. They do nothing without a UI and raise an error for an unknown view or kind. A plugin has them as `+api.show_view+` and `+api.open_detail+`, and adds kinds of its own with `api.detail`, into `details.kinds`, which is the generation's, so they end with it. A plugin's kinds don't open on `events`, which are read when the generation is built; a plugin subscribes and calls `+api.open_detail+` instead.
 
 == Drawing
 
-`ctx` is what a view or detail kind draws with: `vs`, its persistent state
-(scroll, filter, its own fields); `net`, the current network (the detail's
-for a kind); `id`; the size (`rows`, `cols`); and the mouse regions,
-rebuilt every frame (`ui/clicks.lua`). A status function also gets
-`ctx.fragment(win)`, which starts each fragment it adds.
+`ctx` is what a view or detail kind draws with: `vs`, its persistent state (scroll, filter, its own fields); `net`, the current network (the detail's for a kind); `id`; the size (`rows`, `cols`); and the mouse regions, rebuilt every frame (`ui/clicks.lua`). A status function also gets `ctx.fragment(win)`, which starts each fragment it adds.
 
-*Controls* show what they do by how they look; `ui/clicks.lua` describes
-each:
+*Controls* show what they do by how they look; `ui/clicks.lua` describes each:
 
-* A button that sets a mode or runs an action is a chip (`+add_chip+`), on a
-color of its role (neutral, accent, ok, warn or danger).
-* The choices of one setting are one control (`+add_segments+`), with the
-one in effect lit.
-* A button that goes somewhere else is plain with an arrow
-(`+add_button+`): `→console`, `←BACK`.
+* A button that sets a mode or runs an action is a chip (`+add_chip+`), on a color of its role (neutral, accent, ok, warn or danger).
+* The choices of one setting are one control (`+add_segments+`), with the one in effect lit.
+* A button that goes somewhere else is plain with an arrow (`+add_button+`): `→console`, `←BACK`.
 * What folds rows under it is a disclosure (`+add_disclosure+`), ▸ or ▾.
-* A control that can't act now is disabled: drawn muted in its place,
-taking no click, so a view's controls keep their places and stay to be
-found. Only those that belong to content (DISCARD, a staged K-Line, an
-entry's [x]) come and go.
+* A control that can't act now is disabled: drawn muted in its place, taking no click, so a view's controls keep their places and stay to be found. Only those that belong to content (DISCARD, a staged K-Line, an entry's [x]) come and go.
 
-*Cells.* A column's text is cut and padded by characters: `draw.cell`,
-or `+draw.pad_from+` after text drawn in pieces or as a button. A byte
-count, as `%-16.16s` gives, splits a character `scrub` drew (`␛`) or a
-nick's, and pads it short.
+*Cells.* A column's text is cut and padded by characters: `draw.cell`, or `+draw.pad_from+` after text drawn in pieces or as a button. A byte count, as `%-16.16s` gives, splits a character `scrub` drew (`␛`) or a nick's, and pads it short.
 
-*Failures.* A view or kind that fails to draw (`render`, `status`,
-`modes`, `title`) is disabled until the next reload, and reported once to
-the status view. A stand-in takes its record's place in `current.views` or
-`details.kinds`, drawing a line that says it failed, so nothing else needs
-to know and a reload brings the real one back. Input is only reported, a
-`keypress` or a click: it doesn't fail again by itself, and can fail for a
-reason that passes. Strict mode raises, so a test can't miss a failure.
+*Failures.* A view or kind that fails to draw (`render`, `status`, `modes`, `title`) is disabled until the next reload, and reported once to the status view. A stand-in takes its record's place in `current.views` or `details.kinds`, drawing a line that says it failed, so nothing else needs to know and a reload brings the real one back. Input is only reported, a `keypress` or a click: it doesn't fail again by itself, and can fail for a reason that passes. Strict mode raises, so a test can't miss a failure.
 
-*Status bar.* Fragments are divided by one separator,
-`statusbar.separator`, a glyph chosen by `+[ui] separators+`
-(`ui/theme.lua`). With `+[ui] theme+` modern, on 256 colors or more, the bar
-is a band of one background from end to end, and a fragment without a
-color of its own is on it: the band is the bar window's base color
-(`+draw.set_base+`), which the color setters and IRC formatting keep as the
-background. A view's `status` shows data; its `modes` shows only what
-alters it from its default. The bar adds the scroll position and the
-filter every view has, in the same fragment as the modes, shown only when
-one is on.
+*Status bar.* Fragments are divided by one separator, `statusbar.separator`, a glyph chosen by `+[ui] separators+` (`ui/theme.lua`). With `+[ui] theme+` modern, on 256 colors or more, the bar is a band of one background from end to end, and a fragment without a color of its own is on it: the band is the bar window's base color (`+draw.set_base+`), which the color setters and IRC formatting keep as the background. A view's `status` shows data; its `modes` shows only what alters it from its default. The bar adds the scroll position and the filter every view has, in the same fragment as the modes, shown only when one is on.
 
-*Terminal title.* After each frame, `ui/termtitle.lua` sets the
-terminal's window title, and its icon name, which some terminals show on
-the tab: `!` or `{plus}` for unseen chat on any network, as the status bar marks
-them, then `snowcone`, the current network and what the view shows (its
-`+terminal_title+`, else its title). The marker comes first so a tab that
-cuts the title short keeps it. `runtime/tty.lua` writes it only when it
-changes, and again after a child process or a stop (^Z) has had the
-terminal; while a child has it, the title waits. The native side saves the
-titles it found when it takes the terminal and restores them when it gives
-the terminal back.
+*Terminal title.* After each frame, `ui/termtitle.lua` sets the terminal's window title, and its icon name, which some terminals show on the tab: `!` or `{plus}` for unseen chat on any network, as the status bar marks them, then `snowcone`, the current network and what the view shows (its `+terminal_title+`, else its title). The marker comes first so a tab that cuts the title short keeps it. `runtime/tty.lua` writes it only when it changes, and again after a child process or a stop (^Z) has had the terminal; while a child has it, the title waits. The native side saves the titles it found when it takes the terminal and restores them when it gives the terminal back.
 
 == Input
 
-The input modes are command, filter (live, per view or for the detail
-pane), talk, and password. A prompt from a task has its own editor, so a
-half-typed command survives and secrets stay out of history.
+The input modes are command, filter (live, per view or for the detail pane), talk, and password. A prompt from a task has its own editor, so a half-typed command survives and secrets stay out of history.
 
-History is kept per input mode (`+control.input_histories+`): commands have
-one and the talk modes share another, so Up never brings a command back
-to be said, nor a chat line to be run; filter and password modes have
-none. Enter adds the line it acts on. Down on the line being typed keeps
-it, all its lines, as the newest in history without sending it, and
-empties the line. A recalled line is changed in place of the history
-line, which never changes. C-r searches the mode's history back as the
-query is typed, as readline's does: a query without capitals matches
-either case, each line found is shown recalled, Enter takes it to change
-or send, Esc goes back to the line as it was, and any other key takes it
-and acts.
+History is kept per input mode (`+control.input_histories+`): commands have one and the talk modes share another, so Up never brings a command back to be said, nor a chat line to be run; filter and password modes have none. Enter adds the line it acts on. Down on the line being typed keeps it, all its lines, as the newest in history without sending it, and empties the line. A recalled line is changed in place of the history line, which never changes. C-r searches the mode's history back as the query is typed, as readline's does: a query without capitals matches either case, each line found is shown recalled, Enter takes it to change or send, Esc goes back to the line as it was, and any other key takes it and acts.
 
-Talk and command modes take several lines, from a paste or M-Enter:
-Enter sends the first, and the rest wait, counted beside the mode, which
-stays on until none are left. Empty lines are never sent, and a paste
-drops blank ones. Only the cursor's line is drawn with its formatting;
-the others show as typed, each line break a reversed `␤`. C-a and C-e
-move within the cursor's line and then on to the next one over; C-u and
-C-k kill what they move over. Talk settings (a STATUSMSG prefix, a
-whisper, a reply) last until the last line goes. A yank into a filter or
-password line turns line breaks into spaces.
+Talk and command modes take several lines, from a paste or M-Enter: Enter sends the first, and the rest wait, counted beside the mode, which stays on until none are left. Empty lines are never sent, and a paste drops blank ones. Only the cursor's line is drawn with its formatting; the others show as typed, each line break a reversed `␤`. C-a and C-e move within the cursor's line and then on to the next one over; C-u and C-k kill what they move over. Talk settings (a STATUSMSG prefix, a whisper, a reply) last until the last line goes. A yank into a filter or password line turns line breaks into spaces.
 
-*Keys.* A key goes to the input mode (a character into the line, then
-`keymap.input`), the detail pane's kind, the view, and last
-`keymap.global`; the first to take it ends its way. Each of these is a key
-map (`lib/bindings.lua`): a list of bindings `+{key, help, run}+`, `key` one
-key name or a list of them, `label` optional for how a listing shows a
-range, and `when(ctx)` optional, to pass the key on while it returns
-false. A binding without `run` only describes, with its `label` and
-`help`, the keys a view's or kind's `keypress` takes, for those no list
-can name (the jump pane's labels). A key is bound once per map; a map is
-checked when a plugin adds it, and the built-in ones by a test. `?`, or
-M-? while typing, lists the maps that act now in the detail pane
-(`+ui/key_listing.lua+`), which takes no keys, so all of them still
-work.
+*Keys.* A key goes to the input mode (a character into the line, then `keymap.input`), the detail pane's kind, the view, and last `keymap.global`; the first to take it ends its way. Each of these is a key map (`lib/bindings.lua`): a list of bindings `+{key, help, run}+`, `key` one key name or a list of them, `label` optional for how a listing shows a range, and `when(ctx)` optional, to pass the key on while it returns false. A binding without `run` only describes, with its `label` and `help`, the keys a view's or kind's `keypress` takes, for those no list can name (the jump pane's labels). A key is bound once per map; a map is checked when a plugin adds it, and the built-in ones by a test. `?`, or M-? while typing, lists the maps that act now in the detail pane (`+ui/key_listing.lua+`), which takes no keys, so all of them still work.
 
-A line in talk mode that is too long for the server to relay whole shows a
-`+|+` where it would be cut, and beside the mode the bytes the first line,
-the one Enter sends, is over. Enter leaves it in the input line, unsent:
-nothing splits a line. The limit
-counts what the server adds, `:nick!user@host`: our user@host as a message
-of ours last showed it, or the longest allowed until one has.
+A line in talk mode that is too long for the server to relay whole shows a `+|+` where it would be cut, and beside the mode the bytes the first line, the one Enter sends, is over. Enter leaves it in the input line, unsent: nothing splits a line. The limit counts what the server adds, `:nick!user@host`: our user@host as a message of ours last showed it, or the longest allowed until one has.

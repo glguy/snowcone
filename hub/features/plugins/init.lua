@@ -18,7 +18,8 @@
 --                                    built-in commands; usage such as
 --                                    'nick [count]'; opts {net = true} makes
 --                                    it act on a network (ctx.net, /x@net)
---   api.view(id, {title, render, keys, keypress, status, modes})
+--   api.view(id, {title, render, keys, keypress, status, modes,
+--                 terminal_title, scope, document})
 --   api.show_view(id)                show a view, the plugin's or another
 --   api.detail(kind, {title, render, keys, keypress, modes, wide})
 --   api.open_detail(kind, net, data) show something in the detail pane

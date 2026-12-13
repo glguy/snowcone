@@ -1,15 +1,13 @@
 = Events
 
-Every topic passed to `bus.emit` with a literal name is listed here;
-`tests/hub/test-structure.lua` checks it. Events that relate to a network
-carry `net`, the network id.
+Every topic passed to `bus.emit` with a literal name is listed here; `tests/hub/test-structure.lua` checks it. Events that relate to a network carry `net`, the network id.
 
 [%header]
 |===
 |Topic |Payload |Emitted by
 |`app.quit` |`+{}+` when quitting starts, before networks disconnect |app
 |`clock.tick` |`+{now}+` once a second, when the tick runs |app
-|`log` |`+{category, text, time, timestamp, net?}+` for each log line |runtime/log
+|`log` |`+{category, text, time, timestamp, net?, detail?}+` for each log line; `detail` is what the line's ▸ opens in the detail pane |runtime/log
 |`task.prompt` |`+{task, label, net?}+` a task waits for a secret; answer with `task.answer(task, text)` |runtime/task
 |`task.canceled` |`+{task, name, net?}+` a task was canceled; a prompt it asked goes |runtime/task
 |`net.state` |`+{net, phase, prev, reason?, kind?}+` on every phase change; `reason` and `kind` when a connection ended (as for `net.closed`) |net/manager

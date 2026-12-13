@@ -2,19 +2,9 @@
 
 == Generations and the loader
 
-`hub/init.lua` is a stub that loads `runtime/loader.lua` fresh and calls
-`loader.reload`. (The client reports an error in the main file by leaving
-curses mode, so nothing that can fail lives there.) Each reload builds a
-*generation*: a fresh module cache in which `require 'hub.x.y'` resolves to
-`x/y.lua` or `x/y/init.lua`; other names go to the real `require`, so
-Penlight and native libraries load once.
+`hub/init.lua` is a stub that loads `runtime/loader.lua` fresh and calls `loader.reload`. (The client reports an error in the main file by leaving curses mode, so nothing that can fail lives there.) Each reload builds a *generation*: a fresh module cache in which `require 'hub.x.y'` resolves to `x/y.lua` or `x/y/init.lua`; other names go to the real `require`, so Penlight and native libraries load once.
 
-`app.build` loads the configuration (see xref:internals/configuration.adoc[Configuration]) and every module into the
-new generation. Only when all of it succeeded does it become `HUB.current`;
-`app.activate` then applies the configuration, starts the plugins
-(see xref:internals/features.adoc#plugins[Plugins]) and runs each module's `activate`. Any error before the swap
-leaves the old generation current; a plugin that fails to start is only
-logged.
+`app.build` loads the configuration (see xref:internals/configuration.adoc[Configuration]) and every module into the new generation. Only when all of it succeeded does it become `HUB.current`; `app.activate` then applies the configuration, starts the plugins (see xref:internals/features.adoc#plugins[Plugins]) and runs each module's `activate`. Any error before the swap leaves the old generation current; a plugin that fails to start is only logged.
 
 == Module exports
 
@@ -34,24 +24,11 @@ logged.
 
 Duplicate routes, commands or views fail the build.
 
-A command is `+{name, spec, usage, fn, help, scope, feature, group}+`:
-`spec` is for the parser and `usage` (`+nick [count]+`) for people;
-`fn(ctx, ...)` gets a `hub.CommandContext`, which has `net` and whatever
-ran the line adds (from the UI, the shown buffer as `target` and the
-cliconn view's `filter`); `group` (default: the feature) places it in
-`/help`. Optional fields serve the input line: `complete` gives Tab's
-candidates for an argument (`lib/complete.lua` makes the usual ones,
-`runtime/files.lua` a path's and `features/common.lua` a server's),
-`shape` how a rest-of-line argument shows, and `exists` whether a word
-names something there is. `app.lua`{apos}s `+add_command+` describes each.
-`commands/run.lua` runs a line for a given origin, so commands run
-headless.
+A command is `+{name, spec, usage, fn, help, scope, feature, group}+`: `spec` is for the parser and `usage` (`+nick [count]+`) for people; `fn(ctx, ...)` gets a `hub.CommandContext`, which has `net` and whatever ran the line adds (from the UI, the shown buffer as `target` and the cliconn view's `filter`); `group` (default: the feature) places it in `/help`. Optional fields serve the input line: `complete` gives Tab's candidates for an argument (`lib/complete.lua` makes the usual ones, `runtime/files.lua` a path's and `features/common.lua` a server's), `shape` how a rest-of-line argument shows, and `exists` whether a word names something there is. `app.lua`{apos}s `+add_command+` describes each. `commands/run.lua` runs a line for a given origin, so commands run headless.
 
 == The HUB root
 
-`HUB` survives reloads. Its fields are declared, with their owners, as
-`hub.Root` in `runtime/loader.lua`, and `HUB.state`{apos}s as `hub.State` in
-`runtime/state.lua`. The parts that shape the design:
+`HUB` survives reloads. Its fields are declared, with their owners, as `hub.Root` in `runtime/loader.lua`, and `HUB.state`{apos}s as `hub.State` in `runtime/state.lua`. The parts that shape the design:
 
 [%header]
 |===
@@ -63,78 +40,34 @@ headless.
 |`boot` |First-load options: ui, tick, strict, test transport, command line.
 |===
 
-The other fields are one module's bookkeeping: drawing, the terminal, task
-ids, the plugins started, reload results, error counts, quitting and
-shutting down. Each is used only in its owner's layer, which the
-structure test checks for every field; other layers ask the owner
-(`task.alive`, `resources.each`, `log.errors`, `+dispatch.is_shut_down+`,
-`+loader.last_reload+`). `resources` and `tasks` are runtime's in the same
-way.
+The other fields are one module's bookkeeping: drawing, the terminal, task ids, the plugins started, reload results, error counts, quitting and shutting down. Each is used only in its owner's layer, which the structure test checks for every field; other layers ask the owner (`task.alive`, `resources.each`, `log.errors`, `+dispatch.is_shut_down+`, `+loader.last_reload+`). `resources` and `tasks` are runtime's in the same way.
 
 == Routes, dispatch and drawing
 
-Every native callback enters through `dispatch.enter(route, ...)`: the route
-runs under `xpcall`, an error is logged as one line whose detail holds its
-traceback (and re-raised only in the tests' strict mode), and the screen is
-drawn if something called `dispatch.dirty()`. A callback that knows more is
-coming calls `+dispatch.defer_draw()+`; the connection does that for every
-line but the last of a read, so a burst of messages draws once. Reads draw
-at most once every 100 ms (`runtime/pace.lua`): the last line of a read
-that comes sooner holds its draw on a timer. Keys and timers draw at once.
-The 1 Hz tick redraws every second, for the clocks and fading.
+Every native callback enters through `dispatch.enter(route, ...)`: the route runs under `xpcall`, an error is logged as one line whose detail holds its traceback (and re-raised only in the tests' strict mode), and the screen is drawn if something called `dispatch.dirty()`. A callback that knows more is coming calls `+dispatch.defer_draw()+`; the connection does that for every line but the last of a read, so a burst of messages draws once. Reads draw at most once every 100 ms (`runtime/pace.lua`): the last line of a read that comes sooner holds its draw on a timer. Keys and timers draw at once. The 1 Hz tick redraws every second, for the clocks and fading.
 
 == Events
 
-`bus.emit(topic, ev)` delivers synchronously, in subscription order, each
-subscriber under `xpcall`, then wakes tasks waiting on the event. Topics are
-`area.event`; events about a network carry `net`. xref:reference/events.adoc[Events] lists
-every topic, and a test checks that every literal topic emitted is listed.
+`bus.emit(topic, ev)` delivers synchronously, in subscription order, each subscriber under `xpcall`, then wakes tasks waiting on the event. Topics are `area.event`; events about a network carry `net`. xref:reference/events.adoc[Events] lists every topic, and a test checks that every literal topic emitted is listed.
 
 == Resources, timers and tasks
 
-* `resources.add(kind, owner, handle, finalizer)` keeps a handle reachable
-(a collected timer never fires) and closable. Shutdown closes them all.
-* `timer.start(owner, ms, route, ...)` is a one-shot timer firing into a
-route; repeat by starting another. `httpd.start(owner, host, service, route, ...)` is an HTTP listener answering through a route the same way.
-* `+task.spawn(name, {net, owner}, fn, ...)+` runs a coroutine that can
-`+wait_irc(commands, timeout)+`, `+wait_reply+`, `+wait_event+`, `sleep`,
-`dnslookup`, `execute` and `prompt`, and calls `t:send`, `t:log`,
-`t:emit`, `t:api`, `t:spawn` (a task of its own) and `t:cancel`.
-`t:request(commands, timeout, cmd, ...)` sends a command and iterates
-over its replies: the labeled reply when the network has
-`labeled-response`, else `+wait_irc+` steps.
-* `task.alive(id)`, `task.find(name, net)` and `task.list()` say which
-tasks are live.
-* A task scoped to a network is canceled when its connection ends; a task
-canceled while it runs ends at its next wait, and canceling emits
-`task.canceled`, which takes its prompt away.
-* A task keeps running the code it started with across a reload; the
-contract between a suspended task and the current task module is the
-short list of record fields and resume values at the top of
-`runtime/task.lua`. Keep it stable.
+* `resources.add(kind, owner, handle, finalizer)` keeps a handle reachable (a collected timer never fires) and closable. Shutdown closes them all.
+* `timer.start(owner, ms, route, ...)` is a one-shot timer firing into a route; repeat by starting another. `httpd.start(owner, host, service, route, ...)` is an HTTP listener answering through a route the same way.
+* `+task.spawn(name, {net, owner}, fn, ...)+` runs a coroutine that can `+wait_irc(commands, timeout)+`, `+wait_reply+`, `+wait_event+`, `sleep`, `dnslookup`, `execute` and `prompt`, and calls `t:send`, `t:log`, `t:emit`, `t:api`, `t:spawn` (a task of its own) and `t:cancel`. `t:request(commands, timeout, cmd, ...)` sends a command and iterates over its replies: the labeled reply when the network has `labeled-response`, else `+wait_irc+` steps.
+* `task.alive(id)`, `task.find(name, net)` and `task.list()` say which tasks are live.
+* A task scoped to a network is canceled when its connection ends; a task canceled while it runs ends at its next wait, and canceling emits `task.canceled`, which takes its prompt away.
+* A task keeps running the code it started with across a reload; the contract between a suspended task and the current task module is the short list of record fields and resume values at the top of `runtime/task.lua`. Keep it stable.
 
 == Time
 
-* `clock.now()` is for durations (monotonic through `snowcone.monotime`).
-Compare by difference with `+>=+`. Times of day come from `os.date`.
-* A message has two times: `timestamp`, our `clock.now()` at receipt, for
-everything we compute (fading, liveness, which connection it came on),
-and `time`, the `HH:MM:SS` it shows: the server's time tag when there is
-one, otherwise ours. The server's time is only displayed and sent back
-to it; it is never ordered or compared.
+* `clock.now()` is for durations (monotonic through `snowcone.monotime`). Compare by difference with `+>=+`. Times of day come from `os.date`.
+* A message has two times: `timestamp`, our `clock.now()` at receipt, for everything we compute (fading, liveness, which connection it came on), and `time`, the `HH:MM:SS` it shows: the server's time tag when there is one, otherwise ours. The server's time is only displayed and sent back to it; it is never ordered or compared.
 
 == Secrets
 
-A secret is a string, `+{file}+`, `+{command, arguments}+` or `+{prompt}+`. It is
-resolved inside a task when needed and never stored in state; the connect
-task resolves registration's and automatic SASL's in the
-`+resolving_secrets+` phase and keeps them until it ends. Files snowcone writes
-for them, such as new private keys, are created with
-`+files.write_private+`: readable only by the user, never over an existing
-file.
+A secret is a string, `+{file}+`, `+{command, arguments}+` or `+{prompt}+`. It is resolved inside a task when needed and never stored in state; the connect task resolves registration's and automatic SASL's in the `+resolving_secrets+` phase and keeps them until it ends. Files snowcone writes for them, such as new private keys, are created with `+files.write_private+`: readable only by the user, never over an existing file.
 
 == Log
 
-`log.add(category, ...)` and `+log.add_net(net, category, ...)+` feed the
-status view and the status bar. `+log.add_detail+` logs a line that reopens
-a detail (see xref:internals/user-interface.adoc[User interface]).
+`log.add(category, ...)` and `+log.add_net(net, category, ...)+` feed the status view and the status bar. `+log.add_detail+` logs a line that reopens a detail (see xref:internals/user-interface.adoc[User interface]).

@@ -3,7 +3,7 @@
 At most 255 bytes, and not empty. Give it with `password`, or neither.
 // end::username[]
 // tag::password[]
-At most 255 bytes, and not empty. One of `username` and `password` without the other fails the connection attempt (the load doesn't catch it), rather than connecting silently without authentication.
+At most 255 bytes, and not empty. One without the other is a configuration error: the network stays down until you fix it and `/connect`, rather than connecting without authentication. The load doesn't catch it; the connection attempt does.
 // end::password[]
 // tag::resolve[]
 See <<resolving-a-proxy-layers-host>>.

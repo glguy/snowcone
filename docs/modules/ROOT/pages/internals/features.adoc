@@ -2,20 +2,9 @@
 
 == Features
 
-A feature is enabled per network (`features` in its configuration; all by
-default) and keeps per-network state in `+state.features[name][net]+`, created
-on first use and dropped on `net.discarded`, when the network is shelved
-or removed. Feature commands carry `feature`
-and only run, and only show, for networks that have it.
+A feature is enabled per network (`features` in its configuration; all by default) and keeps per-network state in `+state.features[name][net]+`, created on first use and dropped on `net.discarded`, when the network is shelved or removed. Feature commands carry `feature` and only run, and only show, for networks that have it.
 
-A feature that needs another on the same network to do its job says so in
-`+config_schema.feature_requires+`, and configuration refuses a network that
-enables it alone. A feature that only does more with another (snotice gives
-every server a load row when topology maps them) doesn't require it; it
-works either way, checking `manager.enabled` where it must. Add a
-requirement when a feature's results would be unreachable or wrong without
-the other, or when it is meant only for those who have it, not to save a
-check.
+A feature that needs another on the same network to do its job says so in `+config_schema.feature_requires+`, and configuration refuses a network that enables it alone. A feature that only does more with another (snotice gives every server a load row when topology maps them) doesn't require it; it works either way, checking `manager.enabled` where it must. Add a requirement when a feature's results would be unreachable or wrong without the other, or when it is meant only for those who have it, not to save a check.
 
 [%header]
 |===
@@ -37,23 +26,10 @@ These are always loaded, not per network:
 |plugins |Not a feature but the plugin host, at this layer so that plugins see what features see: loads plugins into each generation (see xref:internals/features.adoc#plugins[Plugins]).
 |===
 
-Features send only queries on their own (MAP, LINKS, TESTMASK, CHATHISTORY,
-MONITOR, WHO, WHOIS, WHOWAS, CTCP replies) and typing notices. Anything
-with an effect (bans, joins, messages, server administration) goes out only
-from a user action.
+Features send only queries on their own (MAP, LINKS, TESTMASK, CHATHISTORY, MONITOR, WHO, WHOIS, WHOWAS, CTCP replies) and typing notices. Anything with an effect (bans, joins, messages, server administration) goes out only from a user action.
 
 == Plugins
 
-A plugin is a Lua file in the plugins directory, listed in
-`+[plugins] modules+`, that returns `function(api)`. The api is documented in
-xref:plugins/writing-plugins.adoc[] and at the top of `features/plugins/init.lua`: events,
-commands, views, persistent `api.state`, sending, logging, tasks, timers and
-HTTP listeners.
+A plugin is a Lua file in the plugins directory, listed in `+[plugins] modules+`, that returns `function(api)`. The api is documented in xref:plugins/writing-plugins.adoc[] and at the top of `features/plugins/init.lua`: events, commands, views, persistent `api.state`, sending, logging, tasks, timers and HTTP listeners.
 
-Plugins start once their generation is current, into that generation, so
-they reload with the client; a newer generation closes their resources and
-tasks before starting its own plugins, and their callbacks fire only into
-their own generation. A plugin's errors, from any of its callbacks
-(handlers, commands, views, timers, tasks, HTTP handlers), go through
-`log.error` with its name. Its views and detail kinds fail like built-in
-ones (see xref:internals/user-interface.adoc[User interface]), reported under their `origin`, which names it.
+Plugins start once their generation is current, into that generation, so they reload with the client; a newer generation closes their resources and tasks before starting its own plugins, and their callbacks fire only into their own generation. A plugin's errors, from any of its callbacks (handlers, commands, views, timers, tasks, HTTP handlers), go through `log.error` with its name. Its views and detail kinds fail like built-in ones (see xref:internals/user-interface.adoc[User interface]), reported under their `origin`, which names it.

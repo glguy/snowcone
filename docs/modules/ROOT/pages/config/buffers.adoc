@@ -76,7 +76,7 @@ command = ['JOIN', 'PART', 'QUIT']
 action = 'show'
 ----
 
-Each `\[[networks.hide]]` entry is a rule. They are tried in order and the first that matches decides. After them come built-in rules that hide joins, parts, quits, nick changes, account changes and host changes. A rule with `action = 'show'` overrides the rules after it, the built-in ones included.
+Each `\[[networks.hide]]` entry is a rule. They are tried in order and the first that matches decides. After them come built-in rules that hide joins, parts, quits, nick changes, account changes, host changes and real name changes. A rule with `action = 'show'` overrides the rules after it, the built-in ones included.
 
 include::partial$generated/config/networks.hide.adoc[]
 

@@ -1,6 +1,6 @@
 // fields: nick user realname bot
 // tag::nick[]
-A nick the server refuses as erroneous stops the network from connecting until the configuration changes.
+A nick the server refuses as erroneous stops the network from connecting until you fix it and `/connect`.
 // end::nick[]
 // tag::user-default[]
 `nick`

@@ -38,7 +38,7 @@ include::partial$generated/config/networks.features.adoc[]
 
 A feature that is on while a feature it requires is off is an error, so every configuration that loads is one that works.
 
-Queries work on every network, whatever its features: `/who`, `/whois`, `/wii`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/list`, `/findforwards` and `/accept`.
+Queries work on every network, whatever its features: `/who`, `/whois`, `/wii`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/version`, `/admin`, `/time`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/list`, `/findforwards` and `/accept`.
 
 [#reconnecting]
 == Reconnecting
