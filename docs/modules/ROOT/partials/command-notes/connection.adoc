@@ -1,0 +1,9 @@
+// tag::oper[]
+See xref:config/registering.adoc#becoming-an-operator[Operator login].
+// end::oper[]
+// tag::sasl[]
+See xref:config/registering.adoc#sasl[SASL].
+// end::sasl[]
+// tag::quote[]
+The reply shows its lines as received. Its `table` control shows them as tables instead, a column per field. `/quote@oftc WHOIS someone` sends to another network.
+// end::quote[]

@@ -5,8 +5,8 @@ SYNOPSIS
   snowcone FILE.lua [ARG ...]
 
 DESCRIPTION
-  snowcone is a terminal IRC client for network operators. Its client,
-  hub, connects to any number of networks at once, chats on them, and
+  snowcone is a terminal IRC client for network operators. It
+  connects to any number of networks at once, chats on them, and
   turns server notices into live views of recent connections, exits,
   bans and per-server load. It runs on a scripting environment whose code
   and configuration can be reloaded without dropping connections.
@@ -17,17 +17,17 @@ OPTIONS
   key.path=value Override a setting for this run, for example
                  ui.profile=chat.
   -h, --help     Show a summary of the options and exit.
-  FILE.lua       Run that Lua program instead of hub, with the arguments
+  FILE.lua       Run that Lua program instead of the client, with the arguments
                  that follow. It has no terminal until it calls
                  snowcone.start_ui(), and snowcone exits once the program
                  has no work left.
 
 EXIT STATUS
-  0 when hub quits or a program finishes; 1 when it fails to load or
-  reports a Lua error; 2 when hub can't read its command line.
+  0 when snowcone quits or a program finishes; 1 when it fails to load or
+  reports a Lua error; 2 when snowcone can't read its command line.
 
 GETTING STARTED
-  hub reads ~/.config/snowcone/hub.toml. A minimal configuration names
+  snowcone reads ~/.config/snowcone/hub.toml. A minimal configuration names
   one network with a short id, how to reach it and a nick:
 
 	[[networks]]
@@ -45,9 +45,9 @@ GETTING STARTED
 
   Then run snowcone. Add a [[networks]] table for each network. SASL,
   operator login, proxies, client certificates, features and the other
-  settings are described in docs/CONFIG.md in the snowcone source.
+  settings are described in the handbook, in docs/ in the snowcone source.
 
-USING HUB
+USING SNOWCONE
   The bottom line is the status bar: the view's name, then every network
   colored by state (green connected, yellow on the way, red idle), with
   + or ! for unseen chat or a mention, and then, while you are an
@@ -163,7 +163,7 @@ SIGNALS
 
 FILES
   ~/.config/snowcone/hub.toml  
-    The hub configuration, in TOML (or the file given with --config).
+    The configuration, in TOML (or the file given with --config).
     $XDG_CONFIG_HOME replaces ~/.config when it is set.
 
   ~/.config/snowcone/plugins/  
@@ -174,7 +174,7 @@ FILES
     owns each connecting address.
 
   /usr/share/snowcone/  
-    The Lua sources of hub.
+    snowcone's Lua sources.
 
 SEE ALSO
   https://github.com/glguy/snowcone

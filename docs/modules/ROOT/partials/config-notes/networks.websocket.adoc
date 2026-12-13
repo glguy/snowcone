@@ -1,0 +1,19 @@
+// fields: path host origin subprotocols
+// tag::host-default[]
+the host and port below
+// end::host-default[]
+// tag::host[]
+It defaults to the host and port the WebSocket runs over: `socket.host` and `socket.port`, or the `host` and `port` of the last proxy layer. Over `socket.path`, with no proxy layer, there is no host to default to, so `host` is required.
+// end::host[]
+// tag::origin-default[]
+none
+// end::origin-default[]
+// tag::origin[]
+Set it for a server that only accepts listed origins.
+// end::origin[]
+// tag::subprotocols-default[]
+both, binary first
+// end::subprotocols-default[]
+// tag::subprotocols[]
+`[]` offers none; see <<old-gateways>>.
+// end::subprotocols[]

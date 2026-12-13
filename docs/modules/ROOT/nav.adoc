@@ -1,0 +1,44 @@
+* xref:index.adoc[]
+
+.Getting started
+* xref:start/install.adoc[]
+* xref:start/first-configuration.adoc[]
+* xref:start/tour.adoc[]
+
+.Using snowcone
+* xref:guides/index.adoc[]
+* xref:guides/chatting.adoc[]
+* xref:guides/watching.adoc[]
+* xref:guides/banning.adoc[]
+* xref:guides/reloading.adoc[]
+* xref:guides/editing-configuration.adoc[]
+
+.Configuration
+* xref:config/index.adoc[]
+* xref:config/client.adoc[]
+* xref:config/networks.adoc[]
+* xref:config/connecting.adoc[]
+* xref:config/registering.adoc[]
+* xref:config/buffers.adoc[]
+* xref:config/secrets.adoc[]
+* xref:config/servers-file.adoc[]
+
+.Reference
+* xref:reference/commands.adoc[]
+* xref:reference/prefilter.adoc[]
+* xref:reference/events.adoc[]
+
+.Extending
+* xref:plugins/writing-plugins.adoc[]
+
+.Internals
+* xref:internals/index.adoc[]
+** xref:internals/runtime.adoc[]
+** xref:internals/configuration.adoc[]
+** xref:internals/networks.adoc[]
+** xref:internals/features.adoc[]
+** xref:internals/user-interface.adoc[]
+** xref:internals/native-api.adoc[]
+** xref:internals/testing.adoc[]
+** xref:internals/direction.adoc[]
+** xref:internals/handbook.adoc[]

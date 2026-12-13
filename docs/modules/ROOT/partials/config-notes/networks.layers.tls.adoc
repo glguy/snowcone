@@ -1,0 +1,45 @@
+// fields: type client_cert client_key client_password verify_host sni_host alpn pin
+// tag::client_cert[]
+A plain string is the PEM text itself, not a path: write `client_cert.file = 'path'` to read it from a file.
+// end::client_cert[]
+// tag::client_key-default[]
+`client_cert`
+// end::client_key-default[]
+// tag::client_key[]
+Its default, `client_cert`, means one file holding both works. It must match the certificate. A plain string is the PEM text itself, not a path; use `.file` for a path.
+// end::client_key[]
+// tag::verify_host-default[]
+`sni_host`, else the host below
+// end::verify_host-default[]
+// tag::verify_host[]
+It defaults to `sni_host` when that is set and non-empty, and otherwise to the host this layer runs over: `socket.host`, or the `host` of the nearest proxy layer before it.
+
+* An IP address is matched against the certificate's IP address entries.
+* Setting `verify_host` alone covers connecting by IP address, or to an onion service whose certificate names a public hostname.
+* `verify_host = ''` disables certificate verification, so any certificate is accepted. Use it only when something else establishes trust, such as `pin`.
+* Over `socket.path`, with no proxy layer before the TLS layer, there is no host to default to. `verify_host` is then required (a hostname, or `''`), and connecting without it fails.
+// end::verify_host[]
+// tag::sni_host-default[]
+`verify_host`, else the host
+// end::sni_host-default[]
+// tag::sni_host[]
+It defaults to `verify_host` when that is set and non-empty, and otherwise to the same host as `verify_host`. Set both only when they must differ. IP addresses are never sent as a server name, and `sni_host = ''` sends none.
+// end::sni_host[]
+// tag::alpn-default[]
+none
+// end::alpn-default[]
+// tag::alpn[]
+Each name is 1 to 255 bytes, for example `alpn = ['irc']`. By default no ALPN is sent, because some servers and proxies refuse a handshake that offers only protocols they don't speak. Set it for a front end that routes by ALPN. Use `['http/1.1']` on a TLS layer that wraps an HTTPS proxy.
+// end::alpn[]
+// tag::pin[]
+The digest of the server's DER-encoded public key (SubjectPublicKeyInfo) in hex, in either case: `sha256:9f86…`. Any digest OpenSSL knows will do, such as `sha256`, `sha512` or `sha3-256`. A SHAKE digest (`shake128`, `shake256`) can be any length, so its length is the pin's: whole bytes, an even number of hex digits. A name OpenSSL doesn't know, or a digest of the wrong length, is a configuration error.
+
+If the server presents a different key, the connection is dropped, before anything is sent over that layer, with a message naming the layer, and not retried: the network stays idle until you fix the configuration and `/connect`. The pin is checked as well as `verify_host`, not instead of it.
+
+`/certs` shows the `sha256:` pin of the layer's server key, and the pin in the digest and length `pin` names when that is another. The hex is also what this prints first:
+
+[source,sh]
+----
+openssl s_client -connect irc.example.net:6697 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -r
+----
+// end::pin[]

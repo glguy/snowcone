@@ -1,0 +1,57 @@
+// tag::banload[]
+K-Lines a second by the operator who set them, since snowcone started. See xref:guides/watching.adoc#rates[Rates].
+// end::banload[]
+// tag::bans[]
+K-Lines, D-Lines, X-Lines, RESVs, their removals, and kills, with the users each one hit. See xref:guides/banning.adoc#seeing-what-happened[Seeing what happened].
+// end::bans[]
+// tag::buffer[]
+The channels and people you talk to. See xref:guides/chatting.adoc[].
+// end::buffer[]
+// tag::channels[]
+New channels, flooders and spambots. See xref:guides/watching.adoc#new-channels-flooders-and-spambots[New channels, flooders and spambots].
+// end::channels[]
+// tag::cliconn[]
+Recent connections, a row a nick. See xref:guides/watching.adoc#connections-and-exits[Connections and exits].
+// end::cliconn[]
+// tag::client[]
+What the client is doing and holding: the process, tasks, native resources, errors, and how full each store is.
+// end::client[]
+// tag::cliexit[]
+Recent exits. See xref:guides/watching.adoc#connections-and-exits[Connections and exits].
+// end::cliexit[]
+// tag::connload[]
+Connections a second per server, with the network's topology. See xref:guides/watching.adoc#rates[Rates].
+// end::connload[]
+// tag::console[]
+The network's raw IRC traffic. Server notices and PING, PONG and AWAY are hidden until M-h.
+// end::console[]
+// tag::exitload[]
+Exits a second per server, with the network's topology. See xref:guides/watching.adoc#rates[Rates].
+// end::exitload[]
+// tag::help[]
+Every command, by group, with its usage. C-s searches it.
+// end::help[]
+// tag::netcount[]
+Users per address range, from the servers file. See xref:guides/watching.adoc#address-ranges[Address ranges].
+// end::netcount[]
+// tag::networks[]
+Every network at a glance: its state, lag and nick. Click one to make it current.
+// end::networks[]
+// tag::plugins[]
+The plugins loaded, and the error that stopped any that failed.
+// end::plugins[]
+// tag::repeats[]
+Nicks and addresses that keep reconnecting. See xref:guides/watching.adoc#users-who-keep-coming-back[Users who keep coming back].
+// end::repeats[]
+// tag::session[]
+Everything about the network's connection: its server, nick, transport, modes, capabilities and channels.
+// end::session[]
+// tag::spamload[]
+Spam filter hits a second by the server that reported them. See xref:guides/watching.adoc#rates[Rates].
+// end::spamload[]
+// tag::status[]
+snowcone's log, where errors are reported.
+// end::status[]
+// tag::watches[]
+The network's watches and their hits. See xref:guides/watching.adoc#watches[Watches].
+// end::watches[]

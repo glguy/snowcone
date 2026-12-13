@@ -1,0 +1,120 @@
+= Buffers, hiding and mentions
+
+These settings belong to the `chat` feature: the channels to join, how each buffer's messages count, which messages the buffer view leaves out, and what is a mention. Watches, at the end, belong to `snotice`.
+
+[#buffers]
+== Buffers
+
+Each `\[[networks.buffers]]` entry names a channel or nick and sets how its buffer behaves. A buffer without an entry has the defaults.
+
+[source,toml]
+----
+[[networks.buffers]]
+name = '#busy'
+join = true
+activity = false
+label = false
+
+[[networks.buffers]]
+name = '#alerts'
+join = true
+mention.patterns = ['']
+
+[[networks.buffers]]
+name = 'somebot'
+mention.patterns = []
+activity = false
+hidden = true
+----
+
+`#busy` is marked only by mentions, every message in `#alerts` is a mention, and `somebot`{apos}s messages never mark its buffer.
+
+include::partial$generated/config/networks.buffers.adoc[]
+
+=== The inbox
+
+A private message to you from someone without a buffer goes to the network's `\*inbox*` buffer, which holds messages from every such sender. A stranger's message asks the server for nothing: no chat history and no MONITOR. The inbox takes no lines of your own.
+
+A nick gets a buffer of its own when you open one, with `/talk`, `/msg` or a message you send them from another client. Its messages then move out of the inbox into it, unseen as they were, and its history and presence (MONITOR) follow. A nick with a `\[[networks.buffers]]` entry, such as `NickServ`, always gets its own buffer. Closing a nick's buffer sends their later messages to the inbox again.
+
+[#mentions]
+== Mentions
+
+Other people's messages mark their buffer unseen: its name turns yellow in the status bar and the jump pane, and its network shows `{plus}`. Joins, parts and your own lines don't. A mention turns the name magenta instead, and the network shows `!`: M-a goes to it first, and it can send a xref:config/client.adoc#notifications[notification].
+
+* In a channel, a mention is a message matching the mention settings: the buffer's own, else the network's `[networks.mention]`, else the xref:config/client.adoc#mentions[top-level `[mention]`].
+* In a private buffer, a mention is a message addressed to your nick, other than a CTCP request such as VERSION (an action is a mention). A message to a broadcast mask, or to a nick you no longer have, is not. The network's and top-level mention settings don't change this; a buffer's own do.
+
+`[networks.mention]` takes the same xref:config/client.adoc#settings.mention[`patterns` and `regexes`] as the top-level table, and replaces it for the network.
+
+A buffer's own `mention.patterns` or `mention.regexes` replace those rules for that buffer, in a channel or a private buffer. Setting either one replaces both lists:
+
+* `patterns = []`: nothing in the buffer is a mention.
+* `patterns = ['']`: every message is a mention.
+
+In the buffer, a magenta ▸ marks each message whose text matches the buffer's mention patterns (its own, else the network's or the top-level ones), in private buffers too. A private message addressed to you marks its buffer, but not the message unless its text matches.
+
+[#hide-rules]
+== Hide rules
+
+The buffer view leaves out the messages that hide rules hide. M-h shows them in the buffer shown, and again hides them. Each buffer keeps its own setting while you switch between buffers, and its mode reads `show` while it shows them. Bringing a hidden message into view, as a click on a reply does, shows them too. `/filter` searches every message, hidden or not.
+
+[source,toml]
+----
+[[networks.hide]]
+buffer = '#libera-audit'
+nick = 'OperServ'
+pattern = '^KLINE:EXPIRE:'
+
+[[networks.hide]]
+buffer = '#project'
+nick = ['ci-bot', 'deploy-bot']
+
+[[networks.hide]]
+buffer = '#small'
+command = ['JOIN', 'PART', 'QUIT']
+action = 'show'
+----
+
+Each `\[[networks.hide]]` entry is a rule. They are tried in order and the first that matches decides. After them come built-in rules that hide joins, parts, quits, nick changes, account changes and host changes. A rule with `action = 'show'` overrides the rules after it, the built-in ones included.
+
+include::partial$generated/config/networks.hide.adoc[]
+
+Each matching field takes one string or a list of them, and a list matches when any of its entries does. A rule matches when every field it has matches. It must have at least one, and can't have both `pattern` and `regex`. A rule that could never match fails the load: one with an empty list, or a `pattern` or `regex` with a `command` list that has neither PRIVMSG nor NOTICE.
+
+[#matching-text]
+=== Matching text
+
+The text `pattern` and `regex` see has its IRC formatting removed, and an action (`/me`) is seen without its CTCP framing. They never match other commands, such as the reason of a PART or QUIT. One that doesn't compile fails the load.
+
+=== What a hidden message does
+
+A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new goes to the inbox, which shows it only with M-h; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
+
+A message is decided as it reaches its buffer, including from chat history. A QUIT or NICK reaches each buffer of a channel the user was in, so a rule naming one buffer can hide it there and not in the others. A reload changes how later messages are decided, not the ones already kept.
+
+[#discarding]
+=== Discarding
+
+A rule with `action = 'discard'` keeps the messages it matches out of buffers altogether: they aren't stored, not even in the inbox, and they are left out of chat history too. A CTCP request it discards gets no reply.
+
+TIP: The console still shows discarded messages, so it is the place to look when a discarding rule seems to match too much.
+
+[#watches]
+== Watches
+
+`\[[networks.watches]]` are patterns that highlight the connections whose server notices match, on networks with the `snotice` feature.
+
+[source,toml]
+----
+[[networks.watches]]
+pattern = 'badbot'
+color = 'red'
+beep = true
+----
+
+include::partial$generated/config/networks.watches.adoc[]
+
+The watches view lists watches with their hit counts. `/addwatch 'pattern'|filter [color] [[no]beep] [[no]flash]` adds a watch, its options in any order; the word `filter` in place of a pattern takes the cliconn view's filter. `/editwatch number` changes one, and `/delwatch number` deletes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts.
+
+`/savewatches` writes the network's watches as they are now into its `\[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See xref:guides/editing-configuration.adoc[].

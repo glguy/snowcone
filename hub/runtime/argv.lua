@@ -10,13 +10,14 @@ M.usage = [[
 Usage: snowcone [--config=PATH] [key.path=value ...]
        snowcone FILE.lua [ARG ...]
 
-Runs hub, the multi-network IRC client, or with FILE.lua that Lua program.
+Runs the multi-network IRC client, or with FILE.lua that Lua program.
 
   --config=PATH     read PATH instead of ~/.config/snowcone/hub.toml
   key.path=value    override a setting for this run, e.g. ui.profile=chat
   -h, --help        show this help and exit
 
-Settings are described in snowcone(1) and docs/CONFIG.md.
+Settings are described in snowcone(1), and in the handbook in the
+snowcone source (docs/).
 ]]
 
 ---@class hub.CommandLine

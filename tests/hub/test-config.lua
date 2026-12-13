@@ -360,26 +360,14 @@ local function walk_schema(schema, path, visit, name)
     end
 end
 
--- docs/CONFIG.md as text, with links reduced to their words and bold to
--- plain text, so a schema's doc can quote it
-local function config_doc()
-    local text = assert(require 'pl.file'.read(T.here .. '/../../docs/CONFIG.md'))
-    return (text:gsub('%[([^%]]*)%]%([^)]*%)', '%1'):gsub('%*%*', ''))
-end
-
-T.case('the schema says what each field is for, in the words of CONFIG.md', function()
+-- The handbook's configuration reference is made from these (docs/gen)
+T.case('the schema says what each field is for, and names each alternative', function()
     T.boot()
     local cschema = T.require 'hub.runtime.config_schema'
-    local doc = config_doc()
     local function visit(schema, path, name)
         -- a table of named fields is described by its fields
         if name and not schema.fields then
             T.ok(schema.doc, 'a doc: ' .. path)
-        end
-        if schema.doc then
-            local lowered = schema.doc:sub(1, 1):lower() .. schema.doc:sub(2)
-            T.ok(doc:find(schema.doc, 1, true) or doc:find(lowered, 1, true),
-                'CONFIG.md says what ' .. path .. ' says: ' .. schema.doc)
         end
         for i, alternative in ipairs(schema.oneOf or {}) do
             T.ok(alternative.label, string.format('a label: %s alternative %d', path, i))
@@ -389,29 +377,14 @@ T.case('the schema says what each field is for, in the words of CONFIG.md', func
     walk_schema(cschema.servers_file, 'servers_file', visit)
 end)
 
-T.case('the schema has the defaults CONFIG.md gives, and they pass it', function()
+T.case("the schema's defaults pass it", function()
     T.boot()
     local cschema = T.require 'hub.runtime.config_schema'
     local schema = T.require 'hub.lib.schema'
-    local lines = {}
-    for line in config_doc():gmatch '[^\n]+' do lines[#lines + 1] = line end
-    local function visit(field, path, name)
-        local default = field.default
-        if default == nil then return end
-        T.ok(pcall(schema.check, field, default), 'the default passes: ' .. path)
-        local literals = type(default) == 'string'
-            and {"`'" .. default .. "'`", '`' .. default .. '`'}
-            or {'`' .. tostring(default) .. '`'}
-        local found = false
-        for _, line in ipairs(lines) do
-            -- the field's own row: `name`, or `table.name`
-            if line:find('[`.]' .. name .. '`') then
-                for _, literal in ipairs(literals) do
-                    if line:find(literal, 1, true) then found = true end
-                end
-            end
+    local function visit(field, path)
+        if field.default ~= nil then
+            T.ok(pcall(schema.check, field, field.default), 'the default passes: ' .. path)
         end
-        T.ok(found, 'CONFIG.md gives the default of ' .. path .. ': ' .. tostring(default))
     end
     walk_schema(cschema.file, 'file', visit)
     walk_schema(cschema.servers_file, 'servers_file', visit)
@@ -1196,11 +1169,13 @@ T.case("the diff hides a secret's text, saying whether it changed", function()
     edit.set('networks.test.quit_message', 'later')
     local text = {}
     for _, line in ipairs(assert(edit.diff())) do text[#text + 1] = (line[1] .. ' ' .. (line[2] or '')) end
+    ---@diagnostic disable-next-line: cast-local-type, param-type-mismatch the lines, then their text
     text = table.concat(text, '\n')
     T.ok(text:find("password = '(hidden)'", 1, true) and not text:find('hunter2', 1, true), 'the same: ' .. text)
     edit.set('networks.test.registration.password', 'swordfish')
     text = {}
     for _, line in ipairs(assert(edit.diff())) do text[#text + 1] = (line[1] .. ' ' .. (line[2] or '')) end
+    ---@diagnostic disable-next-line: cast-local-type, param-type-mismatch the lines, then their text
     text = table.concat(text, '\n')
     T.ok(text:find("- registration.password = '(hidden)'", 1, true)
         and text:find("+ registration.password = '(hidden, changed)'", 1, true),

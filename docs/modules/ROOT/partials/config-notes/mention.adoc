@@ -1,0 +1,7 @@
+// fields: patterns regexes
+// tag::patterns[]
+A malformed one fails the load. Your nick is not matched unless a pattern names it, so without any patterns no channel message is a mention.
+// end::patterns[]
+// tag::regexes[]
+They are matched as written: `(?i)` ignores case. They need `rex_pcre2`: a configuration with one fails to load without it, and so does one that doesn't compile.
+// end::regexes[]

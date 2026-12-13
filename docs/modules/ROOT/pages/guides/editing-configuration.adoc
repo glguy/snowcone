@@ -1,0 +1,30 @@
+= Editing the configuration in snowcone
+
+Some commands change the configuration file and then reload it: `/savewatches`, and `/config save`, which saves the changes `/set` and `/unset` stage. While changes are staged, `/savewatches` is refused until they are saved or discarded, since it would change the file they were staged on.
+
+A xref:config/index.adoc[command-line override] applies over the file at every load, so a setting it covers loads as the override has it, whatever the file says. `/set` and `/unset` say when an override covers what they change, or part of it, and the pane marks each setting an override covers with `override`.
+
+`/set KEY.PATH value` stages a change. It names the setting and reads the value as a xref:config/index.adoc[command-line override] does: `+/set networks.libera.quit_message 'back soon'+`. `/unset KEY.PATH` stages removing a setting, as the pane's `x` does. A list entry is named as in an override, and when one is removed, the entries after it move up. A required setting can be removed, to be given again before saving, but not one that says what kind an entry is, such as a layer's `type`: remove the entry instead. Tab completes the path a key at a time, from the schema and the file with the staged changes applied, and after the path it offers the value set now, a table or list written inline, the default, and `true` and `false` or the words the setting takes. A secret's value is offered too, since Tab is asking for it. Each change is checked against the schema as it is staged, but for settings it holds that are required. The whole file is checked only when it is saved, so a change that needs another before it loads, such as a server's `host` and `port`, can be made in steps.
+
+A setting of several forms that isn't set yet takes the form of the key you set in it: `/set networks.libera.socket.host irc.libera.chat` starts a TCP socket, and `socket.path` a UNIX one; `registration.password.command` starts a secret run by a command. To change a setting's form, remove it first. Setting a field of the entry after a list's last adds that entry: `+/set networks.libera.buffers.3.name '#snowcone'+`. In a list of several kinds, set the field that says the kind first, as `/set networks.libera.layers.1.type socks5`, then the rest: `layers.1.host`, `layers.1.port`.
+
+`/config` shows the file in the detail pane, with the staged changes applied and their settings in yellow. A list entry is compared with the file's entry it is, wherever it has moved, so taking out or moving one doesn't mark the ones after it. A move counts as one change, to the list's order:
+
+* A setting with a few choices shows them, and a click on one stages it.
+* `edit` puts `/set` with the current value in the input line, to change and run. A list of values, such as `mention.patterns`, has a row for each, and its `{plus}add` puts `/set` of one more in the input line.
+* A secret shows its xref:config/secrets.adoc[form]. Its text shows as `hidden`, and `edit` puts it in the input line. One that isn't set has a `{plus}` chip for each form. A form that is a table shows its own settings, such as a command's `arguments` and `multiline`. For another form, remove the secret with `x` and add it again.
+* A `socket` that isn't set has `{plus}tcp` and `{plus}unix`, each adding that kind, open to be filled in. For the other kind, remove it with `x` and add it again.
+* `x` stages removing a setting or list entry, and `↑` and `↓` move an entry a place, as to put a proxy layer before the TLS layer that goes through it. A `{plus}` chip adds an entry of each kind the list takes, open to be filled in.
+* `diff` shows the lines of the file the changes alter, a secret's text as `(hidden)`, or `(hidden, changed)` where the changes change it. `?` shows what each setting is for, and the overrides that cover it.
+
+`/config save` (or the pane's `save`) writes the changes, and `/config discard` drops them. Changes that undo each other leave nothing to save. The changes hold for the file, and its text, they were staged on. If the file changes outside snowcone, or `/reload FILE` switches to another one, they are refused until discarded, since an entry's number could then mean another entry. The new file is checked first, as a reload would load it, command-line overrides included. One that wouldn't load is not written, and the command fails. An override that no longer applies, such as one naming a network by an id the changes rename, fails the save and is named as a command-line override. The new file replaces the old whole, so a failed write leaves the old one as it was. It keeps the old file's permissions, and a symlink still points to it. A file that isn't writable is not saved over.
+
+What it keeps, and what it doesn't:
+
+* Keys stay in their order, and tables, arrays of tables, dotted keys and inline tables keep their form. A value snowcone doesn't change keeps how it was written. A changed string keeps its quotes when they can hold the new text, and takes double quotes when they can't. A changed number is written plainly, in decimal. A key snowcone adds goes after the ones already there.
+* A table's `+[header]+` is left out when nothing is under it but other tables' headers and it has no comment, as `+[plugins]+` above `+[plugins.custom]+`. The file means the same without it.
+* A comment block stays when it sits directly above a key or a table's header. A comment at the end of a line moves to its own line above it. A secret given in another form keeps the comment above it.
+* A comment separated from what follows by a blank line is dropped, and so is a comment at the end of the file.
+* Spacing is made regular: a blank line between tables, one space each side of `=`, inline tables as `+{a = 1}+`, and quoted keys in double quotes.
+
+snowcone doesn't change the servers files.

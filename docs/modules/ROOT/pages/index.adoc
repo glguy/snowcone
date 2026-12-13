@@ -1,0 +1,12 @@
+= The snowcone handbook
+
+snowcone is a terminal IRC client for network operators. It is the solanum server-notice console, with its ban workflow, and a relaxed chat client, on any number of networks at once. Its code and configuration reload without dropping a connection.
+
+This handbook is in parts, by what you came to do:
+
+Getting started:: xref:start/install.adoc[Install snowcone], write xref:start/first-configuration.adoc[a first configuration] and xref:start/tour.adoc[find your way around the screen].
+Using snowcone:: xref:guides/index.adoc[What snowcone is for], from chatting on many networks to banning on one, and how to do it.
+Configuration:: xref:config/index.adoc[Every setting] of the configuration file. Its tables are made from the client's own schema, so they are always complete.
+Reference:: What to look up: xref:reference/commands.adoc[every command], the xref:reference/prefilter.adoc[prefilter queries], the xref:reference/events.adoc[event topics].
+Extending:: xref:plugins/writing-plugins.adoc[Writing plugins].
+Internals:: xref:internals/index.adoc[How snowcone is built], and the rules that keep it that way, for anyone changing it.

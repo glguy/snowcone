@@ -1,0 +1,21 @@
+// tag::kline[]
+See xref:guides/banning.adoc#staging-a-k-line[Staging a K-Line].
+// end::kline[]
+// tag::duration[]
+See xref:guides/banning.adoc#before-you-start[Before you start].
+// end::duration[]
+// tag::tag[]
+See xref:guides/banning.adoc#before-you-start[Before you start].
+// end::tag[]
+// tag::droptag[]
+See xref:guides/banning.adoc#before-you-start[Before you start].
+// end::droptag[]
+// tag::dline[]
+See xref:guides/banning.adoc#bans-as-typed[Bans as typed].
+// end::dline[]
+// tag::xline[]
+See xref:guides/banning.adoc#bans-as-typed[Bans as typed].
+// end::xline[]
+// tag::resv[]
+See xref:guides/banning.adoc#bans-as-typed[Bans as typed].
+// end::resv[]

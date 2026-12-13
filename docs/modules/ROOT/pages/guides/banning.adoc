@@ -1,0 +1,99 @@
+= Banning
+
+snowcone stages a K-Line before it sends one. You pick a user, snowcone works out the mask and asks the server how many users it would hit, and nothing goes out until you click to send it. Removing a ban works the same way. D-Lines, X-Lines and RESVs are sent as you type them.
+
+This needs the `oper` feature, which needs `snotice`, and operator access on the network. The reasons and tags offered come from the network's xref:config/servers-file.adoc[servers file].
+
+== Before you start
+
+The bottom row of the cliconn and cliexit views is the action bar. Its chips are the settings the next K-Line goes out with, and each network keeps its own:
+
+[cols="1,4"]
+|===
+|`REASON` |What the views' reason column shows: the exit reason, the address's organization or ASN, or the address. Click for the next, shift-click for the one before.
+|`CLEAR FILTER` |Clears the view's filter; disabled while there is none.
+|duration |How long the K-Line lasts: `1d` at first; click through `4h`, `1d` and `3d`, shift-click to step back, or set any other with `/duration`, as `/duration 1w 2d`.
+|`=` or `~` |Whether to trust a username the user's ident server didn't confirm. With `=`, the default, an unidented username (`~name`) is banned as `*`; with `~`, as given. Changing it restages a staged K-Line.
+|`FR` |Also freeze the user's account with NickServ. Lit, it needs a tag; see <<freezing>>.
+|reason |The reason sent, by its name in the servers file. Click through them.
+|tag |A tag added to the reason, or `no tag`. Click through the servers file's tags; `/tag NAME` chooses one, adding it if it is new, and `/droptag` stops tagging.
+|===
+
+== Staging a K-Line
+
+Click a user's `nick!user@host` in cliconn or cliexit. The row turns bold, and the action bar shows what would be sent:
+
+----
+CANCEL KLINE   KLINE 3 somebot *@192.0.2.7   TRACE
+----
+
+The number is how many users the mask matches now, from TESTMASK; it reads `?` until the server answers. `TRACE` lists those users in the detail pane, with MASKTRACE, so you can see who else you would hit before you send.
+
+`/kline` stages one by name instead: `/kline somebot` uses the user's connection if cliconn has it, and otherwise looks them up, and `/kline user@host` stages that mask as typed. Either way, cliconn comes into view to show it, unless cliconn or cliexit is already showing.
+
+Staging another K-Line replaces the one staged. `CANCEL KLINE` drops it.
+
+=== The mask
+
+snowcone makes the mask from the user's connection, as Libera.Chat bans:
+
+* A user behind a gateway cloak (`gateway/...`) is banned by the cloak, `*@gateway/web/...`.
+* Anyone else is banned by address, `user@192.0.2.7`, with the username only when ident confirmed it (or the `~` chip says to trust it), else `*@192.0.2.7`.
+
+It refuses to stage a mask for a user without a real address, one with a spoofed address, or one connected from `127.0.0.1`, and says why in the status view.
+
+== Sending it
+
+Click the red `KLINE ...` chip. snowcone sends
+
+----
+KLINE <minutes> <mask> :<reason>|%<tag>
+----
+
+with the reason and tag the bar shows, and the staged K-Line is cleared. When the reason already has a `|`, the tag goes after a space instead.
+
+[#freezing]
+=== Freezing the account
+
+With `FR` lit, a tag chosen, and an account on the user's connection, the chip reads `KLINE ... FREEZE account`, and sending it also sends `NS FREEZE account ON %tag`. Without a tag, `FR` shows in warning colors and nothing is frozen.
+
+== Seeing what happened
+
+The bans view lists K-Lines, D-Lines, X-Lines, RESVs and kills as the server notices report them: who set each, for how long, its mask, and how many users it hit. A ban that has ended says how (expired, removed or replaced) and its mask is muted, and each removal has a row of its own.
+
+[cols="1,4"]
+|===
+|`q` |bans in force
+|`w` |ended bans and removals
+|`e` |every kind
+|`r` |kills
+|`[`, `]` |show the row before or after in the detail pane
+|===
+
+Click a row to show the ban in the detail pane, live: the users it hits appear as it hits them, and so does its end. `→cliexit` shows the users it disconnected.
+
+In cliconn and cliexit, clicking a user that a ban disconnected shows that ban instead of staging a new one. For a K-Lined user the bans view has no record of, snowcone asks the server which K-Line matched them (TESTKLINE) and shows that.
+
+== Removing a ban
+
+In a ban's detail pane, the chip named for the removal (`UNKLINE`, `UNDLINE`, `UNXLINE` or `UNRESV`) stages it. For a K-Line, snowcone first asks the server whether one still matches the mask, and drops the removal, saying why, when none does. Then `CANCEL UNKLINE` (or `CANCEL UNDLINE` and so on) drops it, and the chip showing the command and mask sends it. `test` asks the server what it holds of the ban without changing anything.
+
+== Bans as typed
+
+These go out as soon as you run them, as typed:
+
+[cols="2m,3"]
+|===
+|/dline [duration] address[/prefix] [ON server] [reason] |a D-Line
+|/xline [duration] realname [ON server] reason |an X-Line
+|/resv [duration] channel\|nick [ON server] reason |a RESV
+|/unkline user@host [ON server] |remove a K-Line
+|/undline, /unxline, /unresv |remove the others
+|/kill nick [reason] |disconnect a user
+|===
+
+To check a mask without banning, `/testline`, `/testkline` and `/testgecos` show what the server would match, and `/masktrace` who it would hit.
+
+== On OFTC hybrid
+
+OFTC hybrid has no TESTKLINE, so snowcone uses TESTLINE in its place, and no MASKTRACE, so `TRACE` only says so. Its connection notices carry no account, so `FR` never freezes one.

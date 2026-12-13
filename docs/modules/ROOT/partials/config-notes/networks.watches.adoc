@@ -1,0 +1,4 @@
+// fields: pattern color beep flash active
+// tag::pattern[]
+`/client` shows which, under `filters`. A pattern without capital letters ignores case. One that doesn't compile fails the load, and so does a Lua pattern that repeats more than two items with `*`, `{plus}` or `-`.
+// end::pattern[]

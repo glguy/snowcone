@@ -1,0 +1,48 @@
+= The configuration file
+
+snowcone's configuration is a TOML file: where it lives, how it is read, and how a setting can be overridden for one run. The pages after this one describe every setting in it.
+
+== Where it lives
+
+snowcone reads the first of these that applies:
+
+. the file last given to `/reload` (see xref:guides/reloading.adoc[]),
+. the file named with `--config=PATH` (or `--config PATH`),
+. `$XDG_CONFIG_HOME/snowcone/hub.toml` (by default `~/.config/snowcone/hub.toml`).
+
+A file given with `/reload` or `--config` must be named `*.toml`.
+
+`$XDG_CONFIG_HOME/snowcone` is the _configuration directory_. Files snowcone keeps by default, such as the `plugins` directory and the `words` list, are there.
+
+== What it holds
+
+Every connection setting lives in a `\[[networks]]` table, one for each network. The other tables are for the whole client.
+
+include::partial$generated/config/file.adoc[]
+
+== Checking
+
+A field of the wrong type, a missing required field or a value not among those a field lists stops the load with an error naming the field. So does a field snowcone doesn't know, reported as `Unexpected field ...`, so a misspelled or outdated key is never ignored.
+
+A file that fails to load leaves the running configuration in place; see xref:guides/reloading.adoc[].
+
+== Overriding a setting for one run
+
+Settings can be overridden on the command line with `key.path=value`, for example `ui.profile=chat`. Overrides are applied to the file's contents before checking.
+
+* A key of decimal digits in the path indexes a list, and may name an entry already there or one more at the end.
+* A network can also be named by its id, and a network's buffer by its name: `networks.libera.reclaim_nick=false`, `networks.libera.buffers.#snowcone.join=true`. An entry whose id or name has a dot, an `=` or a space, is all digits, or is shared with another entry is named only by its number, and errors name it the same way.
+* No key in a path can have an `=` or a space.
+* The value is read as a TOML value (`true`, `3`, `'text'`, `[1, 2]`), or else taken as text. TOML that holds more than the one value, or a comment, is refused.
+
+The same paths name settings in `/set` and `/unset`; see xref:guides/editing-configuration.adoc[].
+
+== Paths
+
+Every setting that names a file or directory finds it the same way: `servers_file`, `plugins.directory`, `spell.dictionary`, `spell.personal`, and `{ file = ... }` xref:config/secrets.adoc[secrets] (among them `client_cert.file` and `key.file`).
+
+* A leading `~` or `~/` is your home directory. `~user` is not expanded.
+* An absolute path is used as written.
+* A relative path is relative to the directory of the configuration file, so a configuration and the files beside it can move together.
+
+A file named in a command, as in `/reload FILE`, `/dump FILE`, `/key_new TYPE FILE`, `/cert_new KEYFILE CERTFILE` and `/key_show FILE`, is found the same way, except that a relative path is relative to the configuration directory. `--config=PATH` is relative to the current directory, like any path on a command line.

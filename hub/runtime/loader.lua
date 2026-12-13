@@ -116,7 +116,7 @@ end
 ---@field transport {connect: fun(...): snowcone.Connection}|nil
 
 --- The one global, which survives reloads. state, current and boot are
---- for every layer, by their own rules (docs/hub-design.md); each other
+--- for every layer, by their own rules (docs/modules/ROOT/pages/internals/runtime.adoc); each other
 --- field is its owner's, named here, and only its owner's layer uses it
 --- (tests/hub/test-structure.lua).
 ---@class hub.Root

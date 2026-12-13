@@ -233,6 +233,18 @@ T.case('command errors are reported briefly', function()
     T.eq(#T.tracebacks(), before, 'eval catches its own errors')
 end)
 
+T.case("a network's view takes a network, and a view of the client's doesn't", function()
+    local _, control, cmdline = boot {network('a'), network('b')}
+    control.set_current_net 'a'
+    cmdline.execute 'console@b'
+    T.eq(control.current_net(), 'b', 'the named network made current')
+    T.eq(HUB.state.ui.view, 'console', 'its console shown')
+    cmdline.execute 'session@a'
+    T.eq({control.current_net(), HUB.state.ui.view}, {'a', 'session'}, 'session too')
+    cmdline.execute 'status@a'
+    T.eq(last_error(), 'status takes no network', "the client's log")
+end)
+
 T.case('a prompt takes over input and keeps the typed command', function()
     local fake, control, cmdline = boot {network('a', {
         socket = {host = 'a.test', port = 6667},

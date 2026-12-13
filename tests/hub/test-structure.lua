@@ -292,7 +292,7 @@ T.case('notify loads a backend for each the schema allows', function()
 end)
 
 -- Routes named in a layer below the one defining them: how a lower layer
--- reaches up (section 2 of hub-design.md). A new one is a choice, so it is
+-- reaches up (Layers, in docs/modules/ROOT/pages/internals/index.adoc). A new one is a choice, so it is
 -- listed here, as 'file: route'.
 local upward_routes <const> = {
     -- generations: the loader activates the one it built, reports a failed
@@ -396,12 +396,14 @@ T.case('native APIs are used only from their layer', function()
     T.eq(problems, {}, 'native API problems')
 end)
 
-T.case('every emitted topic is listed in EVENTS.md', function()
+T.case("every emitted topic is listed in the handbook's events page", function()
+    local events = path.join(root, '..', 'docs', 'modules', 'ROOT', 'pages', 'reference', 'events.adoc')
     local listed = {}
-    for topic in assert(file.read(path.join(root, '..', 'docs', 'EVENTS.md'))):gmatch '\n| `([^`]+)` |' do
+    -- a table row starts with the topic in monospace, `topic` or `+topic+`
+    for topic in assert(file.read(events)):gmatch '\n|`%+?([^`+]+)%+?` |' do
         listed[topic] = true
     end
-    T.ok(listed['log'], 'EVENTS.md parsed')
+    T.ok(listed['log'] and listed['snote.<name>'], 'events page parsed')
 
     local missing = {}
     for _, f in ipairs(sources()) do
@@ -414,7 +416,7 @@ T.case('every emitted topic is listed in EVENTS.md', function()
             end
         end
     end
-    T.eq(missing, {}, 'topics missing from EVENTS.md')
+    T.eq(missing, {}, 'topics missing from the events page')
 end)
 
 T.run()

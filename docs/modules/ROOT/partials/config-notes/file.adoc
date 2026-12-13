@@ -1,0 +1,7 @@
+// fields: networks ui mention notifications spell plugins
+// tag::notifications[]
+Without this table, no notifications are sent.
+// end::notifications[]
+// tag::spell[]
+Without this table, nothing is checked.
+// end::spell[]

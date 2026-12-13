@@ -1,0 +1,13 @@
+// fields: nick user realname bot
+// tag::nick[]
+A nick the server refuses as erroneous stops the network from connecting until the configuration changes.
+// end::nick[]
+// tag::user-default[]
+`nick`
+// end::user-default[]
+// tag::realname-default[]
+`nick`
+// end::realname-default[]
+// tag::bot[]
+After registration, it sets the user mode the server names in ISUPPORT `BOT` (IRCv3 bot mode). A server that names none gets no mode, and the log says so.
+// end::bot[]

@@ -1,0 +1,102 @@
+= Architecture
+
+snowcone is the solanum server-notice console with its ban workflow, and a
+chat client, on any number of IRC networks at once, in one process. Its Lua
+code is in `hub/`. This part describes how it is built and the rules that
+keep it that way. It is for anyone changing snowcone, human or agent.
+
+It holds the architecture and its rules. How a module does its part is in
+the comment at the top of that module; these pages name the module.
+
+Related pages and files:
+
+* xref:reference/events.adoc[]: every event topic and its payload.
+* xref:plugins/writing-plugins.adoc[]: the plugin api.
+* The xref:config/index.adoc[Configuration] part: every setting of the configuration file.
+* `hub/NOTES.md`: decisions and their reasons, and mistakes not to repeat.
+
+== Principles
+
+These hold everywhere. A change that breaks one needs a decision recorded in
+`hub/NOTES.md` first.
+
+[arabic]
+. *Strict layers.* A module may require its own layer or lower ones,
+never higher (see xref:internals/index.adoc#layers[Layers]). Tests enforce it.
+. *No globals.* `HUB` is the only global the Lua code creates. Modules run in an
+environment that raises on any other assignment.
+. *State is data.* Everything that must survive a reload lives in
+`HUB.state` as plain tables: no closures, coroutines or method-bearing
+metatables. Native handles live in `HUB.resources`.
+. *Native callbacks are trampolines.* A callback handed to C{plus}{plus} carries a
+route name and plain values, and finds its code in the current
+generation when it runs.
+. *Reload never drops anything.* SIGUSR1 or `/reload` swap in new code and
+configuration and keep connections, scrollback, stores, the line being
+typed and the screen position. A reload that fails leaves the old code
+running.
+. *Rolling buffers, not scrolling.* Every view of a stream draws new lines
+over the oldest ones, above a moving divider, so lines stay put while
+they are read or clicked. Scrolling back pins the view.
+. *Features never draw.* Features update data and emit events; the UI
+decides what to show, beep or flash. Notify's backends are the one
+exception: a desktop notification is not drawing, and the bell and
+iTerm2 ones write their escape through `runtime/tty.lua`, which holds
+it while a child process has the terminal.
+. *Failures stay where they happen, and are reported in one place.* An
+error in a route, subscriber, handler, plugin or command goes through
+`log.error` to the status view with its origin, and the rest of the
+client carries on. Nothing keeps its own copy of an error to show.
+. *Everything below the UI runs headless.* The protocol and features run
+in snowcone without a UI, with a fake transport, so they are tested without
+a terminal or a network.
+. *Clean breaks over compatibility.* A change to the configuration format
+or the plugin API leaves no shims or aliases behind.
+
+== Layers
+
+....
+  7  app        generations, activation, quitting
+  6  ui         terminal, views, the detail pane, input, key maps
+  5  commands   running a command line; the client's own commands
+  4  features   per-network features (snotice, topology, oper, admin, chat),
+                queries, notify, and the plugin host
+  3  net        connections, the protocol model and its handlers,
+                registration, sending, server software differences,
+                reading server notices
+  2  runtime    generations' machinery: loader, state, events, routes,
+                tasks, native handles, configuration, secrets, log, terminal;
+                spell checking and the GeoIP databases
+  1  lib        pure helpers with no state and no other `hub/` dependencies
+     native     snowcone.*, ncurses, myopenssl, mybase64, mytoml, ...
+....
+
+* `lib` requires nothing else from `hub/` and doesn't touch `HUB`.
+* Only `ui` touches `ncurses`. Only `net` calls `snowcone.connect`. Only
+`runtime` calls `newtimer`, `dnslookup`, `execute`, `setmodule`,
+`+catch_signals+`, `+stop_input+`, `+start_input+`, `+set_title+`,
+`+write_private+`, `+replace_file+`, `+start_httpd+`, `myhunspell.open` and
+`+mygeoip.open_db+`; other layers use its wrappers, so every handle is
+tracked. Spell checking (`runtime/spell.lua`) and the GeoIP databases
+(`runtime/geoip.lua`) are services over such handles, in runtime with
+them: the commands and the UI both check spelling, and features look
+addresses up.
+* A lower layer reaches upward only through a route name
+(`dispatch.route 'app.quit'`) or an event. Each route named below its
+layer is listed in the structure test, so a new one is a choice.
+* A layer's part of `HUB.state` is its own to change; higher layers read
+it, such as `state.nets`. `state.ui` is `ui`{apos}s alone. What a lower layer
+needs from the UI arrives as an argument, such as a command's `ctx`, or
+lives in the lower layer, such as terminal focus in `runtime/tty.lua`.
+* A feature's directory and state are private to it. A feature requires
+another's modules, or reads its state, only when it needs that feature
+(`+feature_requires+`, see xref:internals/features.adoc#features[Features]); notify, which follows chat's buffers,
+is the one other use. What any feature may use is `features/queries/`,
+which uses no feature, and the helpers at `+features/*.lua+`, which read
+no feature's state but topology's servers, while it runs, for Tab.
+* `ui` has tiers, each requiring only its own or lower: drawing primitives,
+the theme, tables and the editor; `control` (view selection, input modes)
+and `talk` (the shown buffers); views, detail kinds, the status bar and
+the command line; the key map and its listing; `ui/init.lua`.
+
+`tests/hub/test-structure.lua` checks every rule in this section.

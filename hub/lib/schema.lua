@@ -53,6 +53,8 @@ end
 function M.entry_key(list, by, i)
     local entry = list[i]
     local name = by and type(entry) == 'table' and entry[by]
+    -- name is a string only when by is given
+    ---@diagnostic disable-next-line: param-type-mismatch
     if type(name) == 'string' and M.nameable(name) and M.entry_position(list, by, name) == i then
         return name
     end

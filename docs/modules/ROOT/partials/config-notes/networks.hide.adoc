@@ -1,0 +1,22 @@
+// fields: buffer nick account command pattern regex action
+// tag::buffer[]
+A private message in the inbox matches by its sender, the buffer it would have.
+// end::buffer[]
+// tag::nick[]
+Matched exactly, not as a mask, so one holding `!`, `@`, `*`, `?`, a comma or a space fails the load.
+// end::nick[]
+// tag::account[]
+A message without one never matches. Matched exactly, as `nick` is.
+// end::account[]
+// tag::command[]
+`PRIVMSG`, `NOTICE`, `WALLOPS`, `OPERWALL`, `JOIN`, `PART`, `KICK`, `TOPIC`, `MODE`, `QUIT`, `NICK`, `ACCOUNT`, `CHGHOST`, or a channel error's numeric by its digits, such as `'474'`. A command that never reaches a buffer fails the load.
+// end::command[]
+// tag::pattern[]
+See <<matching-text>>.
+// end::pattern[]
+// tag::regex[]
+Matched as written: `(?i)` ignores case. A configuration with one fails to load without `rex_pcre2`. See <<matching-text>>.
+// end::regex[]
+// tag::action[]
+`'hide'` hides it, `'show'` shows it whatever the rules after say, and `'discard'` keeps it out of buffers altogether; see <<discarding>>.
+// end::action[]

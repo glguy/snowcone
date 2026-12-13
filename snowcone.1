@@ -13,8 +13,8 @@
 .fam T
 .fi
 .SH DESCRIPTION
-\fBsnowcone\fP is a terminal IRC client for network operators. Its client,
-hub, connects to any number of networks at once, chats on them, and
+\fBsnowcone\fP is a terminal IRC client for network operators. It
+connects to any number of networks at once, chats on them, and
 turns server notices into live views of recent connections, exits,
 bans and per-server load. It runs on a scripting environment whose code
 and configuration can be reloaded without dropping connections.
@@ -36,15 +36,15 @@ Show a summary of the options and exit.
 .TP
 .B
 FILE.lua
-Run that Lua program instead of hub, with the arguments
+Run that Lua program instead of the client, with the arguments
 that follow. It has no terminal until it calls
 \fBsnowcone.start_ui\fP(), and \fBsnowcone\fP exits once the program
 has no work left.
 .SH EXIT STATUS
-0 when hub quits or a program finishes; 1 when it fails to load or
-reports a Lua error; 2 when hub can't read its command line.
+0 when \fBsnowcone\fP quits or a program finishes; 1 when it fails to load or
+reports a Lua error; 2 when \fBsnowcone\fP can't read its command line.
 .SH GETTING STARTED
-hub reads ~/.config/\fBsnowcone\fP/hub.toml. A minimal configuration names
+\fBsnowcone\fP reads ~/.config/\fBsnowcone\fP/hub.toml. A minimal configuration names
 one network with a short id, how to reach it and a nick:
 .PP
 .nf
@@ -66,8 +66,8 @@ one network with a short id, how to reach it and a nick:
 .fi
 Then run \fBsnowcone\fP. Add a [[networks]] table for each network. SASL,
 operator login, proxies, client certificates, features and the other
-settings are described in docs/CONFIG.md in the \fBsnowcone\fP source.
-.SH USING HUB
+settings are described in the handbook, in docs/ in the \fBsnowcone\fP source.
+.SH USING SNOWCONE
 The bottom line is the status bar: the view's name, then every network
 colored by state (green connected, yellow on the way, red idle), with
 + or ! for unseen chat or a mention. A network that doesn't autoconnect,
@@ -286,7 +286,7 @@ Quit, as C-c does.
 .TP
 .B
 ~/.config/\fBsnowcone\fP/hub.toml
-The hub configuration, in TOML (or the file given with \fB--config\fP).
+The configuration, in TOML (or the file given with \fB--config\fP).
 $XDG_CONFIG_HOME replaces ~/.config when it is set.
 .TP
 .B
@@ -300,7 +300,7 @@ owns each connecting address.
 .TP
 .B
 /usr/share/\fBsnowcone\fP/
-The Lua sources of hub.
+\fBsnowcone\fP's Lua sources.
 .SH SEE ALSO
 https://github.com/glguy/\fBsnowcone\fP
 .SH AUTHOR

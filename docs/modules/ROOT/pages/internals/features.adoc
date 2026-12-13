@@ -1,0 +1,59 @@
+= Features and plugins
+
+== Features
+
+A feature is enabled per network (`features` in its configuration; all by
+default) and keeps per-network state in `+state.features[name][net]+`, created
+on first use and dropped on `net.discarded`, when the network is shelved
+or removed. Feature commands carry `feature`
+and only run, and only show, for networks that have it.
+
+A feature that needs another on the same network to do its job says so in
+`+config_schema.feature_requires+`, and configuration refuses a network that
+enables it alone. A feature that only does more with another (snotice gives
+every server a load row when topology maps them) doesn't require it; it
+works either way, checking `manager.enabled` where it must. Add a
+requirement when a feature's results would be unreachable or wrong without
+the other, or when it is meant only for those who have it, not to save a
+check.
+
+[%header]
+|===
+|Feature |Requires |What it does
+|snotice | |From server notices, keeps recent connections, exits, bans, new channels, per-second load trackers, address-range counts and watches; emits `snote` and `+snote.<name>+`, and `notify.alert` on a watch's hit, which the UI answers with the watch's beep or flash.
+|topology |snotice |Populations from MAP, links and upstream from LINKS, versions, uptimes, user shedding, DNS rotations. Asks for MAP and LINKS at registration, on becoming an operator and on netsplits and netjoins.
+|oper |snotice |Libera ban masks; staging a K-Line with a TESTMASK count, or an unkline, undline, unxline or unresv; sending it only on confirmation; operator commands, among them the bans as typed (unkline, D-Lines, X-Lines, RESVs) and wallops.
+|admin |oper |Running the servers: Solanum's modules (`/modlist`, `/modload`, `/modunload`, `/modreload`, `/modrestart`), CONNECT, SQUIT, REHASH, DIE and RESTART (`/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie`, `/serverrestart`), and Solanum's GRANT, DEHELPER and SHEDDING (`/grant`, `/dehelper`, `/shedding`). For operators with these privileges. On OFTC hybrid, snowcone refuses those it lacks.
+|chat | |Buffers per network and target, routing (private messages from nicks without a buffer to the inbox until one opens; WALLOPS and broadcasts to the sender's buffer; our own lines never mentions or unseen), mentions, hide rules, typing notices, chat history, MONITOR for private buffers, paced CTCP replies, quiets, bans and kicks with Libera channel ban masks.
+|===
+
+These are always loaded, not per network:
+
+[%header]
+|===
+|Module |What it does
+|queries |WHO, WHOIS, WHOWAS, STATS, TRACE, ETRACE, MASKTRACE, CHANTRACE, LIST and the other listings on every network, each shown in the detail pane, among them ACCEPT's list, which `/accept` shows again after each change it makes; and the lookups features make for themselves: a user for a ban, TESTMASK counts, the organization of an address.
+|notify |While the terminal is unfocused, a desktop or terminal notification of a mention, one per buffer until it is seen.
+|plugins |Not a feature but the plugin host, at this layer so that plugins see what features see: loads plugins into each generation (see xref:internals/features.adoc#plugins[Plugins]).
+|===
+
+Features send only queries on their own (MAP, LINKS, TESTMASK, CHATHISTORY,
+MONITOR, WHO, WHOIS, WHOWAS, CTCP replies) and typing notices. Anything
+with an effect (bans, joins, messages, server administration) goes out only
+from a user action.
+
+== Plugins
+
+A plugin is a Lua file in the plugins directory, listed in
+`+[plugins] modules+`, that returns `function(api)`. The api is documented in
+xref:plugins/writing-plugins.adoc[] and at the top of `features/plugins/init.lua`: events,
+commands, views, persistent `api.state`, sending, logging, tasks, timers and
+HTTP listeners.
+
+Plugins start once their generation is current, into that generation, so
+they reload with the client; a newer generation closes their resources and
+tasks before starting its own plugins, and their callbacks fire only into
+their own generation. A plugin's errors, from any of its callbacks
+(handlers, commands, views, timers, tasks, HTTP handlers), go through
+`log.error` with its name. Its views and detail kinds fail like built-in
+ones (see xref:internals/user-interface.adoc[User interface]), reported under their `origin`, which names it.

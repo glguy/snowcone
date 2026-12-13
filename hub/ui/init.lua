@@ -458,19 +458,21 @@ M.commands = {
 for _, m in ipairs(view_modules) do
     for _, view in ipairs(m.id and {m} or m) do
         table.insert(M.views, view)
-        -- a view for a feature has a command for that feature, which
-        -- also takes a network (/name@network) to show that network's view
+        -- a view has a command; a network's view's command also takes a
+        -- network (/name@network) to show that network's view, and one
+        -- for a feature needs it there
         if view.command ~= false then
+            local net_scoped = view.scope == 'net'
             table.insert(M.commands, {
                 name = view.id,
                 spec = '',
                 help = 'Show the ' .. view.title .. ' view',
                 -- /help lists the views together, by name
                 group = 'views',
-                scope = view.feature and 'net' or nil,
+                scope = net_scoped and 'net' or nil,
                 feature = view.feature,
                 fn = function(ctx)
-                    if view.feature then control.set_current_net(ctx.net) end
+                    if net_scoped then control.set_current_net(ctx.net) end
                     control.set_view(view.id)
                 end,
             })

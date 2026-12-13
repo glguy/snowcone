@@ -1,0 +1,10 @@
+// fields: dictionary personal
+// tag::dictionary[]
+`'/usr/share/hunspell/en_US'` reads `en_US.aff` and `en_US.dic`; naming either file works too.
+// end::dictionary[]
+// tag::personal-default[]
+`words` in the configuration directory
+// end::personal-default[]
+// tag::personal[]
+`/spell_add` appends to it.
+// end::personal[]

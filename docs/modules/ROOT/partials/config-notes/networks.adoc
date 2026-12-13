@@ -1,0 +1,31 @@
+// fields: id ircd features autoconnect socket layers websocket identity registration sasl oper reconnect rate_limit reclaim_nick quit_message snomask servers_file buffers hide mention watches
+// tag::id[]
+Letters, digits, `_` and `-`, and not all digits, such as `2`: a key path such as `networks.<id>.nick` names the network by it. Ids must be unique.
+// end::id[]
+// tag::ircd[]
+It decides how server notices are recognized and parsed, what numerics mean, how `snomask` is set, how CHALLENGE works and how MAP, TESTMASK and TESTLINE replies read. OFTC hybrid has no MASKTRACE, CHANTRACE or TESTKLINE, and its connection notices carry no account, so a K-Line can't freeze one.
+// end::ircd[]
+// tag::features-default[]
+all on
+// end::features-default[]
+// tag::autoconnect[]
+With `false`, the network waits for `/connect` (as `/connect@id` when no network is current), and stays out of the status bar until then.
+// end::autoconnect[]
+// tag::rate_limit-default[]
+none: lines are never held back
+// end::rate_limit-default[]
+// tag::reclaim_nick[]
+A nick the server holds for a while, or refuses for changing nick too fast, is tried again later. Behind a bouncer, the nick it gives us, and changes made by its other clients, are left alone. The wanted nick is the configured one, or the last given to `/nick`, which later connections register with too until the configured nick changes.
+// end::reclaim_nick[]
+// tag::snomask-default[]
+`'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid
+// end::snomask-default[]
+// tag::snomask[]
+On Solanum the server notice mask (`MODE nick +s mask`), on OFTC hybrid the user modes that select notices (`MODE nick +modes`). Used only with the `snotice` feature.
+// end::snomask[]
+// tag::servers_file[]
+See xref:config/servers-file.adoc[].
+// end::servers_file[]
+// tag::mention[]
+It replaces the xref:config/client.adoc#mentions[top-level mention settings] for this network; see xref:config/buffers.adoc#mentions[Mentions].
+// end::mention[]

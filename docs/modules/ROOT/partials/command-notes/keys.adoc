@@ -1,0 +1,9 @@
+// tag::key_new[]
+See xref:config/registering.adoc#keys[Making keys and certificates].
+// end::key_new[]
+// tag::cert_new[]
+See xref:config/registering.adoc#keys[Making keys and certificates].
+// end::cert_new[]
+// tag::key_show[]
+See xref:config/registering.adoc#keys[Making keys and certificates].
+// end::key_show[]

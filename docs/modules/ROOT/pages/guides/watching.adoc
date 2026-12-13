@@ -1,0 +1,128 @@
+= Watching connections
+
+As an operator, you get a server notice whenever a user connects to or leaves the network. snowcone reads these notices into views. cliconn and cliexit list connections and exits as they happen. Watches pick out the connections you are looking for, and the load views show when the rate jumps.
+
+This needs the `snotice` feature, which is on unless the network turns it off, and operator access. The views fill only once you are an operator. snowcone then sets the network's xref:config/networks.adoc#cfg.networks.snomask[`snomask`] to ask for the notices it reads. Without a `snomask` setting, it sets the server notice mask `BFZbcklnsx` on Solanum (`MODE nick +s BFZbcklnsx`), and the user modes `+bcfknrs` on OFTC hybrid.
+
+What snowcone collects starts when it connects, and is kept across reloads but not restarts. Each network keeps its last 1000 connections and 1000 exits.
+
+== Connections and exits
+
+cliconn (`/cliconn`) has a row for each nick that connected recently. cliexit (`/cliexit`) has a row for each exit. A row shows:
+
+[cols="1,4"]
+|===
+|time |When the server reported it.
+|`#` |In cliconn, how many times the nick has connected, muted the first time. A number with `!`, in place of this count, is how many times the user tripped a server's spam filter.
+|◆ |A watch matched the connection; the diamond is in the watch's color. See <<watches>>.
+|user |`nick!user@host`: green while the user is connected, red once they have left, bold while a K-Line for them is staged.
+|reason |For a user who has left, why, in red for a K-Line and magenta for any other reason. For a user still connected, in yellow, the address's organization, or else the address. With the `oper` feature, the action bar's first chip makes the column show the organization, the AS number and organization, or the address instead, falling back to the organization or the address where an entry has no such value. Organizations and AS numbers need an address database; see xref:start/install.adoc#what-you-need[Installing].
+|`Srv` |The server, by its alias from the xref:config/servers-file.adoc[servers file] or the start of its name.
+|account, real name |The user's account, or `·` for none, then their real name.
+|===
+
+A user who changes nick keeps their row, under the new nick.
+
+The status bar shows the network's connection rate in cliconn, and its exit rate in cliexit. It shows the averages over 1, 5 and 15 minutes, in events a second, and a graph of the last minute.
+
+=== Narrowing the list
+
+Clicks and keys narrow what the view shows, and the status bar names each narrowing in yellow:
+
+[cols="1,4"]
+|===
+|`q` |users still connected only (`live`)
+|`w` |users who have left only (`dead`)
+|`e` |both again
+|a server |that server's rows only (`server`)
+|a ◆ |the rows that watch marked (`marked`)
+|Esc |all of these off
+|===
+
+C-s, or `/filter pattern`, filters by pattern. A row matches when the pattern matches any of these:
+
+* `nick!user@host#realname`, or `nick!user@address#realname`;
+* the account, the real name, the address, its organization or its AS number written as `AS1234`;
+* the reason the user left.
+
+The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. Esc clears it.
+
+`/prefilter` narrows by field rather than by pattern, and combines conditions with `and`, `or` and `not`:
+
+----
+/prefilter ip 192.0.2.0/24 and not account "*"
+/prefilter nick |^guest\d+$| and server "alpha.example"
+----
+
+The prefilter belongs to the view it was set in, cliconn or cliexit, and stays until `/prefilter` with nothing after it clears it. Its `pf` tag shows it is on. xref:reference/prefilter.adoc[] gives the grammar and every field.
+
+=== From a connection to a ban
+
+With the `oper` feature, clicking a user's `nick!user@host` stages a K-Line for them. If a ban already disconnected the user, the click shows that ban instead. See xref:guides/banning.adoc[].
+
+[#watches]
+== Watches
+
+A watch is a pattern that every new connection is checked against, as `/filter` checks rows. A connection that matches is marked ◆ in cliconn, in the watch's color, and the watch counts the hit. A watch can also ring the terminal bell or flash the screen.
+
+Add one as you work:
+
+----
+/addwatch 'badbot' yellow beep
+/addwatch filter red flash
+----
+
+The pattern goes in quotes. The word `filter` in its place takes cliconn's current filter, so you can try a pattern with C-s first and then keep it. Then come a color (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`; red when none is given), `beep` or `nobeep`, and `flash` or `noflash`, in any order.
+
+The watches view (`/watches`) lists the network's watches, numbered, with their hits. Each one has chips:
+
+[cols="1,4"]
+|===
+|`x` |Delete it.
+|`A`/`a` |Matching on or off. A watch that is off stays listed but marks nothing.
+|`B`/`b` |The bell on or off.
+|`F`/`f` |The flash on or off.
+|→cliconn |Show cliconn filtered by its pattern.
+|===
+
+`/editwatch number` changes a watch; while you type, the placeholders show its current settings. `/delwatch number` deletes it.
+
+Watches added with `/addwatch` last until snowcone exits. To keep them, `/savewatches` writes the network's watches, as they are now, into its `\[[networks.watches]]` in the configuration file. Watches written in the file come back on every start. A reload replaces them with the file's, keeping their hit counts, and leaves those added with `/addwatch` alone. See xref:config/buffers.adoc#watches[Watches] for the settings.
+
+== Users who keep coming back
+
+The repeats view (`/repeats`) looks through cliconn's connections for two things:
+
+* nicks that have connected more than once, with how many times;
+* addresses that more than one nick has connected from, with how many nicks, how many connections, and the address's organization.
+
+Each table puts the most first. A nick is green while connected and red once it has left, as in cliconn. Click a nick for what is known of it. Click →cliconn to show cliconn with a prefilter for that nick or address.
+
+== Address ranges
+
+The netcount view (`/netcount`) counts the users connected from address ranges, listed under `net_tracks` in the xref:config/servers-file.adoc[servers file]. Each group of ranges is a row with its total. Click it to list its ranges, and again to fold them.
+
+On each range:
+
+* `TRACE` lists its users in the detail pane, with MASKTRACE. It needs operator access on an ircd that has MASKTRACE.
+* →cliconn shows cliconn with a prefilter for the range.
+
+The counts start from TESTMASK when you become an operator, and again after every netsplit and netjoin. Between those, snowcone counts connections and exits as they happen.
+
+== Rates
+
+The load views show each server's rate:
+
+* connload (`/connload`) shows connections a second;
+* exitload (`/exitload`) shows exits a second.
+
+Each shows the averages over 1, 5 and 15 minutes and a graph of the last minute, so a burst on one server stands out. With the `topology` feature, they also show each server's users, uplink, version, uptime and DNS rotations. Click a column's heading to sort by it. Click a server's name for its pane.
+
+Two more views show rates by name, over the time since snowcone started:
+
+* banload (`/banload`) shows K-Lines a second by the operator who set them. Its →bans shows the bans view filtered to that operator.
+* spamload (`/spamload`) shows spam filter hits a second by the server that reported them.
+
+== New channels, flooders and spambots
+
+The channels view (`/channels`) has a row for each nick the server reported for creating a channel (`*`), for flooding one (`†`), or as a spambot (`◆`). After the nick come the channels, newest last. Past the last five, older channels are only counted. Click a nick or a channel for what is known of it.

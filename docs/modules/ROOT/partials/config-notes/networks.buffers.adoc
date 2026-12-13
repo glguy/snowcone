@@ -1,0 +1,25 @@
+// fields: name join key activity mention label hidden
+// tag::name[]
+Two entries can't name the same buffer.
+// end::name[]
+// tag::join[]
+The channels to join go as many to a line as fit, in the order of the entries. Leave it out for a channel a bouncer joins for you, or for a nick. A new connection also rejoins the channels you were in when the last one ended, configured or not, and sets you away again if you were. Closing a channel's buffer, even while disconnected, leaves it out, and so does parting it while disconnected (`/part`).
+// end::join[]
+// tag::key[]
+A key you joined with later, or one set while you are in the channel, takes its place until you leave.
+// end::key[]
+// tag::activity[]
+Other messages are still stored.
+// end::activity[]
+// tag::mention[]
+The buffer's own mention settings, which replace the network's and the top-level ones; see <<mentions>>.
+// end::mention[]
+// tag::label-default[]
+the first free one
+// end::label-default[]
+// tag::label[]
+No other buffer gets that key, even while this buffer isn't open. Two entries can't have the same label. With `false`, the buffer has no key, but you can still click it.
+// end::label[]
+// tag::hidden[]
+It still has a label, and typing that label in the jump pane still goes to the buffer. With `label = false` as well, the buffer can't be reached from the jump pane at all.
+// end::hidden[]

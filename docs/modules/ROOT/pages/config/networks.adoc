@@ -1,0 +1,73 @@
+= Networks
+
+Each `\[[networks]]` entry is one network that snowcone keeps a connection to. There can be any number, including none.
+
+[source,toml]
+----
+[[networks]]
+id = 'libera'
+
+[networks.socket]
+host = 'irc.libera.chat'
+port = 6697
+
+[[networks.layers]]
+type = 'tls'
+
+[networks.identity]
+nick = 'mynick'
+----
+
+include::partial$generated/config/networks.adoc[]
+
+[#features]
+== Features
+
+`features` turns on and off what snowcone does on a network beyond keeping the connection and answering queries. Each feature is on unless set to `false`. For a network where you only chat:
+
+[source,toml]
+----
+[networks.features]
+snotice = false
+oper = false
+admin = false
+topology = false
+----
+
+include::partial$generated/config/networks.features.adoc[]
+
+A feature that is on while a feature it requires is off is an error, so every configuration that loads is one that works.
+
+Queries work on every network, whatever its features: `/who`, `/whois`, `/wii`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/list`, `/findforwards` and `/accept`.
+
+[#reconnecting]
+== Reconnecting
+
+`[networks.reconnect]` paces the attempts to connect again after a connection ends.
+
+[source,toml]
+----
+[networks.reconnect]
+min_delay = 1
+max_delay = 300
+----
+
+include::partial$generated/config/networks.reconnect.adoc[]
+
+The delay returns to `min_delay` once a connection has stayed registered for a minute. A server that refuses you as banned (465) is retried after `max_delay` at once, since a ban won't lift soon. A configuration error, such as a nick the server refuses or a pin that doesn't match, stops the retries until you fix it and `/connect`.
+
+[#rate-limit]
+== Rate limit
+
+`[networks.rate_limit]` holds back lines that would go to the server too fast. Without it, lines are never held back.
+
+[source,toml]
+----
+[networks.rate_limit]
+burst = 5
+interval = 2
+----
+
+include::partial$generated/config/networks.rate_limit.adoc[]
+
+A line that has to wait shows as `queued` in chat and the console until it goes, or `unsent` if the connection ends first. A PONG goes ahead of waiting lines, and QUIT drops them and goes at once.

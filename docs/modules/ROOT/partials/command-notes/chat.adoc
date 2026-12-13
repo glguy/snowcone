@@ -1,0 +1,6 @@
+// tag::talk[]
+See xref:guides/chatting.adoc#joining-a-channel-or-talking-to-someone[Joining a channel, or talking to someone].
+// end::talk[]
+// tag::away[]
+A reconnect sets you away again, and `/away` while disconnected takes effect on the next connection.
+// end::away[]

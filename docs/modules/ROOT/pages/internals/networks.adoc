@@ -1,0 +1,101 @@
+= Networks
+
+`+state.nets[id]+` is one record per configured network; any number may be
+connected at once. `net/manager.lua` owns the records and their
+connections.
+
+== Connections
+
+* *Phases:* `idle`, `+resolving_secrets+`, `connecting`, `registering`,
+`connected`, `closing`; `target` is `connected`, `idle` or `removed`.
+* *Attempts:* every connection attempt increments `attempt`, and its
+callbacks are bound to `(id, attempt)`. Events from an attempt that
+already ended are dropped.
+* *Endings:* every ending has a kind (`hub.CloseReason`: `local`,
+`config`, `banned`, `timeout`, `stream`, `server`; a refused connection
+is `stream`) that decides what comes next, kept in `rec.closed` until a
+connection registers, so the views say why a network is down. A
+server's ERROR text becomes the reason.
+* *Reconnecting:* exponential backoff with jitter within the network's
+`reconnect` range, reset after a session that lasted a minute.
+Configuration errors (bad secrets, no host, a nick or password the
+server can't take) stop retrying (`+manager.give_up+`). A ban (465)
+retries after the longest delay; the rest retry with backoff.
+* *Liveness:* a PING once a minute (and after 30 s of silence) measures
+lag; 60 s of silence closes the connection, as does a connection not
+made in 60 s. All timeouts belong to Lua; the C{plus}{plus} side has none.
+* *Shelved:* a network set aside, `shelved` on its record, is left out
+of the status bar (and its M-digit) unless it is current. It starts
+so without `autoconnect`; `manager.shelve` (`/shelve`) disconnects it
+and sets it, emitting `net.shelved` so the UI moves off it, and any
+`manager.connect` clears it. It lasts only as long as the process.
+Shelving is for a network you are done with: once it is idle its
+state is discarded (`net.discarded`): console, intent, backoff, the
+last close reason, buffers and every feature's state, so connecting
+again is like connecting from a fresh start. `/disconnect` keeps them
+for the next connection.
+
+== Registration and intent
+
+* *Registration* (`net/registration.lua`): `CAP LS 302`, PASS, NICK and
+USER go out together; SASL runs over the configured credentials in
+order until one succeeds; the welcome and the end of MOTD finish it. A
+nick that is taken or held gets a temporary one; a nick refused as
+erroneous, or a password refused (464), is a configuration error.
+* *Intent* (`rec.intent`, `net/intent.lua`): what any connection should
+become, kept across connections and changed only by what we do: the
+wanted nick, the channels we are in with their keys, and our away
+message. Registration replays it after the end of MOTD: AWAY, then JOIN
+for those channels and then the configured `join` buffers. Our PART or
+KICK, or closing a channel's buffer, takes a channel out.
+* *Nick recovery* (`net/reclaim.lua`; `net/nick.lua` says which nick is
+wanted): the configured nick, or the last given to `/nick` until the
+configured one changes. While we are registered on another nick, a task
+exists to take the wanted one back, and only then. Behind a bouncer, its
+other clients' nick changes are theirs and aren't undone.
+* *MONITOR* (`net/monitor.lua`): the one sender of MONITOR. A nick is on
+the server's list while something has a reason to watch it (chat's
+private buffers, the nick being reclaimed), and leaves with its last
+reason, so those that watch don't know of one another.
+
+== The protocol model
+
+* *The model* (`rec.irc`, `net/irc.lua`): nick, modes, capabilities,
+ISUPPORT, channels and members, monitor list, batches, soju bouncer
+networks. Handlers (`net/handlers.lua`) update only the model and emit
+events; everything user-facing is a feature.
+* *Case:* keys fold with the network's CASEMAPPING, and so does "is this
+our nick". Names kept to compare later, like the nick to reclaim, are
+kept as given and folded when compared; features' stores keyed by name
+refold when the server announces its CASEMAPPING (chat keeps the last
+one between connections).
+* *Batches* are handled line by line as they arrive and emitted whole
+when they close. Replays (chat history) are the exception: they never
+change the connection's state and reach only the chat buffers, placed
+before what arrived on the current connection, in the server's order.
+* *Server software:* a network's `ircd` (Solanum or OFTC hybrid) is read
+with `net/ircd.lua`. Each difference (numerics, notice formats,
+snomasks, MAP lines, WHOIS replies, CHALLENGE) is a table keyed by
+`ircd.of(net)`, or a branch, next to the code that uses it, in whichever
+layer that is; a new ircd is a new key in those tables.
+* *Server notices* are recognized and parsed by `net/snote`. The
+connection records on each message, on every network and before tasks
+and features see it, whether it is one (`msg.snote`); what to do with
+them is the snotice feature's.
+* *Operator status* fires `irc.oper` when we become an operator, from
+RPL_YOUREOPER or a user mode `o` (a bouncer session that is already
+opered); a user mode `-o` clears `irc.oper`.
+
+== Sending
+
+* `send.send(net, cmd, ...)` checks arguments, masks `+{content, secret}+`
+arguments in logs, and records every line, in or out, in the network's
+console.
+* *Rate limit:* a network's `+rate_limit+` paces outgoing lines with a
+token bucket kept as a single time (`lib/ratelimit.lua`). A line that
+can't go yet waits in `rec.sendq`, in order, and a timer drains it. It
+is recorded and reported when queued, with `msg.delivery` showing
+whether its line has gone; the queue is dropped with the connection.
+`+send.send_first+` (PONG) goes ahead of the queue; `+send.send_last+`
+(QUIT) drops it and goes at once; the lag PING waits until it would go
+at once.

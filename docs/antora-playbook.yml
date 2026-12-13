@@ -1,0 +1,22 @@
+# Builds the handbook into out/docs: npm run build, in docs/
+site:
+  title: Snowcone handbook
+  start_page: snowcone::index.adoc
+content:
+  sources:
+  - url: ..
+    branches: HEAD
+    start_path: docs
+ui:
+  bundle:
+    url: https://gitlab.com/antora/antora-ui-default/-/jobs/artifacts/HEAD/raw/build/ui-bundle.zip?job=bundle-stable
+    snapshot: true
+  supplemental_files: ./ui
+antora:
+  extensions:
+  - '@antora/lunr-extension'
+runtime:
+  log:
+    failure_level: warn
+output:
+  dir: ../out/docs

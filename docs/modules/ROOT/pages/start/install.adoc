@@ -1,0 +1,88 @@
+= Installing
+
+snowcone is built from source with CMake. It is a C++ program that runs Lua code. Installing it puts the program in a `bin` directory and the Lua code in a `share/snowcone` directory beside it. The program looks for its Lua code at the place it was installed to, so snowcone runs only once it is installed.
+
+== What you need
+
+To build snowcone you need a C++20 compiler, CMake 3.25 or later, Ninja, pkg-config, and these:
+
+[cols="1,3"]
+|===
+|Lua 5.4 or later |The language snowcone's own code is written in, with its headers.
+|ncurses 6.1 or later |The terminal screen, wide-character build (`ncursesw`).
+|OpenSSL |TLS, and the keys for SASL and operator challenges.
+|Penlight |A Lua library snowcone loads when it starts.
+|===
+
+These are optional, and each turns something on:
+
+[cols="1,3"]
+|===
+|Boost 1.83 or later |Without it, the build downloads the parts it needs.
+|libidn |SASLprep, which PLAIN and SCRAM logins apply to names and passwords that aren't plain ASCII.
+|Hunspell |xref:config/client.adoc#spell[Spell checking] of what you type. It needs a dictionary too.
+|rex_pcre2 (lrexlib-pcre2) |Regular expressions. `/filter` and watches use PCRE2 when it is installed, and Lua patterns otherwise. `regex` in hide rules, `regexes` in mention settings and `\|...\|` in xref:reference/prefilter.adoc[prefilter queries] need it.
+|mmdb (mmdblua), or libGeoIP |The organization and AS number of an address, shown in cliconn and cliexit, in the repeats view, and in the WHO, WHOIS and WHOWAS panes. With mmdb, put MaxMind's free `GeoLite2-ASN.mmdb` in the configuration directory. libGeoIP instead reads the legacy GeoIP ISP and IPv6 ASNum databases, if you have them, and gives an organization but no AS number.
+|a `json` Lua module |The GitHub plugin.
+|terminal-notifier |Desktop notifications on macOS, with xref:config/client.adoc#notifications[`backend = 'mac'`].
+|===
+
+== Debian and Ubuntu
+
+[source,sh]
+----
+apt install build-essential cmake ninja-build pkg-config \
+    liblua5.4-dev libncurses-dev libssl-dev lua-penlight
+
+# optional
+apt install libboost-dev libidn-dev libhunspell-dev hunspell-en-us \
+    lua-rex-pcre2 lua-mmdb lua-json
+----
+
+== macOS, with Homebrew
+
+[source,sh]
+----
+brew install cmake ninja pkg-config lua luarocks ncurses openssl
+luarocks install penlight
+
+# optional
+brew install boost libidn hunspell pcre2 terminal-notifier
+luarocks install mmdblua
+luarocks install luajson    # the json module, for the GitHub plugin
+luarocks install lrexlib-pcre2 PCRE2_DIR="$(brew --prefix pcre2)"
+----
+
+Homebrew has no Hunspell dictionaries. Get `en_US.aff` and `en_US.dic` from https://github.com/LibreOffice/dictionaries[LibreOffice's dictionaries] or http://wordlist.aspell.net[wordlist.aspell.net], and name them in xref:config/client.adoc#spell[`[spell\]`].
+
+== Building and installing
+
+The source comes with CMake presets for Debian (`linux`), Apple Silicon macOS (`arm-mac`) and Intel macOS (`intel-mac`). Each one builds in `out/build/PRESET` and installs in `out/install/PRESET`, inside the source tree:
+
+[source,sh]
+----
+cmake --preset arm-mac
+cmake --build --preset arm-mac --target install
+out/install/arm-mac/bin/snowcone --help
+----
+
+To install somewhere else, such as under `/usr/local`, configure without a preset:
+
+[source,sh]
+----
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build
+sudo cmake --install build
+----
+
+Installing also puts the manual page, `snowcone(1)`, under the prefix. The preset's `out/install/PRESET/bin` isn't on your `PATH`: run snowcone by that path, add the directory to `PATH`, or link the program from a directory that is.
+
+The program always reads the Lua code installed under the prefix it was configured with. This includes the program the build leaves in `out/build`. After changing the code, install again. A running snowcone then picks up the new code with `/reload` (see xref:guides/reloading.adoc[]).
+
+== A Debian package
+
+`Containerfile.debian` builds snowcone on Debian stable, runs its tests and makes a `.deb`. The file's comments give the command. The package depends on Penlight and recommends rex_pcre2, mmdb, a JSON module and an English dictionary.
+
+== Next
+
+Write xref:start/first-configuration.adoc[a first configuration], and run snowcone.

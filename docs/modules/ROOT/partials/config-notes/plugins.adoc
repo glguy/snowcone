@@ -1,0 +1,10 @@
+// fields: modules directory custom
+// tag::modules[]
+Each name loads `<directory>/<name>.lua`.
+// end::modules[]
+// tag::directory-default[]
+`plugins` in the configuration directory
+// end::directory-default[]
+// tag::custom[]
+A plugin named `hello` sees `[plugins.custom.hello]` as `api.config`.
+// end::custom[]

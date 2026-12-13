@@ -1,0 +1,75 @@
+= What snowcone is for
+
+snowcone is two things in one client: a chat client for any number of IRC networks at once, and a console for the operators of a solanum network, built from its server notices. You can use either, or both on the same network. Each network turns on only the parts it needs, with xref:config/networks.adoc#features[features].
+
+These are the things people use it for, and where to read about each.
+
+== Chatting
+
+Talk on several networks at once::
+Every network you configure connects at startup, unless it says `autoconnect = false`, and stays connected, reconnecting by itself. The status bar lists them; M-1 to M-9, a click, or `/net` makes one current, and `/quote@oftc ...` runs a command on another without switching. See xref:config/networks.adoc[].
+
+Keep up with channels and private messages::
+Each channel and nick has a buffer. `/talk` opens one, and M-a jumps to the next with unseen messages, mentions first. Private messages from strangers wait in the `\*inbox*` until you open a buffer for them. See xref:guides/chatting.adoc[].
+
+Be told when someone needs you::
+Mention patterns mark the messages meant for you, and while the terminal is in the background snowcone can ring the bell or send a desktop notification. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
+
+Cut the noise::
+Hide rules leave out joins, parts, bots or anything else you choose, per buffer, and M-h brings them back. Discarding rules keep unwanted messages out altogether. See xref:config/buffers.adoc#hide-rules[Hide rules].
+
+Write well::
+Lines show their IRC formatting as they will be seen, M-p opens a palette of styles and colors, and misspelled words are underlined as you type. See xref:config/client.adoc#spell[Spell checking].
+
+Use a bouncer::
+snowcone logs in to soju or ZNC with `username:password`, takes the bouncer's chat history, and leaves the nick changes of the bouncer's other clients alone. See xref:config/registering.adoc#cfg.networks.registration.username[`registration.username`].
+
+Run a channel::
+`/op`, `/voice`, `/topic`, `/mode`, `/invite`, `/kick`, `/ban`, `/quiet` and `/kickban`, on the shown channel, with ban masks made from a nick the way Libera expects. `/chaninfo` shows a channel's topic, modes and members.
+
+Look people up::
+`/whois`, `/wii`, `/whowas`, `/who`, `/nickinfo`, `/list` and `/findforwards` show their answers in the detail pane, as tables you can sort and filter, without leaving the buffer you are in.
+
+== Running a network
+
+These need operator access and the `snotice` feature, and some need the features that build on it.
+
+Watch who connects and leaves::
+The cliconn and cliexit views show connections and exits as they happen, across every server, with their account, real name, and address or its organization. Filter them with a pattern, or with a structured query: `/prefilter ip 192.0.2.0/24 and not account "*"`. The repeats view picks out nicks and addresses that keep coming back. See xref:guides/watching.adoc[].
+
+Be warned of trouble::
+Watches highlight the connections that match a pattern, and can beep or flash the screen. The channels view lists new channels, flooders and spambots, and connload and exitload show each server's rates, so a burst stands out. See xref:guides/watching.adoc#watches[Watches].
+
+Ban, carefully::
+Click a connection to stage a K-Line for it. snowcone counts the users the mask would hit with TESTMASK before you send it, offers your network's reasons and tags, and sends nothing until you confirm. D-Lines, X-Lines and RESVs go as typed. The bans view lists the bans as they are set and the users each one hit, and stages their removal. See xref:guides/banning.adoc[].
+
+Investigate::
+`/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/testline`, `/testkline`, `/testgecos`, `/scan` and `/stats` show their answers as tables. The netcount view counts users per address range; see xref:guides/watching.adoc#address-ranges[Address ranges].
+
+Keep an eye on the servers::
+With the `topology` feature, snowcone maps the network with MAP and LINKS and shows each server's population, version and uptime, checks your DNS rotations against the servers that should be in them, and follows servers being emptied for maintenance (`/maintenance`). See xref:config/servers-file.adoc[].
+
+Run the servers::
+With the `admin` feature: Solanum's modules (`/modlist`, `/modload`, `/modunload`, `/modreload`, `/modrestart`), `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart`, and Solanum's `/grant`, `/dehelper` and `/shedding`.
+
+Log in as an operator::
+With a password or CHALLENGE, automatically after each registration, or with `/oper`. See xref:config/registering.adoc#becoming-an-operator[Operator login].
+
+== Connecting and logging in
+
+Connect securely, or privately::
+TLS with certificate pinning, client certificates, SOCKS and HTTP proxies (Tor among them), and IRC over WebSocket, in any combination. See xref:config/connecting.adoc[].
+
+Keep passwords out of the file::
+Any password or key can come from a file, from a password manager's command, or from a prompt when it is needed. See xref:config/secrets.adoc[].
+
+Make keys and certificates::
+`/key_new`, `/cert_new` and `/key_show` make the keys for SASL, CHALLENGE and client certificates, and show what to register with services. See xref:config/registering.adoc#keys[Making keys and certificates].
+
+== Making it your own
+
+Extend it::
+Plugins are Lua files that add commands, views and event handlers, and can listen for HTTP, as the GitHub plugin does to announce a repository's webhook events in its channels. See xref:plugins/writing-plugins.adoc[].
+
+Change it while it runs::
+`/reload` loads new code and configuration without dropping a connection, and `/config` changes the configuration file from inside snowcone. See xref:guides/reloading.adoc[] and xref:guides/editing-configuration.adoc[].

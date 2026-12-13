@@ -1,0 +1,79 @@
+= Configuration
+
+== Principles
+
+[arabic]
+. *One file, the user's.* The configuration is a TOML file the user
+writes. snowcone reads it and changes it only when asked to save (below).
+What changes while snowcone runs, such as a watch added with `/addwatch` or
+the nick given to `/nick`, is state, and reaches the file only when
+saved.
+. *Checked whole before anything changes.* A file is validated against
+`+runtime/config_schema.lua+`, then by each module's `+check_config+` for
+what only it knows (chat's hide rules, notify's backends), and applied
+only once all of it passes. A file that fails leaves the running
+configuration in place and says why.
+. *Only what works loads.* Unknown names (features, backends,
+profiles, ircds) are refused rather than ignored, and a feature without
+the features it needs (`+feature_requires+`, see xref:internals/features.adoc#features[Features]) is an error, so
+every configuration that loads is one that works.
+. *The schema is the one description.* It holds every setting's type,
+default and one-line purpose. The xref:config/index.adoc[configuration reference] is
+generated from it, with notes for what a line can't say.
+. *Applied at once, unless that would cut a connection.* A reload
+applies every change it can to the running client; what can only take
+effect on a new connection waits for one, and says so.
+. *Secrets stay where they are configured.* The configuration holds a
+secret's form, never its value (see xref:internals/runtime.adoc#secrets[Secrets]).
+
+== Loading
+
+The file is the one last given to `/reload FILE`, else `--config=PATH`,
+else `hub.toml` in the snowcone config directory, with `KEY.PATH=value`
+overrides from the command line. A network's servers file is read with it,
+and a bad one fails the load. `runtime/config.lua` loads it into plain
+data, `HUB.state.config` once applied.
+
+== Editing the file
+
+`/set KEY.PATH value` and `/unset KEY.PATH` stage changes to the file in
+`+HUB.state.config_edit+` (`+runtime/config_edit.lua+`), named as command-line
+overrides name settings. Each is checked against the schema as it is
+staged; the whole only when saved, so a setting that needs another can be
+made in steps. `/config` shows the file with the changes applied in the
+detail pane (`ui/details/config.lua`), where they can also be made by
+clicking, and saves or discards them.
+
+Everything that follows a KEY.PATH down the schema goes one key at a time
+through `+config_nav.descend+`: loading overrides (`config.resolve`),
+staging, Tab and the pane, so they agree on what is under what, a
+setting with several forms going by the form its value takes. Where a
+change can go is `+config_edit.target+`, which staging enforces and Tab
+offers. Entries of a list are named as `lib/schema.lua`{apos}s `+entry_key+`
+says, in paths and in the load's errors alike.
+
+Changes hold for the file and the text they were staged on: if the file
+changes outside snowcone, or `/reload FILE` switches to another, they are
+refused until discarded, since an entry's number could then mean another
+entry.
+
+Every write to the file goes through `config.save`, which replays an edit
+on the file's parsed layout, checks the result as a reload would load it,
+writes only one that passes (`+snowcone.replace_file+`: a new file renamed
+over the old, so it is never left part written), and reloads. The layout (`+lib/toml_layout.lua+`
+and `mytoml`) keeps the order, forms and comments the user wrote.
+`/config save` and `/savewatches` are its callers.
+
+== Reloading
+
+A reload loads the new configuration as above, then applies it per
+network:
+
+[%header]
+|===
+|Change |Effect
+|New network |Added, and connected if `autoconnect`.
+|Removed network |QUIT, closed, record and feature state dropped.
+|`socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` |Kept for the live connection, marked `+restart_pending+`; `/reconnect` applies them.
+|Anything else |Applies at once.
+|===

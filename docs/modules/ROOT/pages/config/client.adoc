@@ -1,0 +1,87 @@
+= Client-wide settings
+
+These tables apply to the whole client, whichever network is current.
+
+== The screen
+
+`[ui]` sets how the screen looks, and which views C-n and C-p go through.
+
+[source,toml]
+----
+[ui]
+profile = 'chat'
+theme = 'classic'
+----
+
+include::partial$generated/config/ui.adoc[]
+
+[#mentions]
+== Mentions
+
+`[mention]` says what makes a channel message a mention. A mention turns its buffer's name magenta, and its network shows `!` in the status bar; M-a goes to it first, and it can send a <<notifications,notification>>.
+
+[source,toml]
+----
+[mention]
+patterns = ['%f[%w]mynick%f[^%w]']
+----
+
+include::partial$generated/config/mention.adoc[]
+
+A private message to you is always a mention, whatever these say; see xref:config/buffers.adoc#mentions[Mentions in buffers].
+
+The same table can be given in three places, and the nearest replaces the others whole: a buffer's own (`\[[networks.buffers]]`), then the network's (`[networks.mention]`), then this one. Setting either `patterns` or `regexes` replaces both lists, so a network with only `regexes` uses none of the top-level `patterns`.
+
+[#notifications]
+== Notifications
+
+`[notifications]` sends a notification for a mention while the terminal doesn't have focus. A buffer gets one notification until you see it.
+
+[source,toml]
+----
+[notifications]
+backend = 'mac'
+----
+
+include::partial$generated/config/notifications.adoc[]
+
+[#spell]
+== Spell checking
+
+`[spell]` checks the spelling of the messages you type. It needs snowcone built with hunspell, and a hunspell dictionary.
+
+[source,toml]
+----
+[spell]
+dictionary = '/usr/share/hunspell/en_US'
+----
+
+include::partial$generated/config/spell.adoc[]
+
+While you talk (not in commands, filters or prompts), misspelled words are underlined in red. The word you are still typing isn't flagged. Words with digits, URLs, channel names, and the nicks in the shown channel (with their possessives) are never checked.
+
+* M-$ replaces the misspelled word at the cursor, or else the last one before it, with each suggestion in turn, and then the word as it was. C-_ undoes the whole run. A word with formatting codes inside it is left for you to fix by hand.
+* `/spell WORD` shows whether a word is spelled right and offers suggestions.
+* `/spell_add WORD` accepts it from now on.
+
+A dictionary that isn't UTF-8 (many `en_US` files are ISO8859-1) checks only words written entirely in ASCII. Words in a script the dictionary doesn't cover, such as Cyrillic against `en_US`, are all flagged.
+
+`/reload` opens the dictionary again and re-reads the personal list, so it picks up a dictionary installed after an error, or words added by hand. Without hunspell, nothing is checked.
+
+[#plugins]
+== Plugins
+
+`[plugins]` names the plugins to load, and holds their settings.
+
+[source,toml]
+----
+[plugins]
+modules = ['hello']
+
+[plugins.custom.hello]
+greeting = 'hi'
+----
+
+include::partial$generated/config/plugins.adoc[]
+
+A plugin file returns a function that receives the plugin api; see xref:plugins/writing-plugins.adoc[].

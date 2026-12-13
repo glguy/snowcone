@@ -1,0 +1,15 @@
+= Reloading
+
+`/reload` (or SIGUSR1) reads the configuration file and the servers files again, and loads new code, without dropping connections.
+
+`/reload FILE` switches to another configuration file, found as xref:config/index.adoc#paths[Paths] describes for commands. Once it loads, every later `/reload` and SIGUSR1 reads it too, until another file is given. A file that fails to load isn't remembered. The configuration directory stays the same, and command-line overrides still apply. `/client` shows the file in use under `code`, as `config`.
+
+* *Networks:*
+** A network added to the file connects if `autoconnect` allows.
+** A network removed from the file disconnects.
+** `autoconnect` matters only for a network the reload adds. Changing it on a network already there neither connects nor disconnects it; use `/connect`, `/disconnect` or `/shelve`.
+* *Settings that apply at once:* `ircd`, `features`, `reconnect`, `+rate_limit+`, `+reclaim_nick+`, `+quit_message+`, `mention`, `watches`, `hide` (for messages that arrive afterwards), the `mention`, `activity`, `label` and `hidden` of `buffers`, the servers file and the top-level tables. Messages already received keep how they counted.
+* *Settings that wait for the next time you become an operator:* `snomask`, and the snomask modes a change of `ircd` implies. `oper` credentials are used by the next `/oper`, and `oper.automatic` at the next registration.
+* *Settings that wait for a new connection:* `join` and `key` in `buffers`; snowcone doesn't join or part channels on a reload. A change to `socket`, `layers`, `websocket`, `identity`, `registration` or `sasl` marks the network `restart pending: /reconnect` in `/networks` and `/session` until you reconnect.
+
+A configuration that fails to load leaves the running one in place. The error is logged, snowcone switches to `/status` to show it, and `/client` shows `last load` with the time, `failed:` and the error under `code`.

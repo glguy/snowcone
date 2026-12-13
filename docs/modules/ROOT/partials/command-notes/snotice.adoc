@@ -1,0 +1,12 @@
+// tag::addwatch[]
+See xref:guides/watching.adoc#watches[Watches].
+// end::addwatch[]
+// tag::editwatch[]
+While you type, the placeholders show the watch's current settings. See xref:guides/watching.adoc#watches[Watches].
+// end::editwatch[]
+// tag::savewatches[]
+See xref:guides/watching.adoc#watches[Watches] and xref:guides/editing-configuration.adoc[].
+// end::savewatches[]
+// tag::prefilter[]
+See xref:reference/prefilter.adoc[].
+// end::prefilter[]

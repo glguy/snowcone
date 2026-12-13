@@ -1,0 +1,4 @@
+// fields: type host port resolve
+// tag::resolve[]
+See <<resolving-a-proxy-layers-host>>.
+// end::resolve[]

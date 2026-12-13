@@ -58,6 +58,7 @@ end
 ---@return (string|integer)[]
 function M.resolve(raw, keys, src)
     local out = {}
+    ---@type table|nil, any
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
         local list = s and s ~= nav.ANY and nav.choose(s, value)
@@ -518,7 +519,7 @@ end
 --- home directory (`~user` is left as written), an absolute path is kept,
 --- and a relative one is relative to `dir`, by default the configuration
 --- file's directory (the configuration directory for a configuration not
---- read from a file). docs/CONFIG.md "Paths" describes this rule; every
+--- read from a file). The handbook's "Paths" describes this rule; every
 --- path in the configuration goes through here.
 ---@param entry string|nil
 ---@param dir string|nil

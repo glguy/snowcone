@@ -2,12 +2,13 @@
 -- [[networks]]. Checks for spaces and line breaks are schema constraints.
 --
 -- Besides what hub/lib/schema.lua checks, a schema may say:
---   doc      what the field is for, in words found in docs/CONFIG.md
+--   doc      what the field is for, in one line; the config pane shows it
 --   default  the value an omitted field has, where it is a plain value
---   secret   true for a secret (docs/CONFIG.md "Secrets"), its text hidden in
---            the config pane until asked for, by [edit] or Tab
+--   secret   true for a secret, its text hidden in the config pane until
+--            asked for, by [edit] or Tab
 --   label    on each oneOf alternative, the name it is offered by
--- A test keeps these in step with docs/CONFIG.md.
+-- The handbook's configuration reference is made from these by
+-- docs/gen/reference.lua, which adds what its notes files say.
 
 local M = {}
 
@@ -342,7 +343,7 @@ local rate_limit_schema <const> = table_ {
 --- The features a network may enable
 M.features = {'snotice', 'oper', 'admin', 'topology', 'chat'}
 
--- What each feature does, in the words of CONFIG.md's table
+-- What each feature does
 local feature_docs <const> = {
     chat     = 'Chat buffers, talk mode, mentions, chat history and the chat commands.',
     snotice  = 'Parses server notices into the connection, exit, ban, channel, address-range and watch views',
@@ -462,7 +463,7 @@ M.file = table_ {
         separators = {type = 'string', values = {powerline = true, rounded = true, slant = true, plain = true},
                       default = 'powerline', doc = "The glyphs between the status bar's fragments"},
     }, 'How the screen looks, and which views C-n and C-p go through.'),
-    networks = with(array(M.network, 'Each `[[networks]]` entry is one network that hub keeps a connection to.'),
+    networks = with(array(M.network, 'Each `[[networks]]` entry is one network that snowcone keeps a connection to.'),
                     {name_by = 'id'}),
     plugins = table_({
         modules   = array({type = 'string'}, 'Plugin names to load, in order.'),

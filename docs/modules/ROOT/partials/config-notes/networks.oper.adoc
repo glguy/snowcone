@@ -1,0 +1,4 @@
+// fields: automatic credentials
+// tag::automatic[]
+A name that matches no credential fails the load. Without `automatic`, nothing is tried until you run `/oper`.
+// end::automatic[]

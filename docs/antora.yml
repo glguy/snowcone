@@ -1,0 +1,12 @@
+name: snowcone
+title: Snowcone
+version: ~
+start_page: index.adoc
+nav:
+- modules/ROOT/nav.adoc
+asciidoc:
+  attributes:
+    idprefix: ''
+    idseparator: '-'
+    source-language: toml
+    experimental: ''

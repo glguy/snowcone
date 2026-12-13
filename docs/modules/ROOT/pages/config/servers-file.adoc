@@ -1,0 +1,51 @@
+= The servers file
+
+A network's `servers_file` names a TOML file describing its servers: where each is, the DNS rotations it should be in, and what to offer when staging a K-Line. It is meant to be shared by the operators of a network, so snowcone reads it and never changes it.
+
+The file is found as xref:config/index.adoc#paths[Paths] describes, and must be named `*.toml`. It is read when the configuration loads, and again on each reload. A file that can't be read or parsed, or has a field of the wrong type or one snowcone doesn't know, stops the load. All keys are optional:
+
+[source,toml]
+----
+primary_hub = 'hub.example'   # topology: the root of the link tree
+flags = ['+']                 # rotation labels shown in the load views' Flags column
+kline_tags = ['tagged']       # oper: tags to choose from
+
+kline_reasons = [             # oper: reasons to choose from
+  { name = 'spam', reason = 'Spamming is not allowed' },
+]
+
+[servers]
+'alpha.example' = {
+  alias = 'al',               # short name in the connection views
+  region = 'EU',              # a label in `regions`
+  ipv4 = '192.0.2.1',         # addresses checked against DNS rotations
+  ipv6 = '2001:db8::1',
+  expect = ['+'],             # which of `flags` the server should be in
+}
+
+[regions]                     # rotation hostnames, looked up every 30 s
+EU = { hostname = 'eu.irc.example', color = 'green' }
+
+[net_tracks]                  # snotice: address ranges counted in netcount
+docs = ['192.0.2.0/24', '2001:db8::/32']
+----
+
+Server names contain dots, so they are quoted keys. An inline table may span lines (TOML 1.1), as `alpha.example` does here, or sit on one. https://github.com/glguy/snowcone/blob/main/tests/hub/fixtures/servers.toml[tests/hub/fixtures/servers.toml] uses every key.
+
+include::partial$generated/config/servers-file.adoc[]
+
+== Servers
+
+Each entry of `[servers]` is a server, by its name.
+
+include::partial$generated/config/servers-file.servers.adoc[]
+
+== Regions
+
+Each entry of `[regions]` is a DNS rotation, by its label.
+
+include::partial$generated/config/servers-file.regions.adoc[]
+
+== K-Line reasons
+
+include::partial$generated/config/servers-file.kline_reasons.adoc[]

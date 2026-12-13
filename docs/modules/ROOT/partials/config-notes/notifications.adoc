@@ -1,0 +1,3 @@
+// tag::backend[]
+`'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`. `'iterm2'` uses iTerm2's notification escape.
+// end::backend[]

@@ -1,0 +1,7 @@
+// fields: primary_hub flags servers regions net_tracks kline_reasons kline_tags
+// tag::flags[]
+The servers' `expect` says which each should be in.
+// end::flags[]
+// tag::regions[]
+Each is looked up every 30 seconds, and its addresses compared with the servers' `ipv4` and `ipv6`.
+// end::regions[]

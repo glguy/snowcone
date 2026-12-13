@@ -7,7 +7,7 @@
 # anything. It checks the whole repository: the server takes the
 # directory it checks as the workspace, so a part of it alone would lose
 # hub/types.lua and the modules it requires. See "Type checks" in
-# docs/hub-design.md.
+# docs/modules/ROOT/pages/internals/testing.adoc.
 #
 # The server is $LUALS if set, else lua-language-server on PATH, else
 # the newest one in a VS Code Lua extension (sumneko.lua).

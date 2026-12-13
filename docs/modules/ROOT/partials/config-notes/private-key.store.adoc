@@ -1,0 +1,3 @@
+// tag::store[]
+The store is opened with the credential's `password`, or the layer's `client_password`, when one is given.
+// end::store[]

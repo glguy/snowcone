@@ -1,0 +1,4 @@
+// fields: automatic credentials
+// tag::automatic[]
+They are tried in order, skipping any whose mechanism the server doesn't advertise, and the first that succeeds ends the list. A name that matches no credential fails the load. Without `automatic`, SASL happens only when you run `/sasl`.
+// end::automatic[]

@@ -1,8 +1,8 @@
 # hub decisions
 
 Decisions the code doesn't explain on its own, with their reasons.
-`docs/hub-design.md`
-describes how hub is built; this file doesn't repeat it. Add an entry when
+The handbook's Internals part
+(`docs/modules/ROOT/pages/internals/`) describes how hub is built; this file doesn't repeat it. Add an entry when
 a decision is made, and change or remove it when the decision does. Record
 what someone might otherwise undo, not the history of what changed.
 

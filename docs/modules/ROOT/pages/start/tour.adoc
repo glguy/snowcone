@@ -1,0 +1,91 @@
+= A tour of the screen
+
+snowcone fills the terminal with one _view_ at a time. The bottom line is the status bar, which becomes the input line while you type. When the _detail pane_ is open, it covers the top of the screen and shows one thing in full.
+
+The mouse works throughout: most names, rows and marks on the screen can be clicked.
+
+== The status bar
+
+From the left, the status bar shows:
+
+* the view's name; click it for the next view;
+* the networks in use, each colored by its connection's state. A network marked `!` has a mention waiting, and one marked `{plus}` has other unseen chat. After the mark come your operator modes there: the `a`, `h` and `p` of Solanum or the `a` and `S` of OFTC hybrid that you have, or `o` when you are an operator with none of them;
+* what the view adds of its own, such as the buffer's name in the buffer view or the rates in the server-notice views;
+* in yellow, what changes the view from its default: its modes, a scroll position and a filter;
+* the last line logged.
+
+== Networks
+
+The current network is the one the views show. Click a network in the status bar, press M-1 to M-9, or type `/net id` to make one current. Shift-click a network to dismiss its unseen chat without going there.
+
+`/networks` lists every network with its state, lag and nick. A network with `autoconnect = false` is left out of the status bar until `/connect`. `/disconnect` drops a connection and keeps its buffers. `/shelve` disconnects too, takes the network off the status bar and discards its buffers. `/session` shows everything about the current network's connection.
+
+A command that acts on a network can name another one after the command, without switching: `/quote@oftc WHOIS someone`.
+
+== Views
+
+C-n and C-p go through the views of xref:config/client.adoc#cfg.ui.profile[`[ui\] profile`], and F1, F2 and so on pick one directly. The function keys are renumbered when the current network changes, since views of features it lacks are left out. Every view is also a command, and a network's view can be named with its network: `/cliconn@libera`.
+
+[cols="1,4"]
+|===
+2+|For chat
+|`/buffer` |The channels and people you talk to. See xref:guides/chatting.adoc[].
+2+|For operators, from server notices
+|`/cliconn`, `/cliexit` |Recent connections and exits. See xref:guides/watching.adoc[], and for K-Lines xref:guides/banning.adoc[].
+|`/connload`, `/exitload` |Connections and exits per server, with the network's topology.
+|`/bans` |K-Lines, D-Lines, X-Lines and RESVs, their removals, and kills.
+|`/channels` |New channels, flooders and spambots.
+|`/netcount` |Users per address range, from the xref:config/servers-file.adoc[servers file].
+|`/watches` |The connection watches and their hits.
+2+|For every network
+|`/console` |The current network's raw IRC traffic.
+|`/networks` |Every network at a glance.
+|`/status` |snowcone's log.
+|`/help` |Every command, by group.
+|===
+
+Further views are outside the rotation: `/session`, `/repeats`, `/banload`, `/spamload`, `/plugins` and `/client`.
+
+== Typing
+
+`/` starts a command. While you type it, placeholders show the arguments still to come, and Tab completes. In the buffer view, `t` starts a message; xref:guides/chatting.adoc#talking[Talking] lists the rest. Enter sends the line, and Esc or C-g abandons it.
+
+`/quote` sends a line to the server as typed, tags included: `/quote @{plus}draft/react=👍;{plus}draft/reply=abc TAGMSG #chan`.
+
+M-p opens a palette of IRC colors and styles for the line.
+
+== Filtering and scrolling
+
+C-s or `/filter` filters the view by pattern. The connection views also take a query with `/prefilter`; see xref:reference/prefilter.adoc[].
+
+Page Up and Page Down, the arrows, and Home and End (all the way) scroll every view the same way, and so does the mouse wheel. Scrolling back pins the view where it is. Esc clears a view's scroll and filter.
+
+Every scrolling list is a rolling buffer. New lines replace the oldest ones above the divider, so nothing moves under the mouse. C-l redraws the screen and lays the list out afresh from the top, newest at the bottom. New lines then finish the screen and start again from the top.
+
+== The detail pane
+
+Click a line marked ▸, a message in a buffer or the console, or a channel, nick or server name, and the detail pane shows it in full. So do the query commands: `/who`, `/whois`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/version`, `/admin`, `/time`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/modlist`, `/accept`, `/chaninfo`, `/nickinfo`, `/serverinfo`, `/quote` and `/eval`.
+
+The pane is as tall as what it shows, up to half the screen. The band under it has ✕ at the left to close it, ← to go back after a click inside it, its title, and at the right, when a log line holds what it shows, DISCARD, which also drops it from the log lines that hold it. With `[ui] theme = 'classic'`, the band is a rule with [CLOSE], ←BACK and [DISCARD].
+
+While the pane is open:
+
+* Esc closes it first, outside an input mode.
+* The paging keys, and the wheel over the pane, scroll it. Left and Right scroll a wide one.
+* C-s and `/filter` filter the pane instead of the view, when it holds a list.
+* Click a table's column heading to sort by it, again to reverse, and once more for the order received. A table's headings stay at the top while its rows scroll.
+* A `/quote` reply shows its lines as received. Its `table` control shows them as tables instead, with a column per field, and `raw` goes back.
+
+`/accept` shows the nicks that may message you past `{plus}g`, as the server last sent them, each with [x] to take it off. `/accept nick` and `/accept -nick` add and remove one, then show the list.
+
+== Help
+
+`?` lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ←BACK returns to what it covered, and the keys go on working while it is open. While typing, where `?` is text, M-? does the same. `/help` lists every command with its arguments, and C-s searches it.
+
+The guides under xref:guides/index.adoc[Using snowcone] go through each task.
+
+== Reloading
+
+`/reload`, or SIGUSR1, loads new code and configuration and keeps the connections, the scrollback and the line being typed. Changed connection settings wait for `/reconnect`. See xref:guides/reloading.adoc[].
+
+`/quit`, or C-c, closes every connection and exits. C-z suspends snowcone.

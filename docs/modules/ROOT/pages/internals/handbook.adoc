@@ -1,0 +1,93 @@
+= Building the handbook
+
+This handbook is AsciiDoc, built into a website with https://antora.org[Antora]. Its configuration reference is generated from snowcone's own schema, and its command reference from the commands snowcone registers, so building it needs a built snowcone.
+
+== Building
+
+[source,sh]
+----
+cd docs
+npm install       # once: Antora and its search extension, into docs/node_modules
+npm run build     # the generated reference, then the site
+----
+
+The site is written to `out/docs/`; open `out/docs/index.html`. Antora reads the working tree, uncommitted files included, and fails on any warning, such as a link to a page or an include that doesn't exist. Antora doesn't check the anchor in a link, so the build then runs `gen/check-links.lua` over the site, which fails on a link to an anchor that isn't on its page. The first build downloads Antora's default theme, and later builds use the cached copy.
+
+`npm run build` runs snowcone at `out/build/arm-mac/client/snowcone`. To use another build, name it in `SNOWCONE`:
+
+[source,sh]
+----
+SNOWCONE=/path/to/snowcone npm run build
+----
+
+`npm run gen` makes only the generated references, which is quicker when changing the schema, a command or a notes file. `npm run check` checks the anchors of the site last built.
+
+GitHub Actions builds the handbook the same way for every pull request and push to main, so a broken link, or a setting or command group no page includes, fails the check, and publishes it to GitHub Pages from main (`.github/workflows/handbook.yml`).
+
+== Where things are
+
+[cols="2m,5"]
+|===
+|antora.yml |The component: its name, its navigation and the AsciiDoc attributes every page shares.
+|antora-playbook.yml |How the site is built: the sources, the theme and the output directory.
+|modules/ROOT/nav.adoc |The navigation, in parts.
+|modules/ROOT/pages/ |The pages, a directory for each part.
+|modules/ROOT/partials/config-notes/ |What the configuration reference says beyond the schema; see below.
+|modules/ROOT/partials/command-notes/ |What the command reference says beyond each command's help.
+|modules/ROOT/partials/generated/ |Written by `npm run gen`, and ignored by git. Never edit it.
+|gen/reference.lua |The configuration reference's generator.
+|gen/commands.lua |The command reference's generator.
+|gen/check-links.lua |The anchor check.
+|ui/ |Changes to Antora's default theme: the header and a stylesheet.
+|===
+
+== The configuration reference
+
+`gen/reference.lua` writes one list of settings for each table of settings in `hub/runtime/config_schema.lua`, named by its path, such as `networks.layers.tls`. Each entry holds what the schema knows: whether the setting is required, its type, its default and its one-line `doc`, which the client's config pane shows too.
+
+A page places a table with an include, among the prose it writes around it:
+
+[source,asciidoc]
+----
+\include::partial$generated/config/networks.layers.tls.adoc[]
+----
+
+Anything more about a setting goes in the table's notes file, `partials/config-notes/NAME.adoc`, and the generator puts it in that setting's entry:
+
+[source,asciidoc]
+----
+// fields: type client_cert client_key verify_host
+// tag::verify_host[]
+It defaults to `sni_host` when that is set ...
+// end::verify_host[]
+// tag::client_key-default[]
+`client_cert`
+// end::client_key-default[]
+----
+
+`fields` puts the entries in order and must name every field; without it, required fields come first, then the rest by name. A `NAME-default` tag gives a default the schema can't hold, on one line.
+
+The generator fails on a table no page includes or includes twice, a notes file for no table, a tag or `fields` entry naming no setting, and a table-valued default without a `-default` tag. A new setting therefore can't be left out of the handbook, and a note can't outlive its setting.
+
+A page links to a setting as `#cfg.PATH` (`xref:config/networks.adoc#cfg.networks.reclaim_nick[]`) and to a whole table as `#settings.NAME`.
+
+== The command reference
+
+`gen/commands.lua` starts snowcone without a terminal, using the tests' stand-in for ncurses (`tests/hub/fake_ncurses.lua`) so the UI's commands load too, and with no networks or plugins. It writes the commands in each group `/help` shows, by name, to `partials/generated/commands/GROUP.adoc`. An entry holds the command's usage and help as the client has them, whether it acts on a network, and the feature it needs. The usage and help are plain text written for the help view, so they go into the page as they are, not as AsciiDoc.
+
+`reference/commands.adoc` places each group with an include:
+
+[source,asciidoc]
+----
+\include::partial$generated/commands/snotice.adoc[]
+----
+
+More about a command goes in its group's notes file, `partials/command-notes/GROUP.adoc`, in a tag named for the command, `// tag::addwatch[]`. The generator fails on a group no page includes or one included twice, a notes file for no group, and a tag naming no command of its group, so a new group of commands can't be left out.
+
+A page links to a command as `#cmd.NAME` (`xref:reference/commands.adoc#cmd.addwatch[]`) and to a group as `#commands.GROUP`.
+
+== Writing
+
+* The application is snowcone. `hub/` is only the directory its Lua code is in.
+* A setting's one-line purpose belongs in the schema, and a command's in its `help`, where the client shows them. Everything longer belongs in the notes file or the page.
+* Write `\[[` for a literal `[[` in monospace, as in `\[[networks]]`, so AsciiDoc doesn't take it for an anchor.

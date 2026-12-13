@@ -101,6 +101,7 @@ function M.at(raw, keys)
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
         local unfit
+        ---@diagnostic disable-next-line: cast-local-type, param-type-mismatch s is nil only to leave the loop
         s, value, unfit = nav.descend(s, value, key)
         if s == nil then return nil, unfit and i - 1 or nil end
     end
@@ -131,6 +132,7 @@ function M.target(raw, path, extend)
         end
         -- an entry by its number: one that is there, or the next to add
         local container = s ~= ANY and nav.choose(s, value)
+        ---@diagnostic disable-next-line: need-check-nil container is chosen when s isn't ANY
         if math.type(key) == 'integer' and (s == ANY or container.elements) then
             local limit = (value and #value or 0) + ((extend and i == #keys) and 1 or 0)
             if key < 1 or key > limit then
@@ -139,6 +141,7 @@ function M.target(raw, path, extend)
         end
         local up, up_value = s, value
         local unfit
+        ---@diagnostic disable-next-line: cast-local-type, param-type-mismatch s is nil only to leave the loop
         s, value, unfit = nav.descend(s, value, key)
         local where = table.concat(table.move(named, 1, i - 1, 1, {}), '.')
         if s == nil and unfit then
@@ -148,6 +151,7 @@ function M.target(raw, path, extend)
             local form, labels = nav.form_with(up, key)
             if chosen.oneOf and form then
                 -- not given yet: the form that has this setting
+                ---@diagnostic disable-next-line: cast-local-type form_with's form has key
                 s, value = nav.descend(form, up_value, key)
             elseif chosen.oneOf then
                 error(string.format('%s has several forms, %s, and no one of them has %s', where,
@@ -162,6 +166,7 @@ function M.target(raw, path, extend)
             error('no setting ' .. path, 0)
         end
     end
+    ---@diagnostic disable-next-line: return-type-mismatch the loop raises on nil
     return s, value
 end
 
@@ -258,6 +263,7 @@ end
 function M.set(path, value)
     local list_path, label, field_s, is_kind = entry_by_field(path, value)
     if list_path then
+        ---@cast label string given with list_path
         -- checked before anything is staged
         check_value(field_s, path, value)
         M.append(list_path, label)

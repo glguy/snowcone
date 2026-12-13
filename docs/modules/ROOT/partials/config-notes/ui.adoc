@@ -1,0 +1,12 @@
+// fields: profile theme separators
+// tag::profile[]
+`dashboard` shows the server-notice views, `chat` the buffers, and `all` both. `/profile` changes it until the configured value next changes.
+// end::profile[]
+// tag::theme[]
+`'modern'`, on terminals of 256 colors or more, draws the status bar and the detail pane's rule as bands of dark gray (the rule with ✕ to close at the left), buttons as chips of color, the choices of one setting as one control with the one in effect lit, table headers in a soft blue and muted text in gray.
+
+`'classic'`, as on terminals of fewer colors, keeps the status bar on the terminal's background, the rule a line with [CLOSE], buttons in brackets in reverse video, and ANSI colors.
+// end::theme[]
+// tag::separators[]
+`'powerline'` triangles, `'rounded'` half circles or `'slant'` diagonals need a Powerline or Nerd font; `'plain'` needs none.
+// end::separators[]

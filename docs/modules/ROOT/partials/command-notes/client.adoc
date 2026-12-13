@@ -1,0 +1,18 @@
+// tag::filter[]
+The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. C-s filters as you type.
+// end::filter[]
+// tag::profile[]
+xref:config/client.adoc#cfg.ui.profile[`[ui\] profile`] sets the rotation snowcone starts with. `/profile` changes it until snowcone exits, or until a reload brings a different `[ui] profile`.
+// end::profile[]
+// tag::reload[]
+See xref:guides/reloading.adoc[].
+// end::reload[]
+// tag::config[]
+See xref:guides/editing-configuration.adoc[].
+// end::config[]
+// tag::set[]
+`KEY.PATH` names a setting as a command-line override does; see xref:config/index.adoc#overriding-a-setting-for-one-run[Overriding a setting for one run] and xref:guides/editing-configuration.adoc[].
+// end::set[]
+// tag::unset[]
+See xref:guides/editing-configuration.adoc[].
+// end::unset[]

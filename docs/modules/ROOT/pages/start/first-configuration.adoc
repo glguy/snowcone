@@ -1,0 +1,145 @@
+= A first configuration
+
+snowcone reads `~/.config/snowcone/hub.toml`, or `$XDG_CONFIG_HOME/snowcone/hub.toml` when `XDG_CONFIG_HOME` is set. That directory is the _configuration directory_; files snowcone keeps for itself go there too. `--config=PATH` reads another file instead. See xref:config/index.adoc#where-it-lives[Where it lives].
+
+This page builds a configuration up a step at a time. Every step is a working file.
+
+== One network
+
+[source,toml]
+----
+[ui]
+profile = 'chat'
+
+[[networks]]
+id = 'libera'
+
+[networks.socket]
+host = 'irc.libera.chat'
+port = 6697
+
+[[networks.layers]]
+type = 'tls'
+
+[networks.identity]
+nick = 'mynick'
+----
+
+`profile = 'chat'` opens snowcone in the buffer view, where chat happens, and keeps C-n and C-p to the views a chat user needs. Leave it out if you operate a network: the default profile, `all`, opens in the server-notice views, and these stay empty until you are an operator. A third profile, `dashboard`, leaves out the buffer view.
+
+Each `\[[networks]]` entry is one network. Its `id` is the network's name in the status bar and in commands, so keep it short. The tables after it, such as `[networks.socket]`, belong to that network. `socket` says where to connect, the `tls` layer makes the connection TLS, and `identity` says who to register as.
+
+== Running it
+
+Run snowcone: `out/install/PRESET/bin/snowcone` after a preset install, or `snowcone` once it is on your `PATH` (see xref:start/install.adoc#building-and-installing[Building and installing]). It connects to every configured network, and the status bar lists them, each colored by its connection's state. Then:
+
+* `/talk #channel` joins a channel and opens its buffer. There, `t` starts a message, Enter sends it and Esc abandons it.
+* `?` lists the keys that work where you are, and `/help` lists every command.
+* `/quit`, or C-c, disconnects and exits.
+
+If the file has a mistake, snowcone exits and prints the error, which names the setting at fault, as in `Unexpected field ui.profil`. A setting snowcone doesn't know is a mistake too, so a misspelled key never goes unnoticed. Once snowcone is running, xref:guides/reloading.adoc[`/reload`] reads the file again. If the file then has a mistake, snowcone keeps the configuration it has and shows the error.
+
+== Logging in
+
+To log in to your account as you connect, add SASL to the network:
+
+[source,toml]
+----
+[networks.sasl]
+automatic = ['PLAIN']
+
+[[networks.sasl.credentials]]
+mechanism = 'PLAIN'
+username = 'mynick'
+password.prompt = 'libera'
+----
+
+`automatic` names the credentials to use at every connection. A credential is named by its mechanism unless it gives a `name`. `password.prompt` asks for the password in the input line when snowcone connects. The password can also be written in the file, read from a file, or taken from a password manager's output; see xref:config/secrets.adoc[]. xref:config/registering.adoc#sasl[SASL] lists the other mechanisms, among them EXTERNAL with a client certificate.
+
+== Channels
+
+Channels you join with `/talk` are joined again after a reconnect, but not after a restart. To join a channel every time snowcone connects, list it as a buffer:
+
+[source,toml]
+----
+[[networks.buffers]]
+name = '#snowcone'
+join = true
+label = 's'
+
+[[networks.buffers]]
+name = '#libera'
+join = true
+activity = false
+----
+
+`label` gives the buffer a fixed key in the jump pane: in the buffer view, `j` then `s` goes to `#snowcone`. With `activity = false`, only mentions mark a busy channel unseen. xref:config/buffers.adoc[] describes the rest, including the hide rules that leave joins, parts or bots out of a buffer.
+
+== Mentions and notifications
+
+A message sent to you directly is a mention, other than a CTCP request such as VERSION. A message in a channel is a mention only when it matches a pattern you give:
+
+[source,toml]
+----
+[mention]
+patterns = ['%f[%w][Mm]ynick%f[^%w]']
+
+[notifications]
+backend = 'bell'
+----
+
+The pattern is a https://www.lua.org/manual/5.4/manual.html#6.4.1[Lua pattern], which matches case for case. This one finds `mynick` or `Mynick` as a whole word. With rex_pcre2 installed, `regexes` takes PCRE2 regular expressions as well.
+
+A mention turns its buffer's name magenta, and M-a goes to it first. While the terminal is in the background, a mention sends a notification: `bell` rings the terminal bell, `mac` posts a macOS notification through xref:start/install.adoc#what-you-need[terminal-notifier], and `iterm2` asks iTerm2 for one. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
+
+== A second network
+
+Add another `\[[networks]]` entry. snowcone stays connected to all of them at once, and M-1 to M-9 move between them.
+
+[source,toml]
+----
+[[networks]]
+id = 'oftc'
+ircd = 'oftc-hybrid'
+features = {snotice = false, oper = false, admin = false, topology = false}
+
+[networks.socket]
+host = 'irc.oftc.net'
+port = 6697
+
+[[networks.layers]]
+type = 'tls'
+
+[networks.identity]
+nick = 'mynick'
+----
+
+`ircd` names the server software, which decides how snowcone reads its server notices and replies; the default is `solanum`. `features` turns off everything but chat on this network. The operator features each need `snotice`, so the four are turned off together. Every feature is on unless turned off; see xref:config/networks.adoc#features[Features].
+
+== If you are an operator
+
+Leave out `profile = 'chat'` to get the server-notice views, and add your operator login:
+
+[source,toml]
+----
+[networks.oper]
+automatic = ['password']
+
+[[networks.oper.credentials]]
+mechanism = 'password'
+username = 'myoper'
+password.prompt = 'oper'
+----
+
+`automatic` makes snowcone send OPER right after registering; without it, `/oper` does. Challenge logins with an RSA key work the same way; see xref:config/registering.adoc#becoming-an-operator[Operator login].
+
+Two more settings make the views useful:
+
+* xref:config/networks.adoc#cfg.networks.snomask[`snomask`] sets which server notices you get once you are an operator.
+* xref:config/networks.adoc#cfg.networks.servers_file[`servers_file`] names a file describing the network's servers: their regions for the load views, and the K-Line reasons for the ban workflow. See xref:config/servers-file.adoc[].
+
+Then read xref:guides/banning.adoc[].
+
+== Next
+
+xref:start/tour.adoc[The tour] goes around the screen. xref:guides/index.adoc[] lists what snowcone can do, and the xref:config/index.adoc[Configuration] part describes every setting.

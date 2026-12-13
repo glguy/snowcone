@@ -1,0 +1,68 @@
+= Prefilter queries
+
+`/prefilter` narrows cliconn or cliexit by fields of each row, combined with `and`, `or` and `not`. Where `/filter` asks whether a pattern matches anywhere in a row, a prefilter says which field to look at:
+
+----
+/prefilter nick "glguy" and (host |\.com$|I or account "*")
+/prefilter ip 192.0.2.0/24 and not account "*"
+/prefilter ban 'kline *@192.0.2.9'
+----
+
+The query belongs to the view it is set in; typed in any other view, it is set on cliconn. It stays until `/prefilter` with nothing after it clears it, and the view's `pf` tag shows it is on. A query that doesn't parse is refused, saying what was expected, and the view keeps the one it had. xref:guides/watching.adoc[] shows prefilters at work.
+
+== Conditions
+
+`field pattern`:: The field matches the pattern. A field a row doesn't have is empty.
+`ip address/prefix`:: The row's address is in the range, IPv4 or IPv6, as TESTMASK and MASKTRACE count them: `ip 2001:db8::/32`.
+`not condition`:: The condition doesn't hold.
+`a and b`:: Both hold. `and` binds tighter than `or`.
+`a or b`:: Either holds.
+`( ... )`:: Grouping.
+
+== Patterns
+
+`"text"` or `'text'`:: The whole field is exactly this text. A backslash takes the next character as it is: `'it\'s'`, `"a\\b"`.
+`\|regex\|`:: A PCRE2 regular expression matches somewhere in the field. It is in extended syntax, so spaces in it are ignored: write `\s` or `[ ]` for one. It can't hold a `\|`; write alternatives with `or`.
+`\|regex\|I`:: The same, ignoring case.
+
+Regular expressions need the `rex_pcre2` Lua module; without it, a query with one is refused.
+
+== Fields
+
+[cols="1m,3"]
+|===
+|account |The account the user logged in to, or `*` for none.
+|asn |The AS number of the address, as digits: `"1234"`.
+|ban |The ban that disconnected the user, as the bans view keys it: its kind and mask, `'kline *@192.0.2.9'`. A ban's →cliexit in its detail pane sets this query.
+|class |The connection class: `"users"`.
+|gecos |The real name.
+|host |The host name: `"example.com"`.
+|ip |The address: `"192.0.2.7"`. With a range instead of a pattern, see above.
+|mask |In cliconn, `nick!user@host#realname`; in cliexit, `nick!user@host`.
+|nick |The nick.
+|org |The organization the address belongs to: `"SOME-CORP"`.
+|reason |Why the user left: `"Client Quit"`. Empty for a user still connected.
+|server |The server's full name: `"alpha.example"`.
+|user |The username; `?` when unknown.
+|===
+
+`asn` and `org` need an address database; see xref:start/install.adoc#what-you-need[Installing]. A range's →cliconn in the netcount view, and →cliconn in the repeats view, set a prefilter for you.
+
+== Grammar
+
+....
+disjunct := conjunct ('or' disjunct)?
+conjunct := atom ('and' conjunct)?
+atom     := '(' disjunct ')'
+          | 'not' atom
+          | field pattern
+          | 'ip' address '/' prefix
+
+field    := 'account' | 'asn' | 'ban' | 'class' | 'gecos' | 'host' | 'ip'
+          | 'mask' | 'nick' | 'org' | 'reason' | 'server' | 'user'
+
+pattern  := '|' regular-expression '|'
+          | '|' regular-expression '|I'
+          | '"' string '"'
+          | "'" string "'"
+....

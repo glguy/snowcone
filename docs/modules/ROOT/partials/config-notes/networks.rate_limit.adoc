@@ -1,0 +1,4 @@
+// fields: burst interval
+// tag::interval[]
+`burst = 5` and `interval = 2` match RFC 1459's message timer.
+// end::interval[]

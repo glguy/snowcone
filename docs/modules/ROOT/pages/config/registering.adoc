@@ -1,0 +1,176 @@
+= Registering, SASL and operator login
+
+Once connected, snowcone registers: it sends a server password if there is one, asks for capabilities, logs in with SASL, and takes a nick. After registration it can log you in as an operator.
+
+== Identity
+
+`[networks.identity]` is who to register as. It is required.
+
+[source,toml]
+----
+[networks.identity]
+nick = 'mynick'
+realname = 'My Name'
+----
+
+include::partial$generated/config/networks.identity.adoc[]
+
+How a taken nick is taken back is `reclaim_nick`{apos}s; see xref:config/networks.adoc#cfg.networks.reclaim_nick[Networks].
+
+== Before registering
+
+`[networks.registration]` is what is sent before registering: a server password, and changes to the capabilities requested. `username` and `password` together are the form bouncers such as soju and ZNC use:
+
+[source,toml]
+----
+[networks.socket]
+host = 'bouncer.example.net'
+port = 6697
+
+[[networks.layers]]
+type = 'tls'
+
+[networks.registration]
+username = 'me/libera'
+password.prompt = 'bouncer password'
+----
+
+include::partial$generated/config/networks.registration.adoc[]
+
+[#capabilities]
+=== Capabilities
+
+By default snowcone requests these capabilities when the server offers them:
+
+`account-notify`, `account-tag`, `away-notify`, `batch`, `cap-notify`, `chghost`, `draft/chathistory`, `echo-message`, `extended-join`, `extended-monitor`, `invite-notify`, `labeled-response`, `message-tags`, `multi-prefix`, `sasl`, `server-time`, `setname`, `soju.im/bouncer-networks`, `soju.im/bouncer-networks-notify`, `solanum.chat/identify-msg`, `solanum.chat/oper`, `solanum.chat/realhost`.
+
+`echo-message` is requested only together with `labeled-response` and `batch`, which snowcone uses to match each echo to the message it already shows.
+
+`capabilities` adds names to that list, or removes them with a leading `-`:
+
+[source,toml]
+----
+[networks.registration]
+capabilities = ['draft/event-playback', '-draft/chathistory']
+----
+
+In `/session`, under `caps`, enabled capabilities are green, and wanted capabilities that aren't enabled are red.
+
+[#sasl]
+== SASL
+
+`[networks.sasl]` holds a list of named credentials, and the names to log in with at registration.
+
+[source,toml]
+----
+[networks.sasl]
+automatic = ['PLAIN', 'backup']
+
+[[networks.sasl.credentials]]
+mechanism = 'PLAIN'
+username = 'mynick'
+password.command = 'pass'
+password.arguments = ['show', 'libera']
+
+[[networks.sasl.credentials]]
+name = 'backup'
+mechanism = 'EXTERNAL'
+----
+
+include::partial$generated/config/networks.sasl.adoc[]
+
+`/sasl <name>` authenticates with one credential. `/sasl` alone tries the `automatic` list, or the first credential when there is none.
+
+=== Credentials
+
+include::partial$generated/config/networks.sasl.credentials.adoc[]
+
+[#mechanisms]
+=== Mechanisms
+
+Each mechanism needs some of a credential's fields:
+
+[%header,cols="2m,3"]
+|===
+|Mechanism |Needs
+|PLAIN |`username`, `password`
+|EXTERNAL |nothing; the server uses the TLS client certificate
+|SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-512 |`username`, `password`
+|ECDSA-NIST256P-CHALLENGE |`username`, `key` (PEM)
+|ECDH-X25519-CHALLENGE |`username`, `key`: PEM, or the raw 32-byte private key in base64
+|ANONYMOUS |`username` (sent as the trace text)
+|AUTHCOOKIE |`username`, `password`, `authzid`
+|===
+
+[#keys]
+=== Making keys and certificates
+
+`/key_new TYPE FILE` makes a private key and writes it to `FILE`, which must not exist yet, with its public key after it. It asks for a password to encrypt the key with; an empty one leaves it unencrypted. `TYPE` is one of:
+
+[%header,cols="2m,3,3"]
+|===
+|Type |Key |For
+|ec:CURVE |ECDSA on the named curve, as `ec:P-256` |`ec:P-256` for ECDSA-NIST256P-CHALLENGE
+|x25519, x448 |key agreement |`x25519` for ECDH-X25519-CHALLENGE
+|ed25519, ed448 |EdDSA |a client certificate
+|ml-dsa:SET |ML-DSA (FIPS 204) with parameter set `44`, `65` or `87`, as `ml-dsa:65`; needs OpenSSL 3.5 |a client certificate, where the server's TLS takes one
+|rsa:BITS |RSA of the given size, as `rsa:4096` |an operator `'challenge'` key, or a client certificate
+|===
+
+`/cert_new KEYFILE CERTFILE` makes a self-signed client certificate for the key in `KEYFILE`, asking for its password if it has one, and writes the certificate alone to `CERTFILE`. Use it with `client_cert.file = 'CERTFILE'` and `client_key.file = 'KEYFILE'` on the xref:config/connecting.adoc#tls[TLS layer], and an `EXTERNAL` credential. An X25519 or X448 key can't sign one.
+
+`/key_show FILE [METHOD]` shows what to register for a key or certificate, in the detail pane and as a log line that opens it. It reads a certificate from the file if there is one, else a public key, else the private key, asking for its password.
+
+* Without a method it shows the public key, as PEM for an ircd's configuration, and for a P-256 or X25519 key the NickServ `SET PUBKEY` or `SET X25519-PUBKEY` command.
+* With a method it shows the fingerprint services know the certificate by, and its NickServ `CERT ADD` command. The method is the one the network's ircd uses, named as solanum's `certfp_method` names it:
+
+[%header,cols="2m,3,3"]
+|===
+|Method |Fingerprint |Used by
+|sha1 |SHA-1 of the certificate |OFTC (hybrid always uses it)
+|sha256 |SHA-256 of the certificate |
+|sha512 |SHA-512 of the certificate |Libera.Chat
+|spki_sha256 |`SPKI:SHA2-256:` and SHA-256 of the public key |solanum's example configuration
+|spki_sha512 |`SPKI:SHA2-512:` and SHA-512 of the public key |
+|===
+
+A certificate's fingerprint is in upper case, as hybrid writes it; an SPKI one is in lower case, as solanum writes it. An SPKI fingerprint needs only the key, so it can be read from a key file, and it stays the same when a new certificate is made for the same key.
+
+TIP: While connected with a certificate, `/msg NickServ CERT ADD` alone adds the fingerprint the network sees, on networks whose services are atheme.
+
+[#becoming-an-operator]
+== Operator login
+
+`[networks.oper]` works like <<sasl,SASL>>: a list of named credentials, and the names to log in with right after registration.
+
+[source,toml]
+----
+[networks.oper]
+automatic = ['challenge']
+
+[[networks.oper.credentials]]
+mechanism = 'challenge'
+username = 'opername'
+key.file = 'challenge.pem'
+password.prompt = 'challenge key password'
+
+[[networks.oper.credentials]]
+name = 'backup'
+mechanism = 'password'
+username = 'opername'
+password = { command = 'pass', arguments = ['show', 'oper'] }
+----
+
+include::partial$generated/config/networks.oper.adoc[]
+
+`/oper <name>` logs in with one credential. `/oper` alone tries the `automatic` list, or the first credential when there is none. It works on any network, with or without the `oper` feature. After you become an operator, the `snotice` feature sets the xref:config/networks.adoc#cfg.networks.snomask[snomask].
+
+A credential's `mechanism` says which kind it is.
+
+=== Password credentials
+
+include::partial$generated/config/networks.oper.credentials.password.adoc[]
+
+=== Challenge credentials
+
+include::partial$generated/config/networks.oper.credentials.challenge.adoc[]

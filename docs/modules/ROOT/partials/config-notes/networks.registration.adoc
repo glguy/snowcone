@@ -1,0 +1,7 @@
+// fields: password username capabilities
+// tag::username[]
+This is the form bouncers such as soju and ZNC use.
+// end::username[]
+// tag::capabilities[]
+See <<capabilities>>.
+// end::capabilities[]

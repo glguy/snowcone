@@ -1,0 +1,4 @@
+// fields: min_delay max_delay
+// tag::max_delay[]
+The delay doubles after each failure up to this limit. It must not be below `min_delay`.
+// end::max_delay[]

@@ -1,0 +1,161 @@
+= Connecting
+
+A connection is a `socket`, then any `layers` in order, then IRC, carried over a `websocket` if there is one.
+
+== The socket
+
+`[networks.socket]` is where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server. Its fields say which it is.
+
+[source,toml]
+----
+[networks.socket]
+host = 'irc.libera.chat'
+port = 6697
+----
+
+include::partial$generated/config/networks.socket.tcp.adoc[]
+
+[source,toml]
+----
+[networks.socket]
+path = '/var/run/ircd.sock'
+----
+
+include::partial$generated/config/networks.socket.unix.adoc[]
+
+`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls`. Each TLS layer adds `tls`, and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see <<resolving-a-proxy-layers-host>>).
+
+== Layers
+
+`\[[networks.layers]]` wrap the socket in order. The first layer runs over the socket, and each later layer runs over the one before it. Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`.
+
+To use a proxy, `socket` connects to the proxy, and a proxy layer names the host to reach through it. The proxy layer goes before the TLS layer that should travel through it:
+
+[source,toml]
+----
+[networks.socket]     # connect to the proxy
+host = '127.0.0.1'
+port = 9050
+
+[[networks.layers]]   # first: a tunnel through the proxy to the IRC server
+type = 'socks5'
+host = 'irc.example.net'
+port = 6697
+
+[[networks.layers]]   # then: TLS to the IRC server, through the tunnel
+type = 'tls'
+----
+
+A layer with a missing or misspelled `type` is an error, never skipped, so a typo can't silently leave a connection unencrypted.
+
+=== TLS
+
+[source,toml]
+----
+[[networks.layers]]
+type = 'tls'
+client_cert.file = 'client.pem'
+verify_host = 'irc.example.net'
+----
+
+include::partial$generated/config/networks.layers.tls.adoc[]
+
+==== What /certs shows
+
+`/certs` shows, in the detail pane, what each TLS layer of the current or last connection attempt negotiated, and its certificates.
+
+The handshake's algorithms come first:
+
+Protocol version:: `TLSv1.3`
+Cipher suite:: what protects the traffic, as `TLS_AES_256_GCM_SHA384`.
+Group:: what the session key was agreed with, as `X25519MLKEM768`. TLS 1.2's finite-field DHE names no group, as the server sends its parameters instead: shown is the group they are known as (`ffdhe2048`), or for parameters of the server's own, their type and size (`DH 2048`). TLS 1.2's RSA key transport has none.
+Server signature:: the scheme the server signed the handshake with, as `ecdsa_secp256r1_sha256`, proving it holds its certificate's key. In TLS 1.2 an `ecdsa_` scheme fixes only the hash: `ecdsa_secp256r1_sha256` there means SHA-256 on whatever curve the certificate's key is. TLS 1.2's RSA key transport has none.
+Client signature:: the scheme this side signed with to prove the client certificate's key; left out when the server didn't ask for the client certificate.
+
+OpenSSL names the signature schemes only from 3.5, so with an older one both are left out. These are not the certificate's own _Signature Algorithm_, which is how its issuer signed it.
+
+Then the certificates: the server's, and the layer's client certificate when it has one, whether or not the server asked for it. Each comes with pins of its public key, `sha256:` and, when the layer's `pin` names another digest, that one too, and OpenSSL's description of it.
+
+=== SOCKS4
+
+[source,toml]
+----
+[[networks.layers]]
+type = 'socks4'
+host = 'irc.example.net'
+port = 6697
+----
+
+include::partial$generated/config/networks.layers.socks4.adoc[]
+
+SOCKS4 has no authentication: it sends an empty user ID and takes no `username` or `password`. It reaches only IPv4 addresses. A name sent to the proxy uses the SOCKS4a extension; for a server without it, set `resolve = 'client'`.
+
+=== SOCKS5
+
+[source,toml]
+----
+[[networks.layers]]
+type = 'socks5'
+host = 'irc.example.net'
+port = 6697
+username = 'proxyuser'
+password = 'proxypass'
+----
+
+include::partial$generated/config/networks.layers.socks5.adoc[]
+
+=== HTTP CONNECT
+
+[source,toml]
+----
+[[networks.layers]]
+type = 'http'
+host = 'irc.example.net'
+port = 6697
+----
+
+include::partial$generated/config/networks.layers.http.adoc[]
+
+For an HTTPS proxy, put a TLS layer (with `alpn = ['http/1.1']`) before this one.
+
+[#resolving-a-proxy-layers-host]
+=== Resolving a proxy layer's host
+
+By default a proxy layer sends its `host` to the proxy as a name, and the proxy looks it up. With `resolve = 'client'`, snowcone looks it up and sends one address:
+
+* It picks the first address of the family the proxy was reached over: the family of `socket`{apos}s address, or of the address sent to the proxy layer before. When that is unknown, as over `socket.path` or after a proxy that was sent a name, it picks the first address. SOCKS4 takes only IPv4 addresses. A link-local address with a scope, such as `fe80::1%en0`, is never picked: its interface is one of this host's, not the proxy's.
+* Only that address is tried. If the proxy can't reach it, the connection attempt fails, and the usual reconnect tries again. `/session` shows the address under `transport`, as `target=`.
+* The lookup doesn't go through the proxy, so the network you are on sees the name.
+
+WARNING: Keep the default `'proxy'` for Tor and other proxies meant to hide where you connect.
+
+An IP address in `host` is sent as an address either way. A scoped IPv6 address such as `fe80::1%eth0` is sent as a name, since its scope names an interface on the proxy's host.
+
+== WebSocket
+
+With a `[networks.websocket]` table, IRC is carried over a WebSocket, as the IRCv3 WebSocket specification describes. It runs over the last of the `layers`, or the socket when there are none. For a `wss://irc.example.net/webirc` address, add a TLS layer:
+
+[source,toml]
+----
+[networks.socket]
+host = 'irc.example.net'
+port = 443
+
+[[networks.layers]]
+type = 'tls'
+alpn = ['http/1.1']
+
+[networks.websocket]
+path = '/webirc'
+----
+
+include::partial$generated/config/networks.websocket.adoc[]
+
+Each line goes in its own message, and a carriage return ends a line just as a line feed does. When the server closes the WebSocket, the disconnect reason includes its close code and any reason it gave.
+
+The server must choose one of the subprotocols offered, or the connection fails. Over `text.ircv3.net`, everything sent must be UTF-8.
+
+[#old-gateways]
+=== Gateways without subprotocols
+
+A gateway that predates the IRCv3 subprotocols may refuse an offer of more than one (with HTTP 400) or ignore the offer. For one of those, set `subprotocols = []`: none is offered, the server must choose none, and messages are sent as text. The connection description then reads `ws=none`.
