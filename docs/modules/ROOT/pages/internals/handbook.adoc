@@ -1,6 +1,6 @@
 = Building the handbook
 
-This handbook is AsciiDoc, built into a website with https://antora.org[Antora]. Its configuration reference is generated from snowcone's own schema, and its command reference from the commands snowcone registers, so building it needs a built snowcone.
+This handbook is AsciiDoc, built into a website with https://antora.org[Antora]. Its configuration reference is generated from snowcone's own schema, its command reference from the commands snowcone registers, and its screenshots by snowcone drawing them, so building it needs a built snowcone.
 
 == Building
 
@@ -20,7 +20,7 @@ The site is written to `out/docs/`; open `out/docs/index.html`. Antora reads the
 SNOWCONE=/path/to/snowcone npm run build
 ----
 
-`npm run gen` makes only the generated references, which is quicker when changing the schema, a command or a notes file. `npm run check` checks the anchors of the site last built.
+`npm run gen` makes only the generated references and screenshots, which is quicker when changing the schema, a command or a notes file. `npm run check` checks the anchors of the site last built.
 
 GitHub Actions builds the handbook the same way for every pull request and push to main, so a broken link, or a setting or command group no page includes, fails the check, and publishes it to GitHub Pages from main (`.github/workflows/handbook.yml`).
 
@@ -37,9 +37,10 @@ GitHub Actions builds the handbook the same way for every pull request and push 
 |modules/ROOT/partials/generated/ |Written by `npm run gen`, and ignored by git. Never edit it.
 |gen/reference.lua |The configuration reference's generator.
 |gen/commands.lua |The command reference's generator.
+|gen/screens.lua, gen/scenes.lua |The screenshots' generator, and the scenes it draws.
 |gen/check-links.lua |The anchor check.
 |CMakeLists.txt, Doxyfile.in |The Doxygen reference of the C++ code, built with the program when Doxygen is installed; separate from the handbook.
-|ui/ |Changes to Antora's default theme: the header and a stylesheet.
+|ui/ |Changes to Antora's default theme: the header, a stylesheet, and `css/screen.css` for the screenshots.
 |===
 
 == The configuration reference
@@ -86,6 +87,38 @@ A page links to a setting as `#cfg.PATH` (`+xref:config/networks.adoc#cfg.networ
 More about a command goes in its group's notes file, `partials/command-notes/GROUP.adoc`, in a tag named for the command, `// tag::addwatch[]`. The generator fails on a group no page includes or one included twice, a notes file for no group, and a tag naming no command of its group, so a new group of commands can't be left out.
 
 A page links to a command as `#cmd.NAME` (`+xref:reference/commands.adoc#cmd.addwatch[]+`) and to a group as `#commands.GROUP`.
+
+== Screenshots
+
+The screenshots are drawn by snowcone itself, not captured from a terminal. `gen/screens.lua` plays each scene of `gen/scenes.lua` against snowcone, using the tests' stand-ins for ncurses and the network, and writes the screen to `partials/generated/screens/NAME.adoc` as HTML: rows of cells, each in its colors. A scene gives the terminal's size, the networks and what happens before the screen is taken:
+
+[source,lua]
+----
+{
+    name = 'buffer',
+    cols = 80, rows = 10,
+    networks = {'libera', 'oftc'},
+    alt = 'The buffer view of #snowcone on libera, with the status bar below it',
+    play = function(s)
+        s.recv('libera', s.at(0) .. ':me!u@h JOIN #snowcone')
+        s.command 'buffer'
+        s.key 't'
+    end,
+}
+----
+
+`s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line. The clock stands still at 09:00 UTC on 2026-01-01, moved on by `s.at`, so a screenshot changes only when snowcone or its scene does.
+
+A page places a screenshot with an include:
+
+[source,asciidoc]
+----
+\include::partial$generated/screens/buffer.adoc[]
+----
+
+The terminal has direct color and the modern theme's palette. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The stand-in for ncurses gives every character one column, so a scene shouldn't use emoji or other wide characters.
+
+The generator fails on a scene that logs an error, and on one no page includes, or that one includes twice.
 
 == Writing
 

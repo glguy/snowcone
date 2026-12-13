@@ -1,0 +1,55 @@
+/* The handbook's screenshots, as docs/gen/screens.lua writes them: a
+   .screen of .row lines, each a run of cells. Every row is one cell tall,
+   with its colors filling the whole of it, and a character outside ASCII
+   (.c) takes exactly one column whatever font draws it. */
+.doc .screen-frame { container-type: inline-size; margin: 1rem 0; }
+/* as large as fits the page's width, all of its columns (a cell is about
+   0.6em wide) and its padding, up to a readable size */
+.doc .screen {
+  --cell: 1.3em;
+  width: max-content;
+  padding: 0.6em 0.75em;
+  border-radius: 6px;
+  background: #292c3c;
+  color: #c6d0f5;
+  font-family: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: min(0.85rem, calc(100cqi / (var(--cols) * 0.61 + 1.5)));
+  line-height: var(--cell);
+  white-space: pre;
+  font-variant-ligatures: none;
+}
+.doc .screen .row { height: var(--cell); }
+.doc .screen span {
+  display: inline-block;
+  height: var(--cell);
+  vertical-align: top;
+}
+.doc .screen .c { width: 1ch; overflow: hidden; text-align: center; }
+.doc .screen .bold { font-weight: 600; }
+.doc .screen .italic { font-style: italic; }
+.doc .screen .underline { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* The status bar's Powerline glyphs, drawn rather than left to a font that
+   may not have them: the character stays, for copying, but unseen, and a
+   shape in its color (--fg) covers the cell. */
+.doc .screen .pl { position: relative; color: transparent !important; }
+.doc .screen .pl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fg);
+  -webkit-mask: var(--shape) no-repeat 0 0 / 100% 100%;
+  mask: var(--shape) no-repeat 0 0 / 100% 100%;
+}
+/* U+E0B0, right triangle */
+.doc .screen .e0b0 { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0L10 10L0 20Z'/%3E%3C/svg%3E"); }
+/* U+E0B1, right angle, thin */
+.doc .screen .e0b1 { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0L10 10L0 20L0 18.6L8.6 10L0 1.4Z'/%3E%3C/svg%3E"); }
+/* U+E0B4, right half circle */
+.doc .screen .e0b4 { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0A10 10 0 0 1 0 20Z'/%3E%3C/svg%3E"); }
+/* U+E0B5, right half circle, thin */
+.doc .screen .e0b5 { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0A10 10 0 0 1 0 20L0 18.6A8.6 8.6 0 0 0 0 1.4Z'/%3E%3C/svg%3E"); }
+/* U+E0B6, left half circle */
+.doc .screen .e0b6 { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M10 0A10 10 0 0 0 10 20Z'/%3E%3C/svg%3E"); }
+/* U+E0BC, upper left triangle */
+.doc .screen .e0bc { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0L10 0L0 20Z'/%3E%3C/svg%3E"); }

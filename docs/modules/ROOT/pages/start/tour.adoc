@@ -4,6 +4,8 @@ snowcone fills the terminal with one _view_ at a time. The bottom line is the st
 
 The mouse works throughout: most names, rows and marks on the screen can be clicked.
 
+include::partial$generated/screens/buffer.adoc[]
+
 == The status bar
 
 From the left, the status bar shows:

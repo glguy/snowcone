@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "gen": "\"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/reference.lua && \"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/commands.lua",
+    "gen": "\"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/reference.lua && \"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/commands.lua && TZ=UTC \"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/screens.lua",
     "check": "\"${SNOWCONE:-../out/build/arm-mac/client/snowcone}\" gen/check-links.lua",
     "build": "npm run gen && antora antora-playbook.yml && npm run check"
   },
