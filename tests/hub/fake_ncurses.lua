@@ -66,14 +66,14 @@ local color_pairs = {[0] = {-1, -1}}
 M.windows = {}
 
 -- A window of h rows and w columns (unbounded when not given), at screen
--- row y and column x when it is a window rather than a pad. Text wraps at
+-- row at_y and column at_x when it is a window rather than a pad. Text wraps at
 -- the right edge and stops at the bottom, as with scrolling off; each
 -- row's text is kept for M.row, and each cell's colors and attributes as
 -- {fore, back, attrs}. As in ncurses, writing the last column of a row
 -- moves the cursor to the start of the next at once, and on the last row
 -- it stays in the last column.
-local function new_window(kind, h, w, y, x)
-    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, at_y = y or 0, at_x = x or 0,
+local function new_window(kind, h, w, at_y, at_x)
+    local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, at_y = at_y or 0, at_x = at_x or 0,
         text = {}, style = {}, shown = {}, attrs = 0, fore = -1, back = -1}
     table.insert(M.windows, win)
     local function put(self, c)
