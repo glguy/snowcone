@@ -102,14 +102,14 @@ end
 local included = {} -- table name -> page path, relative to pages/
 for _, page in ipairs(dir.getallfiles(pages, '*.adoc')) do
     local text = assert(file.read(page))
-    local here = path.relpath(page, pages)
+    local at = path.relpath(page, pages)
     for line in text:gmatch '[^\n]+' do
         local name = line:match '^include::partial%$generated/config/([^%[]+)%.adoc%['
         if name then
             if included[name] then
-                fail('the settings of %s are included twice: %s and %s', name, included[name], here)
+                fail('the settings of %s are included twice: %s and %s', name, included[name], at)
             end
-            included[name] = here
+            included[name] = at
         end
     end
 end

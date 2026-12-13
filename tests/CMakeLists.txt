@@ -131,4 +131,7 @@ add_test(NAME luacheck-plugins
 add_test(NAME luacheck-tests
   WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tests"
   COMMAND ${LUACHECK} ".")
+add_test(NAME luacheck-docs
+  WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/docs/gen"
+  COMMAND ${LUACHECK} ".")
 endif()
