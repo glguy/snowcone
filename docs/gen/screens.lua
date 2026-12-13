@@ -108,12 +108,24 @@ local function play(scene)
     ---@diagnostic disable-next-line: duplicate-set-field
     os.date = function(fmt, t) return date(fmt, t or math.floor(now)) end
 
+    -- the clock moves on to t, ticking each whole second on the way, as
+    -- the app does (app.lua), so rates and ages keep up
+    local bus = gen.require 'hub.runtime.bus'
+    local function advance(to)
+        while math.floor(now) + 1 <= to do
+            now = math.floor(now) + 1.0
+            bus.emit('clock.tick', {now = now})
+        end
+        now = math.max(now, to)
+    end
+
     local t = start
     local s = {}
     function s.at(seconds)
         t = seconds and start + seconds or t + 17
-        now = math.max(now, t)
-        return os.date('!@time=%Y-%m-%dT%H:%M:%S.000Z ', t)
+        advance(t)
+        local whole = math.floor(t)
+        return string.format('%s.%03dZ ', os.date('!@time=%Y-%m-%dT%H:%M:%S', whole), math.floor((t - whole) * 1000))
     end
     function s.recv(net, line) conns[net]:recv(line) end
     function s.key(k) HUB.current.routes['ui.entry']('on_key', k) end

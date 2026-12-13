@@ -107,7 +107,7 @@ The screenshots are drawn by snowcone itself, not captured from a terminal. `gen
 }
 ----
 
-`s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line. The clock stands still at 09:00 UTC on 2026-01-01, moved on by `s.at`, so a screenshot changes only when snowcone or its scene does.
+`s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line. The clock stands still at 09:00 UTC on 2026-01-01, so a screenshot changes only when snowcone or its scene does. `s.at(seconds)` moves it on to that many seconds after 09:00, or 17 seconds without an argument, and ticks each whole second on the way, as snowcone's clock does, so rates and their graphs fill in.
 
 A scene with `spell = true` checks spelling with `gen/spell/en`, a dictionary of only the words the scenes spell right, so every machine underlines the same words. Add a scene's words to `gen/spell/en.dic`, and its count on the first line. Such a scene needs snowcone built with hunspell, and the generator fails without it.
 

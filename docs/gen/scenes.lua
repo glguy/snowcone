@@ -9,7 +9,9 @@
 --   s.type(text)        each character of text, as keys
 --   s.command(text)     a command line run as typed after /
 --
--- Lines are given server-time tags by s.at(seconds), from 09:00:00.
+-- Lines are given server-time tags by s.at(seconds), from 09:00:00, or
+-- 17 seconds after the last without seconds. The clock ticks each second
+-- on the way, as snowcone's does.
 --
 -- A scene with spell = true checks spelling with docs/gen/spell/en, a
 -- dictionary of only the words its scenes spell right, so every machine
@@ -84,6 +86,45 @@ return {
             s.recv('libera', ':tungsten.libera.chat 330 me alice alice :is logged in as')
             s.recv('libera', ':tungsten.libera.chat 317 me alice 75 1767250800 :seconds idle, signon time')
             s.recv('libera', ':tungsten.libera.chat 318 me alice :End of /WHOIS list.')
+        end,
+    },
+    {
+        name = 'cliconn',
+        cols = 142, rows = 14,
+        networks = {'libera'},
+        alt = 'The cliconn view: recent connections, one marked by a watch, two of them gone',
+        play = function(s)
+            -- a server notice, at a time s.at gives, or 17 seconds on
+            local function notice(when, server, text)
+                s.recv('libera', (when or s.at()) .. ':' .. server .. '.libera.chat NOTICE * :*** Notice -- ' .. text)
+            end
+            local function connect(when, server, nick, user, host, ip, account, real)
+                notice(when, server, string.format('Client connecting: %s (%s@%s) [%s] {?} <%s> [%s]',
+                    nick, user, host, ip, account, real))
+            end
+            s.command 'addwatch \'badbot\' yellow'
+            -- a minute of the network's usual traffic, for the rates
+            local servers = {'tungsten', 'osmium', 'lead', 'cadmium', 'zinc', 'iridium'}
+            for i = 1, 75 do
+                connect(s.at(i * 0.8), servers[i % #servers + 1], 'guest' .. i * 37 % 1000, '~g',
+                    'host-' .. i .. '.example.com', '198.51.100.' .. i, '*', 'guest')
+                if i % 3 == 0 then
+                    notice(s.at(i * 0.8 + 0.3), servers[i % 4 + 1], string.format(
+                        'Client exiting: guest%d (~g@host-%d.example.com) [Quit: bye] [198.51.100.%d]',
+                        (i - 2) * 37 % 1000, i - 2, i - 2))
+                end
+            end
+            connect(s.at(61.7), 'tungsten', 'quill', '~quill', 'cpe-198-51-100-7.example.net', '198.51.100.7', 'quill', 'Quill')
+            connect(s.at(63.4), 'osmium', 'mnemo', 'mnemo', '2001:db8:4::20', '2001:db8:4::20', '*', 'mnemo')
+            connect(s.at(65.1), 'lead', 'badbot42', '~bb', '203.0.113.9', '203.0.113.9', '*', 'free stuff')
+            connect(s.at(66.8), 'tungsten', 'tess', '~tess', 'host-192-0-2-40.example.org', '192.0.2.40', 'tess', 'Tess')
+            notice(s.at(68.5), 'lead', 'Client exiting: badbot42 (~bb@203.0.113.9) [K-Lined] [203.0.113.9]')
+            connect(s.at(70.2), 'cadmium', 'rowan', '~rowan', 'gateway/web/irccloud.com/x-abc', '255.255.255.255', 'rowan', 'Rowan')
+            connect(s.at(71.9), 'osmium', 'mnemo', 'mnemo', '2001:db8:4::20', '2001:db8:4::20', '*', 'mnemo')
+            connect(s.at(73.6), 'tungsten', 'pixel', '~px', '198.51.100.88', '198.51.100.88', '*', 'pixel')
+            notice(s.at(75.3), 'tungsten', 'Client exiting: pixel (~px@198.51.100.88) [Quit: bye] [198.51.100.88]')
+            connect(s.at(77.0), 'zinc', 'juniper', '~jun', 'user/juniper', '192.0.2.77', 'juniper', 'Juniper')
+            s.command 'cliconn'
         end,
     },
 }

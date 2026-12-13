@@ -8,6 +8,8 @@ What snowcone collects starts when it connects, and is kept across reloads but n
 
 == Connections and exits
 
+include::partial$generated/screens/cliconn.adoc[]
+
 cliconn (`/cliconn`) has a row for each nick that connected recently. cliexit (`/cliexit`) has a row for each exit. A row shows:
 
 [cols="1,4"]
