@@ -1,7 +1,7 @@
 // fields: primary_hub flags servers regions net_tracks kline_reasons kline_tags
 // tag::flags[]
-The servers' `expect` says which each should be in.
+Each is also a label in `[regions]`, whose rotation the flag stands for; the servers' `expect` says which each should be in. See <<regions>>.
 // end::flags[]
 // tag::regions[]
-Each is looked up every 30 seconds, and its addresses compared with the servers' `ipv4` and `ipv6`.
+With the `topology` feature, each one with a `hostname` is looked up every 30 seconds, and its addresses compared with the servers' `ipv4` and `ipv6`.
 // end::regions[]

@@ -20,7 +20,7 @@
 --
 -- The command line's overrides apply over the file at every load:
 -- overrides() says which cover a setting, so what is staged there won't
--- load while hub runs with them.
+-- load while snowcone runs with them.
 
 local config  <const> = require 'hub.runtime.config'
 local argv    <const> = require 'hub.runtime.argv'

@@ -7,7 +7,7 @@ The file is found as xref:config/index.adoc#paths[Paths] describes, and must be 
 [source,toml]
 ----
 primary_hub = 'hub.example'   # topology: the root of the link tree
-flags = ['+']                 # rotation labels shown in the load views' Flags column
+flags = ['+']                 # region labels shown in the load views' Flags column
 kline_tags = ['tagged']       # oper: tags to choose from
 
 kline_reasons = [             # oper: reasons to choose from
@@ -23,8 +23,10 @@ kline_reasons = [             # oper: reasons to choose from
   expect = ['+'],             # which of `flags` the server should be in
 }
 
-[regions]                     # rotation hostnames, looked up every 30 s
-EU = { hostname = 'eu.irc.example', color = 'green' }
+[regions]                     # topology: rotations, looked up every 30 s
+MAIN = { hostname = 'irc.example' }                       # the main rotation
+EU   = { hostname = 'eu.irc.example', color = 'green' }   # a server's region
+'+'  = { hostname = 'plus.irc.example', color = 'cyan' }  # a flag
 
 [net_tracks]                  # snotice: address ranges counted in netcount
 docs = ['192.0.2.0/24', '2001:db8::/32']
@@ -42,10 +44,19 @@ include::partial$generated/config/servers-file.servers.adoc[]
 
 == Regions
 
-Each entry of `[regions]` is a DNS rotation, by its label.
+Each entry of `[regions]` is a DNS rotation, by its label. With the `topology` feature, snowcone looks up each one that has a `hostname` every 30 seconds, and the load views show which servers' addresses it holds. A label serves in one of these ways:
+
+* `MAIN` is the network's main rotation. A server in it has its name in yellow, and the `Mn` column shows a `4` or `6` for each of its addresses there.
+* A server's `region` names a label. The Region column shows it in the label's `color`, followed by a `4` or `6` for each of the server's addresses in that rotation.
+* `IPV4` and `IPV6` are the rotations of one address family each, shown in the `AF` column.
+* Each entry of `flags` is a label too. A server in that rotation shows the flag in the Flags column, in the label's `color`; a server whose `expect` names the flag but which isn't in the rotation shows it in red. A flag without a `[regions]` entry with a `hostname` is never found in a rotation.
+
+A label without a `hostname` only gives a region its color.
 
 include::partial$generated/config/servers-file.regions.adoc[]
 
 == K-Line reasons
+
+The reasons the ban workflow offers, in order. Without any, it offers one: `banned`, sent as "You are banned."
 
 include::partial$generated/config/servers-file.kline_reasons.adoc[]

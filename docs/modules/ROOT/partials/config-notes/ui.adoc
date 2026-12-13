@@ -8,5 +8,5 @@
 `'classic'`, as on terminals of fewer colors, keeps the status bar on the terminal's background, the rule a line with [CLOSE], buttons in brackets in reverse video, and ANSI colors.
 // end::theme[]
 // tag::separators[]
-`'powerline'` triangles, `'rounded'` half circles or `'slant'` diagonals need a Powerline or Nerd font; `'plain'` needs none.
+`'powerline'` triangles, `'rounded'` half circles or `'slant'` diagonals need a Powerline or Nerd font; `'plain'` needs none. `'rounded'` also rounds the ends of buttons on the modern theme.
 // end::separators[]

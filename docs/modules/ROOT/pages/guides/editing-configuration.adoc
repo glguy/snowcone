@@ -20,7 +20,9 @@ A setting of several forms that isn't set yet takes the form of the key you set 
 
 == The configuration pane
 
-`/config` shows the file in the detail pane, with the staged changes applied and their settings in yellow. A list entry is compared with the file's entry it is, wherever it has moved, so taking out or moving one doesn't mark the ones after it. A move counts as one change, to the list's order:
+`/config` shows the file in the detail pane, with the staged changes applied and their settings in yellow. A list entry is compared with the file's entry it is, wherever it has moved, so taking out or moving one doesn't mark the ones after it. A move counts as one change, to the list's order.
+
+In the pane:
 
 * A setting with a few choices shows them, and a click on one stages it.
 * `edit` puts `/set` with the current value in the input line, to change and run. A list of values, such as `mention.patterns`, has a row for each, and its `{plus}add` puts `/set` of one more in the input line.
@@ -38,7 +40,7 @@ What it keeps, and what it doesn't:
 * Keys stay in their order, and tables, arrays of tables, dotted keys and inline tables keep their form. A value snowcone doesn't change keeps how it was written. A changed string keeps its quotes when they can hold the new text, and takes double quotes when they can't. A changed number is written plainly, in decimal. A key snowcone adds goes after the ones already there.
 * A table's `+[header]+` is left out when nothing is under it but other tables' headers and it has no comment, as `+[plugins]+` above `+[plugins.custom]+`. The file means the same without it.
 * A comment block stays when it sits directly above a key or a table's header. A comment at the end of a line moves to its own line above it. A secret given in another form keeps the comment above it.
-* A comment separated from what follows by a blank line is dropped, and so is a comment at the end of the file.
+* A comment separated from what follows by a blank line is dropped, and so is a comment at the end of the file. The comment block that opens the file stays, blank line or not.
 * Spacing is made regular: a blank line between tables, one space each side of `=`, inline tables as `+{a = 1}+`, and quoted keys in double quotes.
 
 snowcone doesn't change the servers files.

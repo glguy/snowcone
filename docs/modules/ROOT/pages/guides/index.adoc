@@ -35,7 +35,7 @@ Look people up::
 These need operator access and the `snotice` feature, and some need the features that build on it.
 
 Watch who connects and leaves::
-The cliconn and cliexit views show connections and exits as they happen, across every server, with their account, real name, and address or its organization. Filter them with a pattern, or with a structured query: `/prefilter ip 192.0.2.0/24 and not account "*"`. The repeats view picks out nicks and addresses that keep coming back. See xref:guides/watching.adoc[].
+The cliconn and cliexit views show connections and exits as they happen, across every server, with the address or its organization, and for connections the account and real name. Filter them with a pattern, or with a structured query: `/prefilter ip 192.0.2.0/24 and not account "*"`. The repeats view picks out nicks and addresses that keep coming back. See xref:guides/watching.adoc[].
 
 Be warned of trouble::
 Watches highlight the connections that match a pattern, and can beep or flash the screen. The channels view lists new channels, flooders and spambots, and connload and exitload show each server's rates, so a burst stands out. See xref:guides/watching.adoc#watches[Watches].

@@ -18,10 +18,10 @@ local function staged(what, path)
     log.add('config', '%s; %d %s staged, /config shows them', what, n, n == 1 and 'change' or 'changes')
     local o = config_edit.overrides(path)
     if o.over[1] then
-        log.add('config', 'the command-line override %s loads in place of %s while hub runs with it',
+        log.add('config', 'the command-line override %s loads in place of %s while snowcone runs with it',
             table.concat(o.over, ', '), path)
     elseif o.under[1] then
-        log.add('config', 'the command-line override %s loads in place of part of %s while hub runs with it',
+        log.add('config', 'the command-line override %s loads in place of part of %s while snowcone runs with it',
             table.concat(o.under, ', '), path)
     end
 end

@@ -17,13 +17,13 @@ The query belongs to the view it is set in; typed in any other view, it is set o
 `not condition`:: The condition doesn't hold.
 `a and b`:: Both hold. `and` binds tighter than `or`.
 `a or b`:: Either holds.
-`( ... )`:: Grouping.
+`+( ... )+`:: Grouping.
 
 == Patterns
 
-`"text"` or `'text'`:: The whole field is exactly this text. A backslash takes the next character as it is: `'it\'s'`, `"a\\b"`.
-`\|regex\|`:: A PCRE2 regular expression matches somewhere in the field. It is in extended syntax, so spaces in it are ignored: write `\s` or `[ ]` for one. It can't hold a `\|`; write alternatives with `or`.
-`\|regex\|I`:: The same, ignoring case.
+`"text"` or `'text'`:: The whole field is exactly this text. A backslash takes the next character as it is: `+'it\'s'+`, `+"a\\b"+`.
+`+|regex|+`:: A PCRE2 regular expression matches somewhere in the field. It is in extended syntax, so spaces in it are ignored: write `\s` or `[ ]` for one. It can't hold a `+|+`; write alternatives with `or`.
+`+|regex|I+`:: The same, ignoring case.
 
 Regular expressions need the `rex_pcre2` Lua module; without it, a query with one is refused.
 
@@ -31,10 +31,10 @@ Regular expressions need the `rex_pcre2` Lua module; without it, a query with on
 
 [cols="1m,3"]
 |===
-|account |The account the user logged in to, or `*` for none.
+|account |In cliconn, the account the user logged in to, or `*` for none, as Solanum reports it. Empty in cliexit, and on OFTC hybrid, whose notices don't carry it.
 |asn |The AS number of the address, as digits: `"1234"`.
 |ban |The ban that disconnected the user, as the bans view keys it: its kind and mask, `'kline *@192.0.2.9'`. A ban's →cliexit in its detail pane sets this query.
-|class |The connection class: `"users"`.
+|class |In cliconn, the connection class: `"users"`. Empty in cliexit.
 |gecos |The real name.
 |host |The host name: `"example.com"`.
 |ip |The address: `"192.0.2.7"`. With a range instead of a pattern, see above.
@@ -43,7 +43,7 @@ Regular expressions need the `rex_pcre2` Lua module; without it, a query with on
 |org |The organization the address belongs to: `"SOME-CORP"`.
 |reason |Why the user left: `"Client Quit"`. Empty for a user still connected.
 |server |The server's full name: `"alpha.example"`.
-|user |The username; `?` when unknown.
+|user |The username.
 |===
 
 `asn` and `org` need an address database; see xref:start/install.adoc#what-you-need[Installing]. A range's →cliconn in the netcount view, and →cliconn in the repeats view, set a prefilter for you.

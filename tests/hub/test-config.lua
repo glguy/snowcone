@@ -1104,10 +1104,10 @@ T.case('the command-line overrides that cover a setting are found as a load appl
         return lines[#lines]
     end
     T.command 'set ui.theme classic'
-    T.eq(said(), 'the command-line override ui.theme=modern loads in place of ui.theme while hub runs with it',
+    T.eq(said(), 'the command-line override ui.theme=modern loads in place of ui.theme while snowcone runs with it',
         '/set says so')
     T.command 'unset ui'
-    T.eq(said(), 'the command-line override ui.theme=modern loads in place of part of ui while hub runs with it',
+    T.eq(said(), 'the command-line override ui.theme=modern loads in place of part of ui while snowcone runs with it',
         'and /unset, of part of it')
     T.command 'set ui.profile chat'
     T.eq(said(), 'set ui.profile; 1 change staged, /config shows them', 'and nothing when none covers it')

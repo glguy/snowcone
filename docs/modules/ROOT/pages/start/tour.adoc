@@ -66,7 +66,7 @@ Every scrolling list is a rolling buffer. New lines replace the oldest ones abov
 
 Click a line marked ▸, a message in a buffer or the console, or a channel, nick or server name, and the detail pane shows it in full. So do the query commands: `/who`, `/whois`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/version`, `/admin`, `/time`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/modlist`, `/accept`, `/chaninfo`, `/nickinfo`, `/serverinfo`, `/quote` and `/eval`.
 
-The pane is as tall as what it shows, up to half the screen. The band under it has ✕ at the left to close it, ← to go back after a click inside it, its title, and at the right, when a log line holds what it shows, DISCARD, which also drops it from the log lines that hold it. With `[ui] theme = 'classic'`, the band is a rule with [CLOSE], ←BACK and [DISCARD].
+The pane is as tall as what it shows, up to half the screen. The band under it has ✕ at the left to close it, ← to go back after a click inside it, its title, and at the right, when a log line holds what it shows, DISCARD, which also drops it from the log lines that hold it. With `[ui] theme = 'classic'`, or on a terminal with fewer than 256 colors, the band is a rule with [CLOSE], ←BACK and [DISCARD].
 
 While the pane is open:
 
@@ -80,7 +80,7 @@ While the pane is open:
 
 == Help
 
-`?` lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ←BACK returns to what it covered, and the keys go on working while it is open. While typing, where `?` is text, M-? does the same. `/help` lists every command with its arguments, and C-s searches it.
+`?` lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ← returns to what it covered, and the keys go on working while it is open. While typing, where `?` is text, M-? does the same. `/help` lists every command with its arguments, and C-s searches it.
 
 The guides under xref:guides/index.adoc[Using snowcone] go through each task.
 

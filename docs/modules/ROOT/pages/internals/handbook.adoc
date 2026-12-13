@@ -38,6 +38,7 @@ GitHub Actions builds the handbook the same way for every pull request and push 
 |gen/reference.lua |The configuration reference's generator.
 |gen/commands.lua |The command reference's generator.
 |gen/check-links.lua |The anchor check.
+|CMakeLists.txt, Doxyfile.in |The Doxygen reference of the C++ code, built with the program when Doxygen is installed; separate from the handbook.
 |ui/ |Changes to Antora's default theme: the header and a stylesheet.
 |===
 
@@ -69,7 +70,7 @@ It defaults to `sni_host` when that is set ...
 
 The generator fails on a table no page includes or includes twice, a notes file for no table, a tag or `fields` entry naming no setting, and a table-valued default without a `-default` tag. A new setting therefore can't be left out of the handbook, and a note can't outlive its setting.
 
-A page links to a setting as `#cfg.PATH` (`xref:config/networks.adoc#cfg.networks.reclaim_nick[]`) and to a whole table as `#settings.NAME`.
+A page links to a setting as `#cfg.PATH` (`+xref:config/networks.adoc#cfg.networks.reclaim_nick[]+`) and to a whole table as `#settings.NAME`.
 
 == The command reference
 
@@ -84,7 +85,7 @@ A page links to a setting as `#cfg.PATH` (`xref:config/networks.adoc#cfg.network
 
 More about a command goes in its group's notes file, `partials/command-notes/GROUP.adoc`, in a tag named for the command, `// tag::addwatch[]`. The generator fails on a group no page includes or one included twice, a notes file for no group, and a tag naming no command of its group, so a new group of commands can't be left out.
 
-A page links to a command as `#cmd.NAME` (`xref:reference/commands.adoc#cmd.addwatch[]`) and to a group as `#commands.GROUP`.
+A page links to a command as `#cmd.NAME` (`+xref:reference/commands.adoc#cmd.addwatch[]+`) and to a group as `#commands.GROUP`.
 
 == Writing
 

@@ -18,7 +18,7 @@ cliconn (`/cliconn`) has a row for each nick that connected recently. cliexit (`
 |user |`nick!user@host`: green while the user is connected, red once they have left, bold while a K-Line for them is staged.
 |reason |For a user who has left, why, in red for a K-Line and magenta for any other reason. For a user still connected, in yellow, the address's organization, or else the address. With the `oper` feature, the action bar's first chip makes the column show the organization, the AS number and organization, or the address instead, falling back to the organization or the address where an entry has no such value. Organizations and AS numbers need an address database; see xref:start/install.adoc#what-you-need[Installing].
 |`Srv` |The server, by its alias from the xref:config/servers-file.adoc[servers file] or the start of its name.
-|account, real name |The user's account, or `·` for none, then their real name.
+|account, real name |In cliconn, the user's account, or `·` for none. Then the real name, which cliexit has only for a user whose connection cliconn saw.
 |===
 
 A user who changes nick keeps their row, under the new nick.
