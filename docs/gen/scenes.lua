@@ -10,6 +10,10 @@
 --   s.command(text)     a command line run as typed after /
 --
 -- Lines are given server-time tags by s.at(seconds), from 09:00:00.
+--
+-- A scene with spell = true checks spelling with docs/gen/spell/en, a
+-- dictionary of only the words its scenes spell right, so every machine
+-- underlines the same words; it needs snowcone built with hunspell.
 
 return {
     {
@@ -34,6 +38,22 @@ return {
             msg('alice', 'nice. me, can you check the K-Line on 192.0.2.0/24?')
             msg('bob', 'it shows in /bans with who set it')
             s.recv('oftc', s.at() .. ':frank!u@h PRIVMSG me :ping')
+        end,
+    },
+    {
+        name = 'typing',
+        cols = 80, rows = 5,
+        networks = {'libera'},
+        spell = true,
+        alt = 'A /msg command being typed on the status bar, its misspelled words underlined in red',
+        play = function(s)
+            s.recv('libera', s.at(0) .. ':me!u@h JOIN #snowcone')
+            s.recv('libera', ':srv 353 me = #snowcone :@me alice bob')
+            s.recv('libera', ':srv 366 me #snowcone :End of /NAMES list.')
+            s.command 'buffer'
+            s.recv('libera', s.at() .. ':alice!u@h PRIVMSG #snowcone :me, can you check the K-Line on 192.0.2.0/24?')
+            s.key '/'
+            s.type 'msg alice the ban is in plcae, I will chekc it next'
         end,
     },
 }

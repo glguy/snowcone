@@ -5,7 +5,8 @@
 -- Run with:  snowcone docs/gen/screens.lua   (npm run gen, in docs/)
 --
 -- A picture is a block of rows of cells, each cell its character in its
--- colors, as the terminal would show them on direct color. docs/ui/css/
+-- colors, as the terminal would show them on direct color, and the cursor
+-- where snowcone shows it. docs/ui/css/
 -- screen.css lays them out; it draws the Powerline glyphs of the status
 -- bar itself, so the page needs no font that has them. Times are shown in
 -- UTC, whatever the machine's zone (npm run gen sets TZ).
@@ -44,6 +45,7 @@ local function boot(scene)
     fake_ncurses.install(scene.cols, scene.rows, DIRECT)
     fake_ncurses.windows = {}
     fake_ncurses.screen = {}
+    fake_ncurses.cursor, fake_ncurses.cursor_shown = nil, false
     local transport = FakeTransport.new()
     local networks = {}
     for _, id in ipairs(scene.networks) do
@@ -53,9 +55,19 @@ local function boot(scene)
             identity = {nick = 'me'},
         }
     end
+    local config = {networks = networks}
+    if scene.spell then
+        if not myhunspell then
+            io.stderr:write(scene.name .. ': spell checking needs snowcone built with hunspell\n')
+            os.exit(1)
+        end
+        -- a personal list that is never there, so none of ours is read
+        local personal = os.tmpname()
+        os.remove(personal)
+        config.spell = {dictionary = path.abspath(here .. '/spell/en'), personal = personal}
+    end
     HUB = nil
-    assert(loadfile(init))({init = init, ui = true, strict = true, transport = transport,
-        config = {networks = networks}})
+    assert(loadfile(init))({init = init, ui = true, strict = true, transport = transport, config = config})
     if not (HUB and HUB.current) then
         io.stderr:write(scene.name .. ': snowcone failed to load; see the error above\n')
         os.exit(1)
@@ -159,13 +171,14 @@ local drawn <const> = {
     [0xE0B5] = 'e0b5', [0xE0B6] = 'e0b6', [0xE0BC] = 'e0bc',
 }
 
--- A cell's style attribute and classes
-local function look(cell)
+-- A cell's style attribute and classes; the cursor is a block, the cell
+-- in reverse video
+local function look(cell, cursor)
     local fore, back, attrs = -1, -1, 0
     if cell then fore, back, attrs = cell[2], cell[3], cell[4] end
     local has = fake_ncurses.has
     fore, back = rgb(fore, default_fore), rgb(back, default_back)
-    if has(attrs, 'reverse') then fore, back = back, fore end
+    if has(attrs, 'reverse') ~= cursor then fore, back = back, fore end
     if has(attrs, 'dim') then fore = mix(fore, back, 0.6) end
     local style = {}
     if fore ~= default_fore then style[#style + 1] = 'color:' .. hex(fore) end
@@ -186,8 +199,9 @@ local function span(style, classes, text)
 end
 
 -- A row of the screen: runs of ASCII text in one look, and each other
--- character in a cell of its own, one column wide whatever the font has
-local function draw_row(row, cols)
+-- character, and the cursor at column cursor_x, in a cell of its own, one
+-- column wide whatever the font has
+local function draw_row(row, cols, cursor_x)
     local parts = {}
     local run, run_key, run_style, run_classes = {}, nil, nil, nil
     local function flush()
@@ -197,9 +211,9 @@ local function draw_row(row, cols)
     for x = 0, cols - 1 do
         local cell = row[x]
         local c = cell and cell[1] or ' '
-        local style, classes, fore = look(cell)
+        local style, classes, fore = look(cell, x == cursor_x)
         local cp = utf8.codepoint(c)
-        if cp < 0x80 then
+        if cp < 0x80 and x ~= cursor_x then
             local key = style .. '|' .. table.concat(classes, ' ')
             if key ~= run_key then
                 flush()
@@ -225,8 +239,9 @@ end
 
 local function picture(scene)
     local rows = {}
+    local cursor = fake_ncurses.cursor_shown and fake_ncurses.cursor
     for y = 0, scene.rows - 1 do
-        rows[#rows + 1] = draw_row(fake_ncurses.screen[y] or {}, scene.cols)
+        rows[#rows + 1] = draw_row(fake_ncurses.screen[y] or {}, scene.cols, cursor and cursor[1] == y and cursor[2] or nil)
     end
     return string.format('<div class="screen-frame"><div class="screen" style="--cols:%d" role="img" aria-label="%s">%s</div></div>',
         scene.cols, html(scene.alt or ('snowcone: ' .. scene.name)), table.concat(rows))

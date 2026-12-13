@@ -5,7 +5,8 @@
 -- otherwise, and the other constants are distinct numbers; functions do
 -- nothing unless defined below. Windows track the cursor through wmove
 -- and waddstr, and keep their text and each cell's colors and attributes.
--- The refreshes build M.screen, the terminal's cells as they would show.
+-- The refreshes build M.screen, the terminal's cells as they would show,
+-- and M.cursor, where its cursor would be.
 --
 --   local fake = dofile 'fake_ncurses.lua'
 --   fake.install()    -- sets the ncurses, tty_width and tty_height globals
@@ -118,7 +119,10 @@ local function new_window(kind, h, w, y, x)
             return function(self, top, left, at, x0, y1, x1)
                 self.top, self.left = top, left
                 self.shown[at] = top
-                M.copy(self, top, left, at, x0 or 0, y1 or at, x1 or (rawget(_G, 'tty_width') or 1) - 1)
+                x0, y1, x1 = x0 or 0, y1 or at, x1 or (rawget(_G, 'tty_width') or 1) - 1
+                M.copy(self, top, left, at, x0, y1, x1)
+                local y, x = at + self.y - top, x0 + self.x - left
+                M.cursor = y >= at and y <= y1 and x >= x0 and x <= x1 and {y, x} or nil
             end
         elseif is_method[name] then
             return function() end
@@ -130,6 +134,11 @@ end
 --- The terminal's cells, by row and column from 0: {char, fore, back,
 --- attrs}, or nil for a blank on the default colors
 M.screen = {}
+
+--- Where the terminal's cursor is, {row, column}, as the last refresh
+--- left it, and whether cursset last showed it
+M.cursor = nil
+M.cursor_shown = false
 
 --- Copy a window's cells from row top and column left onto the screen's
 --- rows y0 to y1 and columns x0 to x1, blanks and all.
@@ -225,10 +234,13 @@ local defined = {
     noutrefresh = function(win)
         if type(win) == 'table' then
             M.copy(win, 0, 0, win.at_y, win.at_x, win.at_y + win.h - 1, win.at_x + win.w - 1)
+            M.cursor = {win.at_y + win.y, win.at_x + win.x}
         else
             M.screen = {}
+            M.cursor = nil
         end
     end,
+    cursset = function(n) M.cursor_shown = n ~= 0 end,
 }
 
 M.ncurses = setmetatable({}, {__index = function(_, name)

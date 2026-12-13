@@ -62,6 +62,8 @@ include::partial$generated/config/spell.adoc[]
 
 Misspelled words are underlined in red while you talk, and in the message text of commands such as `/msg`, `/notice` and `/topic`, but not in filters or prompts. The word you are still typing isn't flagged. Words with digits, URLs, channel names, and the nicks in the shown channel (with their possessives) are never checked.
 
+include::partial$generated/screens/typing.adoc[]
+
 * M-$ replaces the misspelled word at the cursor, or else the last one before it (in a command, only in its message text), with each suggestion in turn, and then the word as it was. C-_ undoes the whole run. A word with formatting codes inside it is left for you to fix by hand.
 * `/spell WORD` shows whether a word is spelled right and offers suggestions.
 * `/spell_add WORD` accepts it from now on.

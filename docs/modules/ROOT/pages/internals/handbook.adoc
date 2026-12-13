@@ -109,6 +109,8 @@ The screenshots are drawn by snowcone itself, not captured from a terminal. `gen
 
 `s.recv` takes a line from a network's server, `s.at` gives it a server-time tag, `s.key` and `s.type` press keys, and `s.command` runs a command line. The clock stands still at 09:00 UTC on 2026-01-01, moved on by `s.at`, so a screenshot changes only when snowcone or its scene does.
 
+A scene with `spell = true` checks spelling with `gen/spell/en`, a dictionary of only the words the scenes spell right, so every machine underlines the same words. Add a scene's words to `gen/spell/en.dic`, and its count on the first line. Such a scene needs snowcone built with hunspell, and the generator fails without it.
+
 A page places a screenshot with an include:
 
 [source,asciidoc]
@@ -116,7 +118,7 @@ A page places a screenshot with an include:
 \include::partial$generated/screens/buffer.adoc[]
 ----
 
-The terminal has direct color and the modern theme's palette. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The stand-in for ncurses gives every character one column, so a scene shouldn't use emoji or other wide characters.
+The terminal has direct color and the modern theme's palette. The cursor is drawn as a block where snowcone leaves it, when it shows it. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The stand-in for ncurses gives every character one column, so a scene shouldn't use emoji or other wide characters.
 
 The generator fails on a scene that logs an error, and on one no page includes, or that one includes twice.
 
