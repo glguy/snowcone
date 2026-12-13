@@ -194,13 +194,37 @@ local function do_tab(dir)
     end)
 end
 
--- M-$ while talking: the next spelling of the misspelled word at the
--- cursor, or else the last one before it, as the line underlines them
+-- The line as M-$ sees it, and the network whose names aren't misspelled:
+-- while talking, all of it; in a command, its message text, where the
+-- line underlines it, with the rest blanked out
+---@param line string
+---@param at integer the cursor's byte
+---@return string|nil, string|nil
+local function spell_text(line, at)
+    if talk.modes[HUB.state.ui.input.mode] then return line, control.current_net() end
+    local look = cmdline.decorate(line, at - 1)
+    if not look.net then return end
+    local parts, from = {}, 1
+    for _, s in ipairs(look.spans) do
+        if s.role == 'text' then
+            table.insert(parts, string.rep(' ', s.lo - from))
+            table.insert(parts, line:sub(s.lo, s.hi))
+            from = s.hi + 1
+        end
+    end
+    table.insert(parts, string.rep(' ', #line - from + 1))
+    return table.concat(parts), look.net
+end
+
+-- M-$: the next spelling of the misspelled word at the cursor, or else
+-- the last one before it, as the line underlines them
 local function do_spell(dir)
-    local net = control.current_net()
-    if not (net and talk.modes[HUB.state.ui.input.mode]) then return end
+    local mode = HUB.state.ui.input.mode
+    if not (talk.modes[mode] or mode == 'command') then return end
     editor.replace_word(control.editor(), dir, function(line, at)
-        local w = spell.pick(line, at, talk.names_here(net))
+        local text, net = spell_text(line, at)
+        if not (text and net) then return end
+        local w = spell.pick(text, at, talk.names_here(net))
         if not w then return end
         -- where the codes would go in a different word is a guess
         if line:sub(w.lo, w.hi) ~= w.word then

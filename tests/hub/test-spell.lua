@@ -430,6 +430,26 @@ T.case('Tab between M-$ presses keeps the spellings', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('M-$ in a command replaces only the message text', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':me!u@h JOIN #chan'
+    control.set_view 'buffer'
+    local function fix(text)
+        key('/')
+        type_text(text)
+        key('M-$')
+        local got = content()
+        key('esc')
+        return got
+    end
+    T.eq(fix 'msg #chan teh brwon fox', 'msg #chan teh brown fox', 'the last misspelling')
+    T.eq(fix 'msg #chan brwon', 'msg #chan brown', 'the word just typed')
+    T.eq(fix 'msg brwon fox', 'msg brwon fox', 'not the target')
+    T.eq(fix 'spell brwon', 'spell brwon', 'not a command without message text')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('M-$ leaves a word with formatting inside it alone', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
