@@ -321,6 +321,38 @@ end
     if not ok then error(err, 0) end
 end)
 
+T.case("a key's failure is one line, not an error, as a click's or a global key's is", function()
+    assert(file.write(path.join(dir, 'failkey.lua'), [[
+return function(api)
+    api.view('failkey', {
+        render = function() end,
+        keys = {{key = 'f', help = 'fails', run = function() api.fail('nothing to close') end}},
+    })
+end
+]]))
+    local ok, err = pcall(function()
+        -- strict: an error raises, so a failure taken for one fails the case
+        T.boot {ui = true, config = {plugins = {directory = dir, modules = {'failkey'}}, networks = {}}}
+        local log = T.require 'hub.runtime.log'
+        T.require 'hub.ui.control'.set_view 'failkey'
+        HUB.current.routes['ui.entry']('on_key', 'f')
+        local errors = T.log_lines 'error'
+        T.eq(errors[#errors], 'nothing to close', 'the message alone')
+        T.eq(log.errors().total, 0, 'not counted')
+
+        -- a failure from code that runs by itself, as a handler sending
+        -- after its connection dropped, is named for where it came from
+        local fail = T.require 'hub.lib.fail'
+        rawset(HUB.current.routes, 'test.fails', function(what) fail.raise(what) end)
+        T.require 'hub.runtime.dispatch'.enter('test.fails', 'libera is not connected')
+        errors = T.log_lines 'error'
+        T.eq(errors[#errors], 'test.fails: libera is not connected', 'named for its route')
+        T.eq(log.errors().total, 0, 'still none counted')
+    end)
+    os.remove(path.join(dir, 'failkey.lua'))
+    if not ok then error(err, 0) end
+end)
+
 T.case('api.show_view shows a view, and refuses one that does not exist', function()
     assert(file.write(path.join(dir, 'shower.lua'), [[
 return function(api)
@@ -690,6 +722,69 @@ T.case("/plugins counts a plugin's errors since it was loaded: a reload that fix
         T.ok(text:find('     state: running', 1, true), 'running')
         T.ok(not text:find('errors:', 1, true) and not text:find('broken for now', 1, true),
             "the last generation's error is gone")
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case('commands reply by returning lines, and a failure is one line, not an error', function()
+    local file_path = path.join(dir, 'replies.lua')
+    assert(file.write(file_path, [[
+return function(api)
+    local function find(name)
+        if name ~= 'here' then api.fail('no such thing: ' .. name) end
+        return name
+    end
+    api.command('rstr', '$g', function(_, name) return 'found ' .. find(name) end)
+    api.command('rlist', '', function() return {'one', 'two'} end)
+    api.command('rnone', '', function() end)
+    api.command('rbad', '', function() return 42 end)
+    api.command('rerr', '', function() error('a fault', 0) end)
+    api.command('rtry', '$g', function(_, name)
+        local ok, result = api.try(find, name)
+        return tostring(ok) .. ' ' .. result
+    end)
+    api.command('rtrybug', '', function()
+        api.try(function() error 'a bug inside' end)
+    end)
+    api.timer(1, function() api.fail('not in a command') end)
+end
+]]))
+    local ok, err = pcall(function()
+        T.boot {strict = false, config = {plugins = {directory = dir, modules = {'replies'}}, networks = {}}}
+        local log = T.require 'hub.runtime.log'
+        local function count(origin) return log.errors().by_origin[origin] or 0 end
+
+        T.command 'rstr here'
+        T.command 'rlist'
+        T.command 'rnone'
+        T.eq(T.log_lines 'replies', {'found here', 'one', 'two'}, 'replies logged under the plugin')
+
+        T.command 'rstr there'
+        local errors = T.log_lines 'error'
+        T.eq(errors[#errors], '/rstr: no such thing: there', 'a failure, from a helper, as one line')
+        T.eq(count 'plugin replies command rstr', 0, 'not counted as an error')
+
+        T.command 'rtry there'
+        T.command 'rtry here'
+        local replies = T.log_lines 'replies'
+        T.eq({replies[#replies - 1], replies[#replies]}, {'false no such thing: there', 'true here'},
+            'api.try returns a failure, or the results')
+
+        T.command 'rerr'
+        T.eq(count 'plugin replies command rerr', 1, 'an error at level 0 is a fault')
+        T.command 'rbad'
+        T.eq(count 'plugin replies command rbad', 1, 'so is a reply that is not text')
+        errors = T.log_lines 'error'
+        T.ok(errors[#errors]:find('not a number', 1, true), errors[#errors])
+        T.command 'rtrybug'
+        T.eq(count 'plugin replies command rtrybug', 1, 'api.try passes an error on')
+        local traces = T.tracebacks()
+        local _, n = traces[#traces]:gsub('stack traceback:', '')
+        T.eq(n, 1, 'with its one traceback')
+
+        T.sleep(20)
+        T.eq(count 'plugin replies timer', 1, 'a failure outside a command is an error')
     end)
     os.remove(file_path)
     if not ok then error(err, 0) end

@@ -180,7 +180,22 @@ A spec is words separated by spaces. The arguments must fit it entirely. A word 
 
 A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As you type the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional, is logged when the plugin loads, and the placeholders come from the spec instead.
 
-A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called. To report a problem from `fn`, raise an error without position information: `error('no such project', 0)`. See <<errors,Errors>>.
+A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
+
+`fn` replies by returning a string or a list of strings; each is logged under the plugin's name, as `api.log` does. Returning nothing replies nothing.
+
+When the user asks for something that can't be done, such as a project that doesn't exist, `fn` calls `api.fail(message)`. That ends the command and logs `+/name: message+` as one line in the `error` category, the way a line that doesn't fit is reported: no traceback, and not counted as one of the plugin's errors. Any other error from `fn`, `error('…', 0)` included, is a fault in the plugin, reported as in <<errors,Errors>>. A key's or a button's action can call `api.fail` the same way; its line is the message alone.
+
+[source,lua]
+----
+api.command('events', '$g', function(_, repo)
+    local project = projects[repo]
+    if not project then api.fail('no such project: ' .. repo) end
+    return 'Events: ' .. table.concat(project.events, ' ')
+end, 'List the events a project announces', 'repo')
+----
+
+`api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
 
 === Network commands
 
@@ -439,8 +454,9 @@ A plugin's errors stay with that plugin: the rest of the client and other plugin
 |An event handler raises an error |Reported for that event; later events still call it.
 |A view's `render`, `status` or `modes` raises an error |Reported once. The view is disabled: it shows a line saying it failed until the next reload.
 |A detail kind's `render`, `title` or `modes` raises an error |Reported once. The kind is disabled the same way, for every detail of that kind.
-|A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays.
+|A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays. A failure from `api.fail` is one line, as from a command.
 |A task raises an error |Reported, and the task ends.
+|`api.fail` is called outside a command, a key, a button or `api.try` |Reported as an error.
 |===
 
 Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and use `+/filter plugin <name>+` to see only one plugin's lines. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.

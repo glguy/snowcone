@@ -735,24 +735,23 @@ local function manages_any(caller)
     return false
 end
 
---- The project named repo, or nil and why there is none
+--- The project named repo; a failure when there is none
 --- @param repo string
---- @return table?, string?
+--- @return table
 local function find_project(repo)
     local project = config.projects[repo]
-    if project then return project end
-    return nil, 'no such project: ' .. repo
+    if not project then api.fail('no such project: ' .. repo) end
+    return project
 end
 
---- The project named repo, if the caller manages it, or nil and why not
+--- The project named repo, if the caller manages it; a failure if not
 --- @param caller github.Caller
 --- @param repo string
---- @return table?, string?
+--- @return table
 local function managed_project(caller, repo)
-    local project, err = find_project(repo)
-    if not project then return nil, err end
+    local project = find_project(repo)
     if not manages(caller, repo) then
-        return nil, 'you do not manage ' .. repo
+        api.fail('you do not manage ' .. repo)
     end
     return project
 end
@@ -768,9 +767,10 @@ local function event_has_actions(name)
     return false
 end
 
---- Parse mute criteria, key=value words, into a new mute
+--- Parse mute criteria, key=value words, into a new mute; a failure for
+--- ones that don't make sense
 --- @param words string[]
---- @return table?, string?
+--- @return table
 local function parse_mute(words)
     local mute = { rule = {} }
     local seconds = 0
@@ -778,54 +778,54 @@ local function parse_mute(words)
     for _, arg in ipairs(words) do
         local k, v = arg:match('^([^ ]+)=([^ ]+)$')
         if not k then
-            return nil, 'syntax error near: ' .. arg
+            api.fail('syntax error near: ' .. arg)
         end
         k = k:lower()
         if 'days' == k then
             local days = tonumber(v)
             if not (days and days >= 0 and days < math.huge) then
-                return nil, 'bad days: ' .. v
+                api.fail('bad days: ' .. v)
             end
             seconds = seconds + days * 24 * 60 * 60
         elseif 'hours' == k then
             local hours = tonumber(v)
             if not (hours and hours >= 0 and hours < math.huge) then
-                return nil, 'bad hours: ' .. v
+                api.fail('bad hours: ' .. v)
             end
             seconds = seconds + hours * 60 * 60
         elseif 'sender' == k then
             mute.rule.sender = v
         elseif 'project' == k then
             if not config.projects[v] then
-                return nil, 'no such project: ' .. v
+                api.fail('no such project: ' .. v)
             end
             mute.rule.project = v
         elseif 'event' == k then
             if not (all_events[v] or event_has_actions(v)) then
-                return nil, 'unknown event: ' .. v
+                api.fail('unknown event: ' .. v)
             end
             mute.rule.event = v
         elseif 'pr' == k then
             mute.rule.pr = math.tointeger(v)
             if not mute.rule.pr then
-                return nil, 'bad pr: ' .. v
+                api.fail('bad pr: ' .. v)
             end
         elseif 'issue' == k then
             mute.rule.issue = math.tointeger(v)
             if not mute.rule.issue then
-                return nil, 'bad issue: ' .. v
+                api.fail('bad issue: ' .. v)
             end
         else
-            return nil, 'unknown criterion: ' .. k
+            api.fail('unknown criterion: ' .. k)
         end
     end
 
     if not next(mute.rule) then
-        return nil, 'no criteria given'
+        api.fail('no criteria given')
     end
 
     if seconds == math.huge then
-        return nil, 'duration too long'
+        api.fail('duration too long')
     end
 
     if seconds > 0 then
@@ -858,8 +858,8 @@ end
 --- also run in private message, as <name>: for admins, or for managers,
 --- which admins are too. spec and usage are as for api.command. fn gets
 --- the caller and the arguments the spec parses, and returns the lines to
---- reply with, if any, or nil and why it couldn't act. A command that
---- changes a project checks that the caller manages it.
+--- reply with, if any; it fails (api.fail) when it can't act. A command
+--- that changes a project checks that the caller manages it.
 --- @class github.Command
 --- @field name string
 --- @field spec string
@@ -867,7 +867,7 @@ end
 --- @field help string
 --- @field access ('admin'|'manager')?
 --- @field client boolean?
---- @field fn fun(caller: github.Caller, ...): string[]?, string?
+--- @field fn fun(caller: github.Caller, ...): string[]?
 
 --- Whether a caller may use a command in private message
 --- @param caller github.Caller
@@ -906,7 +906,7 @@ commands = {
         help = 'Add a project announced in a channel',
         fn = function(_, repo, channel)
             if config.projects[repo] then
-                return nil, 'project exists: ' .. repo
+                api.fail('project exists: ' .. repo)
             end
             config.projects[repo] = {
                 channel = channel,
@@ -922,8 +922,7 @@ commands = {
     {name = 'set_channel', spec = '$g $g', usage = 'repo channel', access = 'admin',
         help = "Change a project's channel",
         fn = function(_, repo, channel)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             local old = project.channel
             project.channel = channel
             save()
@@ -935,8 +934,7 @@ commands = {
     {name = 'drop_project', spec = '$g', usage = 'repo', access = 'admin',
         help = 'Remove a project',
         fn = function(_, repo)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             config.projects[repo] = nil
             -- its mutes, which no longer apply, and its managers go with it
             for mute_id, mute in pairs(config.mutes) do
@@ -961,7 +959,7 @@ commands = {
         help = 'Remove a webhook secret and its authorizations',
         fn = function(_, authid)
             if not config.credentials[authid] then
-                return nil, 'no such authid: ' .. authid
+                api.fail('no such authid: ' .. authid)
             end
             config.credentials[authid] = nil
             for _, project in pairs(config.projects) do
@@ -974,10 +972,9 @@ commands = {
     {name = 'authorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
         help = 'Let an authid announce a project',
         fn = function(_, repo, authid)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             if not config.credentials[authid] then
-                return nil, 'no such authid: ' .. authid
+                api.fail('no such authid: ' .. authid)
             end
             project.authorized[authid] = true
             save()
@@ -987,8 +984,7 @@ commands = {
     {name = 'deauthorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
         help = 'Stop an authid announcing a project',
         fn = function(_, repo, authid)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             project.authorized[authid] = nil
             save()
             return {authid .. ' may not announce ' .. repo}
@@ -997,8 +993,7 @@ commands = {
     {name = 'add_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
         help = "Let an account manage a project's events, push limit and mutes",
         fn = function(_, repo, account)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             project.managers = project.managers or {}
             -- the spelling given last is the one shown
             project.managers[find_name(project.managers, account) or account] = nil
@@ -1010,12 +1005,12 @@ commands = {
     {name = 'drop_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
         help = 'Stop an account managing a project',
         fn = function(_, repo, account)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             local name = project.managers and find_name(project.managers, account)
             if not name then
-                return nil, account .. ' does not manage ' .. repo
+                api.fail(account .. ' does not manage ' .. repo)
             end
+            ---@cast name -nil api.fail raised otherwise
             project.managers[name] = nil
             if not next(project.managers) then project.managers = nil end
             save()
@@ -1025,8 +1020,7 @@ commands = {
     {name = 'managers', spec = '$g', usage = 'repo', access = 'manager',
         help = "List a project's managers",
         fn = function(_, repo)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             return keys_as_lines(project.managers or {}, 'Managers:')
         end},
 
@@ -1044,8 +1038,9 @@ commands = {
         fn = function(_, account)
             local name = find_name(config.admins, account)
             if not name then
-                return nil, 'not an admin: ' .. account
+                api.fail('not an admin: ' .. account)
             end
+            ---@cast name -nil api.fail raised otherwise
             config.admins[name] = nil
             save()
             return {account .. ' is no longer an admin'}
@@ -1060,8 +1055,7 @@ commands = {
     {name = 'events', spec = '$g', usage = 'repo', access = 'manager',
         help = 'List the events a project announces',
         fn = function(_, repo)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             return keys_as_lines(project.events, 'Events:')
         end},
 
@@ -1080,13 +1074,12 @@ commands = {
     {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         help = 'Announce an event for a project',
         fn = function(caller, repo, event)
-            local project, err = managed_project(caller, repo)
-            if not project then return nil, err end
+            local project = managed_project(caller, repo)
             if project.events[event] then
                 return {'Event already enabled'}
             end
             local problem = event_problem(event)
-            if problem then return nil, problem end
+            if problem then api.fail(problem) end
             project.events[event] = true
             save()
             return {'Event enabled'}
@@ -1095,12 +1088,11 @@ commands = {
     {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         help = 'Stop announcing an event for a project',
         fn = function(caller, repo, event)
-            local project, err = managed_project(caller, repo)
-            if not project then return nil, err end
+            local project = managed_project(caller, repo)
             -- an event dropped from github.events.txt can still be turned off
             if not project.events[event] then
                 if not all_events[event] then
-                    return nil, 'unknown event: ' .. event
+                    api.fail('unknown event: ' .. event)
                 end
                 return {'Event already disabled'}
             end
@@ -1113,10 +1105,8 @@ commands = {
     {name = 'event_copy_from_to', spec = '$g $g', usage = 'from to', access = 'manager',
         help = "Copy one project's events to another",
         fn = function(caller, repo_src, repo_dst)
-            local src, err = find_project(repo_src)
-            if not src then return nil, err end
-            local dst, err2 = managed_project(caller, repo_dst)
-            if not dst then return nil, err2 end
+            local src = find_project(repo_src)
+            local dst = managed_project(caller, repo_dst)
             dst.events = tablex.copy(src.events)
             save()
             return {'Copied the events of ' .. repo_src .. ' to ' .. repo_dst}
@@ -1125,18 +1115,16 @@ commands = {
     {name = 'get_push_limit', spec = '$g', usage = 'repo', access = 'manager',
         help = 'Show how many lines one event may announce',
         fn = function(_, repo)
-            local project, err = find_project(repo)
-            if not project then return nil, err end
+            local project = find_project(repo)
             return {'Push limit for ' .. repo .. ' is ' .. project.push_limit}
         end},
 
     {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', access = 'manager',
         help = 'Set how many lines one event may announce, from 1 to 20',
         fn = function(caller, repo, limit)
-            local project, err = managed_project(caller, repo)
-            if not project then return nil, err end
+            local project = managed_project(caller, repo)
             if limit < 1 or 20 < limit then
-                return nil, 'limit out of bounds: from 1 to 20'
+                api.fail('limit out of bounds: from 1 to 20')
             end
             project.push_limit = limit
             save()
@@ -1149,13 +1137,12 @@ commands = {
                 for days= and hours= added together, or until unmuted. \z
                 Only admins may leave out the project.',
         fn = function(caller, criteria)
-            local mute, err = parse_mute(split(criteria))
-            if not mute then return nil, err end
+            local mute = parse_mute(split(criteria))
             local project = mute.rule.project
             if project and not manages(caller, project) then
-                return nil, 'you do not manage ' .. project
+                api.fail('you do not manage ' .. project)
             elseif not (project or caller.admin) then
-                return nil, 'name a project you manage'
+                api.fail('name a project you manage')
             end
             local mute_id = config.next_mute
             config.next_mute = mute_id + 1
@@ -1169,7 +1156,7 @@ commands = {
         fn = function(caller, id)
             local mute = config.mutes[id]
             if not (mute and may_see_mute(caller, mute)) then
-                return nil, 'no such mute: ' .. id
+                api.fail('no such mute: ' .. id)
             end
             config.mutes[id] = nil
             save()
@@ -1204,7 +1191,7 @@ commands = {
         help = 'Set the webhook port, used from the next reload',
         fn = function(_, port)
             if port <= 0 or port > 65535 then
-                return nil, 'bad port number: ' .. port
+                api.fail('bad port number: ' .. port)
             end
             config.port = port
             save()
@@ -1232,7 +1219,7 @@ commands = {
         fn = function(_, event, name)
             local raw = file.read(path.join(cache_dir(), name))
             if not raw then
-                return nil, 'no such file: ' .. name
+                api.fail('no such file: ' .. name)
             end
             do_notify(nil, nil, event, raw)
         end},
@@ -1263,15 +1250,16 @@ local function on_privmsg(msg)
     if not entry then return end
 
     local params = {}
-    local lines, problem
+    local lines
     if not may_use(caller, entry.command) then
-        problem = 'only admins may use ' .. entry.command.name
+        lines = {'only admins may use ' .. entry.command.name}
     elseif entry.match(args, params) then
-        lines, problem = entry.command.fn(caller, table.unpack(params))
+        local ok, result = api.try(entry.command.fn, caller, table.unpack(params))
+        lines = ok and (result or {}) or {result}
     else
-        problem = 'usage: ' .. usage_line(entry.command)
+        lines = {'usage: ' .. usage_line(entry.command)}
     end
-    for _, line in ipairs(lines or {problem}) do
+    for _, line in ipairs(lines) do
         send('NOTICE', msg.nick, line)
     end
 end
@@ -1319,11 +1307,7 @@ return function(plugin_api)
         end
         if command.client ~= false then
             api.command('gh_' .. command.name, command.spec, function(_, ...)
-                local lines, problem = command.fn(client_caller, ...)
-                if problem then error(problem, 0) end
-                for _, line in ipairs(lines or {}) do
-                    api.log('%s', line)
-                end
+                return command.fn(client_caller, ...)
             end, command.help, command.usage)
         end
     end

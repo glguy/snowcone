@@ -647,12 +647,10 @@ T.case('client commands save, join and check events', function()
     T.ok(table.concat(c:take(), ' '):find('#new', 1, true), 'joined the new channel')
     T.eq(saved().projects['a/b'].channel, '#new', 'saved')
 
-    local strict = HUB.boot.strict
-    HUB.boot.strict = false
     command 'gh_event_on a/b pull_request:open'
-    HUB.boot.strict = strict
     local logged = T.log_lines 'error'
-    T.ok(logged[#logged]:find('unknown event: pull_request:open', 1, true), 'misspelled event refused')
+    T.eq(logged[#logged], '/gh_event_on: unknown event: pull_request:open', 'misspelled event refused, in one line')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error of the plugin')
     T.eq(saved().projects['a/b'].events, {}, 'not saved')
 
     command 'gh_event_on a/b pull_request:opened'

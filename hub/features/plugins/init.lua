@@ -23,6 +23,13 @@
 --   api.show_view(id)                show a view, the plugin's or another
 --   api.detail(kind, {title, render, keys, keypress, modes, wide})
 --   api.open_detail(kind, net, data) show something in the detail pane
+--   command fns return their reply: nil, a string, or a list of strings,
+--   logged under the plugin's name
+--   api.fail(message)                raise a failure: what the user asked
+--                                    can't be done; a command shows it as
+--                                    one line, not as an error (lib/fail)
+--   api.try(fn, ...) -> true, ... or false, message: fn's results, or a
+--                                    failure's message; errors pass through
 --   api.send(net, cmd, ...)  api.log(fmt, ...)
 --   api.task(name, fn, ...)          a task, fn(t, ...)
 --   api.net_task(net, name, fn, ...) a task on a network: t:send, t:request
@@ -47,6 +54,7 @@ local httpd     <const> = require 'hub.runtime.httpd'
 local path      <const> = require 'pl.path'
 local config    <const> = require 'hub.runtime.config'
 local dispatch  <const> = require 'hub.runtime.dispatch'
+local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
 local luadata   <const> = require 'hub.lib.luadata'
 local manager   <const> = require 'hub.net.manager'
@@ -115,19 +123,35 @@ local function add_with_keys(record, add, ...)
 end
 
 -- fn, reporting its errors as the plugin's. A canceled task's quiet end
--- passes through.
-local function guarded(name, what, fn)
+-- passes through, and so, from a command, does a failure (lib/fail), for
+-- the command runner to show; anywhere else a failure is an error.
+local function guarded(name, what, fn, failures)
     return function(...)
         local result = table.pack(xpcall(fn, traceback, ...))
         if result[1] then
             return table.unpack(result, 2, result.n)
         end
         local err = result[2]
-        if task.is_canceled(err) then
+        if task.is_canceled(err) or failures and fail.message(err) then
             error(err, 0)
         end
         report(name, what, err)
     end
+end
+
+-- A command's reply as lines: nothing, a string, or a list of strings
+local function reply_lines(reply)
+    if reply == nil then return nil end
+    if type(reply) == 'string' then return {reply} end
+    if type(reply) == 'table' then
+        for _, line in ipairs(reply) do
+            if type(line) ~= 'string' then
+                error('a command replies with a string or a list of strings, not a list holding a ' .. type(line), 0)
+            end
+        end
+        return reply
+    end
+    error('a command replies with a string or a list of strings, not a ' .. type(reply), 0)
 end
 
 --- The directory plugins load from.
@@ -166,8 +190,15 @@ local function make_api(name, entry, current)
     end
 
     function api.command(command, spec, fn, help, usage, opts)
-        guard(name, 'command ' .. command, current.add_command, owner(name), {
-            name = command, spec = spec, fn = guarded(name, 'command ' .. command, fn),
+        local what = 'command ' .. command
+        local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, true)
+        guard(name, what, current.add_command, owner(name), {
+            name = command, spec = spec,
+            fn = function(...)
+                for _, line in ipairs(run(...) or {}) do
+                    log.add(name, '%s', line)
+                end
+            end,
             help = help or ('from plugin ' .. name),
             usage = usage or usage_of.of_spec(spec),
             group = 'plugin ' .. name,
@@ -196,6 +227,16 @@ local function make_api(name, entry, current)
 
     function api.send(net, cmd, ...) return send.send(net, cmd, ...) end
     function api.log(fmt, ...) log.add(name, fmt, ...) end
+    api.fail = fail.raise
+    function api.try(fn, ...)
+        local result = table.pack(xpcall(fn, traceback, ...))
+        if result[1] then
+            return true, table.unpack(result, 2, result.n)
+        end
+        local message = fail.message(result[2])
+        if message then return false, message end
+        error(result[2], 0) -- not a failure: on to whoever reports it
+    end
     function api.task(task_name, fn, ...)
         return task.spawn(task_name, {owner = owner(name)}, guarded(name, 'task ' .. task_name, fn), ...)
     end
