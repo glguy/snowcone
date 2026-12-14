@@ -321,6 +321,37 @@ A message's target, as `+msg[1]+` of a PRIVMSG, is a nick or a channel's name, a
 
 All three raise an error for a network that doesn't exist.
 
+=== Supplying networks
+
+A plugin can supply networks of its own, beside those in the configuration: `api.add_network(entry)` takes an entry as `[[networks]]` holds one, and snowcone connects it as it would a configured one. Commands, views and `@id` reach it like any other, and `api.net` gives its `plugin`.
+
+[source,lua]
+----
+api.state.nets = api.state.nets or {}
+-- supplied again on every start, to keep them
+for _, entry in pairs(api.state.nets) do api.add_network(entry) end
+
+api.command('direct', '$g', function(_, server)
+    local entry = {
+        id = 'direct-' .. server,
+        socket = {host = server, port = 6697},
+        layers = {{type = 'tls'}},
+        identity = {nick = 'checker'},
+        features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
+    }
+    api.add_network(entry)
+    api.state.nets[entry.id] = entry
+end, 'Connect straight to a server', 'server')
+----
+
+* *Checking.* The entry is checked as the configuration's are, features' checks included, and its paths are relative to the configuration's directory. One that doesn't fit is a <<commands,failure>> naming the setting from `networks.<id>`, as for a setting in the file, since the entry is most often made from the user's settings. So is an id the configuration or another plugin already has.
+* *Changing.* Supplying an id again changes it. As with the configuration, connection settings, such as the socket or identity, wait for the next connection (`/reconnect`); the rest apply at once.
+* *Reloading.* A network the plugin supplied belongs to its generation, like a command. The configuration leaves it alone, and a reload keeps it connected as long as the plugin supplies it again as it starts: keep entries in `api.state` and supply them from the start function. Once plugins have started, a network no plugin supplied again is disconnected and removed: the plugin was removed, failed to start, or no longer supplies it.
+* *Removing.* `api.remove_network(id)` disconnects a network the plugin supplied, and removes it once the connection has closed. Removing one it doesn't supply is an error.
+* *Taken back.* If the configuration comes to list a network of the same id, the configuration's entry takes it over, and the plugin supplying it again fails.
+
+A supplied network isn't in the configuration file, so `/set` and the config pane don't show it.
+
 == Sending
 
 [source,lua]

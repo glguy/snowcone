@@ -266,6 +266,10 @@ local function activate(first)
             current.views[view.id] = view
         end,
     }
+    -- the networks of a plugin gone, failed, or no longer supplying them
+    if not HUB.quitting then
+        manager.sweep_supplied(current.id)
+    end
 
     for _, entry in ipairs(current.modules) do
         local m = entry.module

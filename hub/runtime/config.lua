@@ -417,6 +417,23 @@ function M.normalize(raw)
     }
 end
 
+--- Check and complete one network's entry, as `[[networks]]` holds one,
+--- given apart from the file (a plugin's, features/plugins): a copy,
+--- checked by the schema and normalized as loading does the file's, with
+--- its servers file read relative to dir. It raises as loading does,
+--- naming the setting from networks.<id>.
+---@param raw table
+---@param dir string
+---@return table
+function M.check_network(raw, dir)
+    local net = tablex.deepcopy(raw)
+    local id = type(net) == 'table' and type(net.id) == 'string' and net.id or '?'
+    schema.check(cschema.network, net, {'networks', id})
+    normalize_network(net, 'networks.' .. id)
+    read_servers(net, dir)
+    return net
+end
+
 -- The configuration a file's tables make, once the command line's
 -- overrides apply: normalized, with the servers files read. An override
 -- that can't apply says it is one: a file changed since hub started may

@@ -180,6 +180,10 @@ function M.subscribe(sub)
         end
     end)
     sub.on('clock.tick', stores.tick)
+    -- a network a plugin supplies, or changes, after activation
+    sub.on('net.configured', function(ev)
+        if manager.enabled(ev.net, M.name) then apply_config(ev.net) end
+    end)
     -- a shelved network starts again as at startup
     sub.on('net.discarded', function(ev)
         common.drop_state(M.name, ev.net)

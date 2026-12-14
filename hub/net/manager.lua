@@ -34,6 +34,7 @@ local clock        <const> = require 'hub.runtime.clock'
 local config       <const> = require 'hub.runtime.config'
 local cschema      <const> = require 'hub.runtime.config_schema'
 local dispatch     <const> = require 'hub.runtime.dispatch'
+local fail         <const> = require 'hub.lib.fail'
 local handlers     <const> = require 'hub.net.handlers'
 local intent       <const> = require 'hub.net.intent'
 local irc_model    <const> = require 'hub.net.irc'
@@ -57,7 +58,12 @@ local M = {}
 --- A network's record, state.nets[id].
 ---@class hub.Network
 ---@field id string
----@field cfg table network configuration (from state.config)
+---@field cfg table network configuration (from state.config, or as a
+--- plugin supplied it)
+---@field owner string|nil the resource owner of the plugin that supplies
+--- the network (M.supply); nil for one the configuration lists
+---@field declared integer|nil of a supplied network, the generation whose
+--- plugin last supplied it
 ---@field target 'connected'|'idle'|'removed'
 ---@field shelved boolean set aside: left out of the status bar until
 --- connected, and its state discarded once idle (discard). Starts so
@@ -179,8 +185,9 @@ local function get(id)
     return rec
 end
 
---- Ids of all networks: in configuration order, then any records the
---- configuration no longer lists (still closing), by id.
+--- Ids of all networks: in configuration order, then the rest by id: those
+--- plugins supply, and records the configuration no longer lists (still
+--- closing).
 function M.ids()
     local ids, seen = {}, {}
     local cfg = HUB.state.config
@@ -886,7 +893,9 @@ local function update_record(rec, net)
 end
 
 --- Bring network records in line with the active configuration, and
---- connect networks that should be and aren't.
+--- connect networks that should be and aren't. Networks plugins supply
+--- are theirs to keep (M.supply), unless the configuration now lists one
+--- of the same id, which takes it.
 function M.apply_config(cfg)
     local wanted = {}
     for _, net in ipairs(cfg.networks) do
@@ -895,12 +904,13 @@ function M.apply_config(cfg)
         if rec == nil then
             nets()[net.id] = new_record(net)
         else
+            rec.owner, rec.declared = nil, nil
             update_record(rec, net)
         end
     end
 
     for _, id in ipairs(M.ids()) do
-        if not wanted[id] then
+        if not wanted[id] and nets()[id].owner == nil then
             local rec = nets()[id]
             rec.target = 'removed'
             M.disconnect(id)
@@ -911,6 +921,63 @@ function M.apply_config(cfg)
         local rec = nets()[id]
         if rec.target == 'connected' and rec.phase == 'idle' and not rec.reconnect_timer then
             M.connect(id)
+        end
+    end
+end
+
+-- Networks plugins supply ===========================================
+--
+-- A plugin supplies a network (features/plugins, api.add_network) with an
+-- entry checked as the configuration's are. The record is the plugin's:
+-- the configuration leaves it alone, and a reload keeps it, connection and
+-- all, while the plugin supplies it again as it starts; once plugins have
+-- started, those not supplied again go (M.sweep_supplied).
+
+-- Disconnect a supplied network for good; its record goes once idle
+local function withdraw(id)
+    nets()[id].target = 'removed'
+    M.disconnect(id)
+end
+
+--- Add or update a network a plugin supplies, for the generation gen, and
+--- connect it if it should be. An id the configuration or another plugin
+--- has is refused, as a failure.
+---@param owner string the plugin's resource owner
+---@param net table checked and normalized (config.check_network)
+---@param gen integer
+function M.supply(owner, net, gen)
+    local id = net.id
+    local rec = nets()[id]
+    if rec == nil then
+        rec = new_record(net)
+        nets()[id] = rec
+    elseif rec.owner ~= owner then
+        fail.raise(string.format('network %s is %s', id,
+            rec.owner and 'supplied by ' .. rec.owner or 'in the configuration'))
+    else
+        update_record(rec, net)
+    end
+    rec.owner, rec.declared = owner, gen
+    if rec.target == 'connected' and rec.phase == 'idle' and not rec.reconnect_timer then
+        M.connect(id)
+    end
+    bus.emit('net.configured', {net = id})
+end
+
+--- Remove a network a plugin supplied: it disconnects, and goes once idle.
+---@param id string
+function M.withdraw(id)
+    withdraw(id)
+end
+
+--- Remove the supplied networks that no plugin of the generation gen has
+--- supplied: their plugin is gone, failed, or no longer supplies them.
+---@param gen integer
+function M.sweep_supplied(gen)
+    for _, id in ipairs(M.ids()) do
+        local rec = nets()[id]
+        if rec.owner and rec.declared ~= gen and rec.target ~= 'removed' then
+            withdraw(id)
         end
     end
 end

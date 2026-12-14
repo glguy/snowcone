@@ -51,10 +51,14 @@
 --             reload closes it without calling the handler.
 --   api.networks() -> ids
 --   api.net(net) -> a snapshot of a network, or nil for an unknown one:
---             {id, ircd, phase, registered, nick, oper, casemapping,
---             isupport, features}, copies throughout
+--             {id, plugin, ircd, phase, registered, nick, oper,
+--             casemapping, isupport, features}, copies throughout
 --   api.servers(net) -> a copy of a network's servers file, or nil for
 --             an unknown network
+--   api.add_network(entry)           supply a network, its entry as
+--                                    [[networks]] holds one; again to change
+--                                    it, and again on each start to keep it
+--   api.remove_network(id)           remove a network the plugin supplied
 --   api.fold(net, name) -> name folded with the network's casemapping
 --   api.is_channel(net, name) -> whether a name is a channel's, by
 --             CHANTYPES
@@ -417,6 +421,7 @@ local function make_api(name, entry, current)
         local registered = rec.phase == 'connected'
         return {
             id = rec.id,
+            plugin = rec.owner and rec.owner:match '^plugin:(.*)$',
             ircd = rec.cfg.ircd,
             phase = rec.phase,
             registered = registered,
@@ -443,6 +448,29 @@ local function make_api(name, entry, current)
     end
     function api.split_target(net, target)
         return split_target(net_record(net, 2).irc, target)
+    end
+
+    -- An entry is checked as the configuration's are, features' checks
+    -- included: what doesn't fit is a failure, as the entry is most often
+    -- made from the user's settings
+    function api.add_network(network)
+        if type(network) ~= 'table' then error('api.add_network takes a network entry, a table', 2) end
+        local net = fail.call(function()
+            local checked = config.check_network(network, HUB.state.config.dir)
+            local alone = {networks = {checked}}
+            for _, m in ipairs(HUB.current.modules) do
+                if type(m.module) == 'table' and m.module.check_config then m.module.check_config(alone) end
+            end
+            return checked
+        end)
+        manager.supply(owner(name), net, HUB.current.id)
+    end
+    function api.remove_network(id)
+        local rec = HUB.state.nets[id]
+        if not (rec and rec.owner == owner(name)) then
+            error('api.remove_network: ' .. tostring(id) .. ' is no network this plugin supplies', 2)
+        end
+        manager.withdraw(id)
     end
     -- custom isn't checked when the configuration loads: the plugin's
     -- start checks it. What doesn't fit is the user's to fix, a failure;

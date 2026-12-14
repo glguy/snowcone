@@ -106,6 +106,14 @@ what someone might otherwise undo, not the history of what changed.
   exists only once the plugin's file runs. So a `/set` under
   `plugins.custom` that doesn't fit is refused only by the plugin, at
   the reload, which stops it with a failure naming the setting.
+- **Networks plugins supply are theirs** (`net/manager` `supply`), kept
+  apart from `apply_config`, which reconciles only the configuration's: a
+  reload would otherwise QUIT them before the plugin could supply them
+  again. Each record remembers the generation that last supplied it, and
+  once plugins have started (`app.activate`), those not supplied again
+  go. Features that make per-network state at activation hear
+  `net.configured` for one supplied after it. The configuration wins an
+  id both have.
 - **The servers file is network configuration**, read with it; a file that
   can't be read or checked fails the load. It isn't topology's, so oper's
   reasons and snotice's ranges don't depend on that feature.

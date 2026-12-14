@@ -1164,6 +1164,143 @@ end
     if not ok then error(err, 0) end
 end)
 
+-- A plugin supplying networks, for the api.add_network cases
+local supplier_source = [[
+return function(api)
+    -- supplied again on every start, from what was supplied before
+    api.state.nets = api.state.nets or {}
+    for _, network in pairs(api.state.nets) do api.add_network(network) end
+    HUB.test_events = HUB.test_events or {}
+    api.on('net.configured', function(ev) table.insert(HUB.test_events, 'configured ' .. ev.net) end)
+    local function entry(id, extra)
+        local network = {id = id, socket = {host = id .. '.test', port = 6667}, identity = {nick = 'me'},
+                         features = {snotice = false, oper = false, admin = false, topology = false, chat = false}}
+        for k, v in pairs(extra or {}) do network[k] = v end
+        return network
+    end
+    api.command('supply', '$g', function(_, id)
+        local network = entry(id)
+        api.add_network(network)
+        api.state.nets[id] = network
+    end)
+    api.command('supplynick', '$g $g', function(_, id, nick)
+        local network = entry(id, {identity = {nick = nick}})
+        api.add_network(network)
+        api.state.nets[id] = network
+    end)
+    api.command('supplywatch', '$g $g', function(_, id, pattern)
+        api.add_network(entry(id, {autoconnect = false, watches = {{pattern = pattern}},
+            features = {snotice = true, oper = false, admin = false, topology = false, chat = false}}))
+    end)
+    api.command('supplybad', '', function() api.add_network {id = 'bad', socket = {host = 'h', port = 1}} end)
+    api.command('supplyport', '', function() api.add_network(entry('badport', {socket = {host = 'h', port = 0}})) end)
+    api.command('unsupply', '$g', function(_, id)
+        api.remove_network(id)
+        api.state.nets[id] = nil
+    end)
+    HUB.test_api = api
+end
+]]
+
+T.case('api.add_network: a network a plugin supplies, kept connected across reloads while supplied', function()
+    local file_path = path.join(dir, 'supplier.lua')
+    assert(file.write(file_path, supplier_source))
+    local ok, err = pcall(function()
+        local fake = FakeTransport.new()
+        local function cfg(modules, networks)
+            return {plugins = {directory = dir, modules = modules}, networks = networks or {
+                {id = 'conf', autoconnect = false, socket = {host = 'conf.test', port = 6667}, identity = {nick = 'me'}},
+            }}
+        end
+        T.boot {strict = false, transport = fake, config = cfg {'supplier'}}
+        local manager = T.require 'hub.net.manager'
+
+        T.command 'supply d1'
+        local c = fake.last()
+        T.eq({c.host, c.port}, {'d1.test', 6667}, 'connects as its entry says')
+        T.register(c)
+        local api = HUB.test_api
+        local info = api.net 'd1'
+        T.eq({info.registered, info.plugin}, {true, 'supplier'}, 'registered, and known as the plugin\'s')
+        T.eq(api.net 'conf'.plugin, nil, 'a configured network is no plugin\'s')
+        T.eq(manager.ids(), {'conf', 'd1'}, 'after the configured networks')
+        T.eq(HUB.test_events, {'configured d1'}, 'net.configured for features')
+
+        T.ok(T.reload {config = cfg {'supplier'}}, 'reloaded')
+        T.eq({c.closed, c:take()}, {false, {}}, 'a reload keeps it: no QUIT, still open')
+        T.eq(HUB.test_api.net 'd1'.registered, true, 'still registered')
+
+        T.ok(T.reload {config = cfg({'supplier'}, {})}, 'reloaded without the configured network')
+        T.eq(c.closed, false, "the configuration's changes leave it alone")
+        T.eq(manager.ids(), {'d1'}, 'only the configured one went')
+
+        T.command 'supplynick d1 other'
+        T.eq(HUB.state.nets.d1.restart_pending, true, 'changing it marks a restart, as the configuration does')
+        T.eq(c.closed, false, 'without dropping the connection')
+
+        T.command 'supply conf2'
+        local c2 = fake.last()
+        T.eq(c2.host, 'conf2.test', 'a second one')
+        T.ok(T.reload {config = cfg({'supplier'}, {{id = 'conf2', socket = {host = 'other.test', port = 1},
+            identity = {nick = 'me'}}})}, 'the configuration lists one of its ids')
+        T.eq(HUB.test_api.net 'conf2'.plugin, nil, 'the configuration takes it')
+        local plugins = T.require 'hub.features.plugins'
+        T.eq(plugins.loaded[1].error, 'network conf2 is in the configuration', 'and the plugin supplying it again fails')
+        T.eq(plugins.loaded[1].failure, true, 'as a failure')
+
+        T.ok(T.reload {config = cfg({}, {})}, 'reloaded without the plugin')
+        T.ok(table.concat(c:take(), ' '):find('QUIT', 1, true), 'its network quits')
+        c:finish(nil)
+        T.eq(HUB.state.nets.d1, nil, 'and goes once closed')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case('api.add_network: entries checked as the configuration is; only its own removed', function()
+    local file_path = path.join(dir, 'supplier.lua')
+    assert(file.write(file_path, supplier_source))
+    local ok, err = pcall(function()
+        local fake = FakeTransport.new()
+        HUB = nil
+        T.boot {strict = false, transport = fake, config = {plugins = {directory = dir, modules = {'supplier'}},
+            networks = {{id = 'conf', autoconnect = false, socket = {host = 'conf.test', port = 6667}, identity = {nick = 'me'}}}}}
+        local log = T.require 'hub.runtime.log'
+
+        T.command 'supplybad'
+        local errors = T.log_lines 'error'
+        T.eq(errors[#errors], '/supplybad: Missing field: networks.bad.identity', 'a failure, as loading would say it')
+        T.command 'supplyport'
+        errors = T.log_lines 'error'
+        T.ok(errors[#errors]:find('Value in networks.badport.socket.port is below the minimum 1: 0', 1, true),
+            errors[#errors])
+        T.command 'supply conf'
+        errors = T.log_lines 'error'
+        T.eq(errors[#errors], '/supply: network conf is in the configuration', 'an id the configuration has')
+        T.eq(log.errors().total, 0, 'all failures, none an error')
+
+        T.command 'unsupply conf'
+        T.eq(log.errors().by_origin['plugin supplier command unsupply'], 1, 'removing one not its own is an error')
+
+        T.command 'supplywatch w1 first'
+        local stores = T.require 'hub.features.snotice.stores'
+        T.eq(stores.get('w1').watches[1].pattern, 'first', 'snotice sets up a network supplied after activation')
+        T.command 'supplywatch w1 second'
+        T.eq(#stores.get('w1').watches, 1, 'and again when it changes, replacing the configured watch')
+        T.eq(stores.get('w1').watches[1].pattern, 'second', 'with the new one')
+
+        T.command 'supply d2'
+        local c = fake.last()
+        T.register(c)
+        T.command 'unsupply d2'
+        T.ok(table.concat(c:take(), ' '):find('QUIT', 1, true), 'removed: it quits')
+        c:finish(nil)
+        T.eq(HUB.state.nets.d2, nil, 'and goes')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
 T.case('/plugins without plugins says where they load from', function()
     T.boot {ui = true, config = {plugins = {directory = dir}, networks = {}}}
     T.require 'hub.ui.control'.set_view 'plugins'
