@@ -621,12 +621,9 @@ function M.talk(net, target)
 end
 
 -- Send a line, with tags when there are any
+-- text is typed: too long, or offline, it is a failure (send.send_typed)
 local function send_line(net, tags, command, target, text)
-    if tags and next(tags) then
-        send.send_tagged(net, tags, command, target, text)
-    else
-        send.send(net, command, target, text)
-    end
+    send.send_typed(net, tags, command, target, text)
 end
 
 --- Send a message to a target, with client tags (+reply and the like)

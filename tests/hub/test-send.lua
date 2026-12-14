@@ -56,6 +56,40 @@ T.case('a line must fit the server\'s LINELEN, and every argument be given', fun
     T.eq(c:take(), {}, 'nothing sent')
 end)
 
+T.case('typed text too long, or a network not connected, is a failure; a bad line from code is an error', function()
+    local c, send = registered({features = {chat = true}}, 'CHANTYPES=# LINELEN=40')
+    local fail = T.require 'hub.lib.fail'
+    local log = T.require 'hub.runtime.log'
+    local function failure(f, ...) return fail.message(select(2, pcall(f, ...))) end
+
+    T.eq(send.too_long('test', nil, 'PRIVMSG', '#c', string.rep('x', 27)), nil, 'fits')
+    T.eq(send.too_long('test', nil, 'PRIVMSG', '#c', string.rep('x', 28)), 'message too long: 41', 'too long')
+    T.eq(failure(send.send_typed, 'test', nil, 'PRIVMSG', '#c', string.rep('x', 28)), 'message too long: 41',
+        'typed: a failure')
+    T.command('msg #c ' .. string.rep('x', 28))
+    local errors = T.log_lines 'error'
+    T.eq(errors[#errors], '/msg: message too long: 41', '/msg says so')
+    -- a bad line is the caller's, typed text or not
+    T.raises('bad command', send.too_long, 'test', nil, 'PRIV MSG', 'x')
+    T.eq(failure(send.send_typed, 'test', nil, 'PRIV MSG', 'x'), nil, 'an error, not a failure')
+    T.raises('no such network: nope', send.send, 'nope', 'PING', 'x')
+    -- with its position, whoever calls: under fail.call too, an error
+    local fault = select(2, pcall(T.require 'hub.lib.fail'.call, send.check, 'nope', {}, 'PING', 'x'))
+    T.eq(failure(function() error(fault, 0) end), nil, 'not a failure under fail.call')
+    T.ok(tostring(fault):find('send%.lua:%d+: no such network: nope'), tostring(fault))
+    fault = select(2, pcall(send.send_tagged, 'nope', {}, 'PING', 'x'))
+    T.ok(tostring(fault):find('send%.lua:%d+: no such network: nope'), 'positioned from pcall too')
+    T.eq(c:take(), {}, 'nothing sent')
+
+    c:finish 'reset'
+    T.eq(failure(send.send, 'test', 'PING', 'x'), 'test is not connected', 'offline: a failure, from any caller')
+    T.eq(send.too_long('test', nil, 'PRIVMSG', '#c', string.rep('x', 28)), nil, 'nothing to measure against')
+    T.command 'msg #c hi'
+    errors = T.log_lines 'error'
+    T.eq(errors[#errors], '/msg: test is not connected', '/msg says so')
+    T.eq(log.errors().total, 0, 'none counted as an error')
+end)
+
 T.case('a secret argument is masked where the line is recorded; a plain one is not', function()
     local c, send = registered()
     send.send('test', 'PASS', {content = 'hunter2', secret = true})

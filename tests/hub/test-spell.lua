@@ -373,7 +373,7 @@ T.case('/spell says why it can\'t check', function()
         T.eq(errors, {'spell: snowcone was built without hunspell'}, 'logged at activation')
         T.command 'spell teh'
         errors = T.log_lines 'error'
-        T.eq(errors[#errors], 'spell: snowcone was built without hunspell', '/spell says so')
+        T.eq(errors[#errors], '/spell: snowcone was built without hunspell', '/spell says so')
     end)
     myhunspell = lib
     if not ok then error(err, 0) end
@@ -394,7 +394,7 @@ T.case('/spell says why it can\'t check', function()
     T.eq(T.log_lines 'spell', {"café can't be checked with this dictionary"}, 'not called correct')
     T.command 'spell_add café'
     local errors = T.log_lines 'error'
-    T.eq(errors[#errors], "spell_add: café can't be checked with this dictionary", 'nor added')
+    T.eq(errors[#errors], "/spell_add: café can't be checked with this dictionary", 'nor added')
     T.eq(spell.misspelled 'the café teh', {T.require 'hub.lib.words' 'the café teh'[3]}, 'only ASCII words judged')
     for _, ext in ipairs {'', '.aff', '.dic'} do os.remove(base .. ext) end
 end)

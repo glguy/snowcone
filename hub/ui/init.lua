@@ -12,6 +12,7 @@ local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
+local fail      <const> = require 'hub.lib.fail'
 local keymap    <const> = require 'hub.ui.keymap'
 local pads      <const> = require 'hub.ui.pads'
 local statusbar <const> = require 'hub.ui.statusbar'
@@ -427,7 +428,7 @@ M.commands = {
         help = 'Switch the view rotation',
         fn = function(_, name)
             if not control.profiles[name] then
-                error('unknown profile: ' .. name, 0)
+                fail.raise('unknown profile: ' .. name)
             end
             HUB.state.ui.profile = name
             dispatch.dirty()
@@ -445,6 +446,7 @@ M.commands = {
         group = 'client',
         help = 'Choose the network that views and commands act on',
         fn = function(_, id)
+            if not HUB.state.nets[id] then fail.raise('no such network: ' .. id) end
             control.set_current_net(id)
         end,
         complete = completion.one_of(function()

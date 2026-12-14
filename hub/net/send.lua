@@ -28,6 +28,7 @@ local log        <const> = require 'hub.runtime.log'
 local resources  <const> = require 'hub.runtime.resources'
 local timer      <const> = require 'hub.runtime.timer'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
+local fail       <const> = require 'hub.lib.fail'
 local irc_param  <const> = require 'hub.lib.irc_param'
 local ratelimit  <const> = require 'hub.lib.ratelimit'
 
@@ -252,13 +253,31 @@ end
 
 -- Sending ============================================================
 
-local function connection(net)
+-- A network's record and connection, or nothing while it has none to
+-- send on
+local function connected(net)
     local rec = HUB.state.nets[net]
     local conn = rec and rec.conn and resources.get(rec.conn)
     -- while connecting, the server's key may not have been checked yet
-    if not conn or rec.phase == 'connecting' then
-        error('network not connected: ' .. tostring(net), 0)
+    if not conn or rec.phase == 'connecting' then return nil end
+    return rec, conn
+end
+
+-- A network's record and connection. One without a connection now is a
+-- failure (lib/fail): the moment's, not a fault of the caller, which can't
+-- know when a connection drops. A network that doesn't exist is a fault.
+local function connection(net)
+    local rec, conn = connected(net)
+    if not rec then
+        if not HUB.state.nets[net] then
+            -- at its own position: a fault, whoever called, and however
+            -- (pcall's caller has none to give it)
+            error('no such network: ' .. tostring(net))
+        end
+        fail.raise(net .. ' is not connected')
     end
+    ---@cast rec -nil fail.raise raised otherwise
+    ---@cast conn -nil connected gives one with rec
     return rec, conn
 end
 
@@ -284,30 +303,56 @@ local max_tag_bytes <const> = 4094
 -- how: nil to wait in turn, 'first' to go ahead of the queue, 'last' to
 -- drop the queue and write at once. Tags don't count against the line
 -- length; a chat line gets a label unless tags has one.
-local function send(how, net, tags, cmd, ...)
-    local rec, conn = connection(net)
-    if labeled_commands[cmd] and not (tags and tags.label) then
-        local label = new_label(rec.irc)
-        if label then
-            local t = {label = label}
-            for k, v in pairs(tags or {}) do t[k] = v end
-            tags = t
-        end
-    end
-
+-- The line to write and its record, and why it is too long, if it is:
+-- the command past the server's length, or the tags past ours
+local function measured(rec, tags, cmd, ...)
     local raw, msg = M.build(cmd, ...)
     local linelen = rec.irc and rec.irc.linelen or 512
     if #raw > linelen then
-        error('message too long: ' .. #raw, 0)
+        return raw, msg, 'message too long: ' .. #raw
     end
     if tags then
         local prefix = M.tag_prefix(tags)
         if #prefix - 2 > max_tag_bytes then
-            error('tags too long: ' .. #prefix - 2, 0)
+            return raw, msg, 'tags too long: ' .. #prefix - 2
         end
         raw = prefix .. raw
         for k, v in pairs(tags) do msg.tags[k] = v end
     end
+    return raw, msg
+end
+
+-- The line to write and its record, checked as the connection takes it
+local function line(rec, tags, cmd, ...)
+    local raw, msg, too_long = measured(rec, tags, cmd, ...)
+    if too_long then error(too_long, 0) end
+    return raw, msg
+end
+
+-- tags with label added in front, or tags as they are without one
+local function with_label(tags, label)
+    if not label then return tags end
+    local t = {label = label}
+    for k, v in pairs(tags or {}) do t[k] = v end
+    return t
+end
+
+-- tags as sending would make them, to measure: with a label as long as
+-- the next would be when it would get one, and nil for none
+local function as_labeled(rec, tags, labeled)
+    if labeled and not tags.label and rec.irc and irc_model.has_labels(rec.irc) then
+        tags = with_label(tags, 'sc' .. (rec.irc.label_next or 0) + 1)
+    end
+    return next(tags) and tags or nil
+end
+
+local function send(how, net, tags, cmd, ...)
+    local rec, conn = connection(net)
+    if labeled_commands[cmd] and not (tags and tags.label) then
+        tags = with_label(tags, new_label(rec.irc))
+    end
+
+    local raw, msg = line(rec, tags, cmd, ...)
 
     if how == 'last' then
         M.drop(rec)
@@ -340,14 +385,8 @@ function M.send(net, cmd, ...)
     send(nil, net, nil, cmd, ...)
 end
 
---- Send a command with message tags. Client-only tags (+name) need the
---- message-tags capability; the server judges the others.
----@param net string network id
----@param tags table<string, string> values unescaped; '' for no value
----@param cmd string|integer
----@param ... hub.SendArg
-function M.send_tagged(net, tags, cmd, ...)
-    local rec = connection(net)
+-- Client-only tags (+name) need the message-tags capability
+local function client_tags_allowed(rec, tags)
     local caps = rec.irc and rec.irc.caps_enabled or {}
     if not caps['message-tags'] then
         for k in pairs(tags) do
@@ -356,7 +395,66 @@ function M.send_tagged(net, tags, cmd, ...)
             end
         end
     end
+end
+
+--- Send a command with message tags. Client-only tags (+name) need the
+--- message-tags capability; the server judges the others.
+---@param net string network id
+---@param tags table<string, string> values unescaped; '' for no value
+---@param cmd string|integer
+---@param ... hub.SendArg
+function M.send_tagged(net, tags, cmd, ...)
+    client_tags_allowed(connection(net), tags)
     send(nil, net, next(tags) and tags or nil, cmd, ...)
+end
+
+--- Check a command as send_tagged or send_labeled would send it, without
+--- sending it, raising at level 0 what they would refuse: a network not
+--- connected, a bad command or argument, tags they can't carry, or a line
+--- too long, with the label it would get. For a line the user gave, as
+--- /quote checks through fail.call: what this refuses is about what was
+--- given.
+---@param net string network id
+---@param tags table<string, string> values unescaped; '' for no value
+---@param cmd string|integer
+---@param ... hub.SendArg
+function M.check(net, tags, cmd, ...)
+    local rec = connection(net)
+    client_tags_allowed(rec, tags)
+    line(rec, as_labeled(rec, tags, true), cmd, ...)
+end
+
+--- Why a command is too long to send, with the label it would get, or
+--- nil when it fits, or there is no connection to measure it against.
+--- What typed text can cause; a bad command or argument raises, as
+--- sending it would: that is the caller's to fix.
+---@param net string network id
+---@param tags table<string, string>|nil
+---@param cmd string|integer
+---@param ... hub.SendArg
+---@return string|nil
+function M.too_long(net, tags, cmd, ...)
+    local rec = connected(net)
+    if not rec then return nil end
+    return (select(3, measured(rec, as_labeled(rec, tags or {}, labeled_commands[cmd]), cmd, ...)))
+end
+
+--- Send a command carrying text the user typed, as send_tagged does, or
+--- send without tags: a line the text makes too long is a failure
+--- (lib/fail), the user's to fix, as is a network not connected; anything
+--- else it refuses is an error.
+---@param net string network id
+---@param tags table<string, string>|nil
+---@param cmd string|integer
+---@param ... hub.SendArg
+function M.send_typed(net, tags, cmd, ...)
+    local why = M.too_long(net, tags, cmd, ...)
+    if why then fail.raise(why) end
+    if tags and next(tags) then
+        M.send_tagged(net, tags, cmd, ...)
+    else
+        M.send(net, cmd, ...)
+    end
 end
 
 --- Send a command ahead of any queued lines, for replies that can't wait,
@@ -392,11 +490,7 @@ end
 function M.send_labeled(net, tags, cmd, ...)
     local rec = connection(net)
     local label = new_label(rec.irc)
-    if label then
-        local t = {label = label}
-        for k, v in pairs(tags or {}) do t[k] = v end
-        tags = t
-    end
+    tags = with_label(tags, label)
     if tags then
         M.send_tagged(net, tags, cmd, ...)
     else
@@ -405,19 +499,34 @@ function M.send_labeled(net, tags, cmd, ...)
     return label
 end
 
---- Send text as a line exactly as given, without checking it as a
---- command. It still may not contain CR, LF or NUL.
-function M.raw(net, text)
-    local rec, conn = connection(net)
+-- A raw line's body, checked: no CR, LF or NUL, and no longer than the
+-- server would read, not counting tags
+local function raw_body(rec, text)
     if text:find '[\x00\r\n]' then
         error('prohibited character in raw line', 0)
     end
-    -- the server would cut a longer line; tags don't count
     local body = text:gsub('^@%S*%s*', '')
     local linelen = rec.irc and rec.irc.linelen or 512
     if #body + 2 > linelen then
         error('line too long: ' .. #body + 2, 0)
     end
+    return body
+end
+
+--- Check text as raw would send it, without sending it, raising at level
+--- 0 what raw would refuse. For a line the user gave, as /raw checks
+--- through fail.call.
+---@param net string network id
+---@param text string
+function M.check_raw(net, text)
+    raw_body((connection(net)), text)
+end
+
+--- Send text as a line exactly as given, without checking it as a
+--- command. It still may not contain CR, LF or NUL.
+function M.raw(net, text)
+    local rec, conn = connection(net)
+    local body = raw_body(rec, text)
     local msg = {
         tags = {},
         command = 'RAW',

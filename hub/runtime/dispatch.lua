@@ -7,16 +7,36 @@
 -- logged here instead.
 
 local clock     <const> = require 'hub.runtime.clock'
+local fail      <const> = require 'hub.lib.fail'
 local scrub     <const> = require 'hub.lib.scrub'
 local traceback <const> = require 'hub.lib.traceback'
 
 local M = {}
 
---- Report an error raised by a route.
+-- Routes that run what the user does: a key, a click or a paste
+local user_routes <const> = {['ui.entry'] = true}
+
+--- Report an error raised by a route. A failure (lib/fail) is logged as
+--- one line, not counted as an error, and not raised in strict mode:
+--- named for where, or, from what the user did (`own`), such as a key
+--- whose action can't be done, its message alone, as the command runner
+--- logs one.
 ---@param where string route or other description
----@param err string message, with a traceback for an error from code
-function M.report(where, err)
+---@param err any message, with a traceback for an error from code
+---@param own boolean|nil a failure is of the user's own action
+function M.report(where, err, own)
     local current = HUB.current
+    local message = fail.message(err)
+    if message then
+        if not own then message = where .. ': ' .. message end
+        local add = current and current.routes['log.add']
+        if add then
+            add('error', '%s', message)
+        else
+            io.stderr:write(scrub(message), '\n')
+        end
+        return
+    end
     local report = current and current.routes['log.error']
     if report then
         report(where, err)
@@ -125,7 +145,7 @@ function M.enter(route, ...)
     if results[1] then
         results = table.pack(xpcall(results[2], traceback, ...))
     end
-    if not results[1] then M.report(route, results[2]) end
+    if not results[1] then M.report(route, results[2], user_routes[route]) end
     M.flush()
     -- what the route returned, for native callers that read it (the httpd
     -- takes its response from them); nothing after an error

@@ -1598,7 +1598,7 @@ T.case('mode changes the shown channel, checked against CHANMODES, or shows it',
         T.command(bad, nil, '#chan')
         T.eq(c:take(), {}, 'unsent: ' .. bad)
         local errors = T.log_lines 'error'
-        T.eq(errors[#errors], 'mode: ' .. why, 'refused')
+        T.eq(errors[#errors], '/mode: ' .. why, 'refused')
     end
 
     T.command('mode', nil, '#chan')
@@ -1897,8 +1897,8 @@ T.case('quiet, ban, kick, kickban and their removal in the shown channel', funct
     end
     T.eq(c:take(), {}, 'no +q list: nothing sent')
     errors = T.log_lines 'error'
-    T.eq(errors[#errors - 1], 'quiet: test has no +q list (CHANMODES)', 'and says why')
-    T.eq(errors[#errors], 'unquiet: test has no +q list (CHANMODES)', 'for the removal too')
+    T.eq(errors[#errors - 1], '/quiet: test has no +q list (CHANMODES)', 'and says why')
+    T.eq(errors[#errors], '/unquiet: test has no +q list (CHANMODES)', 'for the removal too')
 end)
 
 T.case('mentions notify once until seen, and dismiss', function()
@@ -2091,8 +2091,10 @@ T.case('key_new makes each type, with a password or none, and key_show reads it 
     T.eq(said(), dir .. '/bare.pem X25519 key: /msg NickServ SET X25519-PUBKEY ' .. mybase64.to_base64(k:export().pub),
         'the private key read')
     T.command('key_show ' .. dir .. '/bare.pem')
-    local ok, err = pcall(task.answer, prompts[#prompts].task, 'nope')
-    T.ok(not ok and tostring(err):find 'wrong password', 'a wrong password: ' .. tostring(err))
+    task.answer(prompts[#prompts].task, 'nope')
+    local function last_error() local l = T.log_lines 'error' return l[#l] end
+    T.eq(last_error(), 'key_show: wrong password', 'a wrong password')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error')
 
     -- a key services don't take as itself is the key alone, its PEM in the pane
     T.eq(make('ed25519', 'ed.pem', ''), dir .. '/ed.pem ED25519 key', 'no command')
@@ -2106,25 +2108,25 @@ T.case('key_new makes each type, with a password or none, and key_show reads it 
         T.command('key_new ' .. kind .. ' ' .. dir .. '/bad.pem')
     end
     T.eq(T.log_lines 'error', {
-        'task key_show: wrong password',
-        'key_new: rsa needs its size in bits, as rsa:4096',
-        'key_new: rsa needs its size in bits, as rsa:4096',
-        'key_new: ec needs its curve, as ec:P-256',
-        'key_new: ed25519 takes no size',
-        'key_new: unknown key type dsa; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
-        'key_new: unknown key type :x; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
+        'key_show: wrong password',
+        '/key_new: rsa needs its size in bits, as rsa:4096',
+        '/key_new: rsa needs its size in bits, as rsa:4096',
+        '/key_new: ec needs its curve, as ec:P-256',
+        '/key_new: ed25519 takes no size',
+        '/key_new: unknown key type dsa; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
+        '/key_new: unknown key type :x; one of rsa:BITS, ec:CURVE, ed25519, ed448, ml-dsa:SET, x25519, x448',
     }, 'refused')
     T.eq(#prompts, asked, 'without asking')
 
     -- an existing file is left alone; an answer refused writes nothing
     local before = read(dir .. '/ec.pem')
     T.command('key_new ec:P-256 ' .. dir .. '/ec.pem')
-    ok, err = pcall(task.answer, prompts[#prompts].task, '')
-    T.ok(not ok and tostring(err):find 'File exists', 'an existing file is refused')
+    task.answer(prompts[#prompts].task, '')
+    T.ok(last_error():find('^key_new: .*File exists'), 'an existing file is refused: ' .. last_error())
     T.eq(read(dir .. '/ec.pem'), before, 'and left alone')
     T.command('key_new x25519 ' .. dir .. '/never.pem')
-    ok, err = pcall(task.answer, prompts[#prompts].task, nil)
-    T.ok(not ok and tostring(err):find 'aborted', 'an answer refused aborts')
+    task.answer(prompts[#prompts].task, nil)
+    T.eq(last_error(), 'key_new: aborted', 'an answer refused aborts')
     T.ok(not require 'pl.path'.exists(dir .. '/never.pem'), 'and writes nothing')
 
     require 'pl.dir'.rmtree(dir)
@@ -2198,16 +2200,11 @@ T.case('cert_new signs a certificate for a key, and key_show gives its fingerpri
     T.command('cert_new ' .. dir .. '/x.pem ' .. dir .. '/x.crt')
     T.command('key_show ' .. dir .. '/ed.pem sha1')
     T.command('key_show ' .. dir .. '/ed.crt md5')
-    -- what a task finds is logged as the task's; strict, the tests see it
-    -- raised as well
-    local refused = {}
-    for _, l in ipairs(T.log_lines 'error') do
-        if not l:match '^cert_new: ' and not l:match '^key_show: sha1' then table.insert(refused, l) end
-    end
-    T.eq(refused, {
-        'task cert_new: an X25519 key cannot sign a certificate',
-        'task key_show: sha1 fingerprints a certificate; ' .. dir .. '/ed.pem has none',
-        'key_show: unknown method md5; one of sha1, sha256, sha512, spki_sha256, spki_sha512',
+    -- what a task refuses is a failure named for the task
+    T.eq(T.log_lines 'error', {
+        'cert_new: an X25519 key cannot sign a certificate',
+        'key_show: sha1 fingerprints a certificate; ' .. dir .. '/ed.pem has none',
+        '/key_show: unknown method md5; one of sha1, sha256, sha512, spki_sha256, spki_sha512',
     }, 'refused')
     T.ok(not require 'pl.path'.exists(dir .. '/x.crt'), 'no certificate written')
 
@@ -2242,8 +2239,8 @@ if pcall(myopenssl.gen_pkey, 'ML-DSA-44') then
             T.command('key_new ml-dsa' .. set .. ' ' .. dir .. '/bad.pem')
         end
         T.eq(T.log_lines 'error', {
-            'key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
-            'key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
+            '/key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
+            '/key_new: ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87',
         }, 'a set it has not')
         require 'pl.dir'.rmtree(dir)
     end)

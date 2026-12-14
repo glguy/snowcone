@@ -4,6 +4,7 @@
 
 local config      <const> = require 'hub.runtime.config'
 local config_edit <const> = require 'hub.runtime.config_edit'
+local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
 local schema      <const> = require 'hub.lib.schema'
 local dispatch    <const> = require 'hub.runtime.dispatch'
@@ -231,7 +232,7 @@ M.commands = {
                 config_edit.discard()
                 log.add('config', 'staged changes discarded')
             elseif word ~= '' then
-                error('config takes save or discard, not ' .. word, 0)
+                fail.raise('config takes save or discard, not ' .. word)
             else
                 config_edit.refresh()
                 dispatch.open_detail('config', nil, {})
@@ -242,7 +243,8 @@ M.commands = {
         name = 'set', spec = '$g $r', usage = 'KEY.PATH value', group = 'client',
         help = 'Stage a change to the configuration file, its value read as in a command-line override',
         fn = function(_, path, value)
-            config_edit.set(path, config.parse_value(value))
+            -- the value as typed, which runtime/config reads
+            config_edit.set(path, fail.call(config.parse_value, value))
             staged('set ' .. path, path)
         end,
         complete = complete_set,

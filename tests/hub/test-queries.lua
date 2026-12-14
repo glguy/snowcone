@@ -906,12 +906,13 @@ T.case('/list sends the filters ELIST offers, in an order every server reads ali
     -- before ELIST, only a channel by name
     T.eq(list '#chan', {'LIST #chan'}, 'a channel needs no ELIST')
     T.eq(list '>10', {}, 'nothing else')
-    T.eq(last 'error', 'list: test has no LIST by user count (ELIST=none)', 'said so')
+    T.eq(last 'error', '/list: test has no LIST by user count (ELIST=none)', 'said so')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error')
 
     c:recv ':srv 005 me CHANTYPES=#& ELIST=MNU :are supported'
     T.eq(list '>9 <100', {'LIST >9,<100'}, 'users')
     T.eq(list 'C<60', {}, 'no creation time')
-    T.eq(last 'error', 'list: test has no LIST by creation time (ELIST=MNU)', 'said so')
+    T.eq(last 'error', '/list: test has no LIST by creation time (ELIST=MNU)', 'said so')
 
     c:recv ':srv 005 me ELIST=cmntu :are supported'
     T.eq(list '!*bot* T<60 #a* C>5,<3', {'LIST <3,C>5,T<60,#a*,!*bot*'}, 'the masks last, commas or spaces')
@@ -932,7 +933,7 @@ T.case('/list sends the filters ELIST offers, in an order every server reads ali
         {'-x', 'a mask starts with a channel type (#&), * or ?: -x'},
     } do
         T.eq(list(bad[1]), {}, bad[1] .. ' not sent')
-        T.eq(last 'error', 'list: ' .. bad[2], bad[1])
+        T.eq(last 'error', '/list: ' .. bad[2], bad[1])
     end
 
     -- OFTC hybrid reads C the other way about
@@ -957,7 +958,7 @@ T.case('LIST lists its channels to the end, one at a time, and fails on refusals
     T.eq(c:take(), {'@label=sc1 LIST'}, 'labeled')
     T.command 'list'
     T.eq(c:take(), {}, 'another would stop it')
-    T.eq(last 'error', 'list: a LIST is running on test', 'said so')
+    T.eq(last 'error', '/list: a LIST is running on test', 'said so')
     c:recv '@label=sc1 :srv BATCH +b labeled-response'
     c:recv '@batch=b :srv 321 me Channel :Users  Name'
     c:recv '@batch=b :srv 322 me #a 12 :topic a'

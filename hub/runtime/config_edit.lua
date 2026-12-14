@@ -25,6 +25,7 @@
 local config  <const> = require 'hub.runtime.config'
 local argv    <const> = require 'hub.runtime.argv'
 local diff    <const> = require 'hub.lib.diff'
+local fail    <const> = require 'hub.lib.fail'
 local cschema <const> = require 'hub.runtime.config_schema'
 local nav     <const> = require 'hub.runtime.config_nav'
 local schema  <const> = require 'hub.lib.schema'
@@ -88,6 +89,19 @@ end
 local ANY <const> = nav.ANY
 local only_value <const> = nav.only_value
 
+-- The keys of a path the user gave; one that doesn't read is a failure
+local function path_keys(path)
+    return fail.call(config.path_keys, path, path)
+end
+
+-- Raise why the file can't take the changes (view's error): a failure,
+-- but for a fault in replaying them
+---@param v hub.ConfigView
+local function refuse(v)
+    if v.fault then error(v.error, 0) end
+    fail.raise(v.error or 'the changes cannot be applied')
+end
+
 --- The schema of the setting at keys, and its value in raw, which may
 --- be nil: nil for a setting the schema doesn't have, and then, when it
 --- is because a value on the way fits none of its kinds, the number of
@@ -121,13 +135,14 @@ end
 ---@return any value
 function M.target(raw, path, extend)
     -- named as given, for errors; entries' names checked and turned to
-    -- their numbers, to find them by
-    local named = config.path_keys(path, path)
-    local keys = raw and config.resolve(raw, named, path) or named
+    -- their numbers, to find them by. A path that doesn't read, or names
+    -- an entry that isn't there, is the user's to fix.
+    local named = path_keys(path)
+    local keys = raw and fail.call(config.resolve, raw, named, path) or named
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
         if value ~= nil and type(value) ~= 'table' then
-            error('a value that is not a table is in the way: ' .. path, 0)
+            fail.raise('a value that is not a table is in the way: ' .. path)
         end
         -- an entry by its number: one that is there, or the next to add
         local container = s ~= ANY and nav.choose(s, value)
@@ -135,7 +150,7 @@ function M.target(raw, path, extend)
         if math.type(key) == 'integer' and (s == ANY or container.elements) then
             local limit = (value and #value or 0) + ((extend and i == #keys) and 1 or 0)
             if key < 1 or key > limit then
-                error(string.format('no entry %d in %s', key, path), 0)
+                fail.raise(string.format('no entry %d in %s', key, path))
             end
         end
         local up, up_value = s, value
@@ -144,7 +159,7 @@ function M.target(raw, path, extend)
         s, value, unfit = nav.descend(s, value, key)
         local where = table.concat(table.move(named, 1, i - 1, 1, {}), '.')
         if s == nil and unfit then
-            error(string.format('%s fits none of its kinds: set it whole, or remove it', where), 0)
+            fail.raise(string.format('%s fits none of its kinds: set it whole, or remove it', where))
         elseif s == nil and up ~= ANY and up.oneOf then
             local chosen = nav.choose(up, up_value)
             local form, labels = nav.form_with(up, key)
@@ -153,16 +168,16 @@ function M.target(raw, path, extend)
                 ---@diagnostic disable-next-line: cast-local-type form_with's form has key
                 s, value = nav.descend(form, up_value, key)
             elseif chosen.oneOf then
-                error(string.format('%s has several forms, %s, and no one of them has %s', where,
-                    table.concat(labels, ', '), tostring(key)), 0)
+                fail.raise(string.format('%s has several forms, %s, and no one of them has %s', where,
+                    table.concat(labels, ', '), tostring(key)))
             elseif form then
-                error(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
-                    chosen.label or '?', tostring(key), form.label or '?'), 0)
+                fail.raise(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
+                    chosen.label or '?', tostring(key), form.label or '?'))
             else
-                error('no setting ' .. path, 0)
+                fail.raise('no setting ' .. path)
             end
         elseif s == nil then
-            error('no setting ' .. path, 0)
+            fail.raise('no setting ' .. path)
         end
     end
     ---@diagnostic disable-next-line: return-type-mismatch the loop raises on nil
@@ -173,7 +188,7 @@ end
 -- target says; none can be staged on changes the file no longer fits
 local function schema_at(path, extend)
     local v = M.view()
-    if not v.preview then error(v.error, 0) end
+    if not v.preview then refuse(v) end
     return M.target(v.preview, path, extend)
 end
 
@@ -196,7 +211,7 @@ end
 -- kind. A list of several kinds goes by that field, or else by the one
 -- kind with FIELD. Nil for any other path.
 local function entry_by_field(path, value)
-    local keys = config.path_keys(path, path)
+    local keys = path_keys(path)
     local n = keys[#keys - 1]
     if #keys < 3 or math.type(n) ~= 'integer' then return nil end
     local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
@@ -210,7 +225,7 @@ local function entry_by_field(path, value)
     local field = keys[#keys]
     if elements.fields then
         local f = elements.fields[field]
-        if not f then error('no setting ' .. path, 0) end
+        if not f then fail.raise('no setting ' .. path) end
         return list_path, '', f, false
     end
     if not elements.oneOf then return nil end
@@ -230,14 +245,14 @@ local function entry_by_field(path, value)
             local f = alternative.fields and alternative.fields[field]
             kinds[#kinds + 1] = f and only_value(f) or nil
         end
-        error(string.format("%s would be a new entry: its %s is one of %s", where, field,
-            table.concat(kinds, ', ')), 0)
+        fail.raise(string.format("%s would be a new entry: its %s is one of %s", where, field,
+            table.concat(kinds, ', ')))
     elseif by_kind then
-        error(string.format('%s would be a new entry, of %s: give its %s first', where,
-            table.concat(labels, ', '), by_kind), 0)
+        fail.raise(string.format('%s would be a new entry, of %s: give its %s first', where,
+            table.concat(labels, ', '), by_kind))
     end
-    error(string.format('%s would be a new entry, of %s, and no one of them has %s', where,
-        table.concat(labels, ', '), tostring(field)), 0)
+    fail.raise(string.format('%s would be a new entry, of %s, and no one of them has %s', where,
+        table.concat(labels, ', '), tostring(field)))
 end
 
 -- Check value against s, leaving out what it holds that is required: a
@@ -246,10 +261,9 @@ local function check_value(s, path, value)
     if s == ANY then return end
     local only = only_value(s)
     if only and value ~= only then
-        error(path .. ' says what kind of entry it is: remove the entry, and add one of another kind', 0)
+        fail.raise(path .. ' says what kind of entry it is: remove the entry, and add one of another kind')
     end
-    local ok, err = pcall(schema.check, s, value, {path}, true)
-    if not ok then error(err, 0) end
+    fail.call(schema.check, s, value, {path}, true)
 end
 
 --- Stage setting path to value, which must fit its schema, but for what
@@ -290,7 +304,7 @@ end
 function M.unset(path)
     local s = schema_at(path)
     if not M.removable(s) then
-        error(path .. ' says what kind of entry it is in: remove the entry, and add one of another kind', 0)
+        fail.raise(path .. ' says what kind of entry it is in: remove the entry, and add one of another kind')
     end
     add {op = 'unset', path = path}
 end
@@ -320,17 +334,17 @@ end
 function M.add_form(path, label)
     local s = schema_at(path, true)
     if not s.oneOf then
-        error(path .. ' has only one form', 0)
+        fail.raise(path .. ' has only one form')
     end
     if select(2, schema_at(path, true)) ~= nil then
-        error(path .. ' is set: remove it first', 0)
+        fail.raise(path .. ' is set: remove it first')
     end
     local form
     for _, alternative in ipairs(s.oneOf) do
         if alternative.label == label then form = alternative end
     end
     if not (form and form.fields) then
-        error(string.format('%s has no form %s to add', path, label), 0)
+        fail.raise(string.format('%s has no form %s to add', path, label))
     end
     local entry, order = form_entry(form)
     add {op = 'set', path = path, value = entry, record = true, order = order, form = label}
@@ -342,10 +356,10 @@ end
 function M.add_table(path)
     local s, value = schema_at(path, true)
     if not (s.type == 'table' and s.fields) then
-        error(path .. ' is not a table of settings', 0)
+        fail.raise(path .. ' is not a table of settings')
     end
     if value ~= nil then
-        error(path .. ' is set', 0)
+        fail.raise(path .. ' is set')
     end
     add {op = 'set', path = path, value = {}, record = true}
 end
@@ -382,8 +396,8 @@ function M.append(path, label)
     local s = schema_at(path)
     local labels = M.addable(s)
     if not tablex.find(labels, label) then
-        error(string.format('%s can take %s', path,
-            #labels == 0 and 'no new entries' or 'new entries of ' .. table.concat(labels, ', ')), 0)
+        fail.raise(string.format('%s can take %s', path,
+            #labels == 0 and 'no new entries' or 'new entries of ' .. table.concat(labels, ', ')))
     end
     local entry, order = new_entry(s.elements, label)
     add {op = 'append', path = path, value = entry, order = order}
@@ -398,12 +412,12 @@ function M.move(path, from, to)
     local s, list = schema_at(path)
     -- a setting that is a list in one of its forms, as a hide rule's nick
     if not nav.choose(s, list).elements then
-        error(path .. ' is not a list', 0)
+        fail.raise(path .. ' is not a list')
     end
     local n = type(list) == 'table' and #list or 0
     for _, i in ipairs {from, to} do
         if math.type(i) ~= 'integer' or i < 1 or i > n then
-            error(string.format('no entry %s in %s', tostring(i), path), 0)
+            fail.raise(string.format('no entry %s in %s', tostring(i), path))
         end
     end
     if from == to then return end
@@ -440,7 +454,7 @@ local function walk_making(raw, keys, path, made)
             t[key] = {}
             made[t[key]] = true
         elseif type(t[key]) ~= 'table' then
-            error('a value that is not a table is in the way: ' .. path, 0)
+            fail.raise('a value that is not a table is in the way: ' .. path)
         end
         t = t[key]
     end
@@ -582,7 +596,8 @@ end
 ---@field text string|nil
 ---@field base table|nil
 ---@field preview table|nil
----@field error string|nil
+---@field error string|nil why the changes can't be applied, or saved
+---@field fault boolean|nil the error is a fault in the code, not the file's
 ---@field diff table|nil
 ---@field differences string[]|nil
 ---@field overrides {text: string, keys: (string|integer)[]}[]|nil
@@ -634,11 +649,14 @@ function M.view()
     local preview = assert(mytoml.parse_toml(text, {layout = true}))
     -- read from the same text, each table is the file's counterpart
     read_as(base, preview)
+    -- each change fitted the file when it was staged, and the file is
+    -- the same: a change that no longer fits is a fault in the code
     local ok, replay_err = pcall(M.replay, preview)
     if ok then
         cache.preview = preview
     else
         cache.error = tostring(replay_err)
+        cache.fault = true
     end
     return cache
 end
@@ -648,13 +666,14 @@ end
 function M.save()
     local st = state()
     if #st.changes == 0 then
-        error('nothing to save', 0)
+        fail.raise('nothing to save')
     end
     local v = M.view()
     if not v.preview then
         st.error = v.error
-        error(v.error, 0)
+        refuse(v)
     end
+    -- config.save's refusals are failures, and the replay's faults errors
     local ok, err = pcall(config.save, M.replay, true)
     if not ok then
         st.error = tostring(err)

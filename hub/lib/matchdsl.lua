@@ -13,6 +13,7 @@
 -- the addresses in it, as TESTMASK and MASKTRACE count them.
 
 local address_range <const> = require 'hub.lib.address_range'
+local fail <const> = require 'hub.lib.fail'
 local has_rex, rex = pcall(require, 'rex_pcre2')
 
 local STRING1 <const> = "^(['\"])%1" -- empty string
@@ -133,7 +134,7 @@ return function(s)
         else
             got = '`end-of-input`'
         end
-        error('got ' .. got .. ' expected ' .. expected, 0)
+        fail.raise('got ' .. got .. ' expected ' .. expected)
     end
 
     local disjunct

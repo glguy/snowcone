@@ -41,6 +41,7 @@
 local config      <const> = require 'hub.runtime.config'
 local cschema     <const> = require 'hub.runtime.config_schema'
 local config_edit <const> = require 'hub.runtime.config_edit'
+local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
 local schema      <const> = require 'hub.lib.schema'
 local control     <const> = require 'hub.ui.control'
@@ -48,6 +49,7 @@ local draw        <const> = require 'hub.ui.draw'
 local editor      <const> = require 'hub.ui.editor'
 local log         <const> = require 'hub.runtime.log'
 local scrub       <const> = require 'hub.lib.scrub'
+local traceback   <const> = require 'hub.lib.traceback'
 local tablex      <const> = require 'pl.tablex'
 
 local M = {kind = 'config', wide = true}
@@ -119,10 +121,15 @@ local function removing(i)
     end
 end
 
--- Run a staging function, logging what it refuses; whether it staged
+-- Run a staging function, logging what it refuses; whether it staged.
+-- A fault in the code is raised, for the button to report.
 local function stage(f, ...)
-    local ok, err = pcall(f, ...)
-    if not ok then log.add('error', 'config: %s', err) end
+    local ok, err = xpcall(f, traceback, ...)
+    if not ok then
+        local message = fail.message(err)
+        if not message then error(err, 0) end
+        log.add('error', 'config: %s', message)
+    end
     return ok
 end
 

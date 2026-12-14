@@ -24,6 +24,7 @@
 -- tags of the servers file, are for /kline and the views (oper/init.lua).
 
 local common    <const> = require 'hub.features.common'
+local fail      <const> = require 'hub.lib.fail'
 local irc_param <const> = require 'hub.lib.irc_param'
 local ircd      <const> = require 'hub.net.ircd'
 local send      <const> = require 'hub.net.send'
@@ -147,11 +148,11 @@ local function parse(net, g, rest)
     end
     ---@type hub.LineParse
     local p = {words = {}}
-    local function fail(err) p.err = p.err or err end
+    local function refuse(err) p.err = p.err or err end
     local function take(w, part, err)
         local entry = {lo = w.lo, hi = w.hi, part = part, ok = err == nil}
         table.insert(p.words, entry)
-        if err then fail(err) end
+        if err then refuse(err) end
         return entry
     end
 
@@ -164,7 +165,7 @@ local function parse(net, g, rest)
 
     local target = words[i]
     if not target then
-        fail(p.duration and 'no target after the duration ' .. p.duration or 'no target')
+        refuse(p.duration and 'no target after the duration ' .. p.duration or 'no target')
         return p
     end
     p.target = g.as_sent and g.as_sent(target.word) or target.word
@@ -198,10 +199,10 @@ local function parse(net, g, rest)
             table.insert(p.words, {lo = first.lo, hi = words[#words].hi, part = 'reason', ok = true})
         else
             table.insert(p.words, {lo = first.lo, hi = words[#words].hi, part = 'leftover', ok = false})
-            fail('more than ' .. g.command .. ' takes: ' .. rest:sub(first.lo, words[#words].hi))
+            refuse('more than ' .. g.command .. ' takes: ' .. rest:sub(first.lo, words[#words].hi))
         end
     elseif g.reason == 'required' then
-        fail(g.command .. ' needs a reason')
+        refuse(g.command .. ' needs a reason')
     end
 
     -- only the last parameter can start with ":"; the reason, when there
@@ -209,7 +210,7 @@ local function parse(net, g, rest)
     local function middle(entry, value, last)
         if entry and not last and not irc_param.middle(value) then
             entry.ok = false
-            fail(irc_param.not_middle(value))
+            refuse(irc_param.not_middle(value))
         end
     end
     middle(target_entry, p.target, not p.server and not p.reason)
@@ -274,7 +275,7 @@ local oper_command <const> = common.net_command('oper')
 local function line_command(name, usage, help, g)
     local cmd = oper_command(name, '$r', usage, help, function(ctx, rest)
         local p = parse(ctx.net, g, rest)
-        if p.err then error(p.err, 0) end
+        if p.err then fail.raise(p.err) end
         local args = {}
         if p.duration then table.insert(args, p.duration) end
         table.insert(args, p.target)
@@ -283,7 +284,7 @@ local function line_command(name, usage, help, g)
             table.insert(args, p.server)
         end
         if p.reason then table.insert(args, p.reason) end
-        send.send(ctx.net, g.command, table.unpack(args))
+        send.send_typed(ctx.net, nil, g.command, table.unpack(args))
     end, completer(g))
     cmd.shape = shaper(g)
     return cmd
@@ -291,7 +292,7 @@ end
 
 local function wall_command(name, help)
     return oper_command(name, '$t', 'text', help, function(ctx, text)
-        send.send(ctx.net, name:upper(), text)
+        send.send_typed(ctx.net, nil, name:upper(), text)
     end)
 end
 

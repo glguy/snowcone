@@ -19,6 +19,7 @@ local irc_model <const> = require 'hub.net.irc'
 local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local editor    <const> = require 'hub.ui.editor'
+local fail      <const> = require 'hub.lib.fail'
 local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
 local spell     <const> = require 'hub.runtime.spell'
@@ -63,7 +64,8 @@ end
 -- Send the first line to the shown buffer with say(net, target, text,
 -- tags), as its talk settings have it (ui/talk.lua), which clear when the
 -- last line ends the mode, sent or not. A line others would get only
--- part of, or with a tag the server refuses, stays to be changed.
+-- part of, or with a tag the server refuses, stays to be changed: a
+-- failure (lib/fail), as say's own refusals of the text are.
 local function talk_with(say)
     local ed = control.editor()
     local text = editor.first_line(ed)
@@ -72,31 +74,21 @@ local function talk_with(say)
     if net then target, tags = talk.destination(net) end
     local over = net and select(2, talk.overflow(net, HUB.state.ui.input.mode, text))
     if over then
-        log.add('error', 'not sent: the line is too long by %d %s', over, over == 1 and 'byte' or 'bytes')
-        return
+        fail.raise(string.format('not sent: the line is too long by %d %s', over, over == 1 and 'byte' or 'bytes'))
     end
     if target and text ~= '' then
         ---@cast net -nil there is a target only with a network
         for tag in pairs(tags) do
             local refusal = chat.client_tag_refusal(net, tag)
-            if refusal then
-                log.add('error', 'not sent: %s', refusal)
-                return
-            end
+            if refusal then fail.raise('not sent: ' .. refusal) end
         end
     end
     local last = next_line(ed, text ~= '')
     if last and net then talk.clear_settings(net) end
     if text == '' then return end
-    if not target then
-        log.add('error', 'no buffer to talk in')
-        return
-    end
+    if not target then fail.raise('no buffer to talk in') end
     ---@cast net -nil there is a target only with a network
-    local ok, err = pcall(say, net, target, text, tags)
-    if not ok then
-        log.add('error', '%s', err)
-    end
+    say(net, target, text, tags)
 end
 
 function execute.talk() talk_with(chat.say) end

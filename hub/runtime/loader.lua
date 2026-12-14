@@ -56,7 +56,9 @@ function M.new_generation(root, overrides)
             local source = override
             local err
             if source then
-                chunk, err = load(source, '=' .. filename, 't', env)
+                -- named as the file it stands for: '@' keeps a long
+                -- name's end, .lua and all, in positions (lib/positioned)
+                chunk, err = load(source, '@' .. filename, 't', env)
             else
                 -- hub.x is x.lua, or x/init.lua for a directory
                 local f = io.open(filename)

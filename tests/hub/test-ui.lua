@@ -63,6 +63,9 @@ T.case('net commands use the current network or name@network', function()
     control.set_current_net 'b'
     cmdline.execute 'raw PRIVMSG z :raw  spaces '
     T.eq(cb:take(), {'PRIVMSG z :raw  spaces '}, 'raw sent unchanged on the current network')
+    cmdline.execute('raw PRIVMSG z :' .. string.rep('x', 600))
+    T.eq(last_error(), '/raw: line too long: 613', 'a line the server would cut is refused')
+    T.eq({cb:take(), T.require 'hub.runtime.log'.errors().total}, {{}, 0}, 'as a failure, unsent')
 end)
 
 T.case('shelved networks stay off the status bar until connected', function()
@@ -130,7 +133,7 @@ T.case('quote sends tags as typed', function()
     -- a key is [+][vendor/]name, so no byte in it can end the line
     for _, key in ipairs {'a\rb', 'a\nb', '+', 'a/'} do
         cmdline.execute('quote @' .. key .. '=1 TAGMSG #c')
-        T.ok(last_error():find('quote: bad tag key', 1, true), 'refused: ' .. key)
+        T.ok(last_error():find('^/quote: bad tag key'), 'refused: ' .. key)
     end
     T.eq(c:take(), {}, 'none sent')
     cmdline.execute 'quote @example.com/x-y;+a.b/c TAGMSG #c'
@@ -139,8 +142,9 @@ T.case('quote sends tags as typed', function()
 
     -- the label counts against the limit too
     cmdline.execute('quote @+big=' .. string.rep('x', 4090) .. ' TAGMSG #c')
-    T.eq(last_error(), 'quote: tags too long: 4105', 'over the client limit')
+    T.eq(last_error(), '/quote: tags too long: 4105', 'over the client limit')
     T.eq(c:take(), {}, 'nothing sent')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'failures, not errors')
 end)
 
 T.case('quote keeps passwords out of the log and events', function()
@@ -185,6 +189,19 @@ T.case('a quote reply cut off by the connection is dropped', function()
     T.ok(lines[#lines]:find('dropped with the connection', 1, true), lines[#lines])
 end)
 
+T.case('/profile, /net and /config refuse a name they do not know as a failure', function()
+    local _, _, cmdline = boot {network('a')}
+    local log = T.require 'hub.runtime.log'
+    cmdline.execute 'profile dashbaord'
+    T.eq(last_error(), '/profile: unknown profile: dashbaord', '/profile')
+    cmdline.execute 'net b'
+    T.eq(last_error(), '/net: no such network: b', '/net')
+    T.eq(HUB.state.ui.current_net, 'a', 'unchanged')
+    cmdline.execute 'config keep'
+    T.eq(last_error(), '/config: config takes save or discard, not keep', '/config')
+    T.eq(log.errors().total, 0, 'failures, not errors')
+end)
+
 T.case('quote sends a numeric as typed and refuses a command that is neither', function()
     local fake, _, cmdline = boot {network('a')}
     local c = fake.last()
@@ -194,7 +211,7 @@ T.case('quote sends a numeric as typed and refuses a command that is neither', f
     T.eq(c:take(), {'001 x'}, 'three digits kept')
     for _, command in ipairs {'1', '0001', '-1'} do
         cmdline.execute('quote ' .. command .. ' x')
-        T.eq(last_error(), 'quote: irc parse error: bad command', command)
+        T.eq(last_error(), '/quote: irc parse error: bad command', command)
         T.eq(c:take(), {}, 'nothing sent for ' .. command)
     end
 end)
@@ -205,7 +222,8 @@ T.case('quote refuses client-only tags without message-tags', function()
     T.register(c, {caps = ''})
 
     cmdline.execute 'quote @+typing=active TAGMSG #c'
-    T.eq(last_error(), 'quote: client-only tag without message-tags: +typing', 'refused')
+    T.eq(last_error(), '/quote: client-only tag without message-tags: +typing', 'refused')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error')
     T.eq(c:take(), {}, 'nothing sent')
 
     cmdline.execute 'quote @label=x PING y'
@@ -226,7 +244,7 @@ T.case('command errors are reported briefly', function()
     local before = #T.tracebacks()
     T.require 'hub.net.manager'.disconnect 'a'
     cmdline.execute 'quote PING x'
-    T.ok(last_error():find('network not connected', 1, true), last_error())
+    T.eq(last_error(), '/quote: a is not connected', 'a failure')
     T.eq(#T.tracebacks(), before, 'no traceback for a usage error')
 
     cmdline.execute 'eval error({}, 1)'

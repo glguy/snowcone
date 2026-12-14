@@ -259,7 +259,7 @@ end
 ---@param record table a view or detail kind
 ---@param err any
 function M.key_failed(record, err)
-    dispatch.report(record.origin or ('key in ' .. (record.id or record.kind)), err)
+    dispatch.report(record.origin or ('key in ' .. (record.id or record.kind)), err, true)
 end
 
 --- Persistent state of a view, created on first use.

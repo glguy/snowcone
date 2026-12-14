@@ -565,7 +565,7 @@ T.case('/editwatch changes a watch by number', function()
     T.command "addwatch 2 'two'"
     local lines = T.log_lines 'error'
     T.eq({lines[#lines - 1], lines[#lines]},
-        {'editwatch: no such watch: ' .. (n + 1), 'addwatch: unexpected token: 2'}, 'refused')
+        {'/editwatch: no such watch: ' .. (n + 1), '/addwatch: unexpected token: 2'}, 'refused')
 end)
 
 T.case('/savewatches writes the watches into the configuration file', function()

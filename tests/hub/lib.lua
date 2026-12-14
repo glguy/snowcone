@@ -378,7 +378,7 @@ function T.run(timeout_ms)
                 print('ok - ' .. c.name)
             else
                 table.insert(failed, c.name)
-                print('not ok - ' .. c.name .. ': ' .. err)
+                print('not ok - ' .. c.name .. ': ' .. tostring(err))
             end
         end
         print(string.format('1..%d', #cases))

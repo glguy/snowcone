@@ -64,6 +64,23 @@ T.case('Lua patterns are checked through to their end', function()
     end
 end)
 
+T.case('fail.call passes on a message for the user as a failure, and a fault as an error', function()
+    T.boot {}
+    local fail = T.require 'hub.lib.fail'
+    local function caught(f, ...) return select(2, pcall(fail.call, f, ...)) end
+    T.eq({fail.call(function(a, b) return a, nil, b end, 1, 2)}, {1, nil, 2}, 'what f returns')
+    T.eq(fail.message(caught(error, 'bad value', 0)), 'bad value', 'level 0: a failure')
+    T.eq(fail.message(caught(error, 'empty key in a:1:..b', 0)), 'empty key in a:1:..b',
+        'level 0, though it echoes text that looks like a position')
+    T.eq(fail.message(caught(error, '[string "x"]:1: oops', 0)), nil, "a loaded string's position: an error")
+    T.eq(fail.message(caught(error, '(eval):2: oops', 0)), nil, "/eval's: an error")
+    T.eq(fail.message(caught(fail.raise, 'no such thing')), 'no such thing', 'a failure: itself')
+    local fault = caught(function() error 'a fault' end) -- with its position
+    T.eq(fail.message(fault), nil, 'a fault: no failure')
+    T.ok(type(fault) == 'string' and fault:find('\nstack traceback:\n', 1, true), 'with its traceback')
+    T.eq(fail.message(caught(error, {})), nil, 'nor a value that is no string')
+end)
+
 T.case('OrderedMap numbers entries and drops the oldest', function()
     local OrderedMap, om = ordered_map(3)
     T.eq({OrderedMap.first(om), OrderedMap.last(om), OrderedMap.size(om)}, {1, 0, 0}, 'empty')

@@ -3,6 +3,7 @@
 -- context: the UI gives its current network and the buffer shown there;
 -- a test or plugin may name them outright.
 
+local fail      <const> = require 'hub.lib.fail'
 local irc_param <const> = require 'hub.lib.irc_param'
 local log       <const> = require 'hub.runtime.log'
 local manager   <const> = require 'hub.net.manager'
@@ -116,7 +117,13 @@ function M.execute(text, origin)
     log.dismiss()
     local ok, err = xpcall(cmd.fn, traceback, context(origin, net), table.unpack(params))
     if not ok then
-        log.error(name, err)
+        -- a failure is the user's request that can't be done, not a fault
+        local message = fail.message(err)
+        if message then
+            log.add('error', '/%s: %s', name, message)
+        else
+            log.error(name, err)
+        end
     end
 end
 

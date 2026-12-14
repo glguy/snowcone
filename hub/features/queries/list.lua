@@ -25,6 +25,7 @@
 -- Without filters a server may leave out its smallest channels (Solanum's
 -- displayed_usercount); any filter, such as >0, lists them.
 
+local fail <const> = require 'hub.lib.fail'
 local ircd <const> = require 'hub.net.ircd'
 
 local M = {}
@@ -51,9 +52,9 @@ local max_filters <const> = 7
 
 local function number(word, text, least)
     local n = text:match '^%d+$' and math.tointeger(tonumber(text))
-    if not n then error('not a number: ' .. word, 0) end
-    if n > max_number then error('too large: ' .. word, 0) end
-    if n < least then error(word .. ' lists nothing', 0) end
+    if not n then fail.raise('not a number: ' .. word) end
+    if n > max_number then fail.raise('too large: ' .. word) end
+    if n < least then fail.raise(word .. ' lists nothing') end
     return n
 end
 
@@ -61,7 +62,7 @@ end
 local function check_mask(irc, word, mask)
     local first = mask:sub(1, 1)
     if mask == '' or not (first == '*' or first == '?' or irc.chantypes:find(first, 1, true)) then
-        error('a mask starts with a channel type (' .. irc.chantypes .. '), * or ?: ' .. word, 0)
+        fail.raise('a mask starts with a channel type (' .. irc.chantypes .. '), * or ?: ' .. word)
     end
 end
 
@@ -104,10 +105,10 @@ function M.parse(net, irc, words)
     local by_kind = {}
     for _, word in ipairs(words) do
         local kind, value, letter = read_filter(irc, word)
-        if by_kind[kind] then error('one ' .. kind_names[kind] .. ' filter: ' .. word, 0) end
+        if by_kind[kind] then fail.raise('one ' .. kind_names[kind] .. ' filter: ' .. word) end
         by_kind[kind] = {value = value, letter = letter}
     end
-    if #words > max_filters then error('at most ' .. max_filters .. ' filters', 0) end
+    if #words > max_filters then fail.raise('at most ' .. max_filters .. ' filters') end
 
     -- a channel named alone is plain LIST, which needs no ELIST
     local mask = by_kind.M
@@ -117,8 +118,8 @@ function M.parse(net, irc, words)
         local letters = type(elist) == 'string' and elist:upper() or ''
         for _, f in pairs(by_kind) do
             if not letters:find(f.letter, 1, true) then
-                error(string.format('%s has no LIST by %s (ELIST=%s)', net, offers[f.letter],
-                    letters ~= '' and letters or 'none'), 0)
+                fail.raise(string.format('%s has no LIST by %s (ELIST=%s)', net, offers[f.letter],
+                    letters ~= '' and letters or 'none'))
             end
         end
     end

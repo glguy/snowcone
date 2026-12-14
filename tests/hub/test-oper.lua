@@ -336,7 +336,7 @@ T.case('staging without a connection logs instead of raising', function()
     c:finish 'reset'
     oper.prepare_kline('test', 'n', '~u', 'h.example', '192.0.2.14')
     T.eq(oper.get('test').staged.mask, '*@192.0.2.14', 'staged')
-    T.eq(T.log_lines 'oper', {'network not connected: test'}, 'logged')
+    T.eq(T.log_lines 'oper', {'test is not connected'}, 'logged')
 end)
 
 T.case('kline looks up unknown users with WHO', function()
@@ -374,7 +374,7 @@ T.case('kline without a connection says so', function()
     local found
     for _, line in ipairs(T.log_lines()) do
         T.ok(not line:find 'attempt to index', 'no crash: ' .. line)
-        found = found or line:find 'network not connected' ~= nil
+        found = found or line:find('test is not connected', 1, true) ~= nil
     end
     T.ok(found, 'not connected reported')
 end)
@@ -521,16 +521,16 @@ T.case('the ban commands send their lines as the server reads them', function()
     end
     T.eq(c:take(), {}, 'nothing sent')
     T.eq(T.log_lines 'error', {
-        'unkline: not a user@host or host: nobody',
-        'dline: no target after the duration 1d',
-        'dline: not an address[/prefix]: host.example',
-        'dline: a prefix past the address: 192.0.2.0/33',
-        'dline: an address can\'t start with ":": ::1',
-        'undline: not an address[/prefix]: 192.0.2.*',
-        'xline: XLINE needs a reason',
-        'resv: RESV needs a reason',
-        'unxline: no server after ON',
-        'unresv: more than UNRESV takes: #b',
+        '/unkline: not a user@host or host: nobody',
+        '/dline: no target after the duration 1d',
+        '/dline: not an address[/prefix]: host.example',
+        '/dline: a prefix past the address: 192.0.2.0/33',
+        '/dline: an address can\'t start with ":": ::1',
+        '/undline: not an address[/prefix]: 192.0.2.*',
+        '/xline: XLINE needs a reason',
+        '/resv: RESV needs a reason',
+        '/unxline: no server after ON',
+        '/unresv: more than UNRESV takes: #b',
     }, 'each says why')
 
     local lines = T.require 'hub.features.oper.lines'
@@ -562,11 +562,11 @@ T.case('the ban commands send what can go, and refuse a ":" before the last para
     T.eq(c:take(), {}, 'nothing sent')
     local errors = T.log_lines 'error'
     T.eq({table.unpack(errors, 1, 5)}, {
-        'undline: ::1 can\'t start with ":" before the last parameter',
-        'xline: :foo can\'t start with ":" before the last parameter',
-        'resv: :x can\'t start with ":" before the last parameter',
-        'dline: :s can\'t start with ":" before the last parameter',
-        'unresv: more than UNRESV takes: x',
+        '/undline: ::1 can\'t start with ":" before the last parameter',
+        '/xline: :foo can\'t start with ":" before the last parameter',
+        '/resv: :x can\'t start with ":" before the last parameter',
+        '/dline: :s can\'t start with ":" before the last parameter',
+        '/unresv: more than UNRESV takes: x',
     }, 'each says why')
     T.eq(#errors, 7, 'and wallops needs its text')
     T.ok(errors[6]:find('wallops', 1, true) and errors[7]:find('wallops', 1, true), 'twice')

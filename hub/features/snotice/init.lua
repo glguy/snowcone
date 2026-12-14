@@ -16,6 +16,7 @@
 local bus      <const> = require 'hub.runtime.bus'
 local common   <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail     <const> = require 'hub.lib.fail'
 local config   <const> = require 'hub.runtime.config'
 local config_schema <const> = require 'hub.runtime.config_schema'
 local ircd     <const> = require 'hub.net.ircd'
@@ -299,7 +300,7 @@ local function watch_options(ctx, args)
     local watch = {}
     for _, w in ipairs(watch_words(args)) do
         local field, value = watch_option(ctx, w)
-        if field == nil then error(value, 0) end
+        if field == nil then fail.raise(value) end
         watch[field] = value
     end
     return watch
@@ -362,7 +363,7 @@ local function addwatch(ctx, args)
     local S = stores.get(ctx.net)
     local watch = watch_options(ctx, args)
     if watch.pattern == nil then
-        error('no watch pattern given', 0)
+        fail.raise('no watch pattern given')
     end
     watch.active = true
     watch.hits = 0
@@ -406,7 +407,7 @@ end
 local function editwatch(ctx, id, args)
     local previous = stores.get(ctx.net).watches[id]
     if not previous then
-        error('no such watch: ' .. id, 0)
+        fail.raise('no such watch: ' .. id)
     end
     -- none changes nothing: the input line showed how it is
     local watch = watch_options(ctx, args)
@@ -443,7 +444,7 @@ local function savewatches(ctx)
             if n.id == ctx.net then net = n end
         end
         if not net then
-            error('the configuration file has no network ' .. ctx.net, 0)
+            fail.raise('the configuration file has no network ' .. ctx.net)
         end
         local before = net.watches or {}
         local list = {}
@@ -452,7 +453,7 @@ local function savewatches(ctx)
             if watch.config_index then
                 entry = before[watch.config_index]
                 if not (entry and watch.loaded and entry.pattern == watch.loaded.pattern) then
-                    error('the watches in the configuration file changed since it was loaded; /reload first', 0)
+                    fail.raise('the watches in the configuration file changed since it was loaded; /reload first')
                 end
             else
                 entry = toml_layout.table({}, watch_fields)
@@ -508,7 +509,7 @@ M.commands = {
         fn = function(ctx, i)
             local watches = stores.get(ctx.net).watches
             if not watches[i] then
-                error('no such watch: ' .. tostring(i), 0)
+                fail.raise('no such watch: ' .. tostring(i))
             end
             table.remove(watches, i)
         end,

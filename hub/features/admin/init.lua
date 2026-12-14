@@ -34,6 +34,7 @@
 
 local common  <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail    <const> = require 'hub.lib.fail'
 local ircd    <const> = require 'hub.net.ircd'
 local listing <const> = require 'hub.features.queries.listing'
 local send    <const> = require 'hub.net.send'
@@ -49,7 +50,7 @@ local admin_command <const> = common.net_command(M.name)
 local function solanum_command(hint)
     return function(name, spec, usage, help, fn, complete)
         return admin_command(name, spec, usage, help, function(ctx, ...)
-            if ircd.hybrid(ctx.net) then error('OFTC hybrid has no ' .. name:upper() .. hint, 0) end
+            if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no ' .. name:upper() .. hint) end
             return fn(ctx, ...)
         end, complete)
     end
@@ -102,14 +103,14 @@ local function rehash_command()
         'REHASH the config, or what an option names (BANS, MOTD, TKLINES ...), on a server or a mask of them',
     function(ctx, rest)
         local words = words_of(rest)
-        if #words > 2 then error('an option and a server: ' .. rest, 0) end
+        if #words > 2 then fail.raise('an option and a server: ' .. rest) end
         local option, server = words[1], words[2]
         -- as the server reads one word
         if option and not server and option:find '[.*?]' then option, server = nil, option end
         if option and not is_option(ctx.net, option) then
-            error(string.format('not a REHASH option: %s (%s)', option, table.concat(options_of(ctx.net), ', ')), 0)
+            fail.raise(string.format('not a REHASH option: %s (%s)', option, table.concat(options_of(ctx.net), ', ')))
         end
-        if server and ircd.hybrid(ctx.net) then error('OFTC hybrid rehashes only our server', 0) end
+        if server and ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid rehashes only our server') end
         local args = {}
         if option then table.insert(args, option:upper()) end
         if server then table.insert(args, server) end
@@ -123,7 +124,7 @@ end
 local function stop_command(name, command, help)
     local servers <const> = common.server_at(0)
     return admin_command(name, '$a', 'server', help, function(ctx, server)
-        if server:find '[*?]' then error(command .. ' names one server in full: ' .. server, 0) end
+        if server:find '[*?]' then fail.raise(command .. ' names one server in full: ' .. server) end
         if ircd.hybrid(ctx.net) then
             send.send(ctx.net, command, server)
         else
@@ -138,7 +139,7 @@ end
 
 -- The one word of an optional rest, or nil when empty
 local function one_word(what, rest)
-    if rest:find ' ' then error('one ' .. what .. ': ' .. rest, 0) end
+    if rest:find ' ' then fail.raise('one ' .. what .. ': ' .. rest) end
     if rest ~= '' then return rest end
 end
 
@@ -161,8 +162,8 @@ M.commands = {
     function(ctx, rest)
         local pattern, server, extra = rest:match '^(%S+) (%S+) ?(.*)$'
         if not pattern then pattern = one_word('pattern', rest) end
-        if extra and extra ~= '' then error('a pattern and a server: ' .. rest, 0) end
-        if server and server:find '[*?]' then error('MODLIST asks one server, named in full: ' .. server, 0) end
+        if extra and extra ~= '' then fail.raise('a pattern and a server: ' .. rest) end
+        if server and server:find '[*?]' then fail.raise('MODLIST asks one server, named in full: ' .. server) end
         task.spawn('modlist', {net = ctx.net, owner = M.name}, listing.modlist, pattern, server)
     end, common.server_at(1)),
     on_module('modload', '[path/]module [server]', 'MODLOAD a module, on a server or a mask of them'),
@@ -182,14 +183,14 @@ M.commands = {
         'CONNECT a server to ours, or to the server from; port 0 or none is its connect block\'s',
     function(ctx, server, rest)
         local words = words_of(rest)
-        if #words > 2 then error('a port and a server: ' .. rest, 0) end
+        if #words > 2 then fail.raise('a port and a server: ' .. rest) end
         local port, from = words[1], words[2]
         if port and not math.tointeger(tonumber(port)) then
             -- the server to connect from, with the connect block's port
-            if from then error('the port comes before the server: ' .. rest, 0) end
+            if from then fail.raise('the port comes before the server: ' .. rest) end
             port, from = '0', port
         end
-        if port and (tonumber(port) < 0 or tonumber(port) > 65535) then error('not a port: ' .. port, 0) end
+        if port and (tonumber(port) < 0 or tonumber(port) > 65535) then fail.raise('not a port: ' .. port) end
         local args = {server}
         if port then table.insert(args, port) end
         if from then table.insert(args, from) end
@@ -206,7 +207,7 @@ M.commands = {
     admin_command('serverquit', '$a $T', 'server [reason]', 'SQUIT a server off the network, with a reason',
     function(ctx, server, reason)
         if reason ~= '' then
-            send.send(ctx.net, 'SQUIT', server, reason)
+            send.send_typed(ctx.net, nil, 'SQUIT', server, reason)
         else
             send.send(ctx.net, 'SQUIT', server)
         end
@@ -227,17 +228,17 @@ M.commands = {
     extension_command('shedding', '$a $a $T', 'server rate|OFF [reason]',
         'SHEDDING: disconnect a user from a server every rate seconds, for a reason, until OFF',
     function(ctx, server, rate, reason)
-        if server:find '[*?]' then error('SHEDDING names one server in full: ' .. server, 0) end
+        if server:find '[*?]' then fail.raise('SHEDDING names one server in full: ' .. server) end
         if rate:upper() == 'OFF' then
-            if reason ~= '' then error('OFF takes no reason', 0) end
+            if reason ~= '' then fail.raise('OFF takes no reason') end
             return send.send(ctx.net, 'SHEDDING', server, 'OFF')
         end
         local seconds = math.tointeger(tonumber(rate))
         if not seconds or seconds < shed_rate_min then
-            error(string.format('a rate is %d seconds or more, or OFF: %s', shed_rate_min, rate), 0)
+            fail.raise(string.format('a rate is %d seconds or more, or OFF: %s', shed_rate_min, rate))
         end
-        if reason == '' then error('shedding takes a reason', 0) end
-        send.send(ctx.net, 'SHEDDING', server, rate, reason)
+        if reason == '' then fail.raise('shedding takes a reason') end
+        send.send_typed(ctx.net, nil, 'SHEDDING', server, rate, reason)
     end, function(ctx, before, seed)
         local n = completion.words_before(before)
         if n == 0 then return common.complete_server(ctx.net, seed) end

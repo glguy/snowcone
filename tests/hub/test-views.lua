@@ -1672,6 +1672,8 @@ T.case('/prefilter keeps a query for cliconn and cliexit, and a mark shows its o
     T.command 'prefilter nick'
     T.eq(control.view_state('cliexit').prefilter, "nick 'alice'", 'a query that does not parse is refused')
     T.eq(#T.log_lines 'error', 1, 'and says so')
+    T.ok(T.log_lines 'error'[1]:find('^/prefilter: got '), T.log_lines 'error'[1])
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error')
 
     -- a click on a mark shows only the entries with it
     control.set_view 'cliconn'

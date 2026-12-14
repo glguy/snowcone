@@ -9,6 +9,7 @@ local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail      <const> = require 'hub.lib.fail'
 local intent    <const> = require 'hub.net.intent'
 local irc_model <const> = require 'hub.net.irc'
 local modes     <const> = require 'hub.features.chat.modes'
@@ -106,9 +107,9 @@ M.commands = {
     function(ctx, target, text)
         if text ~= '' then
             if chat.is_inbox(target) then
-                error('the inbox takes no messages', 0)
+                fail.raise('the inbox takes no messages')
             elseif chat.is_server_name(ctx.net, target) then
-                error(target .. ' is a server, which takes no messages', 0)
+                fail.raise(target .. ' is a server, which takes no messages')
             end
         end
         chat.talk(ctx.net, target)
@@ -121,7 +122,7 @@ M.commands = {
             target = ctx.target
         end
         if not target then
-            error('no buffer to close', 0)
+            fail.raise('no buffer to close')
         end
         chat.close(ctx.net, target)
     end, complete_buffer),
@@ -139,19 +140,19 @@ M.commands = {
     function(ctx, channel, nick, text)
         local irc = model(ctx.net) --[[@as hub.Irc]]
         if not irc_model.is_channel_name(irc, channel) then
-            error('not a channel: ' .. channel, 0)
+            fail.raise('not a channel: ' .. channel)
         elseif irc_model.is_channel_name(irc, nick) then
-            error('not a nick: ' .. nick, 0)
+            fail.raise('not a nick: ' .. nick)
         elseif not irc_model.get_channel(irc, channel) then
-            error('not in ' .. channel, 0)
+            fail.raise('not in ' .. channel)
         end
         local refusal = chat.client_tag_refusal(ctx.net, irc_model.channel_context_tag)
-        if refusal then error(refusal, 0) end
-        send.send_tagged(ctx.net, {[irc_model.channel_context_tag] = channel}, 'PRIVMSG', nick, text)
+        if refusal then fail.raise(refusal) end
+        send.send_typed(ctx.net, {[irc_model.channel_context_tag] = channel}, 'PRIVMSG', nick, text)
     end, complete_wmsg),
     command('ctcp', '$a $r', 'target request', 'Send a CTCP request', function(ctx, target, text)
         open_targets(ctx.net, target)
-        send.send(ctx.net, 'PRIVMSG', target, '\x01' .. text .. '\x01')
+        send.send_typed(ctx.net, nil, 'PRIVMSG', target, '\x01' .. text .. '\x01')
     end, completion.default_first(ctcp_requests)),
     command('chaninfo', '$R', '[channel]',
         "Show a channel's topic, modes and members",
@@ -159,7 +160,7 @@ M.commands = {
         if target == '' then target = ctx.target end
         local irc = model(ctx.net)
         if not (target and irc and irc_model.is_channel_name(irc, target)) then
-            error('not a channel: ' .. tostring(target or 'no buffer'), 0)
+            fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
         end
         chat.channel_info(ctx.net, target)
         bus.emit('chat.show_channel', {net = ctx.net, target = target})
@@ -169,17 +170,17 @@ M.commands = {
     function(ctx, target)
         if target == '' then target = ctx.target end
         if not target or chat.is_channel(ctx.net, target) or chat.is_server(ctx.net, target) then
-            error('not a nick: ' .. tostring(target or 'no buffer'), 0)
+            fail.raise('not a nick: ' .. tostring(target or 'no buffer'))
         end
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
     end, completion.default_first()),
     command('serverinfo', '$R', '[server]',
         "Show what we know of a server and ask it for its version, MOTD and more",
     function(ctx, target)
-        if target:find ' ' then error('one server: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one server: ' .. target) end
         if target == '' then target = ctx.target end
         if not (target and chat.is_server_name(ctx.net, target)) then
-            error('not a server: ' .. tostring(target or 'no buffer'), 0)
+            fail.raise('not a server: ' .. tostring(target or 'no buffer'))
         end
         -- as the servers file and the topology spell it
         local key = chat.fold(ctx.net, target)
@@ -192,26 +193,28 @@ M.commands = {
     function(ctx, reason)
         local channel = ctx.target
         if not (channel and chat.is_channel(ctx.net, channel)) then
-            error('not a channel: ' .. tostring(channel or 'no buffer'), 0)
+            fail.raise('not a channel: ' .. tostring(channel or 'no buffer'))
         elseif not chat.joined(ctx.net, channel) then
-            error('not in ' .. channel, 0)
+            fail.raise('not in ' .. channel)
         end
+        local why = send.too_long(ctx.net, nil, 'PART', channel, reason)
+        if why then fail.raise(why) end
         chat.part(ctx.net, channel, reason)
     end),
     command('invite', '$a $R', 'nick [channel]', 'Invite a nick to the shown channel, or the one named',
     function(ctx, nick, channel)
-        if channel:find ' ' then error('one channel: ' .. channel, 0) end
+        if channel:find ' ' then fail.raise('one channel: ' .. channel) end
         if channel == '' then
             channel = modes.shown_channel(ctx)
         elseif not chat.is_channel(ctx.net, channel) then
-            error('not a channel: ' .. channel, 0)
+            fail.raise('not a channel: ' .. channel)
         end
-        if chat.is_channel(ctx.net, nick) then error('not a nick: ' .. nick, 0) end
+        if chat.is_channel(ctx.net, nick) then fail.raise('not a nick: ' .. nick) end
         chat.invite(ctx.net, nick, channel)
     end, complete_invite),
     command('topic', '$T', '[text]', "Set the shown channel's topic, or clear it", function(ctx, text)
         local channel = modes.shown_channel(ctx)
-        send.send(ctx.net, 'TOPIC', channel, text)
+        send.send_typed(ctx.net, nil, 'TOPIC', channel, text)
         chat.refetch_observed(ctx.net, channel)
     end, complete_topic),
     -- the line, sent or not, is what the next registration sets
@@ -221,7 +224,7 @@ M.commands = {
         if rec.phase ~= 'registering' and rec.phase ~= 'connected' then
             intent.sent(rec, 'AWAY', {text})
         elseif text ~= '' then
-            send.send(ctx.net, 'AWAY', text)
+            send.send_typed(ctx.net, nil, 'AWAY', text)
         else
             send.send(ctx.net, 'AWAY')
         end

@@ -25,6 +25,7 @@
 local accept    <const> = require 'hub.features.queries.accept'
 local common    <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail      <const> = require 'hub.lib.fail'
 local irc_model <const> = require 'hub.net.irc'
 local ircd      <const> = require 'hub.net.ircd'
 local list      <const> = require 'hub.features.queries.list'
@@ -174,16 +175,16 @@ local function who_command()
     return command('who', '$a $R', 'mask [options]',
         'WHO a channel, nick or mask; options are o for operators only, then a WHOX %format',
     function(ctx, mask, options)
-        if options:find ' ' then error('options are one word: ' .. options, 0) end
+        if options:find ' ' then fail.raise('options are one word: ' .. options) end
         -- a server without WHOX would answer a format with the plain
         -- reply, not the one asked for, and reads a +flags or -flags
         -- mask as a search whose end the task can't tell
         local irc = model(ctx.net)
         if irc and not irc.isupport.WHOX then
             if select(2, who.parse_options(options)) then
-                error(ctx.net .. ' does not support WHOX formats', 0)
+                fail.raise(ctx.net .. ' does not support WHOX formats')
             elseif mask:find '^[+-]' then
-                error(ctx.net .. ' reads ' .. mask .. ' as a search by flags; send it with /quote WHO', 0)
+                fail.raise(ctx.net .. ' reads ' .. mask .. ' as a search by flags; send it with /quote WHO')
             end
         end
         task.spawn('who', {net = ctx.net, owner = M.name}, who.run, mask, options ~= '' and options or nil)
@@ -205,8 +206,8 @@ local function scan_command()
         'SCAN UMODES: the users with modes and without others, shown as a table; options are no-list, '
             .. 'global (operspy, with a list), list-max n and mask nick!user@host',
     function(ctx, modes, rest)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no SCAN', 0) end
-        if not modes:find '^[+-]' then error('modes start with + or -: ' .. modes, 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no SCAN') end
+        if not modes:find '^[+-]' then fail.raise('modes start with + or -: ' .. modes) end
         local args = {modes}
         local words = {}
         for w in rest:gmatch '%S+' do table.insert(words, w) end
@@ -214,13 +215,13 @@ local function scan_command()
         while i <= #words do
             local option = words[i]:lower()
             local takes = scan_options[option]
-            if takes == nil then error('not a SCAN option: ' .. words[i], 0) end
+            if takes == nil then fail.raise('not a SCAN option: ' .. words[i]) end
             table.insert(args, option)
             if takes then
                 local value = words[i + 1]
-                if not value then error(option .. ' takes a value', 0) end
+                if not value then fail.raise(option .. ' takes a value') end
                 if option == 'list-max' and not math.tointeger(tonumber(value)) then
-                    error('list-max takes a number: ' .. value, 0)
+                    fail.raise('list-max takes a number: ' .. value)
                 end
                 table.insert(args, value)
                 i = i + 1
@@ -244,8 +245,9 @@ local function list_command()
             .. '(ELIST); without one a server may leave out small channels, which >0 lists',
     function(ctx, rest)
         local irc = model(ctx.net)
-        if not irc then error(ctx.net .. ' is not connected', 0) end
-        if listing_channels(ctx.net) then error('a LIST is running on ' .. ctx.net, 0) end
+        if not irc then fail.raise(ctx.net .. ' is not connected') end
+        ---@cast irc -nil fail.raise raised otherwise
+        if listing_channels(ctx.net) then fail.raise('a LIST is running on ' .. ctx.net) end
         local words = {}
         for w in rest:gmatch '[^%s,]+' do table.insert(words, w) end
         local filter = list.parse(ctx.net, irc, words)
@@ -276,66 +278,66 @@ M.commands = {
     command('stats', '$a $R', 'letter [server]', "STATS a letter, of a server or ours, shown as tables",
     function(ctx, letter, server)
         -- the server takes the first byte, and names it in the end
-        if not letter:match '^%g$' then error('a STATS letter is one ASCII character: ' .. letter, 0) end
-        if server:find ' ' then error('one server: ' .. server, 0) end
+        if not letter:match '^%g$' then fail.raise('a STATS letter is one ASCII character: ' .. letter) end
+        if server:find ' ' then fail.raise('one server: ' .. server) end
         task.spawn('stats', {net = ctx.net, owner = M.name}, listing.stats, letter,
             server ~= '' and server or nil)
     end, common.server_at(1)),
     command('trace', '$R', '[target]', 'TRACE a server or nick, or ours, shown as tables',
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target ~= '' and target or nil)
     end, server_or_nick),
     command('motd', '$R', '[target]', "The MOTD of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         M.listing(ctx.net, 'motd', target ~= '' and target or nil)
     end, server_or_nick),
     command('info', '$R', '[target]', "The INFO of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         M.listing(ctx.net, 'info', target ~= '' and target or nil)
     end, server_or_nick),
     command('version', '$R', '[target]', "The VERSION of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         M.listing(ctx.net, 'version', target ~= '' and target or nil)
     end, server_or_nick),
     command('admin', '$R', '[target]', "The ADMIN of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         M.listing(ctx.net, 'admin', target ~= '' and target or nil)
     end, server_or_nick),
     command('time', '$R', '[target]', "The TIME of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then error('one target: ' .. target, 0) end
+        if target:find ' ' then fail.raise('one target: ' .. target) end
         M.listing(ctx.net, 'time', target ~= '' and target or nil)
     end, server_or_nick),
     command('lusers', '$R', '[server]', 'LUSERS: the counts of users, operators, channels and servers',
     function(ctx, server)
-        if server:find ' ' then error('one server: ' .. server, 0) end
+        if server:find ' ' then fail.raise('one server: ' .. server) end
         M.listing(ctx.net, 'lusers', server ~= '' and server or nil)
     end, common.server_at(0)),
     command('privs', '$R', '[nick]', "PRIVS: a nick's operator privileges, or ours, shown as a table",
     function(ctx, nick)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no PRIVS', 0) end
-        if nick:find ' ' then error('one nick: ' .. nick, 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no PRIVS') end
+        if nick:find ' ' then fail.raise('one nick: ' .. nick) end
         task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick ~= '' and nick or nil)
     end, completion.default_first()),
     scan_command(),
     list_command(),
     command('findforwards', '$g', 'channel', 'FINDFORWARDS: the channels that forward (+f) to a channel',
     function(ctx, channel)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no FINDFORWARDS', 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no FINDFORWARDS') end
         local irc = model(ctx.net)
-        if irc and not irc_model.is_channel_name(irc, channel) then error('not a channel: ' .. channel, 0) end
+        if irc and not irc_model.is_channel_name(irc, channel) then fail.raise('not a channel: ' .. channel) end
         send.send(ctx.net, 'FINDFORWARDS', channel)
     end, completion.default_first()),
     -- /help is ours
     -- the server's topics are its own
     command('serverhelp', '$R', '[topic]', "The server's HELP on a topic, or its index, shown as a table",
     function(ctx, topic)
-        if topic:find ' ' then error('one topic: ' .. topic, 0) end
+        if topic:find ' ' then fail.raise('one topic: ' .. topic) end
         task.spawn('help', {net = ctx.net, owner = M.name}, listing.help, topic ~= '' and topic or nil)
     end, completion.nothing),
     command('whois', '$g', 'nick', 'WHOIS a nick, shown in the detail pane', function(ctx, nick)
@@ -349,30 +351,30 @@ M.commands = {
         local n
         if count ~= '' then
             n = math.tointeger(tonumber(count))
-            if not n or n < 1 then error('count must be a positive number: ' .. count, 0) end
+            if not n or n < 1 then fail.raise('count must be a positive number: ' .. count) end
         end
         M.whowas(ctx.net, nick, n)
     end, completion.default_first()),
     command('masktrace', '$a $R', '[nick!]user@host [realname]',
         'MASKTRACE the users a mask matches, shown as a table',
     function(ctx, mask, gecos)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no MASKTRACE', 0) end
-        if not listing.masktrace_mask(mask) then error('not a [nick!]user@host mask: ' .. mask, 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no MASKTRACE') end
+        if not listing.masktrace_mask(mask) then fail.raise('not a [nick!]user@host mask: ' .. mask) end
         M.masktrace(ctx.net, mask, gecos ~= '' and gecos or nil)
     end, completion.default_first()),
     command('chantrace', '$g', '[!]channel',
         "CHANTRACE a channel's users, shown as a table; ! for one we aren't on (operspy)",
     function(ctx, channel)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no CHANTRACE', 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no CHANTRACE') end
         local irc = model(ctx.net)
         if irc and not irc_model.is_channel_name(irc, channel:match '^!(.+)$' or channel) then
-            error('not a channel: ' .. channel, 0)
+            fail.raise('not a channel: ' .. channel)
         end
         task.spawn('chantrace', {net = ctx.net, owner = M.name}, listing.chantrace, channel)
     end, completion.default_first()),
     command('etrace', '$R', '[-full|-v4|-v6|nick]', "ETRACE our server's users, or a nick, shown as a table",
     function(ctx, arg)
-        if arg:find ' ' then error('one argument: ' .. arg, 0) end
+        if arg:find ' ' then fail.raise('one argument: ' .. arg) end
         task.spawn('etrace', {net = ctx.net, owner = M.name}, listing.etrace, arg ~= '' and arg or nil)
     end, function(_, before, seed)
         -- an option, or else a nick
@@ -386,7 +388,7 @@ M.commands = {
         local words = {}
         for word in rest:gmatch '%S+' do
             -- the server reads a , as between nicks and a * first as the list
-            if not word:match '^%-?[^,*-][^,*]*$' then error('not a nick or -nick: ' .. word, 0) end
+            if not word:match '^%-?[^,*-][^,*]*$' then fail.raise('not a nick or -nick: ' .. word) end
             table.insert(words, word)
         end
         M.accept(ctx.net, words)

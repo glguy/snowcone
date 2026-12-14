@@ -7,6 +7,7 @@
 local file     <const> = require 'pl.file'
 local bus      <const> = require 'hub.runtime.bus'
 local config   <const> = require 'hub.runtime.config'
+local fail     <const> = require 'hub.lib.fail'
 local files    <const> = require 'hub.runtime.files'
 local log      <const> = require 'hub.runtime.log'
 local task     <const> = require 'hub.runtime.task'
@@ -15,7 +16,7 @@ local M = {}
 
 -- A value, or the error that came with nil, raised for the user
 local function check_ok(value, err)
-    if value == nil then error(tostring(err), 0) end
+    if value == nil then fail.raise(tostring(err)) end
     return value
 end
 
@@ -42,24 +43,24 @@ end
 local key_types <const> = {
     rsa = function(bits)
         local n = math.tointeger(tonumber(bits))
-        if not n then error('rsa needs its size in bits, as rsa:4096', 0) end
+        if not n then fail.raise('rsa needs its size in bits, as rsa:4096') end
         return function() return myopenssl.gen_pkey('RSA', n) end
     end,
     ec = function(curve)
-        if not curve then error('ec needs its curve, as ec:P-256', 0) end
+        if not curve then fail.raise('ec needs its curve, as ec:P-256') end
         return function() return myopenssl.gen_pkey('EC', curve) end
     end,
     -- ML-DSA (FIPS 204) by its parameter set; OpenSSL has it from 3.5
     ['ml-dsa'] = function(set)
         if set ~= '44' and set ~= '65' and set ~= '87' then
-            error('ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87', 0)
+            fail.raise('ml-dsa needs its parameter set, as ml-dsa:65: 44, 65 or 87')
         end
         return function() return myopenssl.gen_pkey('ML-DSA-' .. set) end
     end,
 }
 for _, name in ipairs {'ed25519', 'ed448', 'x25519', 'x448'} do
     key_types[name] = function(arg)
-        if arg then error(name .. ' takes no size', 0) end
+        if arg then fail.raise(name .. ' takes no size') end
         return function() return myopenssl.gen_pkey(name:upper()) end
     end
 end
@@ -99,7 +100,7 @@ end
 local function new_password(t)
     local password = t:prompt 'New private key PEM password'
     if password == nil then
-        error('aborted', 0)
+        fail.raise('aborted')
     end
     if password == '' then
         return nil, nil
@@ -112,12 +113,12 @@ local function read_private(t, pem)
     local ok, key = pcall(myopenssl.read_pem, pem, true)
     if ok then return key end
     if not pem:find('ENCRYPTED', 1, true) then
-        error('no private key', 0)
+        fail.raise('no private key')
     end
     local password = t:prompt 'Private key PEM password'
-    if password == nil then error('aborted', 0) end
+    if password == nil then fail.raise('aborted') end
     ok, key = pcall(myopenssl.read_pem, pem, true, password)
-    if not ok then error('wrong password', 0) end
+    if not ok then fail.raise('wrong password') end
     return key
 end
 
@@ -178,7 +179,7 @@ local function show(t, filename, method)
     if how and how.prefix then
         keys.fingerprint = how.prefix .. hex(myopenssl.get_digest(how.digest):digest(pkey:to_public_der()))
     elseif how then
-        if not x509 then error(method .. ' fingerprints a certificate; ' .. filename .. ' has none', 0) end
+        if not x509 then fail.raise(method .. ' fingerprints a certificate; ' .. filename .. ' has none') end
         keys.fingerprint = hex(x509:fingerprint(myopenssl.get_digest(how.digest))):upper()
     end
 
@@ -225,7 +226,7 @@ M.commands = {
             local name, arg = kind:match '^([^:]+):?(.*)$'
             local key_type = key_types[(name or ''):lower()]
             if not key_type then
-                error('unknown key type ' .. kind .. '; one of ' .. type_list, 0)
+                fail.raise('unknown key type ' .. kind .. '; one of ' .. type_list)
             end
             local generate = key_type(arg ~= '' and arg or nil)
             task.spawn('key_new', {owner = 'crypto'}, function(t)
@@ -254,7 +255,7 @@ M.commands = {
                 -- ML-DSA sign it whole
                 local digest
                 if type == 'X25519' or type == 'X448' then
-                    error('an ' .. type .. ' key cannot sign a certificate', 0)
+                    fail.raise('an ' .. type .. ' key cannot sign a certificate')
                 elseif type == 'RSA' or type == 'EC' then
                     digest = myopenssl.get_digest 'sha256'
                 end
@@ -291,7 +292,7 @@ M.commands = {
         fn = function(_, filename, method)
             method = method:match '^%s*(.-)%s*$'
             if method ~= '' and not methods[method] then
-                error('unknown method ' .. method .. '; one of ' .. table.concat(method_words, ', '), 0)
+                fail.raise('unknown method ' .. method .. '; one of ' .. table.concat(method_words, ', '))
             end
             task.spawn('key_show', {owner = 'crypto'}, function(t)
                 report(show(t, filename, method ~= '' and method or nil))

@@ -7,6 +7,7 @@ local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail      <const> = require 'hub.lib.fail'
 local irc_model <const> = require 'hub.net.irc'
 local lookup    <const> = require 'hub.features.queries.lookup'
 local send      <const> = require 'hub.net.send'
@@ -27,7 +28,7 @@ function M.shown_channel(ctx)
     local irc = model(ctx.net)
     local target = ctx.target
     if not (target and irc and irc_model.is_channel_name(irc, target)) then
-        error('not a channel: ' .. tostring(target or 'no buffer'), 0)
+        fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
     end
     return target
 end
@@ -38,7 +39,7 @@ end
 local function check_list(ctx, mode)
     local irc = model(ctx.net)
     if not (irc and irc.modes_A:find(mode, 1, true)) then
-        error(string.format('%s has no +%s list (CHANMODES)', ctx.net, mode), 0)
+        fail.raise(string.format('%s has no +%s list (CHANMODES)', ctx.net, mode))
     end
 end
 
@@ -194,7 +195,7 @@ end
 local function parse_modestring(irc, modestring, args)
     local changes = irc_model.mode_changes(irc, modestring, args)
     for _, change in ipairs(changes) do
-        if change.kind == nil then error('not a channel mode here: ' .. change.flag, 0) end
+        if change.kind == nil then fail.raise('not a channel mode here: ' .. change.flag) end
     end
     return changes
 end
@@ -334,7 +335,7 @@ local function mode_command()
         end
 
         local parsed = parse_modestring(irc, modestring, words)
-        if not parsed[1] then error('no modes: ' .. modestring, 0) end
+        if not parsed[1] then fail.raise('no modes: ' .. modestring) end
 
         -- only lists asked for, such as +b or +bq: fetch them, to show
         if not words[1] then
@@ -355,11 +356,11 @@ local function mode_command()
         for _, change in ipairs(parsed) do
             if change.takes then
                 n = n + 1
-                if not change.arg then error(change.sign .. change.flag .. ' needs an argument', 0) end
+                if not change.arg then fail.raise(change.sign .. change.flag .. ' needs an argument') end
             end
         end
         if words[n + 1] then
-            error('more arguments than the modes take: ' .. words[n + 1], 0)
+            fail.raise('more arguments than the modes take: ' .. words[n + 1])
         end
         send_changes(ctx.net, irc, channel, parsed)
         chat.refetch_observed(ctx.net, channel)
@@ -390,7 +391,7 @@ M.commands = {
     command('kick', '$a $T', 'nick [reason]', 'Kick a nick from the shown channel', function(ctx, nick, reason)
         local channel = M.shown_channel(ctx)
         if reason ~= '' then
-            send.send(ctx.net, 'KICK', channel, nick, reason)
+            send.send_typed(ctx.net, nil, 'KICK', channel, nick, reason)
         else
             send.send(ctx.net, 'KICK', channel, nick)
         end
@@ -399,6 +400,9 @@ M.commands = {
     function(ctx, nick, reason)
         local channel = M.shown_channel(ctx)
         check_list(ctx, 'b')
+        -- the reason is typed: too long, refused before the ban is set
+        local why = send.too_long(ctx.net, nil, 'KICK', channel, nick, reason)
+        if why then fail.raise(why) end
         task.spawn('kickban', {net = ctx.net, owner = chat.name}, ban_nick, channel, nick, '+b', reason)
     end),
     unban_command('unquiet', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),

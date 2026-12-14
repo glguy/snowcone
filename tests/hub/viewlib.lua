@@ -19,8 +19,10 @@ return function(T, here)
         return c
     end
 
+    -- as the client gets a key: through dispatch.enter, which reports a
+    -- failure as one line (and, strict, raises an error)
     local function key(k)
-        HUB.current.routes['ui.entry']('on_key', k)
+        T.require 'hub.runtime.dispatch'.enter('ui.entry', 'on_key', k)
     end
 
     local function type_text(text)

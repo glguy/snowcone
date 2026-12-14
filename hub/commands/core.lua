@@ -10,6 +10,7 @@ local certs    <const> = require 'hub.net.certs'
 local completion <const> = require 'hub.lib.complete'
 local config   <const> = require 'hub.runtime.config'
 local dispatch <const> = require 'hub.runtime.dispatch'
+local fail     <const> = require 'hub.lib.fail'
 local files    <const> = require 'hub.runtime.files'
 local log      <const> = require 'hub.runtime.log'
 local manager  <const> = require 'hub.net.manager'
@@ -199,15 +200,23 @@ M.commands = {
         help = 'Send an IRC command, checked; its labeled reply shows in the detail pane',
         shape = quote_shape,
         fn = function(ctx, text)
-            if text:find('\0', 1, true) then error('a NUL byte cannot be sent', 0) end
+            if text:find('\0', 1, true) then fail.raise('a NUL byte cannot be sent') end
             local msg, err = snowcone.parse_irc(text)
-            if not msg then error(err, 0) end
-            if msg.source then error('source not supported', 0) end
+            if not msg then
+                ---@cast err string parse_irc gives a reason with nil
+                fail.raise(err)
+            end
+            ---@cast msg -nil fail.raise raised otherwise
+            if msg.source then fail.raise('source not supported') end
+            -- the whole line is the user's: what send would refuse of it
+            -- is theirs to fix, and anything it refuses after is a fault
+            local args = quote.arguments(msg)
+            fail.call(send.check, ctx.net, msg.tags, msg.command, table.unpack(args))
             -- a label typed by hand is left for the user to follow in the
             -- console, as is everything without labeled-response
             local irc = HUB.state.nets[ctx.net].irc
             if msg.tags.label or not (irc and irc_model.has_labels(irc)) then
-                send.send_tagged(ctx.net, msg.tags, msg.command, table.unpack((quote.arguments(msg))))
+                send.send_tagged(ctx.net, msg.tags, msg.command, table.unpack(args))
                 return
             end
             quote.labeled(ctx.net, msg)
@@ -221,6 +230,7 @@ M.commands = {
         scope = 'net',
         help = 'Send a line exactly as typed',
         fn = function(ctx, text)
+            fail.call(send.check_raw, ctx.net, text)
             send.raw(ctx.net, text)
         end,
     },
@@ -244,7 +254,8 @@ M.commands = {
         help = 'Change our user modes, e.g. +i-w',
         fn = function(ctx, args)
             local irc = HUB.state.nets[ctx.net].irc
-            if not irc then error('not connected', 0) end
+            if not irc then fail.raise('not connected') end
+            ---@cast irc -nil fail.raise raised otherwise
             local parts = {}
             for word in args:gmatch '[^ ]+' do table.insert(parts, word) end
             send.send(ctx.net, 'MODE', irc.nick, table.unpack(parts))
@@ -276,7 +287,7 @@ M.commands = {
             name = name:match '^%s*(.-)%s*$'
             local credentials = config.pick_credentials(rec.cfg.sasl, name)
             if not (rec.irc and irc_model.has_sasl(rec.irc)) then
-                error('SASL is not available', 0)
+                fail.raise('SASL is not available')
             end
             local opts <const> = {net = ctx.net, owner = 'commands'}
             if name ~= '' then
@@ -296,7 +307,7 @@ M.commands = {
         fn = function(ctx)
             local report = certs.report(HUB.state.nets[ctx.net])
             local n = #report.layers
-            if n == 0 then error('no TLS layer established', 0) end
+            if n == 0 then fail.raise('no TLS layer established') end
             log.add_detail(ctx.net, 'certs', {kind = 'certs', data = report},
                 'certificates of %d TLS layer%s', n, n == 1 and '' or 's')
             bus.emit('net.certs', {net = ctx.net, certs = report})
@@ -316,7 +327,10 @@ M.commands = {
                 table.insert(lines, (msg.source == '>>>' and 'C: ' or 'S: ') .. send.wire(msg) .. '\n')
             end
             local ok, err = files.replace(config.user_path(filename), table.concat(lines))
-            if not ok then error(err, 0) end
+            if not ok then
+                ---@cast err string files.replace gives a reason with false
+                fail.raise(err)
+            end
         end,
     },
     {
@@ -327,7 +341,7 @@ M.commands = {
         help = 'Check the spelling of a word',
         fn = function(_, word)
             if not spell.available() then
-                error(spell.unavailable_reason(), 0)
+                fail.raise(spell.unavailable_reason())
             end
             if not spell.checkable(word) then
                 log.add('spell', "%s can't be checked with this dictionary", word)
@@ -347,10 +361,10 @@ M.commands = {
         help = 'Add a word to your personal word list',
         fn = function(_, word)
             if not spell.available() then
-                error(spell.unavailable_reason(), 0)
+                fail.raise(spell.unavailable_reason())
             end
             local ok, err = spell.add(word)
-            if not ok then error(tostring(err), 0) end
+            if not ok then fail.raise(tostring(err)) end
             log.add('spell', 'added %s to %s', word, spell.personal_path())
         end,
     },

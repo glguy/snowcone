@@ -13,6 +13,7 @@
 local bus        <const> = require 'hub.runtime.bus'
 local common     <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
+local fail       <const> = require 'hub.lib.fail'
 local ircd       <const> = require 'hub.net.ircd'
 local irc_model  <const> = require 'hub.net.irc'
 local listing    <const> = require 'hub.features.queries.listing'
@@ -437,7 +438,7 @@ function M.commit(net)
     local O = M.get(net)
     local staged = O.staged
     if not (staged and staged.mask) then
-        error('nothing ready to send', 0)
+        fail.raise('nothing ready to send')
     end
     if staged.action == 'kline' then
         local freeze = M.freeze_account(net)
@@ -549,7 +550,7 @@ M.commands = {
     function(ctx, target)
         -- no nick has an @
         if target:find '@' then
-            if not M.kline_mask(target) then error('not a user@host mask: ' .. target, 0) end
+            if not M.kline_mask(target) then fail.raise('not a user@host mask: ' .. target) end
             return M.stage_kline(ctx.net, target)
         end
         M.kline_nick(ctx.net, target)
@@ -558,7 +559,7 @@ M.commands = {
         text = text:gsub(' +', '')
         local n = M.parse_duration(text)
         if not n or n <= 0 then
-            error('bad duration: ' .. text, 0)
+            fail.raise('bad duration: ' .. text)
         end
         M.get(ctx.net).settings.duration = text
     end),
@@ -585,13 +586,13 @@ M.commands = {
     end),
     oper_command('testline', '$g', 'mask', 'TESTLINE a mask: the bans and auth block it matches, shown as a table',
     function(ctx, mask)
-        if not listing.testline_mask(ctx.net, mask, true) then error('not a mask TESTLINE takes: ' .. mask, 0) end
+        if not listing.testline_mask(ctx.net, mask, true) then fail.raise('not a mask TESTLINE takes: ' .. mask) end
         task.spawn('testline', {net = ctx.net, owner = M.name}, listing.testline, mask)
     end, completion.default_first()),
     oper_command('testkline', '$g', 'mask', 'TESTKLINE a mask: the D-Line or K-Line it matches, shown as a table',
     function(ctx, mask)
-        if ircd.hybrid(ctx.net) then error('OFTC hybrid has no TESTKLINE', 0) end
-        if not listing.testline_mask(ctx.net, mask) then error('not a mask TESTKLINE takes: ' .. mask, 0) end
+        if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no TESTKLINE') end
+        if not listing.testline_mask(ctx.net, mask) then fail.raise('not a mask TESTKLINE takes: ' .. mask) end
         task.spawn('testkline', {net = ctx.net, owner = M.name}, listing.testkline, mask)
     end, completion.default_first()),
     oper_command('testgecos', '$r', 'realname', 'TESTGECOS a realname: the X-Line it matches, shown as a table',
@@ -600,7 +601,7 @@ M.commands = {
     end),
     oper_command('kill', '$a $T', 'nick [reason]', 'KILL a nick off the network', function(ctx, nick, reason)
         if reason ~= '' then
-            send.send(ctx.net, 'KILL', nick, reason)
+            send.send_typed(ctx.net, nil, 'KILL', nick, reason)
         else
             send.send(ctx.net, 'KILL', nick)
         end

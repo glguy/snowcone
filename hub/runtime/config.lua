@@ -15,6 +15,7 @@ local pl_dir  <const> = require 'pl.dir'
 local file    <const> = require 'pl.file'
 local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
+local fail    <const> = require 'hub.lib.fail'
 local pin     <const> = require 'hub.lib.pin'
 local argv    <const> = require 'hub.runtime.argv'
 local schema  <const> = require 'hub.lib.schema'
@@ -475,21 +476,25 @@ end
 function M.save(edit, staged)
     local pending = HUB.state.config_edit
     if not staged and pending and #pending.changes > 0 then
-        error('changes to the configuration file are staged: /config save or /config discard them first', 0)
+        fail.raise('changes to the configuration file are staged: /config save or /config discard them first')
     end
     local cfg = HUB.state.config
     local filename = cfg and cfg.file
     if filename == nil or filename == '(provided)' then
-        error('the configuration was not read from a file', 0)
+        fail.raise('the configuration was not read from a file')
     end
+    ---@cast filename -nil fail.raise raised otherwise
     local text, read_err = M.read_text(filename)
     if not text then
-        error('Failed to read configuration file: ' .. tostring(read_err), 0)
+        fail.raise('Failed to read configuration file: ' .. tostring(read_err))
     end
+    ---@cast text -nil fail.raise raised otherwise
     local raw, err = mytoml.parse_toml(text, {layout = true})
     if raw == nil then
-        error(filename .. ': ' .. tostring(err), 0)
+        fail.raise(filename .. ': ' .. tostring(err))
     end
+    ---@cast raw -nil fail.raise raised otherwise
+    -- what edit raises passes on as it is: a failure, or a fault
     edit(raw)
     local out
     out, err = mytoml.format_toml(raw)
@@ -502,22 +507,26 @@ function M.save(edit, staged)
     if reread == nil then
         error(string.format('%s: the rewritten file would not read back: %s', filename, reread_err), 0)
     end
-    local candidate = from_file(reread, filename, HUB.boot.args)
-    for _, entry in ipairs(HUB.current and HUB.current.modules or {}) do
-        local m = entry.module
-        if type(m) == 'table' and m.check_config then
-            m.check_config(candidate)
+    -- a result that wouldn't load, as a required setting left out, is
+    -- the edit's to fix: the checks' messages are failures here
+    fail.call(function()
+        local candidate = from_file(reread, filename, HUB.boot.args)
+        for _, entry in ipairs(HUB.current and HUB.current.modules or {}) do
+            local m = entry.module
+            if type(m) == 'table' and m.check_config then
+                m.check_config(candidate)
+            end
         end
-    end
+    end)
 
     -- the first save makes the configuration directory too
     local made, made_err = pl_dir.makepath(path.dirname(path.abspath(filename)))
     if not made then
-        error('Failed to write configuration file: ' .. tostring(made_err), 0)
+        fail.raise('Failed to write configuration file: ' .. tostring(made_err))
     end
     local ok, write_err = snowcone.replace_file(filename, out)
     if not ok then
-        error('Failed to write configuration file, which is left as it was: ' .. tostring(write_err), 0)
+        fail.raise('Failed to write configuration file, which is left as it was: ' .. tostring(write_err))
     end
     -- not from inside the caller's frame: the reload replaces its code
     timer.start('config', 0, 'app.reload')

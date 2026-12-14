@@ -36,6 +36,7 @@
 local bus       <const> = require 'hub.runtime.bus'
 local clock     <const> = require 'hub.runtime.clock'
 local dispatch  <const> = require 'hub.runtime.dispatch'
+local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
 local timer     <const> = require 'hub.runtime.timer'
 local tty       <const> = require 'hub.runtime.tty'
@@ -158,7 +159,13 @@ function M.resume(id, seq, ...)
         HUB.tasks[id] = nil
     end
     if not ok and not is_canceled(err) then
-        dispatch.report('task ' .. t.name, traceback(err, t.co))
+        local message = fail.message(err)
+        if message then
+            -- a failure, as a command's is, named for the task
+            dispatch.report('task ' .. t.name, fail.new(t.name .. ': ' .. message), true)
+        else
+            dispatch.report('task ' .. t.name, traceback(err, t.co))
+        end
     end
 end
 

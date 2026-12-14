@@ -852,6 +852,47 @@ T.case('/set, /unset and /config stage, discard and save changes to the file', f
     T.ok(errors[#errors - 2]:find('config takes save or discard, not nonsense', 1, true), errors[#errors - 2])
     T.ok(errors[#errors - 1]:find('usage: /set KEY.PATH value', 1, true), errors[#errors - 1])
     T.ok(errors[#errors]:find('usage: /set KEY.PATH value', 1, true), errors[#errors])
+
+    -- what /set and /unset refuse, here or in reading the path and value,
+    -- is a failure: one line, not counted as an error
+    T.command 'set nosuch.key 1'
+    T.command 'set ui.profile [1'
+    T.command 'unset networks.nosuch'
+    T.command 'set networks..x 1'
+    T.command 'set a:1:..b 1'
+    errors = T.log_lines 'error'
+    T.eq({table.unpack(errors, #errors - 4)}, {
+        '/set: no setting nosuch.key',
+        '/set: ui.profile must be one of all, chat, dashboard, not [1',
+        '/unset: no entry nosuch in networks: networks.nosuch',
+        '/set: empty key in networks..x',
+        '/set: empty key in a:1:..b',
+    }, 'refused')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'failures, not errors')
+
+    -- the file changed under the staged changes: a failure, the file's
+    T.command 'set networks.test.quit_message later'
+    write(file, require 'pl.file'.read(file) .. '\n# edited elsewhere\n')
+    T.command 'config save'
+    errors = T.log_lines 'error'
+    T.eq(errors[#errors], '/config: ' .. file .. ' changed since the changes were staged on it: /config discard drops them',
+        'refused')
+    T.eq(T.require 'hub.runtime.log'.errors().total, 0, 'a failure, not an error')
+    T.command 'config discard'
+
+    -- a staged change that no longer applies is a fault in the code, not
+    -- the user's: an error, even with a message raised at level 0
+    T.command 'set networks.test.quit_message again'
+    local current = T.require 'hub.runtime.config_edit' -- the reload's
+    local replay = current.replay
+    ---@diagnostic disable-next-line: duplicate-set-field
+    current.replay = function() error('cannot apply', 0) end
+    HUB.boot.strict = false
+    T.command 'config save'
+    HUB.boot.strict = true
+    current.replay = replay
+    T.eq(T.require 'hub.runtime.log'.errors().total, 1, 'counted as an error')
+    T.command 'config discard'
 end)
 
 T.case('Tab completes /set and /unset paths from the schema and the file, and /set values', function()
