@@ -46,6 +46,17 @@
 --             events; conn:send(cmd, ...) as api.send, conn:close(). A
 --             reload closes it without calling the handler.
 --   api.networks() -> ids, api.config (the plugin's [plugins.custom.<name>])
+--   api.net(net) -> a snapshot of a network, or nil for an unknown one:
+--             {id, ircd, phase, registered, nick, oper, casemapping,
+--             isupport, features}, copies throughout
+--   api.servers(net) -> a copy of a network's servers file, or nil for
+--             an unknown network
+--   api.fold(net, name) -> name folded with the network's casemapping
+--   api.is_channel(net, name) -> whether a name is a channel's, by
+--             CHANTYPES
+--   api.split_target(net, target) -> prefix, name: a message target's
+--             STATUSMSG prefix (nil without one) and the channel or nick
+--   api.scrub(text) -> text from the network made safe to draw
 --   api.path(ext) -> <directory>/<name>.<ext>, for the plugin's own files
 --   api.load() -> the value last saved, or nil; api.save(value) writes it
 --             to <name>.dat (as Lua, see lib/luadata), so it survives
@@ -58,6 +69,10 @@ local files     <const> = require 'hub.runtime.files'
 local httpd     <const> = require 'hub.runtime.httpd'
 local path      <const> = require 'pl.path'
 local config    <const> = require 'hub.runtime.config'
+local casemap   <const> = require 'hub.lib.casemap'
+local irc_model <const> = require 'hub.net.irc'
+local scrub     <const> = require 'hub.lib.scrub'
+local tablex    <const> = require 'pl.tablex'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
@@ -153,6 +168,33 @@ local function guarded(name, what, fn, failures)
         end
         report(name, what, err)
     end
+end
+
+-- A network's record; an unknown network is the plugin's fault, as it is
+-- for api.send, so the error is raised at the plugin's call
+local function net_record(net, level)
+    local rec = HUB.state.nets[net]
+    if rec == nil then error('no such network: ' .. tostring(net), level + 1) end
+    return rec
+end
+
+-- The STATUSMSG prefixes before ISUPPORT says, as net/irc.lua has them
+local default_statusmsg <const> = '@+'
+
+-- A target's STATUSMSG prefix, nil without one, and the name after it.
+-- A prefix is only before a channel's name, and the target is tried as a
+-- name before each character comes off: '+' can be both a STATUSMSG
+-- prefix and a channel type.
+local function split_target(irc, target)
+    local statusmsg = irc and irc.statusmsg or default_statusmsg
+    local at = 1
+    while not irc_model.is_channel_name(irc, target:sub(at)) do
+        local c = target:sub(at, at)
+        if c == '' or not statusmsg:find(c, 1, true) then return nil, target end
+        at = at + 1
+    end
+    if at == 1 then return nil, target end
+    return target:sub(1, at - 1), target:sub(at)
 end
 
 -- A command's reply as lines: nothing, a string, or a list of strings
@@ -261,6 +303,44 @@ local function make_api(name, entry, current)
             guarded(name, 'task ' .. task_name, fn, 'report'), ...)
     end
     function api.networks() return manager.ids() end
+    -- copies, so a plugin can't change what snowcone reads. nick and oper
+    -- are there once registered; casemapping and ISUPPORT as the
+    -- connection has them, the defaults without one
+    function api.net(net)
+        local rec = HUB.state.nets[net]
+        if rec == nil then return nil end
+        local irc = rec.irc
+        local registered = rec.phase == 'connected'
+        return {
+            id = rec.id,
+            ircd = rec.cfg.ircd,
+            phase = rec.phase,
+            registered = registered,
+            nick = registered and irc.nick or nil,
+            oper = registered and irc.oper == true,
+            casemapping = irc and irc.casemapping or 'rfc1459',
+            isupport = irc and tablex.copy(irc.isupport) or {},
+            features = tablex.copy(rec.cfg.features),
+        }
+    end
+    -- apart from api.net, which is asked often, as it is a large copy
+    function api.servers(net)
+        local rec = HUB.state.nets[net]
+        return rec and tablex.deepcopy(rec.cfg.servers)
+    end
+    -- with the connection's casemapping, or rfc1459 without one, as
+    -- net/intent.lua folds: keep names as given and fold to compare
+    function api.fold(net, text)
+        local irc = net_record(net, 2).irc
+        return casemap.fold(irc and irc.casemapping, text)
+    end
+    function api.is_channel(net, channel)
+        return irc_model.is_channel_name(net_record(net, 2).irc, channel)
+    end
+    function api.split_target(net, target)
+        return split_target(net_record(net, 2).irc, target)
+    end
+    api.scrub = scrub
 
     function api.path(ext) return path.join(directory(), name .. '.' .. ext) end
     function api.load()

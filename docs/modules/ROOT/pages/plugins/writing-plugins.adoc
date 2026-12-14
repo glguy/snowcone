@@ -27,8 +27,6 @@ A plugin is a Lua file that returns a function. snowcone calls that function wit
 [source,lua]
 ----
 -- ~/.config/snowcone/plugins/seen.lua
-local scrub = HUB.current.gen.require 'hub.lib.scrub'
-
 return function(api)
     -- Kept across reloads in api.state, and across restarts in seen.dat
     api.state.seen = api.state.seen or api.load() or {}
@@ -53,7 +51,7 @@ return function(api)
     api.view('seen', {
         render = function(_, win)
             for nick, entry in pairs(seen) do
-                win:waddstr(scrub(nick .. ' in ' .. entry.where) .. '\n')
+                win:waddstr(api.scrub(nick .. ' in ' .. entry.where) .. '\n')
             end
         end,
     })
@@ -104,14 +102,14 @@ What that means for a plugin:
 * *A plugin that fails to load stays stopped.* Step 3 has already happened by then, so a syntax error leaves no old copy running. The reload itself succeeds, `/plugins` says the plugin failed with the error, one click from its traceback, and the error is in `/status`.
 * *A listener can reopen its port,* because the old one is closed first.
 
-A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, try it from the start function too, catching the failure a network that is down raises with `api.try`, which lets a real error through:
+A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, do it from the start function too when the network is <<networks,registered>>:
 
 [source,lua]
 ----
 api.on('net.registered', function(ev)
     if ev.net == net then join_channels() end
 end)
-api.try(join_channels)   -- on a reload, the connection is usually already up
+if api.net(net).registered then join_channels() end   -- usually, on a reload
 ----
 
 == Keeping data
@@ -205,7 +203,37 @@ end, 'List the events a project announces', 'repo')
 * With `+{net = true}+`, `/name@libera` runs it on `libera`, and otherwise it uses the current network. `ctx.net` is always an existing network: the command is refused when there is none.
 * Without it, `/name@libera` is refused. `ctx.net` is the current network, or nil when there isn't one.
 
-Use `+{net = true}+` for any command that sends. `api.networks()` returns the ids of all configured networks.
+Use `+{net = true}+` for any command that sends. <<networks,Networks>> describes what a plugin can ask about a network.
+
+== Networks
+
+`api.networks()` returns the ids of all configured networks. `api.net(net)` returns what is known of one now, or nil for a network that doesn't exist:
+
+[%header]
+|===
+|Field |Value
+|`id` |The network's id.
+|`ircd` |The server software its configuration names, such as `'solanum'`.
+|`phase` |Where its connection is: `'idle'`, `'resolving_secrets'`, `'connecting'`, `'registering'`, `'connected'` or `'closing'`, as `net.state` reports it.
+|`registered` |True once registration has finished, until the connection ends: what sending needs.
+|`nick` |Our nick, while registered; nil otherwise.
+|`oper` |True while registered and an operator.
+|`casemapping` |The server's CASEMAPPING, or `'rfc1459'`, the IRC default, before the server says.
+|`isupport` |The server's ISUPPORT tokens by name, each a string or true without a value; empty before it sends them.
+|`features` |The set of features it runs, such as `+{chat = true}+`.
+|===
+
+The result is a copy: changing it changes nothing else, and it doesn't follow the network. Call `api.net` again when you need to know again; it is cheap. Events such as `net.registered`, `net.closed` and `irc.oper` say when something changed.
+
+`api.servers(net)` returns a copy of the network's xref:config/servers-file.adoc[servers file], or nil for a network that doesn't exist: `servers` (alias, region, addresses and `expect` by server name), `regions` (hostname and color by label), `kline_reasons` and `kline_tags`, which are always there and empty without a servers file, and `primary_hub`, `flags` and `net_tracks` where the file sets them. A file can be large, so ask for it when you need it rather than on every draw or keypress.
+
+Names on IRC compare by the server's casemapping: `#Chan` and `#chan` are one channel. `api.fold(net, name)` folds a nick or channel name with the network's casemapping, or rfc1459 before the server says, so two names are the same when they fold to the same text. A casemapping can differ from one connection to the next, so keep names as they were given and fold them when you compare them, rather than keeping folded ones.
+
+`api.is_channel(net, name)` says whether a name is a channel's, by the network's CHANTYPES: `#libera` is, `NickServ` isn't. Before the server says, it takes `#` and `&`.
+
+A message's target, as `+msg[1]+` of a PRIVMSG, is a nick or a channel's name, and before a channel's it can carry STATUSMSG prefixes that address some of its members: `@#libera` goes to the channel's operators. `api.split_target(net, target)` returns the prefix and the name, `'@', '#libera'`, or nil and the target when there is no prefix. Before the server says, the prefixes are `@` and `+`. A character that can be both, as `+` on a network where it is also a channel type, is taken as part of the name when the target is a channel's name with it. Pass the name to `api.is_channel` to tell a channel from a nick.
+
+All three raise an error for a network that doesn't exist.
 
 == Sending
 
@@ -252,7 +280,7 @@ api.view('seen', {
 [%header]
 |===
 |Field |Purpose
-|`render(ctx, win)` |Draws the view with `win:waddstr(text)` and the global `ncurses`.
+|`render(ctx, win)` |Draws the view with `win:waddstr(text)` and the global `ncurses`. Text from the network goes through `api.scrub(text)` first, which shows control characters as symbols rather than letting the terminal obey them.
 |`keys` |Optional list of key bindings; see *Keys* below.
 |`keypress(ctx, key)` |Optional, for keys `keys` can't name. Asked after `keys`; returns true when it took the key.
 |`status(ctx, win)` |Optional status bar data. Calls `ctx.fragment(win)` before each fragment it adds.
@@ -340,10 +368,10 @@ Opening the pane emits no event and writes no log line, so only the pane holds `
 [source,lua]
 ----
 api.detail('lastseen', {
-    title = function(detail) return 'last seen ' .. scrub(detail.data.nick) end,
+    title = function(detail) return 'last seen ' .. api.scrub(detail.data.nick) end,
     render = function(ctx, win)
         local data = ctx.vs.data
-        win:waddstr(scrub(data.nick .. ' spoke in ' .. data.where) .. '\n')
+        win:waddstr(api.scrub(data.nick .. ' spoke in ' .. data.where) .. '\n')
         ctx.add_chip(win, 'forget', function() seen[data.nick] = nil end)
     end,
 })
@@ -501,7 +529,7 @@ Built-in views and kinds fail the same way, and `/reload` is how to try again af
 
 Plugins are trusted code. They run in the client's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
 
-`require` in a plugin is the real one and can't see snowcone's own modules. To reach one, use `HUB.current.gen.require 'hub.lib.scrub'` from the start function or file, or `t:api 'hub.lib.scrub'` in a task, and fetch it again after every reload (which happens by itself, as the file runs again).
+`require` in a plugin is the real one and can't see snowcone's own modules. To reach one, use `HUB.current.gen.require 'hub.lib.numerics'` from the start function or file, or `t:api 'hub.lib.numerics'` in a task, and fetch it again after every reload (which happens by itself, as the file runs again).
 
 Only `api` is meant for plugins. Everything else is snowcone's internals, and snowcone changes them, like the api itself, without keeping the old form working.
 

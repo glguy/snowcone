@@ -27,6 +27,8 @@ local tablex = require 'pl.tablex'
 ---@field test_keys string[]
 ---@field test_calls integer
 ---@field test_events string[]
+---@field test_secrets table<string, string>
+---@field test_api table
 
 -- A directory of plugin files for these tests
 local dir = os.tmpname()
@@ -887,6 +889,113 @@ end
         local events = HUB.test_events
         c:finish(nil) -- the old connection's late end
         T.eq(events, {}, 'reaches no callback of the new generation')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case("api.servers and api.scrub: the servers file, and safe text", function()
+    local file_path = path.join(dir, 'reader.lua')
+    local servers_path = path.join(dir, 'servers.toml')
+    assert(file.write(servers_path, [[
+[regions]
+EU = { hostname = 'irc.eu.example' }
+[servers]
+'a.example' = { alias = 'A', region = 'EU', ipv4 = '192.0.2.1' }
+]]))
+    assert(file.write(file_path, [[
+return function(api)
+    HUB.test_events = {}
+    local function note(text) table.insert(HUB.test_events, text) end
+    api.command('servers', '$g', function(_, net)
+        local servers = api.servers(net)
+        if not servers then note 'none' return end
+        note(servers.servers['a.example'].alias .. ' ' .. servers.regions.EU.hostname)
+        servers.servers['a.example'].alias = 'changed'
+    end)
+    api.command('scrub', '', function() note(api.scrub 'a\rb\x1b[0m') end)
+end
+]]))
+    local ok, err = pcall(function()
+        local cfg = {
+            plugins = {directory = dir, modules = {'reader'}},
+            networks = {{id = 'test', servers_file = servers_path, autoconnect = false,
+                         socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
+        }
+        T.boot {config = cfg}
+        local events = HUB.test_events
+
+        T.command 'servers test'
+        T.command 'servers test'
+        T.eq(events, {'A irc.eu.example', 'A irc.eu.example'}, 'the servers file, a copy each time')
+        T.eq(T.require 'hub.net.manager'.servers('test').servers['a.example'].alias, 'A', 'the network keeps its own')
+        T.command 'servers other'
+        T.eq(events[3], 'none', 'nil for an unknown network')
+
+        T.command 'scrub'
+        T.eq(events[4], 'a␍b␛[0m', 'controls made visible')
+    end)
+    os.remove(file_path)
+    os.remove(servers_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case("api.net, api.fold, api.is_channel and api.split_target: a network's state, casemapping and channels", function()
+    local file_path = path.join(dir, 'netinfo.lua')
+    assert(file.write(file_path, [[
+return function(api)
+    HUB.test_api = api
+end
+]]))
+    local ok, err = pcall(function()
+        local c, _, fake = T.boot_registered {
+            features = {'chat'},
+            isupport = 'CHANTYPES=#+ CASEMAPPING=ascii STATUSMSG=@+ NETWORK=Example',
+            config = {plugins = {directory = dir, modules = {'netinfo'}}},
+        }
+        local api = HUB.test_api
+        local info = api.net 'test'
+        T.eq({info.id, info.ircd, info.phase, info.registered, info.nick, info.oper, info.casemapping},
+            {'test', 'solanum', 'connected', true, 'me', false, 'ascii'}, 'the registered state')
+        T.eq(info.isupport.NETWORK, 'Example', 'ISUPPORT')
+        T.eq(info.features, {chat = true}, 'the features enabled')
+        T.eq(info.servers, nil, 'no servers file in the snapshot')
+        T.eq(api.servers 'test'.servers, {}, 'no servers file: empty')
+        info.isupport.NETWORK = 'changed'
+        info.features.snotice = true
+        T.eq(api.net 'test'.isupport.NETWORK, 'Example', 'a copy')
+        T.eq(T.require 'hub.net.manager'.enabled('test', 'snotice'), false, 'a copy of the features too')
+        T.eq(api.net 'other', nil, 'nil for an unknown network')
+
+        c:recv ':srv 381 me :You are now an IRC operator'
+        T.eq(api.net 'test'.oper, true, 'an operator')
+
+        T.eq(api.fold('test', 'Nick{}'), 'NICK{}', 'ascii folds letters only')
+        for name, want in pairs {
+            ['#chan'] = true, ['+chan'] = true, ['+#chan'] = true,
+            ['@#chan'] = false, ['nick'] = false, [''] = false, ['@'] = false,
+        } do
+            T.eq(api.is_channel('test', name), want, name)
+        end
+        for target, want in pairs {
+            ['#chan'] = {nil, '#chan'}, ['@#chan'] = {'@', '#chan'}, ['@+chan'] = {'@', '+chan'},
+            ['+#chan'] = {nil, '+#chan'}, ['@+#chan'] = {'@', '+#chan'}, ['@@#chan'] = {'@@', '#chan'},
+            ['nick'] = {nil, 'nick'}, ['@nick'] = {nil, '@nick'}, [''] = {nil, ''}, ['@'] = {nil, '@'},
+        } do
+            T.eq({api.split_target('test', target)}, want, target)
+        end
+        T.ok(not pcall(api.fold, 'other', 'x'), 'an unknown network is an error')
+        T.ok(not pcall(api.is_channel, 'other', '#x'), 'for is_channel too')
+        T.ok(not pcall(api.split_target, 'other', '#x'), 'and split_target')
+
+        c:finish 'reset by peer'
+        info = api.net 'test'
+        T.eq({info.registered, info.nick, info.oper, info.casemapping, next(info.isupport)},
+            {false, nil, false, 'rfc1459', nil}, 'down: the defaults')
+        T.eq(api.fold('test', 'Nick{}'), 'NICK[]', 'rfc1459 without a connection')
+        T.eq({api.is_channel('test', '&chan'), api.is_channel('test', '+chan')}, {true, false}, 'the default CHANTYPES')
+        T.eq({api.split_target('test', '+#chan')}, {'+', '#chan'}, 'and STATUSMSG')
+        T.ok(fake, 'booted')
     end)
     os.remove(file_path)
     if not ok then error(err, 0) end
