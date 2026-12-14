@@ -23,7 +23,7 @@
 local here = arg[0]:match '^(.*)/[^/]*$' or '.'
 local root = here .. '/../..'
 
-local dir = require 'pl.dir'
+local pl_dir = require 'pl.dir'
 local file = require 'pl.file'
 local path = require 'pl.path'
 
@@ -40,6 +40,12 @@ local scenes = dofile(here .. '/scenes.lua')
 local init = path.abspath(root .. '/hub/init.lua')
 
 local DIRECT <const> = 1 << 24
+
+-- What to undo once the scene in hand is drawn, or fails: its file
+local cleanups = {}
+local function undo()
+    for i = #cleanups, 1, -1 do table.remove(cleanups, i)() end
+end
 
 ---------------------------------------------------------------------------
 -- Playing a scene
@@ -88,6 +94,28 @@ local function boot(scene)
     fake_ncurses.screen = {}
     fake_ncurses.cursor, fake_ncurses.cursor_shown = nil, false
     local transport = FakeTransport.new()
+    local opts = {init = init, ui = true, strict = true, transport = transport}
+    if scene.file then
+        -- read from a file where snowcone looks for one, in a home of the
+        -- scene's own, so /config shows it as ~/.config/snowcone/hub.toml;
+        -- the scene's networks are the file's
+        if scene.spell then error(scene.name .. ': a scene with a file has no spell checking', 0) end
+        local home = os.tmpname()
+        os.remove(home)
+        assert(pl_dir.makepath(home .. '/.config/snowcone'))
+        assert(file.write(home .. '/.config/snowcone/hub.toml', scene.file))
+        local getenv = os.getenv
+        ---@diagnostic disable-next-line: duplicate-set-field
+        os.getenv = function(name)
+            if name == 'HOME' then return home end
+            if name == 'XDG_CONFIG_HOME' then return nil end
+            return getenv(name)
+        end
+        cleanups[#cleanups + 1] = function()
+            os.getenv = getenv
+            pl_dir.rmtree(home)
+        end
+    end
     local networks = {}
     for _, id in ipairs(scene.networks) do
         networks[#networks + 1] = {
@@ -107,13 +135,20 @@ local function boot(scene)
         os.remove(personal)
         config.spell = {dictionary = path.abspath(here .. '/spell/en'), personal = personal}
     end
+    if not scene.file then opts.config = config end
     shutdown()
     now = 0.0 + start
     math.randomseed(1)
-    assert(loadfile(init))({init = init, ui = true, strict = true, transport = transport, config = config})
+    assert(loadfile(init))(opts)
     if not (HUB and HUB.current) then
         io.stderr:write(scene.name .. ': snowcone failed to load; see the error above\n')
         os.exit(1)
+    end
+    local ids = {}
+    for i, net in ipairs(HUB.state.config.networks) do ids[i] = net.id end
+    if table.concat(ids, ' ') ~= table.concat(scene.networks, ' ') then
+        error(string.format('%s: the networks are %s, but the file has %s', scene.name,
+            table.concat(scene.networks, ', '), table.concat(ids, ', ')), 0)
     end
     -- the connections, registered, in the order of the networks
     local conns = {}
@@ -323,7 +358,7 @@ end
 -- Writing them
 
 local included = {} -- scene -> page path, relative to pages/
-for _, page in ipairs(dir.getallfiles(pages, '*.adoc')) do
+for _, page in ipairs(pl_dir.getallfiles(pages, '*.adoc')) do
     local text = assert(file.read(page))
     local at = path.relpath(page, pages)
     for line in text:gmatch '[^\n]+' do
@@ -337,8 +372,8 @@ for _, page in ipairs(dir.getallfiles(pages, '*.adoc')) do
     end
 end
 
-dir.makepath(out)
-for _, old in ipairs(dir.getfiles(out, '*.adoc')) do os.remove(old) end
+pl_dir.makepath(out)
+for _, old in ipairs(pl_dir.getfiles(out, '*.adoc')) do os.remove(old) end
 
 -- An error in a scene ends the run: left to itself, it would leave the
 -- run waiting on the timers the scene's snowcone started
@@ -355,10 +390,12 @@ local ok, err = xpcall(function()
             picture(scene),
             '++++',
         }, '\n') .. '\n'))
+        undo()
         if not included[scene.name] then fail('no page includes the screen %s', scene.name) end
     end
 end, debug.traceback)
 if not ok then
+    undo()
     io.stderr:write(tostring(err), '\n')
     os.exit(1)
 end

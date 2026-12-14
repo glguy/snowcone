@@ -22,6 +22,8 @@ A setting of several forms that isn't set yet takes the form of the key you set 
 
 `/config` shows the file in the detail pane, with the staged changes applied and their settings in yellow. A list entry is compared with the file's entry it is, wherever it has moved, so taking out or moving one doesn't mark the ones after it. A move counts as one change, to the list's order.
 
+include::partial$generated/screens/config.adoc[]
+
 In the pane:
 
 * A setting with a few choices shows them, and a click on one stages it.
