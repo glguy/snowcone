@@ -548,11 +548,11 @@ local function header(ctx, win, v)
     draw.bold(win)
     win:waddstr 'config '
     draw.bold_(win)
-    win:waddstr(scrub(v.file or '-'))
+    win:waddstr(scrub(v.file and config.shown_path(v.file) or '-'))
     win:waddstr '  '
     ctx.add_chip(win, 'save', function()
         local ok = pcall(config_edit.save)
-        if ok then log.add('config', 'saved into %s; reloading', v.file) end
+        if ok then log.add('config', 'saved into %s; reloading', config.shown_path(v.file)) end
     end, n > 0 and 'ok' or 'disabled')
     gap(ctx, win)
     ctx.add_chip(win, 'discard', function() config_edit.discard() end, n > 0 and 'danger' or 'disabled')

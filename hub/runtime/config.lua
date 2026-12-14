@@ -535,6 +535,20 @@ function M.network(id)
     end
 end
 
+--- A file's path as snowcone shows it: under the home directory, from
+--- `~`, as in ~/.config/snowcone/hub.toml.
+---@param filename string
+---@return string
+function M.shown_path(filename)
+    local home = os.getenv 'HOME'
+    if home and home ~= '' and home ~= '/' then
+        home = home:gsub('/+$', '')
+        if filename == home then return '~' end
+        if filename:sub(1, #home + 1) == home .. '/' then return '~' .. filename:sub(#home + 1) end
+    end
+    return filename
+end
+
 --- Resolve a path the configuration names: a leading `~` or `~/` is the
 --- home directory (`~user` is left as written), an absolute path is kept,
 --- and a relative one is relative to `dir`, by default the configuration

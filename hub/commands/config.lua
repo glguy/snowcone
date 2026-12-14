@@ -226,7 +226,7 @@ M.commands = {
             word = word:match '^%s*(.-)%s*$'
             if word == 'save' then
                 config_edit.save()
-                log.add('config', 'saved into %s; reloading', HUB.state.config.file)
+                log.add('config', 'saved into %s; reloading', config.shown_path(HUB.state.config.file))
             elseif word == 'discard' then
                 config_edit.discard()
                 log.add('config', 'staged changes discarded')

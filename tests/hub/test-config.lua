@@ -117,6 +117,15 @@ T.case('without hub.toml the configuration is empty, and a save makes the file',
     T.raises('Failed to read configuration file: ' .. dir .. '/hub.toml', config.load, {})
 end)
 
+T.case('a path under the home directory is shown from ~', function()
+    local config = config_module()
+    local home = assert(os.getenv 'HOME'):gsub('/+$', '')
+    T.eq(config.shown_path(home .. '/.config/snowcone/hub.toml'), '~/.config/snowcone/hub.toml', 'under it')
+    T.eq(config.shown_path(home), '~', 'the directory itself')
+    T.eq(config.shown_path(home .. 'x/hub.toml'), home .. 'x/hub.toml', 'not a directory that only starts the same')
+    T.eq(config.shown_path('/etc/hub.toml'), '/etc/hub.toml', 'elsewhere')
+end)
+
 T.case('networks are checked as a whole: ids, reconnect delays, rate limits', function()
     local config = config_module()
     local function net(extra)
