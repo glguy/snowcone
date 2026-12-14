@@ -79,7 +79,8 @@ local function boot(projects, opts)
     end
     local fake = FakeTransport.new()
     local ok, err = pcall(T.boot, {ui = true, transport = fake, config = {
-        plugins = {directory = dir, modules = {'github'}, custom = {github = {network = 'libera'}}},
+        plugins = {directory = dir, modules = {'github'},
+                   custom = {github = {network = opts and opts.network or 'libera'}}},
         networks = {{id = 'libera', socket = {host = 'h', port = 1}, identity = {nick = 'me'}, features = {snotice = false, oper = false, admin = false, topology = false, chat = false}}},
     }})
     snowcone.start_httpd = real
@@ -484,6 +485,7 @@ T.case('commands in private message', function()
     c:recv ':alice!u@libera/staff/alice PRIVMSG me :projects'
     T.eq(c:take(), {}, 'not for a staff cloak alone')
     T.eq(admin(c, 'projects', '#rutile'), {}, 'only private messages')
+    T.eq(admin(c, 'projects', '@#rutile'), {}, 'not to some members of a channel either')
     T.eq(admin(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE alice :unknown event: nope:nope'}, 'unknown event')
     T.eq(admin(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE alice :event not yet implemented: star:created'},
         'event without a formatter')
@@ -617,6 +619,9 @@ T.case('channels no project uses are left; mutes go with their project', functio
         'moved: the old channel left')
     T.eq(admin(c, 'set_channel a/b #new'), {'JOIN #new,#rutile', 'NOTICE alice :a/b announces in #new'},
         'moved back: #rutile, in any case, still has a project')
+    T.eq(admin(c, 'set_channel a/b bob'), {'NOTICE alice :not a channel: bob'}, 'a nick is no channel')
+    T.eq(admin(c, 'add_project c/d @#new'), {'NOTICE alice :not a channel: @#new'}, 'nor a target with a prefix')
+    T.eq(admin(c, 'projects'), {'NOTICE alice :Projects: ' .. REPO .. ' a/b'}, 'neither added')
 
     T.eq(admin(c, 'mute project=a/b sender=x'), {'NOTICE alice :Added mute 1'}, 'a mute on it')
     T.eq(admin(c, 'mute project=' .. REPO .. ' sender=x'), {'NOTICE alice :Added mute 2'}, 'one on the other')
@@ -739,6 +744,24 @@ T.case("a request whose handler fails is the plugin's error, and gets a 500; so 
 end)
 
 -- a case of its own: T.run returns at the first sleep, before later cases
+T.case('commands save while disconnected, and a network that does not exist stops the plugin', function()
+    local c = boot()
+    c:take()
+    c:finish 'reset by peer'
+    command 'gh_add_project a/b #new'
+    T.eq(T.log_lines 'error', {}, 'no failure while disconnected')
+    T.eq(saved().projects['a/b'].channel, '#new', 'saved, to be joined on registering')
+    T.eq(c:take(), {}, 'nothing sent')
+
+    boot(nil, {network = 'nope'})
+    local failed, failure
+    for _, entry in ipairs(T.require 'hub.features.plugins'.loaded) do
+        if entry.name == 'github' then failed, failure = entry.error, entry.failure end
+    end
+    T.eq(failed, 'plugins.custom.github.network: no network nope', 'stopped, naming the setting')
+    T.eq(failure, true, "a failure, the user's to fix")
+end)
+
 T.case('remove the plugin directory', function()
     for _, name in ipairs {'github.lua', 'github.events.txt', 'github.dat'} do
         os.remove(path.join(dir, name))

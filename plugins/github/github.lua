@@ -651,8 +651,9 @@ local function keys_as_lines(tab, prefix, sep)
     return lines
 end
 
---- The name in a set of accounts or channels that matches name: the same
---- with IRC's rfc1459 casemapping, as services compare account names
+--- The name in a set of accounts that matches name: the same with IRC's
+--- rfc1459 casemapping, as services compare account names, whatever the
+--- network's casemapping
 --- @param set table<string, any>
 --- @param name string
 --- @return string?
@@ -676,17 +677,22 @@ local function join_channels()
     end
 end
 
---- Leave a channel that no project announces in any more. Not being
---- connected is no matter: registering joins only the channels in use.
+--- Join the channels now when registered. Not being registered is no
+--- matter: registering joins them (net.registered).
+local function join_if_registered()
+    if api.net(net).registered then join_channels() end
+end
+
+--- Leave a channel that no project announces in any more, compared by the
+--- network's casemapping. Not being connected is no matter: registering
+--- joins only the channels in use.
 --- @param channel string
 local function part_if_unused(channel)
-    local channels = {}
+    local key = api.fold(net, channel)
     for _, project in pairs(config.projects) do
-        channels[project.channel] = true
+        if api.fold(net, project.channel) == key then return end
     end
-    if not find_name(channels, channel) then
-        api.try(send, 'PART', channel)
-    end
+    api.try(send, 'PART', channel)
 end
 
 --- Why an event name can't be announced, or nil when it can
@@ -742,6 +748,12 @@ local function find_project(repo)
     local project = config.projects[repo]
     if not project then api.fail('no such project: ' .. repo) end
     return project
+end
+
+--- A failure unless name is a channel's on the network
+--- @param name string
+local function check_channel(name)
+    if not api.is_channel(net, name) then api.fail('not a channel: ' .. name) end
 end
 
 --- The project named repo, if the caller manages it; a failure if not
@@ -905,6 +917,7 @@ commands = {
     {name = 'add_project', spec = '$g $g', usage = 'repo channel', access = 'admin',
         help = 'Add a project announced in a channel',
         fn = function(_, repo, channel)
+            check_channel(channel)
             if config.projects[repo] then
                 api.fail('project exists: ' .. repo)
             end
@@ -915,18 +928,19 @@ commands = {
                 push_limit = 1,
             }
             save()
-            join_channels()
+            join_if_registered()
             return {'Added ' .. repo}
         end},
 
     {name = 'set_channel', spec = '$g $g', usage = 'repo channel', access = 'admin',
         help = "Change a project's channel",
         fn = function(_, repo, channel)
+            check_channel(channel)
             local project = find_project(repo)
             local old = project.channel
             project.channel = channel
             save()
-            join_channels()
+            join_if_registered()
             part_if_unused(old)
             return {repo .. ' announces in ' .. channel}
         end},
@@ -1239,7 +1253,8 @@ local function on_privmsg(msg)
     if not account then return end
 
     -- Only accept direct messages, not those to a channel
-    if msg[1]:match '^[@+]*[#&]' then return end
+    local _, to = api.split_target(net, msg[1])
+    if api.is_channel(net, to) then return end
 
     --- @type github.Caller
     local caller = {account = account, admin = find_name(config.admins, account) ~= nil}
@@ -1273,6 +1288,9 @@ return function(plugin_api)
     net = api.settings {
         network = {type = 'string', required = true, doc = 'The network to announce on.'},
     }.network
+    if not api.net(net) then
+        api.fail('plugins.custom.github.network: no network ' .. net)
+    end
 
     -- The saved configuration, with defaults for what it lacks. It is
     -- written when a command changes it, not here.
@@ -1331,9 +1349,9 @@ return function(plugin_api)
     -- The previous generation's listener is closed before this one starts
     api.httpd('::1', config.port, on_http)
 
-    -- When the plugin (re)loads and we're already connected then
+    -- When the plugin (re)loads and we're already registered then
     -- make sure we're in all the right channels.
-    api.try(join_channels)
+    join_if_registered()
 end
 
 --#endregion
