@@ -1306,6 +1306,11 @@ return function(api)
     end}
     api.command{name = 'supplybad', fn = function() api.add_network {id = 'bad', socket = {host = 'h', port = 1}} end}
     api.command{name = 'supplyport', fn = function() api.add_network(entry('badport', {socket = {host = 'h', port = 0}})) end}
+    api.command{name = 'supplyfrom', spec = '$g $g', fn = function(_, id, from)
+        local network = api.network_entry(from)
+        network.id, network.sasl, network.autoconnect = id, nil, false
+        api.add_network(network)
+    end}
     api.command{name = 'unsupply', spec = '$g', fn = function(_, id)
         api.remove_network(id)
         api.state.nets[id] = nil
@@ -1408,6 +1413,45 @@ T.case('api.add_network: entries checked as the configuration is; only its own r
         T.ok(table.concat(c:take(), ' '):find('QUIT', 1, true), 'removed: it quits')
         c:finish(nil)
         T.eq(HUB.state.nets.d2, nil, 'and goes')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case('api.network_entry: a copy of an entry, as api.add_network takes one', function()
+    local file_path = path.join(dir, 'supplier.lua')
+    assert(file.write(file_path, supplier_source))
+    local ok, err = pcall(function()
+        HUB = nil
+        local servers = path.join(dir, 'entry-servers.toml')
+        assert(file.write(servers, '[servers."a.test"]\nipv4 = "192.0.2.1"\n'))
+        T.boot {strict = false, transport = FakeTransport.new(), config = {
+            plugins = {directory = dir, modules = {'supplier'}},
+            networks = {{id = 'conf', autoconnect = false, servers_file = servers,
+                socket = {host = 'conf.test', port = 6697}, layers = {{type = 'tls', verify_host = 'irc.test'}},
+                identity = {nick = 'me', user = 'u'},
+                registration = {username = 'u', password = {command = 'echo', arguments = {'pw'}}},
+                sasl = {automatic = {'PLAIN'}, credentials = {{mechanism = 'PLAIN', username = 'u', password = 'x'}}},
+                oper = {credentials = {{mechanism = 'password', username = 'u', password = 'y'}}},
+                features = {snotice = false, oper = false, admin = false, topology = false}}}}}
+        local api = HUB.test_api
+        local entry = api.network_entry 'conf'
+        T.eq(entry.servers, nil, 'not the servers file read into it')
+        T.eq({entry.features.chat, entry.features.snotice}, {true, false}, 'features as toggles, those off too')
+        T.eq(entry.registration.password, {command = 'echo', arguments = {'pw'}}, 'secrets as configured')
+        entry.identity.nick = 'changed'
+        T.eq(HUB.state.nets.conf.cfg.identity.nick, 'me', 'a copy')
+        T.eq(api.network_entry 'nope', nil, 'nil for a network that does not exist')
+
+        T.command 'supplyfrom copy conf'
+        T.eq(T.log_lines 'error', {}, 'taken as it is')
+        local copy = HUB.state.nets.copy.cfg
+        T.eq({copy.sasl, copy.socket, copy.oper, copy.layers, copy.features},
+            {nil, {host = 'conf.test', port = 6697}, HUB.state.nets.conf.cfg.oper,
+             HUB.state.nets.conf.cfg.layers, HUB.state.nets.conf.cfg.features},
+            'the same, less what was changed')
+        T.eq(api.servers 'copy'.servers, {['a.test'] = {ipv4 = '192.0.2.1'}}, 'its servers file read again')
+        os.remove(servers)
     end)
     os.remove(file_path)
     if not ok then error(err, 0) end

@@ -70,6 +70,8 @@
 --                                    [[networks]] holds one; again to change
 --                                    it, and again on each start to keep it
 --   api.remove_network(id)           remove a network the plugin supplied
+--   api.network_entry(net) -> a copy of a network's entry, as
+--             api.add_network takes one: to supply one made from it
 --   api.fold(net, name) -> name folded with the network's casemapping
 --   api.is_channel(net, name) -> whether a name is a channel's, by
 --             CHANTYPES
@@ -533,6 +535,21 @@ local function make_api(name, entry, current)
     end
     function api.split_target(net, target)
         return split_target(net_record(net, 2).irc, target)
+    end
+
+    -- what add_network takes: the normalized entry less the servers file
+    -- read into it, which servers_file names, and with its features as
+    -- toggles again, as normalizing takes a feature left out as on
+    function api.network_entry(net)
+        local rec = HUB.state.nets[net]
+        if rec == nil then return nil end
+        local copy = tablex.deepcopy(rec.cfg)
+        copy.servers = nil
+        copy.features = {}
+        for _, feature in ipairs(cschema.features) do
+            copy.features[feature] = rec.cfg.features[feature] == true
+        end
+        return copy
     end
 
     -- An entry is checked as the configuration's are, features' checks

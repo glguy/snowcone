@@ -404,6 +404,8 @@ api.command{
 * *Removing.* `api.remove_network(id)` disconnects a network the plugin supplied, and removes it once the connection has closed. Removing one it doesn't supply is an error.
 * *Taken back.* If the configuration comes to list a network of the same id, the configuration's entry takes it over, and the plugin supplying it again fails.
 
+* *From another.* `api.network_entry(net)` returns a copy of a network's entry, configured or supplied, as `api.add_network` takes one, or nil for a network that doesn't exist. Change what should differ and supply it under an id of its own: the same identity, credentials and layers, say, on another server. Secrets come as the entry sets them, as a command, a file or a prompt to resolve when connecting, and its servers file is read again from `servers_file`.
+
 A supplied network isn't in the configuration file, so `/set` and the config pane don't show it.
 
 == Sending
