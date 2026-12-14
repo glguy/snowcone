@@ -1474,23 +1474,23 @@ local function kind_at(completion, i)
     return completion[i] or completion.rest and completion[#completion] or nil
 end
 
---- api.command's options for a client command: Tab's candidates and
---- whether each argument names something there is
+--- A client command's complete and exists, for api.command: Tab's
+--- candidates and whether each argument names something there is
 --- @param completion github.Completion
---- @return table
-local function command_opts(completion)
-    return {
-        complete = function(_, _, seed, words)
-            local kind = kind_at(completion, #words + 1)
-            if not kind then return {} end
-            return kinds[kind].complete(words, seed)
-        end,
-        exists = function(_, i, word, earlier)
-            local kind = kind_at(completion, i)
-            local exists = kind and kinds[kind].exists
-            return not exists or exists(word, earlier)
-        end,
-    }
+--- @return function complete
+--- @return function exists
+local function argument_hooks(completion)
+    local function complete(_, _, seed, words)
+        local kind = kind_at(completion, #words + 1)
+        if not kind then return {} end
+        return kinds[kind].complete(words, seed)
+    end
+    local function exists(_, i, word, earlier)
+        local kind = kind_at(completion, i)
+        local check = kind and kinds[kind].exists
+        return not check or check(word, earlier)
+    end
+    return complete, exists
 end
 
 --- Commands for private message by name, each with its spec's matcher;
@@ -1576,10 +1576,14 @@ return function(plugin_api)
             irc_commands[command.name] = {command = command, match = api.matcher(command.spec)}
         end
         if command.client ~= false then
-            api.command('gh_' .. command.name, command.spec, function(_, ...)
-                return command.fn(client_caller, ...)
-            end, command.help, command.usage,
-                command.complete and command_opts(command.complete))
+            local client = {
+                name = 'gh_' .. command.name, spec = command.spec, help = command.help, usage = command.usage,
+                fn = function(_, ...) return command.fn(client_caller, ...) end,
+            }
+            if command.complete then
+                client.complete, client.exists = argument_hooks(command.complete)
+            end
+            api.command(client)
         end
     end
 

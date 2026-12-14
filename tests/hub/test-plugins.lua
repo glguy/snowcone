@@ -43,13 +43,13 @@ return function(api)
     api.on('irc.message', function(ev)
         table.insert(HUB.test_seen, ev.msg.command)
     end)
-    api.command('greet', '$g', function(ctx, who)
+    api.command{name = 'greet', spec = '$g', fn = function(ctx, who)
         api.send(ctx.net, 'PRIVMSG', who, 'hello from ' .. api.name)
-    end, 'say hello')
-    api.command('netgreet', '', function(ctx)
+    end, help = 'say hello'}
+    api.command{name = 'netgreet', fn = function(ctx)
         api.net_task(ctx.net, 'greeter', function(t) t:send('PRIVMSG', 'x', 'hi from a net task') end)
-    end, 'say hello on a network', nil, {net = true})
-    api.command('ask', '$g $g', function() end, 'a usage that does not fit', 'nick [reason]')
+    end, help = 'say hello on a network', net = true}
+    api.command{name = 'ask', spec = '$g $g', fn = function() end, help = 'a usage that does not fit', usage = 'nick [reason]'}
     api.view('goodview', {render = function() end})
     HUB.test_timer = api.timer(60000, function() end)
     HUB.test_task = api.task('waiter', function(t) t:sleep(60000) end).id
@@ -58,7 +58,7 @@ end
 ]],
     broken = [[error 'broken at load']],
     tabular = [[return {name = 'tabular'}]],
-    clash = [[return function(api) api.command('quit', '', function() end) end]],
+    clash = [[return function(api) api.command{name = 'quit', fn = function() end} end]],
     boom = [[
 return function(api)
     api.on('irc.message', function() error 'handler fails' end)
@@ -300,7 +300,7 @@ return function(api)
     })
     api.view('badkeys', {render = function() end, keys = {{key = 'x', run = note 'bad'}}})
     api.detail('badkind', {render = function() end, keys = {{key = 'x', help = 'x', run = 1}}})
-    api.command('openkind', '', function() api.open_detail('keyed_kind', nil, {}) end)
+    api.command{name = 'openkind', fn = function() api.open_detail('keyed_kind', nil, {}) end}
 end
 ]]))
     local ok, err = pcall(function()
@@ -362,7 +362,7 @@ T.case('api.show_view shows a view, and refuses one that does not exist', functi
     assert(file.write(path.join(dir, 'shower.lua'), [[
 return function(api)
     api.view('shown', {render = function() end})
-    api.command('showit', '$g', function(_, id) api.show_view(id) end)
+    api.command{name = 'showit', spec = '$g', fn = function(_, id) api.show_view(id) end}
 end
 ]]))
     local ok, err = pcall(function()
@@ -640,7 +640,7 @@ T.case('/plugins shows each plugin: its state, errors, file, config and what it 
         rich = [[
 return function(api)
     api.view('richview', {render = function() end})
-    api.command('richcmd', '', function() end, 'a command')
+    api.command{name = 'richcmd', fn = function() end, help = 'a command'}
     api.detail('richkind', {render = function() end})
     api.on('test.fire', function() error 'handler fails' end)
     api.task('sleeper', function(t) t:sleep(60000) end)
@@ -650,7 +650,7 @@ end
 ]],
         halfway = [[
 return function(api)
-    api.command('halfcmd', '', function() end)
+    api.command{name = 'halfcmd', fn = function() end}
     error 'stops halfway'
 end
 ]],
@@ -720,7 +720,7 @@ T.case("/plugins counts a plugin's errors since it was loaded: a reload that fix
         T.ok(text:find('state: failed  plugin', 1, true) or text:find('broken for now', 1, true), 'failed')
         T.ok(not text:find('errors:', 1, true), 'the failure is its only error, shown once')
 
-        assert(file.write(file_path, [[return function(api) api.command('fixedcmd', '', function() end) end]]))
+        assert(file.write(file_path, [[return function(api) api.command{name = 'fixedcmd', fn = function() end} end]]))
         T.ok(T.reload {config = cfg}, 'reloaded')
         control.set_view 'plugins'
         text = table.concat(page(), '\n', 0)
@@ -737,7 +737,7 @@ T.case("api.command's complete: Tab's candidates, those starting with what is ty
     assert(file.write(file_path, [[
 return function(api)
     local function nothing() end
-    api.command('pick', '$g $g', nothing, nil, nil, {complete = function(_, before, _, words)
+    api.command{name = 'pick', spec = '$g $g', fn = nothing, complete = function(_, before, _, words)
         HUB.test_words = words
         if before == '' then return {'beta', 'Alpha', 'alpine'} end
         if #words == 1 then return nil end
@@ -746,23 +746,33 @@ return function(api)
         HUB.test_earlier = earlier
         if i == 1 then return word == 'Alpha' or word == 'alpine' or word == 'beta' end
         return word ~= earlier[1]
-    end})
+    end}
     local calls = 0
     HUB.test_exists_calls = function() return calls end
-    api.command('shaky', '$g', nothing, nil, nil, {exists = function()
+    api.command{name = 'shaky', spec = '$g', fn = nothing, exists = function()
         calls = calls + 1
         error 'shaky'
-    end})
-    api.command('vague', '$g', nothing, nil, nil, {exists = function() return 'yes' end})
-    api.command('pickname', '$g', nothing, nil, nil, {net = true, complete = function(ctx)
+    end}
+    api.command{name = 'vague', spec = '$g', fn = nothing, exists = function() return 'yes' end}
+    api.command{name = 'pickname', spec = '$g', fn = nothing, net = true, complete = function(ctx)
         HUB.test_ctx_net = ctx.net
         return {'Nick{}', 'other', 'nick[x'}, true
-    end})
-    api.command('bad', '$g', nothing, nil, nil, {complete = function() return 3 end})
-    api.command('mixed', '$g', nothing, nil, nil, {complete = function() return {'a', 1} end})
-    api.command('boom', '$g', nothing, nil, nil, {complete = function() error 'boom' end})
-    HUB.test_refused = not pcall(api.command, 'odd', '$g', nothing, nil, nil, {complete = 'x'})
-        and not pcall(api.command, 'odder', '$g', nothing, nil, nil, {exists = 'x'})
+    end}
+    api.command{name = 'bad', spec = '$g', fn = nothing, complete = function() return 3 end}
+    api.command{name = 'mixed', spec = '$g', fn = nothing, complete = function() return {'a', 1} end}
+    api.command{name = 'boom', spec = '$g', fn = nothing, complete = function() error 'boom' end}
+    HUB.test_refused = {}
+    for _, c in ipairs {
+        {name = 'odd', spec = '$g', fn = nothing, complete = 'x'},
+        {name = 'odder', spec = '$g', fn = nothing, exists = 'x'},
+        {name = 'oddest', fn = nothing, compete = function() end},
+        {spec = '$g', fn = nothing},
+        {name = 'nofn'},
+    } do
+        local ok, err = pcall(api.command, c)
+        table.insert(HUB.test_refused, ok and 'taken' or err)
+    end
+    HUB.test_refused.positional = select(2, pcall(api.command, 'old', '$g', nothing))
 end
 ]]))
     local ok, err = pcall(function()
@@ -795,7 +805,14 @@ end
         T.eq({t, names}, {{'Nick{}', 'nick[x'}, true}, "names, as the network folds them")
         T.eq(HUB.test_ctx_net, 'test', 'the context names the network')
 
-        T.eq(HUB.test_refused, true, 'a complete or exists that is no function is refused')
+        T.eq(HUB.test_refused, {
+            'api.command: complete is a function, not a string',
+            'api.command: exists is a function, not a string',
+            'api.command: not an option: compete',
+            'api.command: name and fn are required',
+            'api.command: name and fn are required',
+            positional = 'api.command takes a table: api.command{name = ..., fn = ...}',
+        }, 'options of the wrong type, unknown ones, and missing name or fn are refused, at the call')
 
         local before_shaky = #T.log_lines 'error'
         T.eq(roles 'shaky x', {'good', 'plain'}, 'an exists that fails: as if there')
@@ -823,22 +840,22 @@ return function(api)
         if name ~= 'here' then api.fail('no such thing: ' .. name) end
         return name
     end
-    api.command('rstr', '$g', function(_, name) return 'found ' .. find(name) end)
-    api.command('rlist', '', function() return {'one', 'two'} end)
-    api.command('rnone', '', function() end)
-    api.command('rbad', '', function() return 42 end)
-    api.command('rerr', '', function() error('a fault', 0) end)
-    api.command('rtry', '$g', function(_, name)
+    api.command{name = 'rstr', spec = '$g', fn = function(_, name) return 'found ' .. find(name) end}
+    api.command{name = 'rlist', fn = function() return {'one', 'two'} end}
+    api.command{name = 'rnone', fn = function() end}
+    api.command{name = 'rbad', fn = function() return 42 end}
+    api.command{name = 'rerr', fn = function() error('a fault', 0) end}
+    api.command{name = 'rtry', spec = '$g', fn = function(_, name)
         local ok, result = api.try(find, name)
         return tostring(ok) .. ' ' .. result
-    end)
-    api.command('rtrybug', '', function()
+    end}
+    api.command{name = 'rtrybug', fn = function()
         api.try(function() error 'a bug inside' end)
-    end)
-    api.command('rtask', '', function()
+    end}
+    api.command{name = 'rtask', fn = function()
         api.task('quick', function() api.fail('at once') end)
         api.task('later', function(t) t:sleep(1) api.fail('after a wait') end)
-    end)
+    end}
     api.timer(1, function() api.fail('not in a command') end)
 end
 ]]))
@@ -897,7 +914,7 @@ return function(api)
     local events = {}
     HUB.test_events = events
     local conn
-    api.command('dial', '', function()
+    api.command{name = 'dial', fn = function()
         conn = api.connect('server.test', 6697, {{type = 'tls'}}, function(event, a)
             table.insert(events, event .. (type(a) == 'string' and ' ' .. a or ''))
             if event == 'CON' then
@@ -908,12 +925,12 @@ return function(api)
                 error 'handler fails'
             end
         end)
-    end)
-    api.command('say', '', function()
+    end}
+    api.command{name = 'say', fn = function()
         local ok, err = pcall(conn.send, conn, 'PRIVMSG', '#x', 'with spaces')
         table.insert(events, ok and 'sent' or 'refused ' .. err:match '[^:]*$')
-    end)
-    api.command('hang', '', function() conn:close() conn:close() end)
+    end}
+    api.command{name = 'hang', fn = function() conn:close() conn:close() end}
 end
 ]]))
     local ok, err = pcall(function()
@@ -994,12 +1011,12 @@ return function(api)
     HUB.test_events = {}
     HUB.test_secrets = {}
     local function note(text) table.insert(HUB.test_events, text) end
-    api.command('servers', '$g', function(_, net)
+    api.command{name = 'servers', spec = '$g', fn = function(_, net)
         local servers = api.servers(net)
         if not servers then note 'none' return end
         note(servers.servers['a.example'].alias .. ' ' .. servers.regions.EU.hostname)
         servers.servers['a.example'].alias = 'changed'
-    end)
+    end}
     local settings = api.settings {
         text = {secret = true},
         file = {secret = true},
@@ -1011,21 +1028,21 @@ return function(api)
         first = settings.nested.list[1], second = settings.nested.list[2],
         loose = {command = 'false'},
     }
-    api.command('secret', '$g', function(_, key)
+    api.command{name = 'secret', spec = '$g', fn = function(_, key)
         api.task('secret', function(t)
             local ok, value = api.try(api.secret, t, values[key])
             HUB.test_secrets[key] = ok and tostring(value) or 'failed ' .. value
         end)
-    end)
-    api.command('notsecret', '', function()
+    end}
+    api.command{name = 'notsecret', fn = function()
         api.task('notsecret', function(t)
             for _, value in ipairs {3, {comand = 'echo'}} do
                 local ok, err = pcall(api.try, api.secret, t, value)
                 table.insert(HUB.test_secrets, ok and 'caught' or tostring(err))
             end
         end)
-    end)
-    api.command('scrub', '', function() note(api.scrub 'a\rb\x1b[0m') end)
+    end}
+    api.command{name = 'scrub', fn = function() note(api.scrub 'a\rb\x1b[0m') end}
 end
 ]]))
     local ok, err = pcall(function()
@@ -1261,26 +1278,26 @@ return function(api)
         for k, v in pairs(extra or {}) do network[k] = v end
         return network
     end
-    api.command('supply', '$g', function(_, id)
+    api.command{name = 'supply', spec = '$g', fn = function(_, id)
         local network = entry(id)
         api.add_network(network)
         api.state.nets[id] = network
-    end)
-    api.command('supplynick', '$g $g', function(_, id, nick)
+    end}
+    api.command{name = 'supplynick', spec = '$g $g', fn = function(_, id, nick)
         local network = entry(id, {identity = {nick = nick}})
         api.add_network(network)
         api.state.nets[id] = network
-    end)
-    api.command('supplywatch', '$g $g', function(_, id, pattern)
+    end}
+    api.command{name = 'supplywatch', spec = '$g $g', fn = function(_, id, pattern)
         api.add_network(entry(id, {autoconnect = false, watches = {{pattern = pattern}},
             features = {snotice = true, oper = false, admin = false, topology = false, chat = false}}))
-    end)
-    api.command('supplybad', '', function() api.add_network {id = 'bad', socket = {host = 'h', port = 1}} end)
-    api.command('supplyport', '', function() api.add_network(entry('badport', {socket = {host = 'h', port = 0}})) end)
-    api.command('unsupply', '$g', function(_, id)
+    end}
+    api.command{name = 'supplybad', fn = function() api.add_network {id = 'bad', socket = {host = 'h', port = 1}} end}
+    api.command{name = 'supplyport', fn = function() api.add_network(entry('badport', {socket = {host = 'h', port = 0}})) end}
+    api.command{name = 'unsupply', spec = '$g', fn = function(_, id)
         api.remove_network(id)
         api.state.nets[id] = nil
-    end)
+    end}
     HUB.test_api = api
 end
 ]]

@@ -14,18 +14,15 @@
 -- api:
 --   api.name, api.state (persistent: state.features.plugins[name])
 --   api.on(topic, fn)                subscribe to an event
---   api.command(name, spec, fn, help, usage, opts)  fn(ctx, ...) as for
---                                    built-in commands; usage such as
---                                    'nick [count]'; opts {net = true} makes
---                                    it act on a network (ctx.net, /x@net),
---                                    opts.complete(ctx, before, seed, words)
---                                    gives Tab's candidates for an argument,
---                                    as a built-in's complete, words the
---                                    arguments before it, those not starting
---                                    with seed left out; opts.exists(ctx, i,
---                                    word, earlier) whether argument i names
---                                    something there is, the input line
---                                    showing it red when not
+--   api.command{name, spec, fn, help, usage, net, complete, exists}
+--             a command: fn(ctx, ...) as for built-in commands, spec ''
+--             unless given; usage such as 'nick [count]'; net = true makes
+--             it act on a network (ctx.net, /x@net); complete(ctx, before,
+--             seed, words) gives Tab's candidates for an argument, as a
+--             built-in's complete, words the words before it, those not
+--             starting with seed left out; exists(ctx, i, word, earlier)
+--             whether word i names something there is, the input line
+--             showing it red when not
 --   api.view(id, {title, render, keys, keypress, status, modes,
 --                 terminal_title, scope, document})
 --   api.show_view(id)                show a view, the plugin's or another
@@ -351,6 +348,12 @@ local function note_secrets(s, value, where, origins)
     end
 end
 
+-- api.command's options, and the type of each
+local command_keys <const> = {
+    name = 'string', spec = 'string', fn = 'function', help = 'string', usage = 'string',
+    net = 'boolean', complete = 'function', exists = 'function',
+}
+
 -- A command's reply as lines: nothing, a string, or a list of strings
 local function reply_lines(reply)
     if reply == nil then return nil end
@@ -402,17 +405,17 @@ local function make_api(name, entry, current)
         end)
     end
 
-    function api.command(command, spec, fn, help, usage, opts)
+    function api.command(c)
+        if type(c) ~= 'table' then error('api.command takes a table: api.command{name = ..., fn = ...}', 2) end
+        for k, v in pairs(c) do
+            local want = command_keys[k]
+            if not want then error('api.command: not an option: ' .. tostring(k), 2) end
+            if type(v) ~= want then error(string.format('api.command: %s is a %s, not a %s', k, want, type(v)), 2) end
+        end
+        if c.name == nil or c.fn == nil then error('api.command: name and fn are required', 2) end
+        local command, spec, fn, complete, exists = c.name, c.spec or '', c.fn, c.complete, c.exists
         local what = 'command ' .. command
         local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, 'pass')
-        local complete = opts and opts.complete
-        if complete ~= nil and type(complete) ~= 'function' then
-            error('api.command: opts.complete is a function', 2)
-        end
-        local exists = opts and opts.exists
-        if exists ~= nil and type(exists) ~= 'function' then
-            error('api.command: opts.exists is a function', 2)
-        end
         guard(name, what, current.add_command, owner(name), {
             name = command, spec = spec,
             fn = function(...)
@@ -420,10 +423,10 @@ local function make_api(name, entry, current)
                     log.add(name, '%s', line)
                 end
             end,
-            help = help or ('from plugin ' .. name),
-            usage = usage or usage_of.of_spec(spec),
+            help = c.help or ('from plugin ' .. name),
+            usage = c.usage or usage_of.of_spec(spec),
             group = 'plugin ' .. name,
-            scope = opts and opts.net and 'net' or nil,
+            scope = c.net and 'net' or nil,
             complete = complete and guarded(name, what .. ' complete', function(ctx, before, seed)
                 local words = {}
                 for word in before:gmatch '%S+' do table.insert(words, word) end

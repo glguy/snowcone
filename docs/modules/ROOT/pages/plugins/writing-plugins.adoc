@@ -44,14 +44,18 @@ return function(api)
         end
     end)
 
-    api.command('seen', '$g', function(_, nick)
-        local entry = seen[nick]
-        if entry then
-            api.log('%s spoke in %s on %s at %s', nick, entry.where, entry.net, os.date('%H:%M', entry.at))
-        else
-            api.log('%s has not been seen', nick)
-        end
-    end, 'Show when a nick last spoke', 'nick')
+    api.command{
+        name = 'seen', spec = '$g', usage = 'nick',
+        help = 'Show when a nick last spoke',
+        fn = function(_, nick)
+            local entry = seen[nick]
+            if entry then
+                api.log('%s spoke in %s on %s at %s', nick, entry.where, entry.net, os.date('%H:%M', entry.at))
+            else
+                api.log('%s has not been seen', nick)
+            end
+        end,
+    }
 
     api.view('seen', {
         render = function(_, win)
@@ -204,19 +208,25 @@ To act on messages only from people you trust, check something the server vouche
 
 [source,lua]
 ----
-api.command(name, spec, fn, help, usage, opts)
+api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
 ----
+
+`api.command` takes one table. Only `name` and `fn` are required:
 
 [%header]
 |===
-|Argument |Meaning
+|Option |Meaning
 |`name` |The command's name. A name already taken is reported as an error, and the command that has it stays.
-|`spec` |Its arguments, below. Required; use `''` for none.
+|`spec` |Its arguments, below. Default: `''`, none.
 |`fn` |Called as `fn(ctx, ...)` with the parsed arguments.
 |`help` |The line in `/help`, where plugin commands are grouped by plugin. Default: `+from plugin <name>+`.
 |`usage` |The arguments as people read them, such as `+'nick [count]'+`, shown by `/help` and as the input line's placeholders. Default: worked out from `spec`.
-|`opts` |`+{net = true}+` makes it a <<network-commands,network command>>. `complete` gives Tab's <<completion,candidates>> for its arguments, and `exists` says whether one names something there is.
+|`net` |True for a <<network-commands,network command>>.
+|`complete` |Tab's <<completion,candidates>> for its arguments.
+|`exists` |Whether an argument names something there is, for the input line.
 |===
+
+An option `api.command` doesn't know, such as a misspelled one, or one of the wrong type is an error at the call.
 
 A spec is words separated by spaces. The arguments must fit it entirely. A word that doesn't start with `$` is a literal that the user has to type and `fn` doesn't get. The rest each give `fn` one argument:
 
@@ -246,11 +256,15 @@ When the user asks for something that can't be done, such as a project that does
 
 [source,lua]
 ----
-api.command('events', '$g', function(_, repo)
-    local project = projects[repo]
-    if not project then api.fail('no such project: ' .. repo) end
-    return 'Events: ' .. table.concat(project.events, ' ')
-end, 'List the events a project announces', 'repo')
+api.command{
+    name = 'events', spec = '$g', usage = 'repo',
+    help = 'List the events a project announces',
+    fn = function(_, repo)
+        local project = projects[repo]
+        if not project then api.fail('no such project: ' .. repo) end
+        return 'Events: ' .. table.concat(project.events, ' ')
+    end,
+}
 ----
 
 `api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
@@ -258,7 +272,7 @@ end, 'List the events a project announces', 'repo')
 [#completion]
 === Completion and checking as you type
 
-Tab on a command's argument offers channels and nicks, unless `opts.complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which argument it is. It returns:
+Tab on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
 
 * a list of candidates, which Tab cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
 * nil, for the channels and nicks,
@@ -268,7 +282,10 @@ A second result of `true` says the candidates are names: they are matched and so
 
 [source,lua]
 ----
-api.command('events', '$g', show_events, 'List the events a project announces', 'repo', {
+api.command{
+    name = 'events', spec = '$g', usage = 'repo',
+    help = 'List the events a project announces',
+    fn = show_events,
     complete = function(_, _, _, words)
         if #words > 0 then return {} end   -- one argument
         local repos = {}
@@ -277,12 +294,12 @@ api.command('events', '$g', show_events, 'List the events a project announces', 
         return repos
     end,
     exists = function(_, _, repo) return projects[repo] ~= nil end,
-})
+}
 ----
 
 An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in <<errors,Errors>>; Tab then offers channels and nicks.
 
-The input line shows an argument red when it doesn't fit the spec. `opts.exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which argument, from 1, `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
+The input line shows an argument red when it doesn't fit the spec. `exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which word, from 1, a spec's literal words counted (`exists` is asked about those too), `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
 
 `exists` is called each time the input line is drawn, so it should only look things up. An error in it, or a result that isn't true or false, is reported once as an error in the plugin, and until the next reload every word is taken to exist.
 
@@ -317,10 +334,10 @@ Make the matcher once, when the plugin starts, and use it for every message. A s
 
 `ctx.net` is the network the command acts on, and `ctx.target` is the buffer shown for it, if any.
 
-* With `+{net = true}+`, `/name@libera` runs it on `libera`, and otherwise it uses the current network. `ctx.net` is always an existing network: the command is refused when there is none.
+* With `net = true`, `/name@libera` runs it on `libera`, and otherwise it uses the current network. `ctx.net` is always an existing network: the command is refused when there is none.
 * Without it, `/name@libera` is refused. `ctx.net` is the current network, or nil when there isn't one.
 
-Use `+{net = true}+` for any command that sends. <<networks,Networks>> describes what a plugin can ask about a network.
+Use `net = true` for any command that sends. <<networks,Networks>> describes what a plugin can ask about a network.
 
 == Networks
 
@@ -362,17 +379,21 @@ api.state.nets = api.state.nets or {}
 -- supplied again on every start, to keep them
 for _, entry in pairs(api.state.nets) do api.add_network(entry) end
 
-api.command('direct', '$g', function(_, server)
-    local entry = {
-        id = 'direct-' .. server,
-        socket = {host = server, port = 6697},
-        layers = {{type = 'tls'}},
-        identity = {nick = 'checker'},
-        features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
-    }
-    api.add_network(entry)
-    api.state.nets[entry.id] = entry
-end, 'Connect straight to a server', 'server')
+api.command{
+    name = 'direct', spec = '$g', usage = 'server',
+    help = 'Connect straight to a server',
+    fn = function(_, server)
+        local entry = {
+            id = 'direct-' .. server,
+            socket = {host = server, port = 6697},
+            layers = {{type = 'tls'}},
+            identity = {nick = 'checker'},
+            features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
+        }
+        api.add_network(entry)
+        api.state.nets[entry.id] = entry
+    end,
+}
 ----
 
 * *Checking.* The entry is checked as the configuration's are, features' checks included, and its paths are relative to the configuration's directory. One that doesn't fit is a <<commands,failure>> naming the setting from `networks.<id>`, as for a setting in the file, since the entry is most often made from the user's settings. So is an id the configuration or another plugin already has.
@@ -488,9 +509,9 @@ A key name is a string. A single character is that character: `'a'`, `'A'`, `'é
 
 [source,lua]
 ----
-api.command('showseen', '', function()
+api.command{name = 'showseen', help = 'Show the last seen view', fn = function()
     api.show_view 'seen'
-end, 'Show the last seen view')
+end}
 ----
 
 `+api.show_view+` takes any view's id, the plugin's or a built-in one, and raises an error for one that doesn't exist. Without a UI it does nothing.
@@ -507,9 +528,9 @@ The detail pane shows one thing in full above the current view. `+api.open_detai
 
 [source,lua]
 ----
-api.command('inspect', '', function()
+api.command{name = 'inspect', help = 'Show everything seen, as a tree', fn = function()
     api.open_detail('value', nil, {code = 'seen', n = 1, seen})
-end, 'Show everything seen, as a tree')
+end}
 ----
 
 [%header]
@@ -542,12 +563,16 @@ api.detail('lastseen', {
     end,
 })
 
-api.command('lastseen', '$g', function(_, nick)
-    local entry = seen[nick]
-    if entry then
-        api.open_detail('lastseen', entry.net, {nick = nick, where = entry.where})
-    end
-end, 'Show when a nick last spoke, in the detail pane', 'nick')
+api.command{
+    name = 'lastseen', spec = '$g', usage = 'nick',
+    help = 'Show when a nick last spoke, in the detail pane',
+    fn = function(_, nick)
+        local entry = seen[nick]
+        if entry then
+            api.open_detail('lastseen', entry.net, {nick = nick, where = entry.where})
+        end
+    end,
+}
 ----
 
 [%header]
@@ -598,14 +623,18 @@ Without `labeled-response` on the network, `t:request` iterates over `+wait_irc+
 
 [source,lua]
 ----
-api.command('ison', '$g', function(ctx, nick)
-    api.net_task(ctx.net, 'ison', function(t)
-        for msg in t:request({303}, 5000, 'ISON', nick) do
-            api.log('online: %s', msg[2])
-            break
-        end
-    end)
-end, 'Ask whether a nick is online', 'nick', {net = true})
+api.command{
+    name = 'ison', spec = '$g', usage = 'nick', net = true,
+    help = 'Ask whether a nick is online',
+    fn = function(ctx, nick)
+        api.net_task(ctx.net, 'ison', function(t)
+            for msg in t:request({303}, 5000, 'ISON', nick) do
+                api.log('online: %s', msg[2])
+                break
+            end
+        end)
+    end,
+}
 ----
 
 A canceled task stops at its current wait and doesn't run any more of `fn`, so save work before waiting if it has to survive a reload.
