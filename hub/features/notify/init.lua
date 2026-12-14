@@ -1,4 +1,5 @@
--- Notifications of mentions while the terminal is unfocused.
+-- Notifications of mentions, and of what plugins post, while the
+-- terminal is unfocused.
 --
 -- `[notifications] backend` picks one of: bell, mac (terminal-notifier)
 -- or iterm2. A buffer gets one notification until it is seen; viewing it
@@ -7,6 +8,11 @@
 -- Muted entries are keyed by the folded target, both when a notification
 -- is recorded and when it is dismissed, so the two always meet whatever
 -- case the target arrives in.
+--
+-- Others, plugins, post under an owner and a key of their choosing
+-- (M.post), one notification for each until they withdraw it (M.withdraw).
+-- These are kept across reloads, as mentions' are, so a plugin that posts
+-- again on its next start makes no second one.
 
 local chat             <const> = require 'hub.features.chat'
 local manager          <const> = require 'hub.net.manager'
@@ -21,12 +27,15 @@ M.name = 'notify'
 -- (config_schema.notification_backends), loaded with this module so one
 -- that fails fails the load. A backend has:
 --
---   notify(previous, target, nick, text, net, key) -> handle
+--   notify(previous, n) -> handle: nothing new when previous, the handle
+--             of the notification already standing for n.id
 --   dismiss(handle)
 --
--- text comes without its IRC formatting or an action's CTCP framing
--- (lib/message_text.lua), and key is the target folded, which with net
--- names the buffer.
+-- n is {id, title, text}: id names what it is about, the network and
+-- folded target of a buffer or the owner and key of a post, words and
+-- punctuation only; title says where it is from, as the network and
+-- buffer; text is what to say, without IRC formatting (a mention's comes
+-- through lib/message_text.lua).
 
 local backends <const> = {
     bell = require 'hub.features.notify.bell',
@@ -37,9 +46,13 @@ local backends <const> = {
 ---@class hub.NotifyState
 ---@field muted table<string, table<string, any>> the backend's handle of each
 --- notified buffer, by network id, then folded target
+---@field posted table<string, table<string, any>> the backend's handle of
+--- each post, by owner, then key
 
 function M.init_state(S)
-    S.features.notify = S.features.notify or {muted = {}}
+    S.features.notify = S.features.notify or {}
+    S.features.notify.muted = S.features.notify.muted or {}
+    S.features.notify.posted = S.features.notify.posted or {}
 end
 
 -- The configured backend module, or nil
@@ -66,7 +79,11 @@ function M.notify(net, target, nick, text)
     if not impl or tty.focused() then return end
     local key = chat.fold(net, target)
     local m = muted(net)
-    m[key] = impl.notify(m[key], target, nick or '?', message_text.plain(text), net, key)
+    m[key] = impl.notify(m[key], {
+        id = net .. '.' .. key,
+        title = net .. ' ' .. target,
+        text = string.format('<%s> %s', nick or '?', message_text.plain(text)),
+    })
 end
 
 --- Withdraw a buffer's notification once it is seen.
@@ -79,6 +96,48 @@ function M.dismiss(net, target)
     m[key] = nil
     if impl and impl.dismiss then
         impl.dismiss(handle)
+    end
+end
+
+--- Post a notification for owner under key, unless the terminal has
+--- focus or there is no backend; nothing new while one stands for the key.
+---@param owner string such as 'plugin:<name>'
+---@param key string
+---@param title string
+---@param text string
+---@return boolean posted whether one stands for the key now
+function M.post(owner, key, title, text)
+    local impl = backend()
+    local all = HUB.state.features.notify.posted
+    local p = all[owner]
+    if not impl or tty.focused() then return p ~= nil and p[key] ~= nil end
+    if not p then
+        p = {}
+        all[owner] = p
+    end
+    p[key] = impl.notify(p[key], {id = owner .. '.' .. key, title = title, text = text})
+    return true
+end
+
+--- Withdraw owner's notification under key, or all of owner's without one.
+---@param owner string
+---@param key string|nil
+function M.withdraw(owner, key)
+    local all = HUB.state.features.notify.posted
+    local p = all[owner]
+    if not p then return end
+    local handles = {}
+    if key == nil then
+        for _, handle in pairs(p) do table.insert(handles, handle) end
+        all[owner] = nil
+    elseif p[key] ~= nil then
+        handles[1] = p[key]
+        p[key] = nil
+        if next(p) == nil then all[owner] = nil end
+    end
+    local impl = backend()
+    if impl and impl.dismiss then
+        for _, handle in ipairs(handles) do impl.dismiss(handle) end
     end
 end
 

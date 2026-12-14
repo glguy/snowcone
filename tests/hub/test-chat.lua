@@ -1905,8 +1905,8 @@ T.case('mentions notify once until seen, and dismiss', function()
     -- a bell backend that records what it was asked
     local calls = {}
     local recorder = {
-        notify = function(previous, target, nick, text, net, key)
-            table.insert(calls, {'notify', previous or false, target, nick, text, net, key})
+        notify = function(previous, n)
+            table.insert(calls, {'notify', previous or false, n.id, n.title, n.text})
             return previous or 'handle'
         end,
         dismiss = function(handle) table.insert(calls, {'dismiss', handle}) end,
@@ -1921,8 +1921,8 @@ T.case('mentions notify once until seen, and dismiss', function()
     c:recv ':bob!b@h PRIVMSG me :one'
     c:recv ':bob!b@h PRIVMSG me :two'
     T.eq(calls, {
-        {'notify', false, 'bob', 'bob', 'one', 'test', 'BOB'},
-        {'notify', 'handle', 'bob', 'bob', 'two', 'test', 'BOB'},
+        {'notify', false, 'test.BOB', 'test bob', '<bob> one'},
+        {'notify', 'handle', 'test.BOB', 'test bob', '<bob> two'},
     }, 'second notification knows the first')
 
     tty.set_focus(true)
@@ -1937,11 +1937,11 @@ T.case('mentions notify once until seen, and dismiss', function()
 
     tty.set_focus(false)
     c:recv ':bob!b@h PRIVMSG me :\x02bold\x02 \x0304,05red\x03 \x04ff0000hex\x0f'
-    T.eq(calls[4], {'notify', false, 'bob', 'bob', 'bold red hex', 'test', 'BOB'}, 'formatting stripped')
+    T.eq(calls[4], {'notify', false, 'test.BOB', 'test bob', '<bob> bold red hex'}, 'formatting stripped')
 
     chat.open('test', 'carol')
     c:recv ':carol!c@h PRIVMSG me :\x01ACTION \x02waves\x02\x01'
-    T.eq(calls[5], {'notify', false, 'carol', 'carol', 'waves', 'test', 'CAROL'}, 'an action without its framing')
+    T.eq(calls[5], {'notify', false, 'test.CAROL', 'test carol', '<carol> waves'}, 'an action without its framing')
 
     -- a renamed buffer's notification is dismissed under its new name
     c:recv ':carol!c@h NICK caroline'
@@ -1957,14 +1957,19 @@ T.case('mac notifications group by network and buffer, with a plain subtitle', f
     local execute = methods.execute
     methods.execute = function(_, command, args) table.insert(runs, {command, args}) return 0, '', '' end
     local ok, err = pcall(function()
-        T.eq(mac.notify(nil, '[afk]bob', 'bob', 'hi', 'test', '{AFK}BOB'), 'irc.snowcone.test.{AFK}BOB', 'the group')
+        T.eq(mac.notify(nil, {id = 'test.{AFK}BOB', title = 'test [afk]bob', text = '<bob> hi'}),
+            'irc.snowcone.test.{AFK}BOB', 'the group')
     end)
     methods.execute = execute
     assert(ok, err)
     local args = runs[1][2]
-    local subtitle
-    for i, a in ipairs(args) do if a == '-subtitle' then subtitle = args[i + 1] end end
+    local subtitle, message
+    for i, a in ipairs(args) do
+        if a == '-subtitle' then subtitle = args[i + 1] end
+        if a == '-message' then message = args[i + 1] end
+    end
     T.eq(subtitle, 'test [afk]bob', 'starts with the network')
+    T.eq(message, '\\<bob> hi', 'a backslash, which terminal-notifier takes off')
 end)
 
 -- Capture what a notifier writes to the terminal, until the case ends
@@ -1986,9 +1991,9 @@ T.case('the bell rings once until the buffer is seen', function()
     local written = capture_stdout()
     local bell = T.require 'hub.features.notify.bell'
     ---@diagnostic disable-next-line: redundant-parameter
-    local handle = bell.notify(nil, 'bob', 'bob', 'hi')
+    local handle = bell.notify(nil, {id = 'test.BOB', title = 'test bob', text = '<bob> hi'})
     ---@diagnostic disable-next-line: redundant-parameter
-    bell.notify(handle, 'bob', 'bob', 'again')
+    bell.notify(handle, {id = 'test.BOB', title = 'test bob', text = '<bob> again'})
     T.eq(written, {'\x07'}, 'one bell')
 end)
 
@@ -2001,7 +2006,7 @@ T.case('a bell waits while a child process has the terminal', function()
     T.eq(tty.acquire(child), true, 'a child has the terminal')
     T.cleanup(function() tty.release(child) end)
     ---@diagnostic disable-next-line: redundant-parameter
-    bell.notify(nil, 'bob', 'bob', 'hi')
+    bell.notify(nil, {id = 'test.BOB', title = 'test bob', text = '<bob> hi'})
     T.eq(written, {}, 'nothing written over the child')
     tty.release(child)
     T.eq(written, {'\x07'}, 'rung once the terminal is back')
@@ -2012,12 +2017,12 @@ T.case('iTerm2 notifications carry no control characters of the message', functi
     boot()
     local written = capture_stdout()
     local iterm2 = T.require 'hub.features.notify.iterm2'
-    local handle = iterm2.notify(nil, '#c', 'bob', 'hi\x07\x1b]0;owned\x07')
+    local handle = iterm2.notify(nil, {id = 'test.#C', title = 'test #c', text = '<bob> hi\x07\x1b]0;owned\x07'})
     T.eq(#written, 1, 'one escape')
     local text = written[1]
-    T.ok(text:find '^\x1b%]9;#c <bob> ' and text:find '\x07$', 'an OSC 9 sequence: ' .. text)
+    T.ok(text:find '^\x1b%]9;test #c <bob> ' and text:find '\x07$', 'an OSC 9 sequence: ' .. text)
     T.eq(select(2, text:gsub('[\x07\x1b]', '')), 2, 'only its own ESC and BEL')
-    iterm2.notify(handle, '#c', 'bob', 'again')
+    iterm2.notify(handle, {id = 'test.#C', title = 'test #c', text = '<bob> again'})
     T.eq(#written, 1, 'once until seen')
 end)
 

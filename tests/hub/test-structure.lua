@@ -34,6 +34,8 @@ end
 local feature_uses <const> = {
     -- notify follows chat's buffers; it isn't a per-network feature
     notify = {chat = true},
+    -- api.notify posts through it
+    plugins = {notify = true},
 }
 
 -- Always-loaded modules any feature may use, which use no feature's

@@ -378,6 +378,24 @@ if not ok then api.log('not announced: %s', why) end
 
 An existing connection doesn't mean a registered one: during registration a send succeeds, and the server is likely to refuse the command. See <<loading-and-reloading,Loading and reloading>>. A network's `+rate_limit+` applies to plugins as well, so a line may wait its turn and is dropped if the connection ends first.
 
+== Notifications
+
+`api.notify(key, text)` sends a notification through the configured xref:config/client.adoc#notifications[backend], as a mention does, titled with the plugin's name. `key` is any text the plugin chooses, naming what the notification is about; `api.dismiss(key)` withdraws it, and `api.dismiss()` withdraws all of the plugin's:
+
+[source,lua]
+----
+api.on('net.closed', function(ev)
+    api.notify(ev.net, ev.net .. ' disconnected')
+end)
+api.on('net.registered', function(ev)
+    api.dismiss(ev.net)
+end)
+----
+
+A key has one notification until it is dismissed: while one stands, `api.notify` with the same key sends nothing new, so a condition that is reported again makes no second sound. To say something new, use another key, or dismiss the first. While the terminal has focus, or without a backend, nothing is sent; `api.notify` returns whether a notification stands for the key.
+
+A plugin's notifications are kept across reloads, so it can dismiss them when it starts again. A reload that no longer loads the plugin dismisses them.
+
 == Views
 
 [source,lua]

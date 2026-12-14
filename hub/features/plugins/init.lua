@@ -36,6 +36,12 @@
 --   api.try(fn, ...) -> true, ... or false, message: fn's results, or a
 --                                    failure's message; errors pass through
 --   api.send(net, cmd, ...)  api.log(fmt, ...)
+--   api.notify(key, text) -> whether a notification stands for key: a
+--             desktop or terminal one, as for a mention, while the
+--             terminal is unfocused; one for each key until dismissed,
+--             kept across reloads
+--   api.dismiss(key)                 withdraw it; without a key, all the
+--                                    plugin's
 --   api.task(name, fn, ...)          a task, fn(t, ...)
 --   api.net_task(net, name, fn, ...) a task on a network: t:send, t:request
 --                                    and t:wait_irc use it, and it ends
@@ -96,6 +102,7 @@ local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
 local luadata   <const> = require 'hub.lib.luadata'
 local manager   <const> = require 'hub.net.manager'
+local notify    <const> = require 'hub.features.notify'
 local mkcommand <const> = require 'hub.lib.mkcommand'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local resources <const> = require 'hub.runtime.resources'
@@ -381,6 +388,15 @@ local function make_api(name, entry, current)
 
     function api.send(net, cmd, ...) return send.send(net, cmd, ...) end
     function api.log(fmt, ...) log.add(name, fmt, ...) end
+    function api.notify(key, text)
+        if type(key) ~= 'string' or key == '' then error('api.notify: a key is text', 2) end
+        if type(text) ~= 'string' then error('api.notify: the text is a string', 2) end
+        return notify.post(owner(name), key, name, text)
+    end
+    function api.dismiss(key)
+        if key ~= nil and type(key) ~= 'string' then error('api.dismiss: a key is text', 2) end
+        notify.withdraw(owner(name), key)
+    end
     api.fail = fail.raise
     -- A spec that doesn't parse is the plugin's error, raised at its call
     -- rather than at mkcommand's: the message without that position
@@ -699,6 +715,13 @@ function M.start(current)
     end
     local cfg = HUB.state.config.plugins
     local names = cfg and cfg.modules or {}
+    -- the notifications of a plugin no longer loaded go; those of one
+    -- loaded again stay, for it to dismiss
+    local kept = {}
+    for _, name in ipairs(names) do kept[name] = true end
+    for _, name in ipairs(HUB.plugins_started or {}) do
+        if not kept[name] then notify.withdraw(owner(name)) end
+    end
     HUB.plugins_started = names
     for _, name in ipairs(names) do
         table.insert(loaded, load_one(name, current))

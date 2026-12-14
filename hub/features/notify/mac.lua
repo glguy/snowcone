@@ -16,18 +16,20 @@ local function run(args)
     end)
 end
 
-function M.notify(previous, buffer, nick, msg, net, key)
+function M.notify(previous, n)
     if previous then return previous end
-    -- one group per buffer of each network
-    local tag = 'irc.snowcone.' .. net .. '.' .. key
+    -- one group for each thing notified about
+    local tag = 'irc.snowcone.' .. n.id
     run {
         '-title', 'Snowcone',
-        -- terminal-notifier reads arguments as property lists: one that
-        -- starts with the network's id can't be read as [a], {b} or (c)
-        '-subtitle', net .. ' ' .. buffer,
+        -- terminal-notifier reads arguments as property lists: a title
+        -- that starts with a network's id or a plugin's name can't be read
+        -- as [a], {b} or (c)
+        '-subtitle', n.title,
         '-sound', 'default',
-        -- \< for a terminal-notifier quirk
-        '-message', string.format('\\<%s> %s', nick, msg),
+        -- terminal-notifier takes one backslash off the front of the
+        -- message, for one that starts as a property list or an option
+        '-message', '\\' .. n.text,
         '-group', tag,
     }
     return tag
