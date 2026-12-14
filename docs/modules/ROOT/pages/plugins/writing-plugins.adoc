@@ -373,7 +373,7 @@ All three raise an error for a network that doesn't exist.
 
 === Supplying networks
 
-A plugin can supply networks of its own, beside those in the configuration: `api.add_network(entry)` takes an entry as `[[networks]]` holds one, and snowcone connects it as it would a configured one. Commands, views and `@id` reach it like any other, and `api.net` gives its `plugin`.
+A plugin can supply networks of its own, beside those in the configuration: `api.add_network(entry)` takes an entry as `\[[networks]]` holds one, and snowcone connects it as it would a configured one. Commands, views and `@id` reach it like any other, and `api.net` gives its `plugin`.
 
 [source,lua]
 ----
