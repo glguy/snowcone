@@ -120,62 +120,48 @@ local function pretty_seconds(x)
     return x .. 'd' .. result
 end
 
---- Actions indicate a workflow has transitioned from closed to open
-local resume_actions = Set{
-    "reopened"
+--- IRC colours of actions: forward progress or completion in blue,
+--- starting something in green, ending it in red, reopening it in
+--- purple, and what calls for attention in yellow; with _ as spaces
+local action_colors = {
+    merged = '02', assigned = '02', resolved = '02', pushed = '02', approved = '02',
+    created = '03', opened = '03', commented = '03',
+    deleted = '04', closed = '04', removed = '04',
+    reopened = '06',
+    ['force pushed'] = '08',
 }
 
---- Actions that initiate a new workflow
-local creation_actions = Set{
-    "created", "opened", "commented"
+--- IRC colours of a check suite's or workflow run's conclusions, with _
+--- as spaces
+local conclusion_colors = {
+    success = '03',
+    failure = '04',
+    ['timed out'] = '04',
 }
 
---- Actions that end a workflow
-local negative_actions = Set{
-    "deleted", "closed", "removed"
-}
-
---- Actions that indicate forward progress or completion of a workflow
-local progress_actions = Set{
-    "merged", "assigned", "resolved", "pushed", "approved"
-}
-
---- Actions that should draw special attention
-local important_actions = Set{
-    "force pushed"
-}
-
---- Render actions seen in GitHub API into IRC formatted strings
---- @param action string Action name
+--- Render a name from the GitHub API, such as an action, in bold,
+--- with _ as spaces, in its colour if it has one
+--- @param name string
+--- @param colors table<string, string> colours by name
 --- @return string text IRC-formatted, human-readable text
-local function format_action(action)
-    action = action:gsub('_', ' ')
-    if progress_actions[action] then
-        return '\x02\x0302' .. action .. '\x0f'
-    elseif creation_actions[action] then
-        return '\x02\x0303' .. action .. '\x0f'
-    elseif negative_actions[action] then
-        return '\x02\x0304' .. action .. '\x0f'
-    elseif important_actions[action] then
-        return '\x02\x0308' .. action .. '\x0f'
-    elseif resume_actions[action] then
-        return '\x02\x0306' .. action .. '\x0f'
-    else
-        return '\x02' .. action .. '\x0f'
-    end
+local function format_name(name, colors)
+    name = scrub((name:gsub('_', ' ')))
+    local color = colors[name]
+    return '\x02' .. (color and '\x03' .. color or '') .. name .. '\x0f'
 end
 
+--- Render an action, such as opened or force_pushed
+--- @param action string
+--- @return string
+local function format_action(action)
+    return format_name(action, action_colors)
+end
+
+--- Render a check suite's or workflow run's conclusion
+--- @param conclusion string
+--- @return string
 local function format_conclusion(conclusion)
-    local messages = {
-        success = '\x02\x0303success\x0f',
-        failure = '\x02\x0304failure\x0f',
-        neutral = '\x02neutral\x0f',
-        cancelled = '\x02cancelled\x0f',
-        timed_out = '\x02\x0304timed out\x0f',
-        action_required = '\x02action required\x0f',
-        stale = '\x02stale\x0f',
-    }
-    return messages[conclusion] or conclusion
+    return format_name(conclusion, conclusion_colors)
 end
 
 --- Render a truncated commit ID
@@ -278,6 +264,30 @@ end
 local common_prefix = '[{.repository.owner.login}/\x02{.repository.name}\x02] '
 local action_prefix = common_prefix .. '\x02{.sender.login}\x02 {#.x_action} '
 
+--- A commit's summary: the first line of its message
+--- @param commit table
+--- @return string
+local function commit_summary(commit)
+    return commit.message:match '^%s*([^\r\n]*)'
+end
+
+--- Announce a comment, created or otherwise changed
+--- @param body table event payload, with a comment
+--- @param on string what the comment is on, as a format string
+--- @return string[]
+local function comment_messages(body, on)
+    local what
+    if body.action == 'created' then
+        body.x_action = format_action('commented')
+        what = 'on '
+    else
+        body.x_action = format_action(body.action)
+        what = 'comment on '
+    end
+    return {interpolate(body,
+        action_prefix .. what .. on .. ': {.comment.body} - \x0308{#.comment.html_url}')}
+end
+
 --- Functions for generating an announcement message for each supported event type
 --- @type table<string, fun(body: table): string[]?>
 local formatters = {
@@ -286,131 +296,68 @@ local formatters = {
             return
         end
 
-        local n = #body.commits
-        -- a tag, or a new branch at an existing commit, brings no commits
-        local summary_commit = n > 0 and body.commits[n] or body.head_commit
-
         local target = body.ref:match('^refs/heads/(.*)$')
         if not target then
             target = body.ref:match('^refs/tags/(.*)$')
-            if target then
-                target = 'tag ' .. target
+            if not target then
+                return
             end
+            target = 'tag ' .. target
         end
 
-        if target then
-            body.x_target = target
-            body.x_after = format_commit_id(body.after)
-            body.x_action = format_action(body.forced and 'force pushed' or 'pushed')
-            body.x_summary = summary_commit.message:match('^%s*([^\r\n]*)')
+        local n = #body.commits
+        -- a tag, or a new branch at an existing commit, brings no commits
+        body.x_n = n == 0 and '' or n == 1 and '1 commit to ' or n .. ' commits to '
+        body.x_target = target
+        body.x_after = format_commit_id(body.after)
+        body.x_action = format_action(body.forced and 'force pushed' or 'pushed')
+        body.x_summary = commit_summary(n > 0 and body.commits[n] or body.head_commit)
 
-            local messages
-            if n == 0 then
-                messages = {interpolate(body,
-                    action_prefix .. '\x0302{.x_target}\x0f {#.x_after}: {.x_summary} - \x0308{#.compare}')}
-            else
-                body.x_n = n == 1 and '1 commit' or n .. ' commits'
-                messages = {interpolate(body,
-                    action_prefix .. '{#.x_n} to \x0302{.x_target}\x0f {#.x_after}: {.x_summary} \z
-                    - \x0308{#.compare}')}
-            end
-
-            for i = n-1, 1, -1 do
-                local repl = {
-                    x_id = format_commit_id(body.commits[i].id),
-                    x_summary = body.commits[i].message:match('^%s*([^\r\n]*)')
-                }
-                table.insert(messages, interpolate(repl, '... {#.x_id}: {.x_summary}'))
-            end
-
-            return messages
+        local messages = {interpolate(body,
+            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary} - \x0308{#.compare}')}
+        for i = n-1, 1, -1 do
+            local repl = {
+                x_id = format_commit_id(body.commits[i].id),
+                x_summary = commit_summary(body.commits[i]),
+            }
+            table.insert(messages, interpolate(repl, '... {#.x_id}: {.x_summary}'))
         end
+        return messages
     end,
 
     issue_comment = function(body)
         body.x_kind = body.issue.pull_request and 'PR' or 'issue' -- PRs are a special kind of issue.
-        if body.action == 'created' then
-            body.x_action = format_action('commented')
-            return {interpolate(body,
-                action_prefix .. 'on {#.x_kind} #{#.issue.number} ({.issue.title}): \z
-                {.comment.body} - \x0308{#.comment.html_url}')}
-        else
-            body.x_action = format_action(body.action)
-            return {interpolate(body,
-                action_prefix .. 'comment on {#.x_kind} #{#.issue.number} ({.issue.title}): \z
-                {.comment.body} - \x0308{#.comment.html_url}')}
-        end
+        return comment_messages(body, '{#.x_kind} #{#.issue.number} ({.issue.title})')
     end,
 
     commit_comment = function(body)
         body.x_commit_id = format_commit_id(body.comment.commit_id)
-        if body.action == 'created' then
-            body.x_action = format_action('commented')
-            return {interpolate(body,
-                action_prefix .. 'on commit {#.x_commit_id}: {.comment.body} - \x0308{#.comment.html_url}')}
-        else
-            body.x_action = format_action(body.action)
-            return {interpolate(body,
-                action_prefix .. 'comment on commit {#.x_commit_id}: {.comment.body} - \x0308{#.comment.html_url}')}
-        end
+        return comment_messages(body, 'commit {#.x_commit_id}')
+    end,
+
+    pull_request_review_comment = function(body)
+        return comment_messages(body, 'PR #{#.pull_request.number} ({.pull_request.title})')
     end,
 
     issues = function(body)
-        if body.action == 'closed' and body.issue.state_reason == 'completed' then
-            body.x_action = format_action('resolved')
-        else
-            body.x_action = format_action(body.action)
-        end
+        local resolved = body.action == 'closed' and body.issue.state_reason == 'completed'
+        body.x_action = format_action(resolved and 'resolved' or body.action)
         return {interpolate(body,
             action_prefix .. 'issue #{#.issue.number}: \x02{.issue.title}\x02 - \x0308{#.issue.html_url}')}
     end,
 
     pull_request_review = function(body)
-        if body.action == 'submitted' and body.review.state == 'approved' then
-            body.x_action = format_action('approved')
-            if body.review.body then
-                return {interpolate(body,
-                    action_prefix .. 'PR #{#.pull_request.number} ({.pull_request.title}): \z
-                    {.review.body} - \x0308{#.review.html_url}')}
-            else
-                return {interpolate(body,
-                    action_prefix .. 'PR #{#.pull_request.number} ({.pull_request.title}) \z
-                    - \x0308{#.review.html_url}')}
-            end
-        else
-            body.x_action = format_action(body.action)
-            if body.review.body then
-                return {interpolate(body,
-                    action_prefix .. 'review on \z
-                    PR #{#.pull_request.number} ({.pull_request.title}): {.review.body} - \x0308{#.review.html_url}')}
-            else
-                return {interpolate(body,
-                    action_prefix .. 'review on \z
-                    PR #{#.pull_request.number} ({.pull_request.title}) - \x0308{#.review.html_url}')}
-            end
-        end
-    end,
-
-    pull_request_review_comment = function(body)
-        if body.action == 'created' then
-            body.x_action = format_action('commented')
-            return {interpolate(body,
-                action_prefix .. 'on PR #{#.pull_request.number} ({.pull_request.title}): \z
-                {.comment.body} - \x0308{#.comment.html_url}')}
-        else
-            body.x_action = format_action(body.action)
-            return {interpolate(body,
-                action_prefix .. 'comment on PR #{#.pull_request.number} ({.pull_request.title}): \z
-                {.comment.body} - \x0308{#.comment.html_url}')}
-        end
+        local approved = body.action == 'submitted' and body.review.state == 'approved'
+        body.x_action = format_action(approved and 'approved' or body.action)
+        return {interpolate(body,
+            action_prefix .. (approved and '' or 'review on ') .. 'PR #{#.pull_request.number} \z
+            ({.pull_request.title})' .. (body.review.body and ': {.review.body}' or '') .. ' \z
+            - \x0308{#.review.html_url}')}
     end,
 
     pull_request = function(body)
-        if body.action == 'closed' and body.pull_request.merged then
-            body.x_action = format_action('merged')
-        else
-            body.x_action = format_action(body.action)
-        end
+        local merged = body.action == 'closed' and body.pull_request.merged
+        body.x_action = format_action(merged and 'merged' or body.action)
         return {interpolate(body,
             action_prefix .. 'PR #{#.pull_request.number}: {.pull_request.title} - \x0308{#.pull_request.html_url}')}
     end,

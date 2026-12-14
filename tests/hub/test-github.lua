@@ -295,6 +295,83 @@ T.case('check suites name their branch, workflow runs their workflow, deploys co
     end
 end)
 
+T.case('each kind of event announces as it should', function()
+    local events = {}
+    for _, event in ipairs {'push', 'commit_comment:created', 'commit_comment:edited',
+        'issue_comment:created', 'issue_comment:edited', 'issues:closed', 'pull_request:closed',
+        'pull_request_review:submitted', 'pull_request_review:dismissed',
+        'pull_request_review_comment:created', 'pull_request_review_comment:deleted',
+        'check_suite:completed'} do
+        events[event] = true
+    end
+    local c, listener = boot {[REPO] = {channel = '#rutile', authorized = {gh = true}, events = events, push_limit = 1}}
+    c:take()
+    local function announce(event, fields)
+        T.eq(deliver(listener, event, payload(fields)), 204, event)
+        local lines = c:take()
+        T.eq(#lines, 1, event .. ' announced once')
+        return lines[1]:match '^NOTICE #rutile :(.*)$'
+    end
+    local pr = {number = 7, title = 'Fix', html_url = 'https://example.test/p', merged = true}
+    local comment = {body = 'Looks\n  good', html_url = 'https://example.test/c', commit_id = '0123456789abcdef'}
+    local prefix = '[Libera-Chat/\x02rutile\x02] \x02glguy\x02 '
+
+    T.eq(deliver(listener, 'push', push {forced = true}), 204, 'force push')
+    T.eq(c:take()[1], 'NOTICE #rutile :' .. prefix .. '\x02\x0308force pushed\x0f \x0302main\x0f '
+        .. '\x1d012345678\x0f: head - \x0308https://example.test/compare', 'force push in yellow')
+
+    T.eq(plain(announce('commit_comment', {action = 'created', comment = comment})),
+        '[Libera-Chat/rutile] glguy commented on commit 012345678: Looks good - https://example.test/c',
+        'commit comment')
+    T.eq(plain(announce('commit_comment', {action = 'edited', comment = comment})),
+        '[Libera-Chat/rutile] glguy edited comment on commit 012345678: Looks good - https://example.test/c',
+        'edited commit comment')
+    T.eq(plain(announce('issue_comment', {action = 'edited', comment = comment,
+            issue = {number = 3, title = 'Bug'}})),
+        '[Libera-Chat/rutile] glguy edited comment on issue #3 (Bug): Looks good - https://example.test/c',
+        'edited issue comment')
+    T.eq(plain(announce('pull_request_review_comment', {action = 'created', comment = comment, pull_request = pr})),
+        '[Libera-Chat/rutile] glguy commented on PR #7 (Fix): Looks good - https://example.test/c',
+        'review comment')
+    T.eq(plain(announce('pull_request_review_comment', {action = 'deleted', comment = comment, pull_request = pr})),
+        '[Libera-Chat/rutile] glguy deleted comment on PR #7 (Fix): Looks good - https://example.test/c',
+        'deleted review comment')
+
+    T.eq(plain(announce('pull_request_review', {action = 'submitted', pull_request = pr,
+            review = {state = 'approved', body = 'Ship it', html_url = 'https://example.test/r'}})),
+        '[Libera-Chat/rutile] glguy approved PR #7 (Fix): Ship it - https://example.test/r',
+        'approval with text')
+    T.eq(plain(announce('pull_request_review', {action = 'submitted', pull_request = pr,
+            review = {state = 'commented', body = 'Hmm', html_url = 'https://example.test/r'}})),
+        '[Libera-Chat/rutile] glguy submitted review on PR #7 (Fix): Hmm - https://example.test/r',
+        'review with text')
+    T.eq(plain(announce('pull_request_review', {action = 'dismissed', pull_request = pr,
+            review = {state = 'dismissed', body = json_null, html_url = 'https://example.test/r'}})),
+        '[Libera-Chat/rutile] glguy dismissed review on PR #7 (Fix) - https://example.test/r',
+        'review without text')
+
+    T.eq(announce('pull_request', {action = 'closed', pull_request = pr}),
+        prefix .. '\x02\x0302merged\x0f PR #7: Fix - \x0308https://example.test/p', 'merged in blue')
+    pr.merged = false
+    T.eq(announce('pull_request', {action = 'closed', pull_request = pr}),
+        prefix .. '\x02\x0304closed\x0f PR #7: Fix - \x0308https://example.test/p', 'closed unmerged in red')
+    T.eq(plain(announce('issues', {action = 'closed',
+            issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = 'completed'}})),
+        '[Libera-Chat/rutile] glguy resolved issue #3: Bug - https://example.test/i', 'resolved issue')
+
+    local suite = {head_sha = '0123456789abcdef', head_branch = 'main', pull_requests = array {}, app = {name = 'CI'}}
+    for conclusion, shown in pairs {
+        timed_out = '\x02\x0304timed out\x0f',
+        action_required = '\x02action required\x0f',
+        success = '\x02\x0303success\x0f',
+    } do
+        suite.conclusion = conclusion
+        T.eq(announce('check_suite', {action = 'completed', check_suite = suite}),
+            '[Libera-Chat/\x02rutile\x02] Check suite \x02CI\x02 for \x0302main\x0f \x1d012345678\x0f: ' .. shown,
+            conclusion)
+    end
+end)
+
 T.case('mutes', function()
     local c, listener = boot()
     c:take()
