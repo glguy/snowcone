@@ -225,7 +225,8 @@ local function match_rule(rule, event, body)
         elseif 'sender' == name then
             thing = body.sender and body.sender.login
         elseif 'event' == name then
-            thing = event
+            -- an event's name alone stands for each of its actions
+            thing = event:match '^[^:]*' == value and value or event
         elseif 'pr' == name then
             -- comments on a PR's conversation arrive as issue_comment
             thing = body.pull_request and body.pull_request.number
@@ -236,6 +237,20 @@ local function match_rule(rule, event, body)
         if thing ~= value then return false end
     end
     return true
+end
+
+--- Drop the mutes whose time is up
+local function prune_mutes()
+    local now = os.time()
+    local pruned = false
+    for mute_id, mute in pairs(config.mutes) do
+        if mute.expire and mute.expire <= now then
+            config.mutes[mute_id] = nil
+            api.log('Mute %d expired', mute_id)
+            pruned = true
+        end
+    end
+    if pruned then save_config(config) end
 end
 
 --- Set x_target, x_commit_id and x_action for a check suite or workflow
@@ -525,12 +540,9 @@ local function do_notify(authid, delivery, event, raw_body)
             return reply_no_content()
         end
 
+        prune_mutes()
         for mute_id, mute in pairs(config.mutes) do
-            if mute.expire and mute.expire <= os.time() then
-                config.mutes[mute_id] = nil
-                save_config(config)
-                api.log('Mute %d expired', mute_id)
-            elseif match_rule(mute.rule, full_event, body) then
+            if match_rule(mute.rule, full_event, body) then
                 api.log('Skipping %s %s due to mute %d', full_name, full_event, mute_id)
                 return reply_no_content()
             end
@@ -715,6 +727,17 @@ local function find_project(repo)
     return nil, 'no such project: ' .. repo
 end
 
+--- Whether an event's name alone, without an action, names some events
+--- @param name string
+--- @return boolean
+local function event_has_actions(name)
+    local prefix = name .. ':'
+    for event in pairs(all_events) do
+        if event:sub(1, #prefix) == prefix then return true end
+    end
+    return false
+end
+
 --- Parse mute criteria, key=value words, into a new mute
 --- @param words string[]
 --- @return table?, string?
@@ -748,6 +771,9 @@ local function parse_mute(words)
             end
             mute.rule.project = v
         elseif 'event' == k then
+            if not (all_events[v] or event_has_actions(v)) then
+                return nil, 'unknown event: ' .. v
+            end
             mute.rule.event = v
         elseif 'pr' == k then
             mute.rule.pr = math.tointeger(v)
@@ -997,7 +1023,8 @@ commands = {
         end},
 
     {name = 'mute', spec = '$r', usage = 'key=value...', staff = true,
-        help = 'Stop announcing events matching every criterion given: project, sender, event, pr, issue; \z
+        help = 'Stop announcing events matching every criterion given: project, sender, pr, issue, \z
+                and event, a full name or an event for all its actions; \z
                 for days= and hours= added together, or until unmuted',
         fn = function(criteria)
             local mute, err = parse_mute(split(criteria))
@@ -1023,6 +1050,7 @@ commands = {
     {name = 'mutes', spec = '', staff = true,
         help = 'List the mutes, with their ids and time left',
         fn = function()
+            prune_mutes()
             if not next(config.mutes) then
                 return {'No mutes'}
             end

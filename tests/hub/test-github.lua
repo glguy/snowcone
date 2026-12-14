@@ -342,9 +342,43 @@ T.case('expired mutes are dropped', function()
     ---@diagnostic disable-next-line: duplicate-set-field
     os.time = function(t) return t and time(t) or time() + 3600 end -- luacheck: ignore 122
     T.cleanup(function() os.time = time end) -- luacheck: ignore 122
+    T.eq(staff(c, 'mutes'), {'NOTICE staffer :No mutes'}, 'not listed once expired')
+    T.eq(saved().mutes, {}, 'removed without an event arriving')
+    T.eq(staff(c, 'mute sender=glguy hours=0.0001'), {'NOTICE staffer :Added mute 2'}, 'another short mute')
+    os.time = function(t) return t and time(t) or time() + 7200 end -- luacheck: ignore 122
     T.eq(deliver(listener, 'push', push()), 204, 'accepted')
     T.eq(#c:take(), 1, 'announced')
-    T.eq(saved().mutes, {}, 'expired mute removed')
+    T.eq(saved().mutes, {}, 'expired mute removed when an event arrives')
+end)
+
+T.case("a mute's event is a full name, or an event's name for all its actions", function()
+    local c, listener = boot()
+    c:take()
+    T.eq(staff(c, 'mute event=issues:open'), {'NOTICE staffer :unknown event: issues:open'}, 'misspelled action')
+    T.eq(staff(c, 'mute event=isues'), {'NOTICE staffer :unknown event: isues'}, 'misspelled event')
+    T.eq(saved().mutes, {}, 'neither saved')
+
+    local function issue(action)
+        return deliver(listener, 'issues', payload {
+            action = action,
+            issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = json_null},
+        })
+    end
+    T.eq(staff(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE staffer :Event enabled'}, 'closed on')
+
+    T.eq(staff(c, 'mute event=issues:opened'), {'NOTICE staffer :Added mute 1'}, 'one action')
+    T.eq(issue 'opened', 204, 'opened')
+    T.eq(c:take(), {}, 'muted')
+    T.eq(issue 'closed', 204, 'closed')
+    T.eq(#c:take(), 1, 'another action not muted')
+    staff(c, 'unmute 1')
+
+    T.eq(staff(c, 'mute event=issues'), {'NOTICE staffer :Added mute 2'}, 'every action')
+    T.eq(issue 'opened', 204, 'opened')
+    T.eq(issue 'closed', 204, 'closed')
+    T.eq(c:take(), {}, 'both muted')
+    T.eq(deliver(listener, 'push', push()), 204, 'push')
+    T.eq(#c:take(), 1, 'another event not muted')
 end)
 
 T.case('staff commands in private message', function()

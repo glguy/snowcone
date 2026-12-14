@@ -80,8 +80,8 @@ Every command runs in the client as `/gh_<name>`, and replies in the status log;
 | `event_copy_from_to <from> <to>` | | Copy one project's events to another |
 | `get_push_limit <repo>` | staff | Show how many lines one event may announce |
 | `set_push_limit <repo> <limit>` | staff | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
-| `mute <key>=<value>...` | staff | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is the full name, such as `issues:opened`. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. |
-| `mutes` | staff | List the mutes, with their ids and time left |
+| `mute <key>=<value>...` | staff | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is a full name, such as `issues:opened`, or an event alone, such as `issues`, for all its actions. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. |
+| `mutes` | staff | List the mutes, with their ids and time left. Expired mutes are removed. |
 | `unmute <id>` | staff | Remove a mute |
 | `set_port <port>` | | Set the webhook port, used from the next `/reload` |
 | `debug_on`, `debug_off` | | Save each request body to `~/.cache/snowcone/gh-notify-<event>-<delivery>.json`, or stop |
