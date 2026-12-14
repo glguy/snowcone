@@ -1127,6 +1127,43 @@ end
     if not ok then error(err, 0) end
 end)
 
+T.case('api.matcher: parse text by a spec, as api.command does', function()
+    local file_path = path.join(dir, 'matching.lua')
+    assert(file.write(file_path, [[
+return function(api)
+    HUB.test_api = api
+end
+]]))
+    local ok, err = pcall(function()
+        T.boot {config = {plugins = {directory = dir, modules = {'matching'}}, networks = {}}}
+        local api = HUB.test_api
+        local pair = api.matcher '$g $i'
+        T.eq(pair 'repo 3', {'repo', 3}, 'a word and an integer, converted')
+        T.eq(pair '  repo   3  ', {'repo', 3}, 'spaces around them ignored')
+        T.eq(pair 'repo x', nil, 'nil for a word that does not fit')
+        T.eq(pair 'repo', nil, 'nil for one missing')
+        T.eq(pair 'repo 3 more', nil, 'nil for one left over')
+
+        local add = api.matcher 'add $g'
+        T.eq(add 'add #chan', {'#chan'}, 'a literal is matched, not passed')
+        T.eq(add 'del #chan', nil, 'nil for another literal')
+        T.eq(api.matcher '$q $r' "'two words' the rest of it", {'two words', 'the rest of it'}, 'quoted, then the rest')
+        T.eq(api.matcher '$R' '', {''}, 'an empty rest of the line')
+        T.eq(api.matcher '' '', {}, 'no arguments')
+        T.eq(api.matcher '' 'x', nil, 'none wanted')
+
+        -- called and kept, as a plugin does: a tail call would leave no caller's line
+        local bad, message = pcall(function() local match = api.matcher '$g $z' return match end)
+        T.eq(bad, false, 'a spec that does not parse')
+        T.ok(message:find('unknown spec type in $g $z: $z', 1, true), message)
+        T.ok(message:find('^[^:]*test%-plugins%.lua:%d+: ') ~= nil, "raised at the caller's line: " .. message)
+        T.ok(not pcall(api.matcher, '$r $g'), 'a rest of the line before the end')
+        T.ok(not pcall(api.matcher, 3), 'a spec is a string')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
 T.case('/plugins without plugins says where they load from', function()
     T.boot {ui = true, config = {plugins = {directory = dir}, networks = {}}}
     T.require 'hub.ui.control'.set_view 'plugins'

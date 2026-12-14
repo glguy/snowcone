@@ -255,6 +255,33 @@ end, 'List the events a project announces', 'repo')
 
 `api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
 
+=== Commands over IRC
+
+A plugin that answers commands sent to it, as the GitHub plugin answers private messages, can parse their arguments by the same specs with `api.matcher(spec)`. It returns a function that takes the text and returns a list of the arguments, converted as `fn` would get them, or nil when the text doesn't fit:
+
+[source,lua]
+----
+local set_limit = api.matcher '$g $i'
+
+api.on('irc.message', function(ev)
+    local msg = ev.msg
+    if msg.command ~= 'PRIVMSG' then return end
+    local _, to = api.split_target(ev.net, msg[1])
+    if api.is_channel(ev.net, to) then return end
+    local name, rest = msg[2]:match '^(%S+) *(.*)$'
+    if name ~= 'limit' then return end
+    local args = set_limit(rest)
+    if not args then
+        api.send(ev.net, 'NOTICE', msg.nick, 'usage: limit repo count')
+        return
+    end
+    local repo, count = table.unpack(args)
+    -- ...
+end)
+----
+
+Make the matcher once, when the plugin starts, and use it for every message. A spec that doesn't parse raises an error from `api.matcher`.
+
 === Network commands
 
 `ctx.net` is the network the command acts on, and `ctx.target` is the buffer shown for it, if any.

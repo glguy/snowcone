@@ -25,6 +25,10 @@
 --   api.open_detail(kind, net, data) show something in the detail pane
 --   command fns return their reply: nil, a string, or a list of strings,
 --   logged under the plugin's name
+--   api.matcher(spec) -> match: match(text) gives the list of arguments
+--                                    text makes for spec, as api.command
+--                                    parses a command's, or nil when it
+--                                    doesn't fit
 --   api.fail(message)                raise a failure: what the user asked
 --                                    can't be done; a command or a task
 --                                    shows it as one line, not as an error
@@ -88,6 +92,7 @@ local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
 local luadata   <const> = require 'hub.lib.luadata'
 local manager   <const> = require 'hub.net.manager'
+local mkcommand <const> = require 'hub.lib.mkcommand'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local resources <const> = require 'hub.runtime.resources'
 local send      <const> = require 'hub.net.send'
@@ -373,6 +378,18 @@ local function make_api(name, entry, current)
     function api.send(net, cmd, ...) return send.send(net, cmd, ...) end
     function api.log(fmt, ...) log.add(name, fmt, ...) end
     api.fail = fail.raise
+    -- A spec that doesn't parse is the plugin's error, raised at its call
+    -- rather than at mkcommand's: the message without that position
+    function api.matcher(spec)
+        if type(spec) ~= 'string' then error('api.matcher takes a spec string', 2) end
+        local ok, matcher = pcall(mkcommand, spec)
+        if not ok then error((tostring(matcher):gsub('^[^\n]-:%d+: ', '', 1)), 2) end
+        return function(text)
+            local params = {}
+            if matcher(text, params) then return params end
+            return nil
+        end
+    end
     function api.try(fn, ...)
         local result = table.pack(xpcall(fn, traceback, ...))
         if result[1] then

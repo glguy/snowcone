@@ -1241,7 +1241,7 @@ commands = {
 
 --- Commands for private message by name, each with its spec's matcher;
 --- set at startup
---- @type table<string, {command: github.Command, match: fun(args: string, params: table): boolean}>
+--- @type table<string, {command: github.Command, match: fun(text: string): any[]?}>
 local irc_commands
 
 --- Answer a command sent in private message by an admin or a manager.
@@ -1264,11 +1264,11 @@ local function on_privmsg(msg)
     local entry = name and irc_commands[name:lower()]
     if not entry then return end
 
-    local params = {}
+    local params = entry.match(args)
     local lines
     if not may_use(caller, entry.command) then
         lines = {'only admins may use ' .. entry.command.name}
-    elseif entry.match(args, params) then
+    elseif params then
         local ok, result = api.try(entry.command.fn, caller, table.unpack(params))
         lines = ok and (result or {}) or {result}
     else
@@ -1316,11 +1316,10 @@ return function(plugin_api)
         if ev.net == net then join_channels() end
     end)
 
-    local mkcommand = HUB.current.gen.require 'hub.lib.mkcommand'
     irc_commands = {}
     for _, command in ipairs(commands) do
         if command.access then
-            irc_commands[command.name] = {command = command, match = (mkcommand(command.spec))}
+            irc_commands[command.name] = {command = command, match = api.matcher(command.spec)}
         end
         if command.client ~= false then
             api.command('gh_' .. command.name, command.spec, function(_, ...)
