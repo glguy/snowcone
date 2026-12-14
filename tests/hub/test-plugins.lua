@@ -9,6 +9,7 @@ local fake_ncurses = dofile(here .. '/fake_ncurses.lua')
 fake_ncurses.install()
 local path = require 'pl.path'
 local file = require 'pl.file'
+local tablex = require 'pl.tablex'
 
 -- What the plugins below leave on HUB for these tests to read
 ---@class hub.Root
@@ -728,7 +729,7 @@ T.case("/plugins counts a plugin's errors since it was loaded: a reload that fix
     if not ok then error(err, 0) end
 end)
 
-T.case('commands reply by returning lines, and a failure is one line, not an error', function()
+T.case('commands reply by returning lines, and a failure is one line, not an error, from a task too', function()
     local file_path = path.join(dir, 'replies.lua')
     assert(file.write(file_path, [[
 return function(api)
@@ -747,6 +748,10 @@ return function(api)
     end)
     api.command('rtrybug', '', function()
         api.try(function() error 'a bug inside' end)
+    end)
+    api.command('rtask', '', function()
+        api.task('quick', function() api.fail('at once') end)
+        api.task('later', function(t) t:sleep(1) api.fail('after a wait') end)
     end)
     api.timer(1, function() api.fail('not in a command') end)
 end
@@ -784,8 +789,16 @@ end
         local _, n = traces[#traces]:gsub('stack traceback:', '')
         T.eq(n, 1, 'with its one traceback')
 
+        T.command 'rtask'
+        errors = T.log_lines 'error'
+        T.eq(errors[#errors], 'plugin replies task quick: at once', "a task's failure, named for plugin and task")
+        T.eq(count 'plugin replies task quick', 0, 'not counted as an error')
+
         T.sleep(20)
-        T.eq(count 'plugin replies timer', 1, 'a failure outside a command is an error')
+        errors = T.log_lines 'error'
+        T.ok(tablex.find(errors, 'plugin replies task later: after a wait'), 'after a wait too')
+        T.eq(count 'plugin replies task later', 0, 'nor is that one')
+        T.eq(count 'plugin replies timer', 1, 'a failure outside a command or a task is an error')
     end)
     os.remove(file_path)
     if not ok then error(err, 0) end

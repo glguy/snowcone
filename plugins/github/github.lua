@@ -516,7 +516,7 @@ local function do_notify(authid, delivery, event, raw_body)
     if messages then
         local n = math.min(project.push_limit, #messages)
         for i = 1, n do
-            local ok, err = pcall(send, 'NOTICE', project.channel, messages[i])
+            local ok, err = api.try(send, 'NOTICE', project.channel, messages[i])
             if not ok then
                 api.log('Announcement to %s failed: %s', project.channel, err)
                 break
@@ -685,7 +685,7 @@ local function part_if_unused(channel)
         channels[project.channel] = true
     end
     if not find_name(channels, channel) then
-        pcall(send, 'PART', channel)
+        api.try(send, 'PART', channel)
     end
 end
 
@@ -1334,7 +1334,7 @@ return function(plugin_api)
 
     -- When the plugin (re)loads and we're already connected then
     -- make sure we're in all the right channels.
-    pcall(join_channels)
+    api.try(join_channels)
 end
 
 --#endregion

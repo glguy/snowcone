@@ -104,14 +104,14 @@ What that means for a plugin:
 * *A plugin that fails to load stays stopped.* Step 3 has already happened by then, so a syntax error leaves no old copy running. The reload itself succeeds, `/plugins` says the plugin failed with the error, one click from its traceback, and the error is in `/status`.
 * *A listener can reopen its port,* because the old one is closed first.
 
-A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, try it from the start function too, and catch the failure:
+A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, try it from the start function too, catching the failure a network that is down raises with `api.try`, which lets a real error through:
 
 [source,lua]
 ----
 api.on('net.registered', function(ev)
     if ev.net == net then join_channels() end
 end)
-pcall(join_channels)   -- on a reload, the connection is usually already up
+api.try(join_channels)   -- on a reload, the connection is usually already up
 ----
 
 == Keeping data
@@ -185,7 +185,7 @@ A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
 
 `fn` replies by returning a string or a list of strings; each is logged under the plugin's name, as `api.log` does. Returning nothing replies nothing.
 
-When the user asks for something that can't be done, such as a project that doesn't exist, `fn` calls `api.fail(message)`. That ends the command and logs `+/name: message+` as one line in the `error` category, the way a line that doesn't fit is reported: no traceback, and not counted as one of the plugin's errors. Any other error from `fn`, `error('…', 0)` included, is a fault in the plugin, reported as in <<errors,Errors>>. A key's or a button's action can call `api.fail` the same way; its line is the message alone.
+When the user asks for something that can't be done, such as a project that doesn't exist, `fn` calls `api.fail(message)`. That ends the command and logs `+/name: message+` as one line in the `error` category, the way a line that doesn't fit is reported: no traceback, and not counted as one of the plugin's errors. Any other error from `fn`, `error('…', 0)` included, is a fault in the plugin, reported as in <<errors,Errors>>. A key's or a button's action can call `api.fail` the same way; its line is the message alone. So can a <<tasks,task>>: its line is `+plugin <name> task <task>: message+`.
 
 [source,lua]
 ----
@@ -216,14 +216,20 @@ api.send(net, 'PRIVMSG', '#channel', 'hello there')
 
 The last argument may contain spaces; snowcone adds the `:`. Arguments can be strings or numbers. An argument written `+{content = text, secret = true}+` is sent as given and masked in the console and in `irc.sent`.
 
-`api.send` raises an error when:
+A network that isn't connected makes `api.send` raise a <<commands,failure>>: the network being down is no fault in the plugin. From a command or a task that is one line in `/status`; where nothing reports failures, such as a timer or a webhook handler, catch it with `api.try`, which passes real errors on:
 
-* the network has no connection,
+[source,lua]
+----
+local ok, why = api.try(api.send, net, 'NOTICE', channel, text)
+if not ok then api.log('not announced: %s', why) end
+----
+
+`api.send` raises an error, a fault in the plugin, when:
+
+* the network doesn't exist,
 * an argument contains CR, LF or NUL,
 * an argument before the last is empty, starts with `:` or contains a space,
 * the line is too long for the server.
-
-A send can fail any time a network is down, so catch the error with `pcall` where that is expected, such as in a timer or a webhook handler.
 
 An existing connection doesn't mean a registered one: during registration a send succeeds, and the server is likely to refuse the command. See <<loading-and-reloading,Loading and reloading>>. A network's `+rate_limit+` applies to plugins as well, so a line may wait its turn and is dropped if the connection ends first.
 
@@ -483,7 +489,8 @@ A plugin's errors stay with that plugin: the rest of the client and other plugin
 |A detail kind's `render`, `title` or `modes` raises an error |Reported once. The kind is disabled the same way, for every detail of that kind.
 |A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays. A failure from `api.fail` is one line, as from a command.
 |A task raises an error |Reported, and the task ends.
-|`api.fail` is called outside a command, a key, a button or `api.try` |Reported as an error.
+|A task raises a failure, from `api.fail` or `api.send` |One line, `+plugin <name> task <task>: message+`, not counted as an error, and the task ends.
+|`api.fail` is called outside a command, a key, a button, a task or `api.try` |Reported as an error.
 |===
 
 Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and use `+/filter plugin <name>+` to see only one plugin's lines. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.

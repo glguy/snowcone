@@ -26,8 +26,9 @@
 --   command fns return their reply: nil, a string, or a list of strings,
 --   logged under the plugin's name
 --   api.fail(message)                raise a failure: what the user asked
---                                    can't be done; a command shows it as
---                                    one line, not as an error (lib/fail)
+--                                    can't be done; a command or a task
+--                                    shows it as one line, not as an error
+--                                    (lib/fail)
 --   api.try(fn, ...) -> true, ... or false, message: fn's results, or a
 --                                    failure's message; errors pass through
 --   api.send(net, cmd, ...)  api.log(fmt, ...)
@@ -131,8 +132,11 @@ local function add_with_keys(record, add, ...)
 end
 
 -- fn, reporting its errors as the plugin's. A canceled task's quiet end
--- passes through, and so, from a command, does a failure (lib/fail), for
--- the command runner to show; anywhere else a failure is an error.
+-- passes through. A failure (lib/fail) from a command passes through
+-- ('pass') for the command runner to show; one from a task is reported
+-- here ('report'), as one line named for the plugin and task, as the task
+-- runner reports its own; anywhere else a failure is an error.
+---@param failures 'pass'|'report'|nil
 local function guarded(name, what, fn, failures)
     return function(...)
         local result = table.pack(xpcall(fn, traceback, ...))
@@ -140,8 +144,12 @@ local function guarded(name, what, fn, failures)
             return table.unpack(result, 2, result.n)
         end
         local err = result[2]
-        if task.is_canceled(err) or failures and fail.message(err) then
+        if task.is_canceled(err) or failures == 'pass' and fail.message(err) then
             error(err, 0)
+        end
+        if failures == 'report' and fail.message(err) then
+            dispatch.report('plugin ' .. name .. ' ' .. what, err)
+            return
         end
         report(name, what, err)
     end
@@ -199,7 +207,7 @@ local function make_api(name, entry, current)
 
     function api.command(command, spec, fn, help, usage, opts)
         local what = 'command ' .. command
-        local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, true)
+        local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, 'pass')
         guard(name, what, current.add_command, owner(name), {
             name = command, spec = spec,
             fn = function(...)
@@ -246,10 +254,11 @@ local function make_api(name, entry, current)
         error(result[2], 0) -- not a failure: on to whoever reports it
     end
     function api.task(task_name, fn, ...)
-        return task.spawn(task_name, {owner = owner(name)}, guarded(name, 'task ' .. task_name, fn), ...)
+        return task.spawn(task_name, {owner = owner(name)}, guarded(name, 'task ' .. task_name, fn, 'report'), ...)
     end
     function api.net_task(net, task_name, fn, ...)
-        return task.spawn(task_name, {owner = owner(name), net = net}, guarded(name, 'task ' .. task_name, fn), ...)
+        return task.spawn(task_name, {owner = owner(name), net = net},
+            guarded(name, 'task ' .. task_name, fn, 'report'), ...)
     end
     function api.networks() return manager.ids() end
 
