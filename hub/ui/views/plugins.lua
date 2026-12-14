@@ -111,8 +111,9 @@ local function render_plugin(ctx, win, entry)
         draw.normal(win)
     end
 
-    -- since this load; the failure is one of them, and shown already
-    if count - (entry.error and 1 or 0) > 0 then
+    -- since this load; an error it failed with is one of them, and shown
+    -- already, but a failure isn't counted
+    if count - (entry.error and not entry.failure and 1 or 0) > 0 then
         label(win, 'errors')
         win:waddstr(tostring(count))
         key(win, 'last')

@@ -96,6 +96,9 @@ local function password(string_schema, doc, required)
     }
 end
 
+--- A secret of any text, as a plugin's settings hold one (api.secret)
+M.secret = password({type = 'string'}, 'A secret: the text itself, or where to get it.')
+
 local line_string <const> = {type = 'string', pattern = line}
 
 -- A private key: a secret holding its text, or the name of a key in an

@@ -28,6 +28,11 @@ A plugin is a Lua file that returns a function. snowcone calls that function wit
 ----
 -- ~/.config/snowcone/plugins/seen.lua
 return function(api)
+    -- [plugins.custom.seen], checked, with defaults filled in
+    local settings = api.settings {
+        save_seconds = {type = 'number', minimum = 1, default = 60, doc = 'Seconds between saves.'},
+    }
+
     -- Kept across reloads in api.state, and across restarts in seen.dat
     api.state.seen = api.state.seen or api.load() or {}
     local seen = api.state.seen
@@ -58,7 +63,7 @@ return function(api)
 
     api.task('save', function(t)
         while true do
-            t:sleep((api.config.save_seconds or 60) * 1000)
+            t:sleep(settings.save_seconds * 1000)
             api.save(seen)
         end
     end)
@@ -82,7 +87,7 @@ save_seconds = 60
 
 == Loading and reloading
 
-`modules` lists the plugins to load, in order. Each name loads `+<directory>/<name>.lua+`. `api.name` is that name, and `api.config` is its `+[plugins.custom.<name>]+` table, or an empty table without one. The schema doesn't check `custom`, so the plugin must check its own settings, and raise an error from its start function if one is missing.
+`modules` lists the plugins to load, in order. Each name loads `+<directory>/<name>.lua+`. `api.name` is that name, and its settings are its `+[plugins.custom.<name>]+` table, which loading the configuration doesn't check: the plugin describes them with <<settings-and-secrets,`api.settings`>>, which checks them when it starts.
 
 A plugin file runs again on every `/reload` and SIGUSR1, so a reload picks up edits to it. A reload goes in this order:
 
@@ -128,6 +133,60 @@ if api.net(net).registered then join_channels() end   -- usually, on a reload
 `api.save(table)` writes the whole table to `+<directory>/<name>.dat+`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. Only you can read the file (mode 0600), so it can hold secrets. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file doesn't parse.
 
 `api.path(ext)` returns `+<directory>/<name>.<ext>+`, for the plugin's own files. The file doesn't have to exist. The GitHub plugin reads `api.path 'events.txt'`.
+
+== Settings and secrets
+
+Loading the configuration doesn't check a plugin's `+[plugins.custom.<name>]+` table, since only the plugin knows what belongs there. The plugin says so from its start function with `api.settings(fields)`, which checks the table, fills in defaults and returns a copy:
+
+[source,lua]
+----
+local settings = api.settings {
+    network  = {type = 'string', required = true, doc = 'The network to announce on.'},
+    port     = {type = 'number', integer = true, minimum = 1, maximum = 65535, default = 8000},
+    password = {secret = true, doc = 'The password for the service.'},
+    channels = {type = 'table', elements = {type = 'string'}},
+}
+----
+
+`fields` describes each setting in the vocabulary the configuration's own schema uses:
+
+[%header]
+|===
+|Key |Meaning
+|`type` |`'string'`, `'number'`, `'boolean'` or `'table'`.
+|`required` |True when it must be set.
+|`default` |The value when it isn't set. Inside a table, only when that table is set.
+|`doc` |What it is for, in one line.
+|`pattern`, `expected` |A string's Lua pattern, and in words what it requires, for the message when it doesn't match.
+|`values` |A string's allowed values, as a set: `+{low = true, high = true}+`.
+|`integer`, `minimum`, `maximum` |A number's limits.
+|`fields` |A table's settings by name, each described the same way. Any other key is refused.
+|`elements` |A list: how each entry is described.
+|`assocs` |A table of any keys: how each value is described.
+|`oneOf`, `label` |Several forms: a list of descriptions, the first that fits taken, each named by `label` in messages.
+|`secret` |True for a secret. Alone, as `+{secret = true}+`, it is a <<secrets,secret>> of any text; `api.secret` resolves it.
+|===
+
+A setting that is missing, misspelled or doesn't fit is the user's to fix: `api.settings` raises a failure naming it, as `+Missing field: plugins.custom.github.network+`, which stops the plugin. `/plugins` shows it as failed with that message, and `/status` has it as one line, not counted as one of the plugin's errors. A mistake in `fields` itself, a default that doesn't fit, or a second call is an error in the plugin.
+
+[#secrets]
+=== Secrets
+
+A setting described as a secret is set as anywhere in the configuration: the text itself, or a table naming a `command`, a `file` or a `prompt` (xref:config/secrets.adoc[Secrets]). `api.settings` checks its form when the plugin starts and returns it as written. `api.secret(t, value)` resolves it, taking the value from what `api.settings` returned. It returns nil for nil, a secret that isn't set. It needs a task, `t`, since a command runs and a prompt waits for an answer:
+
+[source,lua]
+----
+local settings = api.settings {
+    password = {secret = true, doc = 'The password to log in with'},
+}
+
+api.task('login', function(t)
+    local password = api.secret(t, settings.password)
+    -- ...
+end)
+----
+
+A command that fails, a file that can't be read and an aborted prompt are the user's to fix, so each is a failure naming the setting, as `plugins.custom.<name>.password`: one line, without a traceback, that `api.try` catches and that ends the task otherwise. A value that isn't a secret is an error in the plugin.
 
 == Events
 
@@ -511,13 +570,14 @@ A plugin's errors stay with that plugin: the rest of the client and other plugin
 |Failure |Result
 |The file doesn't load, raises an error or returns something other than a function |The plugin doesn't start. `/plugins` says it failed.
 |The start function raises an error |`/plugins` says it failed, but what it registered before that stays active until the next reload. Check settings first.
+|The start function raises a failure, as `api.settings` does for a setting that doesn't fit |The same, but as one line in `/status`, not counted as one of the plugin's errors.
 |A command or view name is taken |That one is reported and not added; the plugin keeps starting.
 |An event handler raises an error |Reported for that event; later events still call it.
 |A view's `render`, `status` or `modes` raises an error |Reported once. The view is disabled: it shows a line saying it failed until the next reload.
 |A detail kind's `render`, `title` or `modes` raises an error |Reported once. The kind is disabled the same way, for every detail of that kind.
 |A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays. A failure from `api.fail` is one line, as from a command.
 |A task raises an error |Reported, and the task ends.
-|A task raises a failure, from `api.fail` or `api.send` |One line, `+plugin <name> task <task>: message+`, not counted as an error, and the task ends.
+|A task raises a failure, from `api.fail`, `api.send` or `api.secret` |One line, `+plugin <name> task <task>: message+`, not counted as an error, and the task ends.
 |`api.fail` is called outside a command, a key, a button, a task or `api.try` |Reported as an error.
 |===
 

@@ -1270,10 +1270,9 @@ end
 --- @param plugin_api table the hub plugin api
 return function(plugin_api)
     api = plugin_api
-    net = api.config.network
-    if not net then
-        error('set the network to announce on in [plugins.custom.github] network', 0)
-    end
+    net = api.settings {
+        network = {type = 'string', required = true, doc = 'The network to announce on.'},
+    }.network
 
     -- The saved configuration, with defaults for what it lacks. It is
     -- written when a command changes it, not here.

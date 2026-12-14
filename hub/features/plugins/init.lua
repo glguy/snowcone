@@ -45,7 +45,7 @@
 --             snowcone.connect makes one, handler(event, ...) getting its
 --             events; conn:send(cmd, ...) as api.send, conn:close(). A
 --             reload closes it without calling the handler.
---   api.networks() -> ids, api.config (the plugin's [plugins.custom.<name>])
+--   api.networks() -> ids
 --   api.net(net) -> a snapshot of a network, or nil for an unknown one:
 --             {id, ircd, phase, registered, nick, oper, casemapping,
 --             isupport, features}, copies throughout
@@ -56,6 +56,13 @@
 --             CHANTYPES
 --   api.split_target(net, target) -> prefix, name: a message target's
 --             STATUSMSG prefix (nil without one) and the channel or nick
+--   api.settings(fields) -> the plugin's settings, checked against a
+--             schema of its fields (lib/schema's vocabulary; {secret =
+--             true} is a secret), defaults filled in; a setting that
+--             doesn't fit is a failure, which stops the plugin
+--   api.secret(t, value) -> a secret from api.settings resolved in task
+--             t, nil for nil; one that doesn't resolve is a failure naming
+--             its setting
 --   api.scrub(text) -> text from the network made safe to draw
 --   api.path(ext) -> <directory>/<name>.<ext>, for the plugin's own files
 --   api.load() -> the value last saved, or nil; api.save(value) writes it
@@ -70,8 +77,11 @@ local httpd     <const> = require 'hub.runtime.httpd'
 local path      <const> = require 'pl.path'
 local config    <const> = require 'hub.runtime.config'
 local casemap   <const> = require 'hub.lib.casemap'
+local cschema   <const> = require 'hub.runtime.config_schema'
 local irc_model <const> = require 'hub.net.irc'
+local schema    <const> = require 'hub.lib.schema'
 local scrub     <const> = require 'hub.lib.scrub'
+local secrets   <const> = require 'hub.runtime.secrets'
 local tablex    <const> = require 'pl.tablex'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local fail      <const> = require 'hub.lib.fail'
@@ -100,6 +110,8 @@ end
 ---@field name string
 ---@field file string the file it loads from
 ---@field error string|nil why it failed to load or start
+---@field failure true|nil the error is a failure (lib/fail), the user's
+--- to fix, such as a setting api.settings refused: not counted as one
 ---@field views string[] the ids of the views it added
 ---@field details string[] the detail kinds it added
 ---@field listeners {id: integer, host: string, service: string}[] its
@@ -178,6 +190,47 @@ local function net_record(net, level)
     return rec
 end
 
+-- What a schema given to api.settings may say: lib/schema's vocabulary
+-- and the descriptive keys runtime/config_schema.lua uses
+local schema_keys <const> = {
+    type = true, required = true, default = true, doc = true, secret = true, label = true,
+    pattern = true, expected = true, values = true, integer = true, minimum = true, maximum = true,
+    fields = true, elements = true, assocs = true, oneOf = true,
+}
+local schema_types <const> = {string = true, number = true, boolean = true, table = true}
+
+-- A checked copy of a schema a plugin gave api.settings: a mistake in it
+-- is the plugin's error, not a failure blamed on the user's settings. A
+-- field that is only `secret = true` becomes the configuration's secret.
+local function plugin_schema(s, where)
+    if type(s) ~= 'table' then error(where .. ': a schema is a table, not a ' .. type(s), 0) end
+    for k in pairs(s) do
+        if not schema_keys[k] then error(where .. ': not a schema key: ' .. tostring(k), 0) end
+    end
+    if s.secret and s.type == nil and s.oneOf == nil then
+        local secret = tablex.copy(cschema.secret)
+        secret.doc, secret.required = s.doc or secret.doc, s.required
+        return secret
+    end
+    if s.oneOf == nil and not schema_types[s.type] then
+        error(where .. ': type is string, number, boolean or table, not ' .. tostring(s.type), 0)
+    end
+    local copy = tablex.copy(s)
+    if s.fields then
+        copy.fields = {}
+        for k, field in pairs(s.fields) do copy.fields[k] = plugin_schema(field, where .. '.' .. tostring(k)) end
+    end
+    if s.elements then copy.elements = plugin_schema(s.elements, where .. '.1') end
+    if s.assocs then copy.assocs = plugin_schema(s.assocs, where .. '.*') end
+    if s.oneOf then
+        copy.oneOf = {}
+        for i, alternative in ipairs(s.oneOf) do
+            copy.oneOf[i] = plugin_schema(alternative, where .. ' (alternative ' .. i .. ')')
+        end
+    end
+    return copy
+end
+
 -- The STATUSMSG prefixes before ISUPPORT says, as net/irc.lua has them
 local default_statusmsg <const> = '@+'
 
@@ -195,6 +248,39 @@ local function split_target(irc, target)
     end
     if at == 1 then return nil, target end
     return target:sub(1, at - 1), target:sub(at)
+end
+
+-- Of a value api.settings checked, where each secret given as a table
+-- came from, by the table: what api.secret names in a failure. A secret
+-- given as text resolves to itself and can't fail.
+local function note_secrets(s, value, where, origins)
+    if value == nil then return end
+    if s.secret then
+        if type(value) == 'table' then origins[value] = where end
+        return
+    end
+    if s.oneOf then
+        for _, alternative in ipairs(s.oneOf) do
+            if pcall(schema.check, alternative, value) then
+                return note_secrets(alternative, value, where, origins)
+            end
+        end
+        return
+    end
+    if type(value) ~= 'table' then return end
+    if s.fields then
+        for k, field in pairs(s.fields) do
+            note_secrets(field, value[k], where .. '.' .. tostring(k), origins)
+        end
+    elseif s.elements then
+        for i, element in ipairs(value) do
+            note_secrets(s.elements, element, where .. '.' .. i, origins)
+        end
+    elseif s.assocs then
+        for k, v in pairs(value) do
+            note_secrets(s.assocs, v, where .. '.' .. tostring(k), origins)
+        end
+    end
 end
 
 -- A command's reply as lines: nothing, a string, or a list of strings
@@ -238,8 +324,9 @@ local function make_api(name, entry, current)
     S[name] = S[name] or {}
     api.state = S[name]
 
+    -- the plugin's [plugins.custom.<name>] as written: api.settings reads it
     local cfg = HUB.state.config.plugins
-    api.config = cfg and cfg.custom and cfg.custom[name] or {}
+    local custom = cfg and cfg.custom and cfg.custom[name] or {}
 
     function api.on(topic, fn)
         current.subscribe(owner(name), topic, function(ev)
@@ -339,6 +426,41 @@ local function make_api(name, entry, current)
     end
     function api.split_target(net, target)
         return split_target(net_record(net, 2).irc, target)
+    end
+    -- custom isn't checked when the configuration loads: the plugin's
+    -- start checks it. What doesn't fit is the user's to fix, a failure;
+    -- a default that doesn't fit is the plugin's own error.
+    local settings_taken = false
+    local secret_origins = setmetatable({}, {__mode = 'k'})
+    function api.settings(fields)
+        if settings_taken then error('api.settings: called already', 2) end
+        if type(fields) ~= 'table' then error('api.settings takes a table of fields', 2) end
+        settings_taken = true
+        local s = plugin_schema({type = 'table', fields = fields}, 'api.settings')
+        local where = {'plugins', 'custom', name}
+        local value = tablex.deepcopy(custom)
+        fail.call(schema.check, s, value, where)
+        schema.fill_defaults(s, value)
+        local fits, why = pcall(schema.check, s, value, where)
+        if not fits then error('api.settings: a default does not fit: ' .. tostring(why), 0) end
+        note_secrets(s, value, table.concat(where, '.'), secret_origins)
+        return value
+    end
+
+    -- A secret api.settings checked, so one that isn't a secret is the
+    -- plugin's error. Resolving it can fail for what the user set up, a
+    -- command or a prompt: a failure, naming the setting it came from.
+    function api.secret(t, value)
+        local fits, why = pcall(schema.check, cschema.secret, value, {'value'})
+        if not fits then error('api.secret: not a secret: ' .. tostring(why), 2) end
+        local ok, result = pcall(fail.call, secrets.resolve, t, value)
+        if ok then return result end
+        local message = fail.message(result)
+        if message then
+            local where = secret_origins[value]
+            fail.raise(where and where .. ': ' .. message or message)
+        end
+        error(result, 0)
     end
     api.scrub = scrub
 
@@ -504,8 +626,20 @@ local function load_one(name, current)
         return entry
     end
 
-    local started, serr = guard(name, 'start', result, make_api(name, entry, current))
-    if not started then entry.error = serr end
+    -- a failure, as from api.settings, is the user's to fix: one line, as
+    -- a command's, not counted as an error of the plugin
+    local api = make_api(name, entry, current)
+    local started, serr = xpcall(result, traceback, api)
+    if not started then
+        local message = fail.message(serr)
+        if message then
+            dispatch.report('plugin ' .. name .. ' start', serr)
+            entry.error, entry.failure = message, true
+        else
+            report(name, 'start', serr)
+            entry.error = serr
+        end
+    end
     return entry
 end
 

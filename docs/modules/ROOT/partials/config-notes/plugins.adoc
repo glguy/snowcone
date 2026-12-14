@@ -6,5 +6,5 @@ Each name loads `<directory>/<name>.lua`.
 `plugins` in the configuration directory
 // end::directory-default[]
 // tag::custom[]
-A plugin named `hello` sees `[plugins.custom.hello]` as `api.config`.
+A plugin named `hello` reads `[plugins.custom.hello]` with `api.settings`, which checks it.
 // end::custom[]

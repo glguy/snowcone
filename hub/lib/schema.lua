@@ -1,7 +1,8 @@
 -- Validation of configuration tables against a schema. Any mismatch,
 -- including a field the schema doesn't name, raises an error. Of the keys
 -- that describe a field rather than check it (runtime/config_schema.lua),
--- only `label` is used here: it names an alternative in errors. An array
+-- only `label` and `default` are used here: `label` names an alternative
+-- in errors, and fill_defaults fills in each `default`. An array
 -- with `name_by` names each element in errors as a KEY.PATH names it
 -- (M.entry_key), such as a network by its id, so an error's path can be
 -- given to /set.
@@ -59,6 +60,45 @@ function M.entry_key(list, by, i)
         return name
     end
     return i
+end
+
+-- Defaults ===========================================================
+
+--- Fill in the defaults a schema gives where value leaves them out, in
+--- place, and return value: a missing value becomes a copy of its
+--- default, and a table value gets its fields', entries' and values'.
+--- No table is made where value has none. Of a oneOf, the alternative
+--- value fits gives them. For a value check has passed.
+---@param schema table
+---@param value any
+---@return any
+function M.fill_defaults(schema, value)
+    if value == nil then
+        if type(schema.default) == 'table' then return tablex.deepcopy(schema.default) end
+        return schema.default
+    end
+    if schema.oneOf then
+        for _, alternative in ipairs(schema.oneOf) do
+            if pcall(M.check, alternative, value) then return M.fill_defaults(alternative, value) end
+        end
+        return value
+    end
+    if type(value) == 'table' then
+        if schema.fields then
+            for k, field in pairs(schema.fields) do
+                value[k] = M.fill_defaults(field, value[k])
+            end
+        elseif schema.elements then
+            for i, element in ipairs(value) do
+                value[i] = M.fill_defaults(schema.elements, element)
+            end
+        elseif schema.assocs then
+            for k, v in pairs(value) do
+                value[k] = M.fill_defaults(schema.assocs, v)
+            end
+        end
+    end
+    return value
 end
 
 -- Checking ===========================================================

@@ -29,6 +29,7 @@ local tablex = require 'pl.tablex'
 ---@field test_events string[]
 ---@field test_secrets table<string, string>
 ---@field test_api table
+---@field test_settings table
 
 -- A directory of plugin files for these tests
 local dir = os.tmpname()
@@ -894,18 +895,21 @@ end
     if not ok then error(err, 0) end
 end)
 
-T.case("api.servers and api.scrub: the servers file, and safe text", function()
+T.case("api.servers, api.secret and api.scrub: the servers file, a configured secret, safe text", function()
     local file_path = path.join(dir, 'reader.lua')
     local servers_path = path.join(dir, 'servers.toml')
+    local secret_path = path.join(dir, 'secret.txt')
     assert(file.write(servers_path, [[
 [regions]
 EU = { hostname = 'irc.eu.example' }
 [servers]
 'a.example' = { alias = 'A', region = 'EU', ipv4 = '192.0.2.1' }
 ]]))
+    assert(file.write(secret_path, 'from a file\n'))
     assert(file.write(file_path, [[
 return function(api)
     HUB.test_events = {}
+    HUB.test_secrets = {}
     local function note(text) table.insert(HUB.test_events, text) end
     api.command('servers', '$g', function(_, net)
         local servers = api.servers(net)
@@ -913,12 +917,41 @@ return function(api)
         note(servers.servers['a.example'].alias .. ' ' .. servers.regions.EU.hostname)
         servers.servers['a.example'].alias = 'changed'
     end)
+    local settings = api.settings {
+        text = {secret = true},
+        file = {secret = true},
+        missing = {secret = true},
+        nested = {type = 'table', fields = {list = {type = 'table', elements = {secret = true}}}},
+    }
+    local values = {
+        text = settings.text, file = settings.file, missing = settings.missing,
+        first = settings.nested.list[1], second = settings.nested.list[2],
+        loose = {command = 'false'},
+    }
+    api.command('secret', '$g', function(_, key)
+        api.task('secret', function(t)
+            local ok, value = api.try(api.secret, t, values[key])
+            HUB.test_secrets[key] = ok and tostring(value) or 'failed ' .. value
+        end)
+    end)
+    api.command('notsecret', '', function()
+        api.task('notsecret', function(t)
+            for _, value in ipairs {3, {comand = 'echo'}} do
+                local ok, err = pcall(api.try, api.secret, t, value)
+                table.insert(HUB.test_secrets, ok and 'caught' or tostring(err))
+            end
+        end)
+    end)
     api.command('scrub', '', function() note(api.scrub 'a\rb\x1b[0m') end)
 end
 ]]))
     local ok, err = pcall(function()
         local cfg = {
-            plugins = {directory = dir, modules = {'reader'}},
+            plugins = {directory = dir, modules = {'reader'}, custom = {reader = {
+                text = 'plain',
+                file = {file = secret_path},
+                nested = {list = {'first', {command = 'false'}}},
+            }}},
             networks = {{id = 'test', servers_file = servers_path, autoconnect = false,
                          socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
         }
@@ -932,11 +965,30 @@ end
         T.command 'servers other'
         T.eq(events[3], 'none', 'nil for an unknown network')
 
+        for _, key in ipairs {'text', 'file', 'missing', 'first', 'second', 'loose'} do
+            T.command('secret ' .. key)
+        end
+        local got = HUB.test_secrets
+        T.wait_until(function() return got.second ~= nil and got.loose ~= nil end, 'the command secrets', 5000)
+        T.eq(got.text, 'plain', 'text is itself')
+        T.eq(got.file, 'from a file', 'a file, without its final line break')
+        T.eq(got.missing, 'nil', 'nil when not set')
+        T.eq(got.first, 'first', 'a secret in a list')
+        T.ok(got.second:find('^failed plugins%.custom%.reader%.nested%.list%.2: command failed %(1%)'), got.second)
+        T.ok(got.loose:find('^failed command failed %(1%)'), 'a secret not from api.settings: unnamed, ' .. got.loose)
+
+        T.command 'notsecret'
+        T.eq(#got, 2, 'both tried')
+        for i = 1, 2 do
+            T.ok(got[i]:find('api.secret: not a secret: ', 1, true), 'not a secret is an error, not a failure: ' .. got[i])
+        end
+
         T.command 'scrub'
         T.eq(events[4], 'a␍b␛[0m', 'controls made visible')
     end)
     os.remove(file_path)
     os.remove(servers_path)
+    os.remove(secret_path)
     if not ok then error(err, 0) end
 end)
 
@@ -998,6 +1050,80 @@ end
         T.ok(fake, 'booted')
     end)
     os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case('api.settings: checked settings with defaults; what does not fit stops the plugin, as a failure', function()
+    local files = {
+        configured = [[
+return function(api)
+    HUB.test_settings = api.settings {
+        network = {type = 'string', required = true, doc = 'The network'},
+        port = {type = 'number', integer = true, minimum = 1, default = 8000},
+        password = {secret = true, doc = 'A password'},
+        auth = {type = 'table', fields = {user = {type = 'string', default = 'me'}}},
+        modes = {type = 'table', elements = {type = 'string', values = {a = true, b = true}}},
+    }
+end
+]],
+        badschema = [[return function(api) api.settings {x = {type = 'strnig'}} end]],
+        badkey = [[return function(api) api.settings {x = {type = 'string', requird = true}} end]],
+        baddefault = [[return function(api) api.settings {x = {type = 'number', default = 'no'}} end]],
+        twice = [[return function(api) api.settings {} api.settings {} end]],
+    }
+    for name, src in pairs(files) do
+        assert(file.write(path.join(dir, name .. '.lua'), src))
+    end
+    local ok, err = pcall(function()
+        local function boot_with(custom)
+            T.boot {strict = false, config = {
+                plugins = {directory = dir, modules = {'configured', 'badschema', 'badkey', 'baddefault', 'twice'},
+                           custom = {configured = custom}},
+                networks = {},
+            }}
+            local by_name = {}
+            for _, entry in ipairs(T.require 'hub.features.plugins'.loaded) do by_name[entry.name] = entry end
+            return by_name, T.require 'hub.runtime.log'.errors().by_origin
+        end
+
+        local custom = {network = 'x', password = {file = 'p'}}
+        local entries, errors = boot_with(custom)
+        T.eq(entries.configured.error, nil, 'it starts')
+        T.eq(HUB.test_settings, {network = 'x', port = 8000, password = {file = 'p'}},
+            'checked, with a default filled in, and no table made where there is none')
+        T.eq(HUB.state.config.plugins.custom.configured.port, nil, 'the configuration is left as it was')
+
+        boot_with {network = 'x', auth = {}, modes = {'a'}}
+        T.eq(HUB.test_settings.auth, {user = 'me'}, 'defaults inside a table that is there')
+
+        for _, case in ipairs {
+            {{port = 1}, 'Missing field: plugins.custom.configured.network'},
+            {{network = 'x', netwrok = 'y'}, 'Unexpected field plugins.custom.configured.netwrok'},
+            {{network = 'x', port = 0}, 'Value in plugins.custom.configured.port is below the minimum 1: 0'},
+            {{network = 'x', modes = {'c'}}, 'plugins.custom.configured.modes.1 must be one of a, b, not c'},
+            {{network = 'x', password = {comand = 'pass'}}, 'All alternatives failed in plugins.custom.configured.password'},
+        } do
+            entries, errors = boot_with(case[1])
+            local entry = entries.configured
+            T.ok(entry.error and entry.error:find(case[2], 1, true), tostring(entry.error))
+            T.eq(entry.failure, true, 'a failure: ' .. case[2])
+            T.eq(errors['plugin configured start'], nil, 'not counted as an error')
+            local lines = T.log_lines 'error'
+            T.ok(tablex.find_if(lines, function(line)
+                return line:find('plugin configured start: ' .. case[2], 1, true) ~= nil
+            end), 'one line in the log')
+        end
+
+        T.ok(entries.badschema.error:find('api.settings.x: type is string, number, boolean or table, not strnig', 1, true),
+            entries.badschema.error)
+        T.ok(entries.badkey.error:find('api.settings.x: not a schema key: requird', 1, true), entries.badkey.error)
+        T.ok(entries.baddefault.error:find('api.settings: a default does not fit', 1, true), entries.baddefault.error)
+        T.ok(entries.twice.error:find('api.settings: called already', 1, true), entries.twice.error)
+        for _, name in ipairs {'badschema', 'badkey', 'baddefault', 'twice'} do
+            T.eq({entries[name].failure, errors['plugin ' .. name .. ' start']}, {nil, 1}, name .. ': an error of the plugin')
+        end
+    end)
+    for name in pairs(files) do os.remove(path.join(dir, name .. '.lua')) end
     if not ok then error(err, 0) end
 end)
 

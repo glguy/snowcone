@@ -101,6 +101,11 @@ what someone might otherwise undo, not the history of what changed.
   outdated key can't be ignored in silence. `lib/schema.lua` takes the
   first oneOf alternative that matches, and raises errors without a
   source position.
+- **A plugin's settings are checked when it starts,** by the schema it
+  gives `api.settings`, not when the configuration loads: the schema
+  exists only once the plugin's file runs. So a `/set` under
+  `plugins.custom` that doesn't fit is refused only by the plugin, at
+  the reload, which stops it with a failure naming the setting.
 - **The servers file is network configuration**, read with it; a file that
   can't be read or checked fails the load. It isn't topology's, so oper's
   reasons and snotice's ranges don't depend on that feature.
