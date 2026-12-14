@@ -298,13 +298,14 @@ end)
 T.case('mutes', function()
     local c, listener = boot()
     c:take()
-    T.eq(staff(c, 'mute project=' .. REPO .. ' pr=12a'), {'NOTICE staffer :Bad pr: 12a'}, 'bad pr refused')
-    T.eq(staff(c, 'mute issue=x'), {'NOTICE staffer :Bad issue: x'}, 'bad issue refused')
-    T.eq(staff(c, 'mute bogus'), {'NOTICE staffer :Syntax error near: bogus'}, 'syntax error')
-    T.eq(staff(c, 'mute'), {'NOTICE staffer :No criteria specified'}, 'no criteria')
-    T.eq(staff(c, 'mute pr=1 days=-1'), {'NOTICE staffer :Bad days: -1'}, 'negative days refused')
-    T.eq(staff(c, 'mute pr=1 hours=1e999'), {'NOTICE staffer :Bad hours: 1e999'}, 'infinite hours refused')
-    T.eq(staff(c, 'mute pr=1 days=1e308'), {'NOTICE staffer :Duration too long'}, 'overflowing days refused')
+    T.eq(staff(c, 'mute project=' .. REPO .. ' pr=12a'), {'NOTICE staffer :bad pr: 12a'}, 'bad pr refused')
+    T.eq(staff(c, 'mute issue=x'), {'NOTICE staffer :bad issue: x'}, 'bad issue refused')
+    T.eq(staff(c, 'mute bogus'), {'NOTICE staffer :syntax error near: bogus'}, 'syntax error')
+    T.eq(staff(c, 'mute'), {'NOTICE staffer :usage: mute key=value...'}, 'no criteria')
+    T.eq(staff(c, 'mute days=1'), {'NOTICE staffer :no criteria given'}, 'only a duration')
+    T.eq(staff(c, 'mute pr=1 days=-1'), {'NOTICE staffer :bad days: -1'}, 'negative days refused')
+    T.eq(staff(c, 'mute pr=1 hours=1e999'), {'NOTICE staffer :bad hours: 1e999'}, 'infinite hours refused')
+    T.eq(staff(c, 'mute pr=1 days=1e308'), {'NOTICE staffer :duration too long'}, 'overflowing days refused')
     T.eq(saved().mutes, {}, 'none of those saved')
 
     T.eq(staff(c, 'mute pr=12 days=1 hours=2'), {'NOTICE staffer :Added mute 1'}, 'mute a PR')
@@ -326,7 +327,9 @@ T.case('mutes', function()
     T.eq(#c:take(), 1, 'not muted')
 
     T.eq(staff(c, 'mutes')[1]:match '^NOTICE staffer :1: expire=1d2h', 'NOTICE staffer :1: expire=1d2h', 'listed')
-    T.eq(staff(c, 'unmute 1'), {'NOTICE staffer :Removed mute'}, 'unmuted')
+    T.eq(staff(c, 'unmute 1'), {'NOTICE staffer :Removed mute 1'}, 'unmuted')
+    T.eq(staff(c, 'unmute 1'), {'NOTICE staffer :no such mute: 1'}, 'already gone')
+    T.eq(staff(c, 'unmute'), {'NOTICE staffer :usage: unmute id'}, 'no id')
     T.eq(staff(c, 'mutes'), {'NOTICE staffer :No mutes'}, 'none left')
 end)
 
@@ -351,14 +354,22 @@ T.case('staff commands in private message', function()
     c:recv ':someone!u@host.example PRIVMSG me :projects'
     T.eq(c:take(), {}, 'only staff')
     T.eq(staff(c, 'projects', '#rutile'), {}, 'only private messages')
-    T.eq(staff(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE staffer :Unknown event'}, 'unknown event')
-    T.eq(staff(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE staffer :Event not yet implemented'},
+    T.eq(staff(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE staffer :unknown event: nope:nope'}, 'unknown event')
+    T.eq(staff(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE staffer :event not yet implemented: star:created'},
         'event without a formatter')
     T.eq(staff(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE staffer :Event enabled'}, 'event on')
     T.ok(saved().projects[REPO].events['issues:closed'], 'saved')
     T.eq(staff(c, 'set_push_limit ' .. REPO .. ' 5'), {'NOTICE staffer :Push limit for ' .. REPO .. ' is now 5'},
         'push limit')
-    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' 50'), {'NOTICE staffer :limit argument out of bounds'}, 'bounds')
+    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' 50'), {'NOTICE staffer :limit out of bounds: from 1 to 20'}, 'bounds')
+    T.eq(staff(c, 'set_push_limit ' .. REPO), {'NOTICE staffer :usage: set_push_limit repo limit'},
+        'missing limit')
+    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' many'), {'NOTICE staffer :usage: set_push_limit repo limit'},
+        'limit not a number')
+    T.eq(staff(c, 'HELP event_off'),
+        {'NOTICE staffer :event_off repo event[:action] - Stop announcing an event for a project'},
+        'help for one command')
+    T.eq(staff(c, 'set_port 1'), {}, 'client-only commands are not for staff')
     T.ok(staff(c, 'help')[1]:find('Commands:', 1, true), 'help')
 
     -- many short names: separators count toward the 400 limit
@@ -368,6 +379,15 @@ T.case('staff commands in private message', function()
         local text = line:match '^NOTICE staffer :(.*)$'
         T.ok(#text <= 400, 'line within 400: ' .. #text)
     end
+end)
+
+T.case('an event no longer in github.events.txt can still be turned off', function()
+    local c = boot {[REPO] = {channel = '#rutile', authorized = {}, events = {['gone:away'] = true}, push_limit = 1}}
+    c:take()
+    T.eq(staff(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE staffer :Event disabled'}, 'turned off')
+    T.eq(saved().projects[REPO].events, {}, 'saved')
+    T.eq(staff(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE staffer :unknown event: gone:away'},
+        'a misspelling is still caught')
 end)
 
 T.case('client commands save, join and check events', function()
@@ -380,9 +400,11 @@ T.case('client commands save, join and check events', function()
     end
     table.sort(names, function(x, y) return x[1] < y[1] end)
     for i, entry in ipairs(names) do names[i] = entry[2] end
-    T.eq(names, {'gh_replay', 'gh_debug_on', 'gh_debug_off', 'gh_set_credential', 'gh_drop_credential',
-        'gh_authorize', 'gh_deauthorize', 'gh_add_project', 'gh_set_channel', 'gh_drop_project',
-        'gh_event_on', 'gh_event_off', 'gh_event_copy_from_to', 'gh_set_port'}, 'in order')
+    T.eq(names, {'gh_projects', 'gh_add_project', 'gh_set_channel', 'gh_drop_project',
+        'gh_set_credential', 'gh_drop_credential', 'gh_authorize', 'gh_deauthorize',
+        'gh_events', 'gh_list_events', 'gh_event_on', 'gh_event_off', 'gh_event_copy_from_to',
+        'gh_get_push_limit', 'gh_set_push_limit', 'gh_mute', 'gh_unmute', 'gh_mutes',
+        'gh_set_port', 'gh_debug_on', 'gh_debug_off', 'gh_replay'}, 'in order')
     T.eq(HUB.current.commands.gh_authorize.usage, 'repo authid', 'with usages')
 
     command 'gh_add_project a/b #new'
@@ -395,11 +417,20 @@ T.case('client commands save, join and check events', function()
     command 'gh_event_on a/b pull_request:open'
     HUB.boot.strict = strict
     local logged = T.log_lines 'error'
-    T.ok(logged[#logged]:find('Unknown event', 1, true), 'misspelled event refused')
+    T.ok(logged[#logged]:find('unknown event: pull_request:open', 1, true), 'misspelled event refused')
     T.eq(saved().projects['a/b'].events, {}, 'not saved')
 
     command 'gh_event_on a/b pull_request:opened'
     T.ok(saved().projects['a/b'].events['pull_request:opened'], 'event on')
+    local replies = T.log_lines 'github'
+    T.eq(replies[#replies], 'Event enabled', 'replies go to the log')
+
+    -- the staff commands run in the client too
+    command 'gh_set_push_limit a/b 4'
+    T.eq(saved().projects['a/b'].push_limit, 4, 'push limit set from the client')
+    command 'gh_mute project=a/b sender=bot'
+    T.eq(saved().mutes[1].rule, {project = 'a/b', sender = 'bot'}, 'muted from the client')
+
     command 'gh_drop_credential gh'
     T.eq(saved().credentials.gh, nil, 'credential dropped')
     T.eq(saved().projects[REPO].authorized, {}, 'and its authorizations')

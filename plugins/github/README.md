@@ -59,41 +59,33 @@ A delivery whose signature doesn't match its authid's secret is refused. So is o
 
 Supported events: `push` (including tags and force pushes), `issues`, `issue_comment`, `commit_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, `workflow_run`, and `deploy` for r10k deployments. A check suite names only the app that ran it, such as GitHub Actions; `workflow_run` names each workflow, so enable `workflow_run:completed` to see which ones ran.
 
-## Client commands
+## Commands
 
-| Command | Effect |
-|---|---|
-| `/gh_set_credential <authid> <secret>` | Set the webhook secret of an authid |
-| `/gh_drop_credential <authid>` | Remove an authid and its authorizations |
-| `/gh_add_project <repo> <channel>` | Add a project announced in a channel |
-| `/gh_set_channel <repo> <channel>` | Change a project's channel |
-| `/gh_drop_project <repo>` | Remove a project |
-| `/gh_authorize <repo> <authid>` | Let an authid announce a project |
-| `/gh_deauthorize <repo> <authid>` | Stop an authid announcing a project |
-| `/gh_event_on <repo> <event>` | Announce an event for a project |
-| `/gh_event_off <repo> <event>` | Stop announcing an event |
-| `/gh_event_copy_from_to <from> <to>` | Copy one project's events to another |
-| `/gh_set_port <port>` | Set the webhook port, used from the next `/reload` |
-| `/gh_debug_on`, `/gh_debug_off` | Save each request body to `~/.cache/snowcone/gh-notify-<event>-<delivery>.json`, or stop |
-| `/gh_replay <event> <file>` | Handle a saved request body again, from that directory |
+Every command runs in the client as `/gh_<name>`, and replies in the status log; a problem, such as an unknown project, is reported as the plugin's error. Staff (users whose host starts with `libera/staff/`) can also send the commands marked *staff* to the plugin's nick in private message, as `<name>` without the `gh_`, and get the replies as notices. There, `help [command]` lists those commands or explains one.
 
-## IRC commands
-
-Staff (users whose host starts with `libera/staff/`) can send these to the plugin's nick in private message. Replies come as notices.
-
-| Command | Effect |
-|---|---|
-| `help [command]` | List the commands, or explain one |
-| `projects` | List the projects |
-| `events <project>` | List the events a project announces |
-| `list_events [search]` | List the valid event names, optionally only those containing `search` |
-| `event_on <project> <event>` | Announce an event for a project |
-| `event_off <project> <event>` | Stop announcing an event |
-| `get_push_limit <project>` | Show how many lines one event may announce |
-| `set_push_limit <project> <limit>` | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
-| `mute [days=N] [hours=N] [project=P] [sender=S] [event=E] [pr=N] [issue=N]` | Stop announcing events that match every criterion given, for the days and hours given (added together) or until unmuted. `event` is the full name, such as `issues:opened`. |
-| `mutes` | List the mutes, with their ids and time left |
-| `unmute <id>` | Remove a mute |
+| Command | Staff | Effect |
+|---|---|---|
+| `projects` | staff | List the projects |
+| `add_project <repo> <channel>` | | Add a project announced in a channel |
+| `set_channel <repo> <channel>` | | Change a project's channel |
+| `drop_project <repo>` | | Remove a project |
+| `set_credential <authid> <secret>` | | Set the webhook secret of an authid |
+| `drop_credential <authid>` | | Remove an authid and its authorizations |
+| `authorize <repo> <authid>` | | Let an authid announce a project |
+| `deauthorize <repo> <authid>` | | Stop an authid announcing a project |
+| `events <repo>` | staff | List the events a project announces |
+| `list_events [search]` | staff | List the valid event names, optionally only those containing `search` |
+| `event_on <repo> <event>` | staff | Announce an event for a project |
+| `event_off <repo> <event>` | staff | Stop announcing an event, even one no longer in `github.events.txt` |
+| `event_copy_from_to <from> <to>` | | Copy one project's events to another |
+| `get_push_limit <repo>` | staff | Show how many lines one event may announce |
+| `set_push_limit <repo> <limit>` | staff | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
+| `mute <key>=<value>...` | staff | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is the full name, such as `issues:opened`. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. |
+| `mutes` | staff | List the mutes, with their ids and time left |
+| `unmute <id>` | staff | Remove a mute |
+| `set_port <port>` | | Set the webhook port, used from the next `/reload` |
+| `debug_on`, `debug_off` | | Save each request body to `~/.cache/snowcone/gh-notify-<event>-<delivery>.json`, or stop |
+| `replay <event> <file>` | | Handle a saved request body again, from that directory |
 
 ## Saved data
 

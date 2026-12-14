@@ -641,7 +641,7 @@ local function on_http(method, target, body, headers)
 end
 
 --#endregion
---#region IRC LOGIC
+--#region COMMANDS
 
 --- Break up the keys of a table into multiple lines trying to keep them under 400 characters long
 --- @param tab table Table whose keys are enumerated
@@ -696,257 +696,393 @@ end
 local function event_problem(event)
     -- Check that the event is in the GitHub API
     if not all_events[event] then
-        return 'Unknown event'
+        return 'unknown event: ' .. event
     end
 
     -- Check if we have a formatter for this event
     local prefix = event:match '^[^:]*'
     if not formatters[prefix] then
-        return 'Event not yet implemented'
+        return 'event not yet implemented: ' .. event
     end
 end
 
---- All the online documentation content
---- @type table<string, string[]>
-local help_strings = {
-    projects = {'projects - List all of the configured project names'},
-    events = {'events <\x1fproject\x0f> - List all of the configured events for the project'},
-    event_on = {'event_on <\x1fproject\x0f> <\x1fevent\x0f>[:<\x1faction\x0f>] \z
-                - Start announcing an event for a project'},
-    event_off = {'event_off <\x1fproject\x0f> <\x1fevent\x0f>[:<\x1faction\x0f>] \z
-                - Stop announcing an event for a project'},
-    list_events = {'list_events [\x1fsearch\x0f] - list all valid event names optionally filtered search term'},
-    help = {'help [\x1fcommand\x0f] - Print help for a command or list the available commands'},
-    mute = {'mute [days=\x1fdays\x0f] [hours=\x1fhours\x0f] \z
-                  [project=\x1fproject\x0f] [sender=\x1fsender\x0f] \z
-                  [event=\x1fevent\x0f] \z
-                  [pr=\x1fpr\x0f] [issue=\x1fissue\x0f] - add a mute'},
-    unmute = {'unmute <\x1fid\x0f> - delete a mute'},
-    mutes = {'mutes - list current mutes'},
-    get_push_limit = {'get_push_limit <repo> - get maximum number of messages per event'},
-    set_push_limit = {'set_push_limit <repo> <limit> - set maximum number of messages per event'},
-}
+--- The project named repo, or nil and why there is none
+--- @param repo string
+--- @return table?, string?
+local function find_project(repo)
+    local project = config.projects[repo]
+    if project then return project end
+    return nil, 'no such project: ' .. repo
+end
 
---- Commands available to staff members chatting with the bot in private message
-local irc_commands = {
-    --- List all the commands or provide help text for a specific command
-    --- @type fun(command: string?): string[]
-    help = function(command)
-        if command then command = command:lower() end
-        local doc = help_strings[command]
-        if doc then
-            return doc
-        else
-            return keys_as_lines(help_strings, 'Commands:')
+--- Parse mute criteria, key=value words, into a new mute
+--- @param words string[]
+--- @return table?, string?
+local function parse_mute(words)
+    local mute = { rule = {} }
+    local seconds = 0
+
+    for _, arg in ipairs(words) do
+        local k, v = arg:match('^([^ ]+)=([^ ]+)$')
+        if not k then
+            return nil, 'syntax error near: ' .. arg
         end
-    end,
+        k = k:lower()
+        if 'days' == k then
+            local days = tonumber(v)
+            if not (days and days >= 0 and days < math.huge) then
+                return nil, 'bad days: ' .. v
+            end
+            seconds = seconds + days * 24 * 60 * 60
+        elseif 'hours' == k then
+            local hours = tonumber(v)
+            if not (hours and hours >= 0 and hours < math.huge) then
+                return nil, 'bad hours: ' .. v
+            end
+            seconds = seconds + hours * 60 * 60
+        elseif 'sender' == k then
+            mute.rule.sender = v
+        elseif 'project' == k then
+            if not config.projects[v] then
+                return nil, 'no such project: ' .. v
+            end
+            mute.rule.project = v
+        elseif 'event' == k then
+            mute.rule.event = v
+        elseif 'pr' == k then
+            mute.rule.pr = math.tointeger(v)
+            if not mute.rule.pr then
+                return nil, 'bad pr: ' .. v
+            end
+        elseif 'issue' == k then
+            mute.rule.issue = math.tointeger(v)
+            if not mute.rule.issue then
+                return nil, 'bad issue: ' .. v
+            end
+        else
+            return nil, 'unknown criterion: ' .. k
+        end
+    end
 
-    --- List all the events available to be announced
-    --- @type fun(search: string): string[]
-    list_events = function(search)
-        local events
-        if search then
-            events = {}
+    if not next(mute.rule) then
+        return nil, 'no criteria given'
+    end
+
+    if seconds == math.huge then
+        return nil, 'duration too long'
+    end
+
+    if seconds > 0 then
+        mute.expire = os.time() + seconds
+    end
+    return mute
+end
+
+--- A command's name and arguments, as /help and the IRC help show them
+--- @param command table
+--- @return string
+local function usage_line(command)
+    if command.usage then
+        return command.name .. ' ' .. command.usage
+    end
+    return command.name
+end
+
+--- The plugin's commands, in the order /help lists them. Each runs in the
+--- client as /gh_<name>, unless client is false; those marked staff also
+--- run for staff in private message, as <name>. spec and usage are as for
+--- api.command. fn gets the arguments the spec parses and returns the
+--- lines to reply with, if any, or nil and why it couldn't act.
+--- @class github.Command
+--- @field name string
+--- @field spec string
+--- @field usage string?
+--- @field help string
+--- @field staff boolean?
+--- @field client boolean?
+--- @field fn fun(...): string[]?, string?
+
+--- @type github.Command[]
+local commands
+commands = {
+    {name = 'help', spec = '$R', usage = '[command]', staff = true, client = false,
+        help = 'List the commands, or explain one',
+        fn = function(name)
+            name = name:lower()
+            local names = {}
+            for _, command in ipairs(commands) do
+                if command.staff then
+                    if command.name == name then
+                        return {usage_line(command) .. ' - ' .. command.help}
+                    end
+                    names[command.name] = true
+                end
+            end
+            return keys_as_lines(names, 'Commands:')
+        end},
+
+    {name = 'projects', spec = '', staff = true,
+        help = 'List the projects',
+        fn = function()
+            return keys_as_lines(config.projects, 'Projects:')
+        end},
+
+    {name = 'add_project', spec = '$g $g', usage = 'repo channel',
+        help = 'Add a project announced in a channel',
+        fn = function(repo, channel)
+            if config.projects[repo] then
+                return nil, 'project exists: ' .. repo
+            end
+            config.projects[repo] = {
+                channel = channel,
+                authorized = {},
+                events = {},
+                push_limit = 1,
+            }
+            save_config(config)
+            join_channels()
+            return {'Added ' .. repo}
+        end},
+
+    {name = 'set_channel', spec = '$g $g', usage = 'repo channel',
+        help = "Change a project's channel",
+        fn = function(repo, channel)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            project.channel = channel
+            save_config(config)
+            join_channels()
+            return {repo .. ' announces in ' .. channel}
+        end},
+
+    {name = 'drop_project', spec = '$g', usage = 'repo',
+        help = 'Remove a project',
+        fn = function(repo)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            config.projects[repo] = nil
+            save_config(config)
+            return {'Removed ' .. repo}
+        end},
+
+    {name = 'set_credential', spec = '$g $g', usage = 'authid secret',
+        help = 'Set the webhook secret of an authid',
+        fn = function(authid, secret)
+            config.credentials[authid] = secret
+            save_config(config)
+            return {'Set the secret of ' .. authid}
+        end},
+
+    {name = 'drop_credential', spec = '$g', usage = 'authid',
+        help = 'Remove a webhook secret and its authorizations',
+        fn = function(authid)
+            if not config.credentials[authid] then
+                return nil, 'no such authid: ' .. authid
+            end
+            config.credentials[authid] = nil
+            for _, project in pairs(config.projects) do
+                project.authorized[authid] = nil
+            end
+            save_config(config)
+            return {'Removed ' .. authid}
+        end},
+
+    {name = 'authorize', spec = '$g $g', usage = 'repo authid',
+        help = 'Let an authid announce a project',
+        fn = function(repo, authid)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            if not config.credentials[authid] then
+                return nil, 'no such authid: ' .. authid
+            end
+            project.authorized[authid] = true
+            save_config(config)
+            return {authid .. ' may announce ' .. repo}
+        end},
+
+    {name = 'deauthorize', spec = '$g $g', usage = 'repo authid',
+        help = 'Stop an authid announcing a project',
+        fn = function(repo, authid)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            project.authorized[authid] = nil
+            save_config(config)
+            return {authid .. ' may not announce ' .. repo}
+        end},
+
+    {name = 'events', spec = '$g', usage = 'repo', staff = true,
+        help = 'List the events a project announces',
+        fn = function(repo)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            return keys_as_lines(project.events, 'Events:')
+        end},
+
+    {name = 'list_events', spec = '$R', usage = '[search]', staff = true,
+        help = 'List the valid event names, or those containing search',
+        fn = function(search)
+            local events = {}
             for event in pairs(all_events) do
                 if event:find(search, 1, true) then
                     events[event] = true
                 end
             end
-        else
-            events = all_events
-        end
-        return keys_as_lines(events, 'Events:')
-    end,
+            return keys_as_lines(events, 'Events:')
+        end},
 
-    --- Enable reporting an event for a specific repository
-    --- @type fun(repo: string, event: string): string[]
-    event_on = function(repo, event)
-
-        local project = config.projects[repo]
-        if not project then
-            return {'No such project'}
-        end
-
-        local problem = event_problem(event)
-        if problem then
-            return {problem}
-        end
-
-        local old = project.events[event]
-        if old then
-            return {'Event already enabled'}
-        end
-
-        project.events[event] = true
-        save_config(config)
-        return {'Event enabled'}
-    end,
-
-    --- Disable reporting an event for a specific repository
-    --- @type fun(repo: string, event: string): string[]
-    event_off = function(repo, event)
-        local project = config.projects[repo]
-        if not project then
-            return {'No such project'}
-        end
-
-        -- Check that the event is in the GitHub API
-        if not all_events[event] then
-            return {'Unknown event'}
-        end
-
-        local old = project.events[event]
-        if not old then
-            return {'Event already disabled'}
-        end
-
-        project.events[event] = nil
-        save_config(config)
-        return {'Event disabled'}
-    end,
-
-    --- List all the configured projects
-    --- @type fun(): string[]
-    projects = function()
-        return keys_as_lines(config.projects, 'Projects:')
-    end,
-
-    --- List all the events enabled for a particular project
-    --- @type fun(repo: string): string[]
-    events = function(repo)
-        local project = config.projects[repo]
-        if not project then
-            return {'no such project'}
-        end
-        return keys_as_lines(project.events, 'Events:')
-    end,
-
-    mute = function(...)
-        local mute = { rule = {} }
-        local seconds = 0
-
-        for _, arg in ipairs({...}) do
-            local k, v = arg:match('^([^ ]+)=([^ ]+)$')
-            if not k then
-                return {'Syntax error near: ' .. arg}
+    {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', staff = true,
+        help = 'Announce an event for a project',
+        fn = function(repo, event)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            if project.events[event] then
+                return {'Event already enabled'}
             end
-            k = k:lower()
-            if 'days' == k then
-                local days = tonumber(v)
-                if not (days and days >= 0 and days < math.huge) then
-                    return {'Bad days: ' .. v}
-                end
-                seconds = seconds + days * 24 * 60 * 60
-            elseif 'hours' == k then
-                local hours = tonumber(v)
-                if not (hours and hours >= 0 and hours < math.huge) then
-                    return {'Bad hours: ' .. v}
-                end
-                seconds = seconds + hours * 60 * 60
-            elseif 'sender' == k then
-                mute.rule.sender = v
-            elseif 'project' == k then
-                if not config.projects[v] then
-                    return {'Unknown project: ' .. v}
-                end
-                mute.rule.project = v
-            elseif 'event' == k then
-                mute.rule.event = v
-            elseif 'pr' == k then
-                mute.rule.pr = math.tointeger(v)
-                if not mute.rule.pr then
-                    return {'Bad pr: ' .. v}
-                end
-            elseif 'issue' == k then
-                mute.rule.issue = math.tointeger(v)
-                if not mute.rule.issue then
-                    return {'Bad issue: ' .. v}
-                end
-            else
-                return {'Unknown parameter: ' .. k}
-            end
-        end
-
-        if not next(mute.rule) then
-            return {'No criteria specified'}
-        end
-
-        if seconds == math.huge then
-            return {'Duration too long'}
-        end
-
-        if seconds > 0 then
-            mute.expire = os.time() + seconds
-        end
-
-        local mute_id = config.next_mute
-        config.next_mute = mute_id + 1
-        config.mutes[mute_id] = mute
-        save_config(config)
-
-        return {'Added mute ' .. mute_id}
-    end,
-
-    unmute = function(id)
-        if config.mutes[tonumber(id)] then
-            config.mutes[tonumber(id)] = nil
+            local problem = event_problem(event)
+            if problem then return nil, problem end
+            project.events[event] = true
             save_config(config)
-            return {'Removed mute'}
-        else
-            return {'Mute not found'}
-        end
-    end,
+            return {'Event enabled'}
+        end},
 
-    mutes = function()
-        if not next(config.mutes) then
-            return {'No mutes'}
-        end
+    {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', staff = true,
+        help = 'Stop announcing an event for a project',
+        fn = function(repo, event)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            -- an event dropped from github.events.txt can still be turned off
+            if not project.events[event] then
+                if not all_events[event] then
+                    return nil, 'unknown event: ' .. event
+                end
+                return {'Event already disabled'}
+            end
+            project.events[event] = nil
+            save_config(config)
+            return {'Event disabled'}
+        end},
 
-        local result = {}
-        local i = 0
-        for mute_id, mute in tablex.sort(config.mutes) do
-            i = i + 1
-            local line = '\x02' .. mute_id .. '\x0f:'
-            local rule = mute.rule
-            if mute.expire  then line = line .. ' expire=\x02' .. pretty_seconds(mute.expire - os.time()) .. '\x0f' end
-            if rule.project then line = line .. ' project=\x02' .. rule.project .. '\x0f' end
-            if rule.sender  then line = line .. ' sender=\x02'  .. rule.sender  .. '\x0f' end
-            if rule.event   then line = line .. ' event=\x02'   .. rule.event   .. '\x0f' end
-            if rule.issue   then line = line .. ' issue=\x02'   .. rule.issue   .. '\x0f' end
-            if rule.pr      then line = line .. ' pr=\x02'      .. rule.pr      .. '\x0f' end
-            result[i] = line
-        end
-        return result
-    end,
+    --- Short-cut when setting up a new project to copy the settings of a previous project
+    {name = 'event_copy_from_to', spec = '$g $g', usage = 'from to',
+        help = "Copy one project's events to another",
+        fn = function(repo_src, repo_dst)
+            local src, err = find_project(repo_src)
+            if not src then return nil, err end
+            local dst, err2 = find_project(repo_dst)
+            if not dst then return nil, err2 end
+            dst.events = tablex.copy(src.events)
+            save_config(config)
+            return {'Copied the events of ' .. repo_src .. ' to ' .. repo_dst}
+        end},
 
-    set_push_limit = function(repo, limit)
-        local project = config.projects[repo]
-        if not project then
-            return {'no such project'}
-        end
+    {name = 'get_push_limit', spec = '$g', usage = 'repo', staff = true,
+        help = 'Show how many lines one event may announce',
+        fn = function(repo)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            return {'Push limit for ' .. repo .. ' is ' .. project.push_limit}
+        end},
 
-        limit = math.tointeger(limit)
-        if not limit then
-            return {'invalid limit argument'}
-        end
+    {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', staff = true,
+        help = 'Set how many lines one event may announce, from 1 to 20',
+        fn = function(repo, limit)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            if limit < 1 or 20 < limit then
+                return nil, 'limit out of bounds: from 1 to 20'
+            end
+            project.push_limit = limit
+            save_config(config)
+            return {'Push limit for ' .. repo .. ' is now ' .. project.push_limit}
+        end},
 
-        if limit < 1 or 20 < limit then
-            return {'limit argument out of bounds'}
-        end
+    {name = 'mute', spec = '$r', usage = 'key=value...', staff = true,
+        help = 'Stop announcing events matching every criterion given: project, sender, event, pr, issue; \z
+                for days= and hours= added together, or until unmuted',
+        fn = function(criteria)
+            local mute, err = parse_mute(split(criteria))
+            if not mute then return nil, err end
+            local mute_id = config.next_mute
+            config.next_mute = mute_id + 1
+            config.mutes[mute_id] = mute
+            save_config(config)
+            return {'Added mute ' .. mute_id}
+        end},
 
-        project.push_limit = limit
-        save_config(config)
-        return {'Push limit for ' .. repo .. ' is now ' .. project.push_limit}
-    end,
+    {name = 'unmute', spec = '$i', usage = 'id', staff = true,
+        help = 'Remove a mute',
+        fn = function(id)
+            if not config.mutes[id] then
+                return nil, 'no such mute: ' .. id
+            end
+            config.mutes[id] = nil
+            save_config(config)
+            return {'Removed mute ' .. id}
+        end},
 
-    get_push_limit = function(repo)
-        local project = config.projects[repo]
-        if not project then
-            return {'no such project'}
-        end
-        return {'Push limit for ' .. repo .. ' is ' .. project.push_limit}
-    end,
+    {name = 'mutes', spec = '', staff = true,
+        help = 'List the mutes, with their ids and time left',
+        fn = function()
+            if not next(config.mutes) then
+                return {'No mutes'}
+            end
+
+            local result = {}
+            for mute_id, mute in tablex.sort(config.mutes) do
+                local line = mute_id .. ':'
+                local rule = mute.rule
+                if mute.expire  then line = line .. ' expire=' .. pretty_seconds(mute.expire - os.time()) end
+                if rule.project then line = line .. ' project=' .. rule.project end
+                if rule.sender  then line = line .. ' sender='  .. rule.sender  end
+                if rule.event   then line = line .. ' event='   .. rule.event   end
+                if rule.issue   then line = line .. ' issue='   .. rule.issue   end
+                if rule.pr      then line = line .. ' pr='      .. rule.pr      end
+                table.insert(result, line)
+            end
+            return result
+        end},
+
+    {name = 'set_port', spec = '$i', usage = 'port',
+        help = 'Set the webhook port, used from the next reload',
+        fn = function(port)
+            if port <= 0 or port > 65535 then
+                return nil, 'bad port number: ' .. port
+            end
+            config.port = port
+            save_config(config)
+            return {'Port ' .. port .. ' from the next reload'}
+        end},
+
+    {name = 'debug_on', spec = '',
+        help = 'Save request bodies for inspection and replay',
+        fn = function()
+            config.debug = true
+            save_config(config)
+            return {'Saving request bodies in ' .. cache_dir()}
+        end},
+
+    {name = 'debug_off', spec = '',
+        help = 'Stop saving request bodies',
+        fn = function()
+            config.debug = false
+            save_config(config)
+            return {'Not saving request bodies'}
+        end},
+
+    {name = 'replay', spec = '$g $g', usage = 'event file',
+        help = 'Replay an event from a request body saved in debug mode',
+        fn = function(event, name)
+            local raw = file.read(path.join(cache_dir(), name))
+            if not raw then
+                return nil, 'no such file: ' .. name
+            end
+            do_notify(nil, nil, event, raw)
+        end},
 }
+
+--- Staff commands by name, each with its spec's matcher; set at startup
+--- @type table<string, {command: github.Command, match: fun(args: string, params: table): boolean}>
+local staff_commands
 
 --- Answer a staff member's command sent in private message
 --- @param msg table PRIVMSG
@@ -957,151 +1093,21 @@ local function on_privmsg(msg)
     -- Only accept direct messages, not those to a channel
     if msg[1]:match '^[@+]*[#&]' then return end
 
-    local args = split(msg[2])
-    local handler = args[1] and irc_commands[args[1]:lower()]
-    if handler then
-        local reply = handler(table.unpack(args, 2))
-        for _, line in ipairs(reply) do
-            send('NOTICE', msg.nick, line)
-        end
+    local name, args = msg[2]:match '^ *([^ ]+) *(.*)$'
+    local entry = name and staff_commands[name:lower()]
+    if not entry then return end
+
+    local params = {}
+    local lines, problem
+    if entry.match(args, params) then
+        lines, problem = entry.command.fn(table.unpack(params))
+    else
+        problem = 'usage: ' .. usage_line(entry.command)
+    end
+    for _, line in ipairs(lines or {problem}) do
+        send('NOTICE', msg.nick, line)
     end
 end
-
---#endregion
---#region IN-CLIENT COMMANDS
-
---- Commands typed in the client, in the order /help lists them:
---- {name, spec, usage, help, fn(...)}
-local client_commands = {
-    {'gh_replay', '$g $g', 'event file', 'Replay an event from a request body saved in debug mode',
-        function(event, name)
-            do_notify(nil, nil, event, file.read(path.join(cache_dir(), name)))
-        end},
-
-    {'gh_debug_on', '', nil, 'Save request bodies for inspection and replay', function()
-        config.debug = true
-        save_config(config)
-    end},
-
-    {'gh_debug_off', '', nil, 'Stop saving request bodies', function()
-        config.debug = false
-        save_config(config)
-    end},
-
-    {'gh_set_credential', '$g $g', 'authid secret', 'Set the webhook secret of a notify name',
-        function(authid, secret)
-            config.credentials[authid] = secret
-            save_config(config)
-        end},
-
-    {'gh_drop_credential', '$g', 'authid', 'Remove a webhook secret and its authorizations', function(authid)
-        if not config.credentials[authid] then
-            error('no such credential', 0)
-        end
-        config.credentials[authid] = nil
-        for _, project in pairs(config.projects) do
-            project.authorized[authid] = nil
-        end
-        save_config(config)
-    end},
-
-    {'gh_authorize', '$g $g', 'repo authid', 'Let a notify name announce a project', function(repo, authid)
-        local project = config.projects[repo]
-        if not project then
-            error('no such project', 0)
-        end
-        if not config.credentials[authid] then
-            error('no such authid', 0)
-        end
-        project.authorized[authid] = true
-        save_config(config)
-    end},
-
-    {'gh_deauthorize', '$g $g', 'repo authid', 'Stop a notify name announcing a project', function(repo, authid)
-        local project = config.projects[repo]
-        if not project then
-            error('no such project', 0)
-        end
-        project.authorized[authid] = nil
-        save_config(config)
-    end},
-
-    {'gh_add_project', '$g $g', 'repo channel', 'Add a project announced in a channel', function(repo, channel)
-        if config.projects[repo] then
-            error('project exists', 0)
-        end
-        config.projects[repo] = {
-            channel = channel,
-            authorized = {},
-            events = {},
-            push_limit = 1,
-        }
-        save_config(config)
-        join_channels()
-    end},
-
-    {'gh_set_channel', '$g $g', 'repo channel', "Change a project's channel", function(repo, channel)
-        if not config.projects[repo] then
-            error('no such project', 0)
-        end
-        config.projects[repo].channel = channel
-        save_config(config)
-        join_channels()
-    end},
-
-    {'gh_drop_project', '$g', 'repo', 'Remove a project', function(repo)
-        if not config.projects[repo] then
-            error('no such project', 0)
-        end
-        config.projects[repo] = nil
-        save_config(config)
-    end},
-
-    {'gh_event_on', '$g $g', 'repo event[:action]', 'Announce an event for a project', function(repo, event)
-        if not config.projects[repo] then
-            error('no such project', 0)
-        end
-        local problem = event_problem(event)
-        if problem then
-            error(problem, 0)
-        end
-        config.projects[repo].events[event] = true
-        save_config(config)
-    end},
-
-    {'gh_event_off', '$g $g', 'repo event[:action]', 'Stop announcing an event', function(repo, event)
-        if not config.projects[repo] then
-            error('no such project', 0)
-        end
-        config.projects[repo].events[event] = nil
-        save_config(config)
-    end},
-
-    --- Short-cut when setting up a new project to copy the settings of a previous project
-    {'gh_event_copy_from_to', '$g $g', 'from to', "Copy one project's events to another",
-        function(repo_src, repo_dst)
-            local src = config.projects[repo_src]
-            if not src then
-                error('no such source project', 0)
-            end
-
-            local dst = config.projects[repo_dst]
-            if not dst then
-                error('no such destination project', 0)
-            end
-
-            dst.events = tablex.copy(src.events)
-            save_config(config)
-        end},
-
-    {'gh_set_port', '$i', 'port', 'Set the webhook port, used from the next reload', function(port)
-        if port <= 0 or port > 65535 then
-            error('bad port number', 0)
-        end
-        config.port = port
-        save_config(config)
-    end},
-}
 
 --#endregion
 --#region STARTUP SEQUENCE
@@ -1141,9 +1147,21 @@ return function(plugin_api)
         if ev.net == net then join_channels() end
     end)
 
-    for _, command in ipairs(client_commands) do
-        local name, spec, usage, help, fn = table.unpack(command, 1, 5)
-        api.command(name, spec, function(_, ...) return fn(...) end, help, usage)
+    local mkcommand = HUB.current.gen.require 'hub.lib.mkcommand'
+    staff_commands = {}
+    for _, command in ipairs(commands) do
+        if command.staff then
+            staff_commands[command.name] = {command = command, match = (mkcommand(command.spec))}
+        end
+        if command.client ~= false then
+            api.command('gh_' .. command.name, command.spec, function(_, ...)
+                local lines, problem = command.fn(...)
+                if problem then error(problem, 0) end
+                for _, line in ipairs(lines or {}) do
+                    api.log('%s', line)
+                end
+            end, command.help, command.usage)
+        end
     end
 
     api.view('github', {
