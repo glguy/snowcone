@@ -674,6 +674,102 @@ T.case('client commands save, join and check events', function()
     T.eq(saved().projects[REPO].authorized, {}, 'and its authorizations')
 end)
 
+T.case("Tab completes the client commands' repositories, accounts, events and mute criteria", function()
+    local c = boot()
+    c:take()
+    command 'gh_add_project a/b #new'
+    command 'gh_add_manager a/b Carol'
+    command 'gh_mute project=a/b sender=bot'
+    T.eq(T.log_lines 'error', {}, 'set up')
+
+    T.eq(T.complete_args('gh_events ', ''), {'Libera-Chat/rutile', 'a/b'}, 'repositories, sorted')
+    T.eq(T.complete_args('gh_events ', 'lib'), {REPO}, 'those starting with it, in any case')
+    T.eq(T.complete_args('gh_events x ', ''), {}, 'nothing past the arguments')
+    T.eq(T.complete_args('gh_add_project ', ''), {}, 'a new repository: none')
+    T.eq(T.complete_args('gh_add_project a/c ', '#'), nil, 'a channel: the default')
+
+    T.eq(T.complete_args('gh_authorize a/b ', ''), {'gh', 'other'}, 'authids')
+    T.eq(T.complete_args('gh_deauthorize ' .. REPO .. ' ', ''), {'gh'}, 'those the project authorizes')
+    T.eq(T.complete_args('gh_add_admin ', ''), {'Carol', 'alice'}, 'accounts the plugin knows')
+    T.eq(T.complete_args('gh_drop_admin ', ''), {'alice'}, 'admins')
+    T.eq(T.complete_args('gh_drop_manager a/b ', 'c'), {'Carol'}, "the project's managers")
+    T.eq(T.complete_args('gh_drop_manager nope ', ''), {}, 'none for no project')
+
+    T.eq(T.complete_args('gh_event_off ' .. REPO .. ' ', 'pull'), {'pull_request:opened', 'pull_request_review:submitted'},
+        "the project's events")
+    local on = T.complete_args('gh_event_on ' .. REPO .. ' ', 'pull_request:')
+    T.ok(#on > 0, 'events to turn on')
+    for _, event in ipairs(on) do
+        T.ok(event ~= 'pull_request:opened', 'not one already on')
+    end
+    T.ok(T.complete_args('gh_list_events ', 'pull_request') [1] == 'pull_request', 'a name on its own, for its actions')
+    local types = T.complete_args('gh_replay ', 'pull_request')
+    T.eq(types[1], 'pull_request', "replay: GitHub's event names")
+    for _, event in ipairs(types) do T.ok(not event:find(':', 1, true), 'without actions: ' .. event) end
+
+    T.eq(T.complete_args('gh_mute ', 'p'), {'project=', 'pr='}, 'criteria')
+    T.eq(T.complete_args('gh_mute sender=x ', 'project=a'), {'project=a/b'}, 'a value, after any criterion')
+    T.eq(T.complete_args('gh_mute ', 'Project=L'), {'Project=' .. REPO}, 'the key as typed')
+    T.eq(T.complete_args('gh_mute ', 'sender='), {}, 'no values for a sender')
+    T.eq(T.complete_args('gh_unmute ', ''), {'1'}, 'mute ids')
+
+    -- whether each argument names something there is, for the input line
+    local function exists(name, ...)
+        local words = {...}
+        local cmd = HUB.current.commands['gh_' .. name]
+        local t = {}
+        for i, word in ipairs(words) do
+            t[i] = cmd.exists({}, i, word, table.move(words, 1, i - 1, 1, {}))
+        end
+        return t
+    end
+    T.eq(exists('events', 'a/b'), {true}, 'a project')
+    T.eq(exists('events', 'a/c'), {false}, 'no project')
+    T.eq(exists('add_project', 'a/c', '#x'), {true, true}, 'a new project and a channel')
+    T.eq(exists('add_project', 'a/c', 'bob'), {true, false}, 'a nick is no channel')
+    T.eq(exists('authorize', REPO, 'nope'), {true, false}, 'no such authid')
+    T.eq(exists('deauthorize', REPO, 'gh'), {true, true}, 'an authorized one')
+    T.eq(exists('deauthorize', 'a/b', 'gh'), {true, false}, 'not for this project')
+    T.eq(exists('drop_manager', 'a/b', 'CAROL'), {true, true}, 'a manager, in any case')
+    T.eq(exists('drop_manager', REPO, 'carol'), {true, false}, 'not of this project')
+    T.eq(exists('add_manager', 'a/b', 'anyone'), {true, true}, 'any account to add')
+    T.eq(exists('drop_admin', 'Alice'), {true}, 'an admin')
+    T.eq(exists('drop_admin', 'bob'), {false}, 'not an admin')
+    T.eq(exists('event_on', 'a/b', 'pull_request:opened'), {true, true}, 'an event')
+    T.eq(exists('event_on', 'a/b', 'pull_request:open'), {true, false}, 'a misspelled one')
+    T.eq(exists('event_off', REPO, 'push'), {true, true}, 'one on')
+    T.eq(exists('replay', 'pull_request', 'none.json'), {true, false}, 'an event type, and no saved file')
+    T.eq(exists('replay', 'pull_request:opened', 'x'), {false, false}, 'an action is no event type')
+
+    -- the request bodies saved for the event given first, from a cache
+    -- directory of the test's own
+    local cache = os.tmpname()
+    os.remove(cache)
+    local snowcone_cache = cache .. '/snowcone'
+    assert(require 'pl.dir'.makepath(snowcone_cache))
+    local getenv = os.getenv
+    os.getenv = function(name) -- luacheck: ignore 122
+        if name == 'XDG_CACHE_HOME' then return cache end
+        return getenv(name)
+    end
+    T.cleanup(function()
+        os.getenv = getenv -- luacheck: ignore 122
+        require 'pl.dir'.rmtree(cache)
+    end)
+    for _, name in ipairs {'gh-notify-push-1.json', 'gh-notify-push-2.json', 'gh-notify-pull_request-3.json',
+                           'gh-notify-pull_request_review-4.json', 'other.txt'} do
+        assert(file.write(snowcone_cache .. '/' .. name, '{}'))
+    end
+    T.eq(T.complete_args('gh_replay push ', ''), {'gh-notify-push-1.json', 'gh-notify-push-2.json'}, "the event's")
+    T.eq(T.complete_args('gh_replay pull_request ', ''), {'gh-notify-pull_request-3.json'}, 'not a longer name')
+    T.eq(T.complete_args('gh_replay issues ', ''), {}, 'none saved')
+    T.eq(exists('replay', 'push', 'gh-notify-push-2.json'), {true, true}, 'a saved body')
+    T.eq(exists('replay', 'pull_request', 'gh-notify-push-2.json'), {true, false}, "another event's")
+    T.eq(exists('replay', 'push', 'other.txt'), {true, false}, 'no saved body')
+    T.eq(exists('unmute', '1'), {true}, 'a mute')
+    T.eq(exists('unmute', '2'), {false}, 'no such mute')
+end)
+
 T.case('without saved data the plugin starts from defaults, and saves only on a change', function()
     local c, listener = boot(nil, {data = false})
     c:take()

@@ -25,6 +25,7 @@
 
 --#region IMPORTS
 
+local dir = require 'pl.dir'
 local file = require 'pl.file'
 local json = require 'json'
 local path = require 'pl.path'
@@ -414,6 +415,21 @@ local function cache_dir()
     return path.join(home, '.cache', 'snowcone')
 end
 
+--- The start of the names of the request bodies saved for an event
+--- @param event string as GitHub names it, without an action
+--- @return string
+local function saved_prefix(event)
+    return 'gh-notify-' .. event .. '-'
+end
+
+--- The name a request body is saved under, in the cache directory
+--- @param event string
+--- @param delivery string GitHub's id of the delivery
+--- @return string
+local function saved_name(event, delivery)
+    return saved_prefix(event) .. delivery .. '.json'
+end
+
 --#endregion
 --#region HTTP LOGIC
 --#region HTTP REPLIES
@@ -480,7 +496,7 @@ local function do_notify(authid, delivery, event, raw_body)
 
     -- Save body for debugging and replay, but delay saving the event until we've checked it's valid
     if config.debug and delivery then
-        local filename = path.join(cache_dir(), 'gh-notify-' .. event .. '-' .. delivery .. '.json')
+        local filename = path.join(cache_dir(), saved_name(event, delivery))
         local ok, err = file.write(filename, raw_body)
         if not ok then
             api.log('Saving %s failed: %s', filename, err)
@@ -879,7 +895,15 @@ end
 --- @field help string
 --- @field access ('admin'|'manager')?
 --- @field client boolean?
+--- @field complete github.Completion? Tab's candidates for the client's command
 --- @field fn fun(caller: github.Caller, ...): string[]?
+
+--- What Tab offers for each argument, by kind (completers): the kind of
+--- the first, then the second; past them, none, or with rest the last
+--- kind again
+--- @class github.Completion
+--- @field [integer] string
+--- @field rest boolean?
 
 --- Whether a caller may use a command in private message
 --- @param caller github.Caller
@@ -915,6 +939,7 @@ commands = {
         end},
 
     {name = 'add_project', spec = '$g $g', usage = 'repo channel', access = 'admin',
+        complete = {'none', 'channel'},
         help = 'Add a project announced in a channel',
         fn = function(_, repo, channel)
             check_channel(channel)
@@ -933,6 +958,7 @@ commands = {
         end},
 
     {name = 'set_channel', spec = '$g $g', usage = 'repo channel', access = 'admin',
+        complete = {'repo', 'channel'},
         help = "Change a project's channel",
         fn = function(_, repo, channel)
             check_channel(channel)
@@ -946,6 +972,7 @@ commands = {
         end},
 
     {name = 'drop_project', spec = '$g', usage = 'repo', access = 'admin',
+        complete = {'repo'},
         help = 'Remove a project',
         fn = function(_, repo)
             local project = find_project(repo)
@@ -962,6 +989,7 @@ commands = {
         end},
 
     {name = 'set_credential', spec = '$g $g', usage = 'authid secret', access = 'admin',
+        complete = {'authid', 'none'},
         help = 'Set the webhook secret of an authid',
         fn = function(_, authid, secret)
             config.credentials[authid] = secret
@@ -970,6 +998,7 @@ commands = {
         end},
 
     {name = 'drop_credential', spec = '$g', usage = 'authid', access = 'admin',
+        complete = {'authid'},
         help = 'Remove a webhook secret and its authorizations',
         fn = function(_, authid)
             if not config.credentials[authid] then
@@ -984,6 +1013,7 @@ commands = {
         end},
 
     {name = 'authorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
+        complete = {'repo', 'authid'},
         help = 'Let an authid announce a project',
         fn = function(_, repo, authid)
             local project = find_project(repo)
@@ -996,6 +1026,7 @@ commands = {
         end},
 
     {name = 'deauthorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
+        complete = {'repo', 'authorized'},
         help = 'Stop an authid announcing a project',
         fn = function(_, repo, authid)
             local project = find_project(repo)
@@ -1005,6 +1036,7 @@ commands = {
         end},
 
     {name = 'add_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
+        complete = {'repo', 'account'},
         help = "Let an account manage a project's events, push limit and mutes",
         fn = function(_, repo, account)
             local project = find_project(repo)
@@ -1017,6 +1049,7 @@ commands = {
         end},
 
     {name = 'drop_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
+        complete = {'repo', 'manager'},
         help = 'Stop an account managing a project',
         fn = function(_, repo, account)
             local project = find_project(repo)
@@ -1032,6 +1065,7 @@ commands = {
         end},
 
     {name = 'managers', spec = '$g', usage = 'repo', access = 'manager',
+        complete = {'repo'},
         help = "List a project's managers",
         fn = function(_, repo)
             local project = find_project(repo)
@@ -1039,6 +1073,7 @@ commands = {
         end},
 
     {name = 'add_admin', spec = '$g', usage = 'account',
+        complete = {'account'},
         help = 'Let an account set up projects and manage them all, in private message',
         fn = function(_, account)
             config.admins[find_name(config.admins, account) or account] = nil
@@ -1048,6 +1083,7 @@ commands = {
         end},
 
     {name = 'drop_admin', spec = '$g', usage = 'account',
+        complete = {'admin'},
         help = 'Stop an account being an admin',
         fn = function(_, account)
             local name = find_name(config.admins, account)
@@ -1067,6 +1103,7 @@ commands = {
         end},
 
     {name = 'events', spec = '$g', usage = 'repo', access = 'manager',
+        complete = {'repo'},
         help = 'List the events a project announces',
         fn = function(_, repo)
             local project = find_project(repo)
@@ -1074,6 +1111,7 @@ commands = {
         end},
 
     {name = 'list_events', spec = '$R', usage = '[search]', access = 'manager',
+        complete = {'search'},
         help = 'List the valid event names, or those containing search',
         fn = function(_, search)
             local events = {}
@@ -1086,6 +1124,7 @@ commands = {
         end},
 
     {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
+        complete = {'repo', 'new_event'},
         help = 'Announce an event for a project',
         fn = function(caller, repo, event)
             local project = managed_project(caller, repo)
@@ -1100,6 +1139,7 @@ commands = {
         end},
 
     {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
+        complete = {'repo', 'enabled_event'},
         help = 'Stop announcing an event for a project',
         fn = function(caller, repo, event)
             local project = managed_project(caller, repo)
@@ -1117,6 +1157,7 @@ commands = {
 
     --- Short-cut when setting up a new project to copy the settings of a previous project
     {name = 'event_copy_from_to', spec = '$g $g', usage = 'from to', access = 'manager',
+        complete = {'repo', 'repo'},
         help = "Copy one project's events to another",
         fn = function(caller, repo_src, repo_dst)
             local src = find_project(repo_src)
@@ -1127,6 +1168,7 @@ commands = {
         end},
 
     {name = 'get_push_limit', spec = '$g', usage = 'repo', access = 'manager',
+        complete = {'repo'},
         help = 'Show how many lines one event may announce',
         fn = function(_, repo)
             local project = find_project(repo)
@@ -1134,6 +1176,7 @@ commands = {
         end},
 
     {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', access = 'manager',
+        complete = {'repo', 'none'},
         help = 'Set how many lines one event may announce, from 1 to 20',
         fn = function(caller, repo, limit)
             local project = managed_project(caller, repo)
@@ -1146,6 +1189,7 @@ commands = {
         end},
 
     {name = 'mute', spec = '$r', usage = 'key=value...', access = 'manager',
+        complete = {'criterion', rest = true},
         help = 'Stop announcing events matching every criterion given: project, sender, pr, issue, \z
                 and event, a full name or an event for all its actions; \z
                 for days= and hours= added together, or until unmuted. \z
@@ -1166,6 +1210,7 @@ commands = {
         end},
 
     {name = 'unmute', spec = '$i', usage = 'id', access = 'manager',
+        complete = {'mute'},
         help = 'Remove a mute',
         fn = function(caller, id)
             local mute = config.mutes[id]
@@ -1229,6 +1274,7 @@ commands = {
         end},
 
     {name = 'replay', spec = '$g $g', usage = 'event file',
+        complete = {'event_type', 'saved'},
         help = 'Replay an event from a request body saved in debug mode',
         fn = function(_, event, name)
             local raw = file.read(path.join(cache_dir(), name))
@@ -1238,6 +1284,214 @@ commands = {
             do_notify(nil, nil, event, raw)
         end},
 }
+
+--#endregion
+--#region COMPLETION
+
+--- The keys of a set, sorted
+--- @param set table<string, any>?
+--- @return string[]
+local function sorted_keys(set)
+    local t = {}
+    for key in pairs(set or {}) do table.insert(t, key) end
+    table.sort(t)
+    return t
+end
+
+--- The project named by the first argument, if there is one
+--- @param words string[]
+--- @return table?
+local function project_of(words)
+    return config.projects[words[1]]
+end
+
+--- Every event, and each name with actions on its own, as mutes take them
+--- @return string[]
+local function event_names()
+    local set = {}
+    for event in pairs(all_events) do
+        set[event] = true
+        set[event:match '^[^:]*'] = true
+    end
+    return sorted_keys(set)
+end
+
+--- The accounts the plugin knows: admins and every project's managers
+--- @return string[]
+local function known_accounts()
+    local set = tablex.copy(config.admins)
+    for _, project in pairs(config.projects) do
+        for account in pairs(project.managers or {}) do set[account] = true end
+    end
+    return sorted_keys(set)
+end
+
+-- The candidates for a mute criterion's value, by key
+local criterion_values = {
+    project = function() return sorted_keys(config.projects) end,
+    event = event_names,
+}
+
+--- What Tab offers for each kind of argument, given the arguments before
+--- it (nil for the client's default, channels and nicks), and whether a
+--- word names something there is, given those before it; without exists,
+--- any word does
+--- @class github.ArgumentKind
+--- @field complete fun(words: string[], seed: string): string[]?
+--- @field exists (fun(word: string, earlier: string[]): boolean)?
+
+--- @type table<string, github.ArgumentKind>
+local kinds = {
+    none = {complete = function() return {} end},
+    channel = {
+        complete = function() return nil end,
+        exists = function(word) return api.is_channel(net, word) end,
+    },
+    repo = {
+        complete = function() return sorted_keys(config.projects) end,
+        exists = function(word) return config.projects[word] ~= nil end,
+    },
+    authid = {
+        complete = function() return sorted_keys(config.credentials) end,
+        exists = function(word) return config.credentials[word] ~= nil end,
+    },
+    authorized = {
+        complete = function(words)
+            local project = project_of(words)
+            return sorted_keys(project and project.authorized)
+        end,
+        exists = function(word, earlier)
+            local project = project_of(earlier)
+            return project ~= nil and project.authorized[word] ~= nil
+        end,
+    },
+    account = {complete = known_accounts},
+    manager = {
+        complete = function(words)
+            local project = project_of(words)
+            return sorted_keys(project and project.managers)
+        end,
+        exists = function(word, earlier)
+            local project = project_of(earlier)
+            return project ~= nil and find_name(project.managers or {}, word) ~= nil
+        end,
+    },
+    admin = {
+        complete = function() return sorted_keys(config.admins) end,
+        exists = function(word) return find_name(config.admins, word) ~= nil end,
+    },
+    -- list_events searches: any text
+    search = {complete = event_names},
+    -- a request's event, as GitHub names it, without an action
+    event_type = {
+        complete = function()
+            local set = {}
+            for event in pairs(all_events) do set[event:match '^[^:]*'] = true end
+            return sorted_keys(set)
+        end,
+        exists = function(word)
+            return not word:find(':', 1, true) and (all_events[word] ~= nil or event_has_actions(word))
+        end,
+    },
+    -- those that can be turned on and aren't
+    new_event = {
+        complete = function(words)
+            local project = project_of(words)
+            local t = {}
+            for _, event in ipairs(sorted_keys(all_events)) do
+                if not (project and project.events[event]) and not event_problem(event) then
+                    table.insert(t, event)
+                end
+            end
+            return t
+        end,
+        exists = function(word) return event_problem(word) == nil end,
+    },
+    -- an event dropped from the events file can still be turned off
+    enabled_event = {
+        complete = function(words)
+            local project = project_of(words)
+            return sorted_keys(project and project.events)
+        end,
+        exists = function(word, earlier)
+            local project = project_of(earlier)
+            return all_events[word] ~= nil or project ~= nil and project.events[word] ~= nil
+        end,
+    },
+    -- a key, then its value once the key is typed
+    criterion = {
+        complete = function(_, seed)
+            local key = seed:match '^([^=]*)='
+            if not key then
+                return {'project=', 'event=', 'sender=', 'pr=', 'issue=', 'days=', 'hours='}
+            end
+            local values = criterion_values[key:lower()]
+            if not values then return {} end
+            local t = {}
+            for _, value in ipairs(values()) do table.insert(t, key .. '=' .. value) end
+            return t
+        end,
+    },
+    mute = {
+        complete = function()
+            local t = {}
+            for mute_id in tablex.sort(config.mutes) do table.insert(t, tostring(mute_id)) end
+            return t
+        end,
+        exists = function(word)
+            local id = math.tointeger(tonumber(word))
+            return id ~= nil and config.mutes[id] ~= nil
+        end,
+    },
+    -- a request body debug mode saved for the event given first
+    saved = {
+        complete = function(words)
+            -- the event as typed is part of the mask, so a name must still
+            -- start with it
+            local ok, files = pcall(dir.getfiles, cache_dir(), saved_name(words[1], '*'))
+            if not ok then return {} end
+            local t = {}
+            local prefix = saved_prefix(words[1])
+            for _, name in ipairs(files) do
+                local base = path.basename(name)
+                if base:sub(1, #prefix) == prefix then table.insert(t, base) end
+            end
+            table.sort(t)
+            return t
+        end,
+        exists = function(word, earlier)
+            local prefix = saved_prefix(earlier[1])
+            return word:sub(1, #prefix) == prefix and path.isfile(path.join(cache_dir(), word))
+        end,
+    },
+}
+
+--- The kind of argument i, from 1, of a command
+--- @param completion github.Completion
+--- @param i integer
+--- @return string?
+local function kind_at(completion, i)
+    return completion[i] or completion.rest and completion[#completion] or nil
+end
+
+--- api.command's options for a client command: Tab's candidates and
+--- whether each argument names something there is
+--- @param completion github.Completion
+--- @return table
+local function command_opts(completion)
+    return {
+        complete = function(_, _, seed, words)
+            local kind = kind_at(completion, #words + 1)
+            if not kind then return {} end
+            return kinds[kind].complete(words, seed)
+        end,
+        exists = function(_, i, word, earlier)
+            local kind = kind_at(completion, i)
+            local exists = kind and kinds[kind].exists
+            return not exists or exists(word, earlier)
+        end,
+    }
+end
 
 --- Commands for private message by name, each with its spec's matcher;
 --- set at startup
@@ -1324,7 +1578,8 @@ return function(plugin_api)
         if command.client ~= false then
             api.command('gh_' .. command.name, command.spec, function(_, ...)
                 return command.fn(client_caller, ...)
-            end, command.help, command.usage)
+            end, command.help, command.usage,
+                command.complete and command_opts(command.complete))
         end
     end
 
