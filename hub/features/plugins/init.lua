@@ -40,6 +40,10 @@
 --             target, body, headers) returns status, body, headers (no
 --             status is a 500); on a failure it is called (nil, what,
 --             message)
+--   api.connect(host, port, layers, handler) -> conn: a connection as
+--             snowcone.connect makes one, handler(event, ...) getting its
+--             events; conn:send(cmd, ...) as api.send, conn:close(). A
+--             reload closes it without calling the handler.
 --   api.networks() -> ids, api.config (the plugin's [plugins.custom.<name>])
 --   api.path(ext) -> <directory>/<name>.<ext>, for the plugin's own files
 --   api.load() -> the value last saved, or nil; api.save(value) writes it
@@ -92,7 +96,11 @@ end
 local loaded = {}
 M.loaded = loaded
 
--- Callbacks of this generation's plugins, by id, for timers and httpd
+-- Callbacks of this generation's plugins, by id, for timers, listeners
+-- and connections. Ids start again with each generation, so a native
+-- callback also carries the id of the generation it was made in, which is
+-- current while its plugins run: a connection closed by a reload may
+-- still call back.
 local callbacks = {}
 local next_callback = 0
 
@@ -275,7 +283,7 @@ local function make_api(name, entry, current)
             timer_callbacks[timer_id] = nil
             return run()
         end)
-        timer_id = timer.start(owner(name), ms, 'plugins.callback', id)
+        timer_id = timer.start(owner(name), ms, 'plugins.callback', HUB.current.id, id)
         timer_callbacks[timer_id] = id
         return timer_id
     end
@@ -290,9 +298,50 @@ local function make_api(name, entry, current)
 
     function api.httpd(host, service, handler)
         local id = register_callback(guarded(name, 'httpd', handler))
-        local rid = httpd.start(owner(name), host, service, 'plugins.callback', id)
+        local rid = httpd.start(owner(name), host, service, 'plugins.callback', HUB.current.id, id)
         table.insert(entry.listeners, {id = rid, host = host, service = tostring(service)})
         return rid
+    end
+
+    -- A connection's handler is reached through its callback id, so one
+    -- from an earlier generation never calls newer code; the reload that
+    -- ends the generation closes the connection without calling it.
+    function api.connect(host, port, layers, handler)
+        local run = guarded(name, 'connection', handler)
+        local closed = false
+        local id, rid
+        id = register_callback(function(event, ...)
+            if event == 'END' then
+                closed = true
+                callbacks[id] = nil
+                if rid then resources.remove(rid) end
+            end
+            return run(event, ...)
+        end)
+        local ok, handle = pcall(manager.transport_connect, host, port, layers,
+            dispatch.trampoline('plugins.callback', HUB.current.id, id))
+        if not ok then
+            callbacks[id] = nil
+            error(handle, 2)
+        end
+        if not closed then
+            rid = resources.add('connection', owner(name), handle, 'close')
+        end
+
+        -- methods, called as conn:send(...), with no use for conn itself
+        local conn = {}
+        --- Send a command, its arguments as api.send takes them
+        function conn.send(_, cmd, ...)
+            if closed then error('the connection is closed', 2) end
+            handle:send((send.build(cmd, ...)))
+        end
+        --- Close the connection; the handler gets END with no error
+        function conn.close()
+            if closed then return end
+            closed = true
+            if rid then resources.close(rid) end
+        end
+        return conn
     end
 
     return api
@@ -389,7 +438,8 @@ function M.start(current)
 end
 
 M.routes = {
-    ['plugins.callback'] = function(id, ...)
+    ['plugins.callback'] = function(gen, id, ...)
+        if gen ~= HUB.current.id then return end
         local f = callbacks[id]
         if f then return f(...) end
     end,

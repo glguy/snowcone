@@ -258,6 +258,7 @@ local function transport_connect(...)
     end
     return snowcone.connect(...)
 end
+M.transport_connect = transport_connect
 
 -- Layers =============================================================
 

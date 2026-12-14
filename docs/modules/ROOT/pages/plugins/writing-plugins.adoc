@@ -15,6 +15,7 @@ Contents:
 * <<tasks,Tasks>>
 * <<timers,Timers>>
 * <<http-listeners,HTTP listeners>>
+* <<connections,Connections>>
 * <<errors,Errors>>
 * <<beyond-the-api,Beyond the api>>
 * <<testing,Testing>>
@@ -98,7 +99,7 @@ The start function is the place for whatever a plugin does on loading or reloadi
 
 What that means for a plugin:
 
-* *Everything registered belongs to one generation.* Subscriptions, commands, views, timers, tasks and listeners all end at the next reload, and the plugin registers them again. It never needs to unregister anything.
+* *Everything registered belongs to one generation.* Subscriptions, commands, views, timers, tasks, listeners and connections all end at the next reload, and the plugin registers them again. It never needs to unregister anything.
 * *Local variables start fresh* on each reload. Only <<keeping-data,`api.state` and saved files>> carry over.
 * *A plugin that fails to load stays stopped.* Step 3 has already happened by then, so a syntax error leaves no old copy running. The reload itself succeeds, `/plugins` says the plugin failed with the error, one click from its traceback, and the error is in `/status`.
 * *A listener can reopen its port,* because the old one is closed first.
@@ -440,6 +441,32 @@ The listener serves plain HTTP/1.1, and stays open until the next reload. Put a 
 * *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
 
 Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature.
+
+== Connections
+
+`api.connect` opens an IRC connection of the plugin's own, apart from the configured networks, for something like checking that a server takes clients:
+
+[source,lua]
+----
+local conn
+conn = api.connect('irc.example.net', 6697, {{type = 'tls', verify = 'irc.example.net'}}, function(event, a)
+    if event == 'CON' then
+        conn:send('NICK', 'checker')
+        conn:send('USER', 'checker', '0', '*', 'a check')
+    elseif event == 'MSG' and a.command == 'PING' then
+        conn:send('PONG', a[1])
+    elseif event == 'END' then
+        api.log('ended: %s', a or 'closed here')
+    end
+end)
+----
+
+* *Layers* go over the TCP connection in order; `{}` is plain TCP. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
+* *Events:* `'PROGRESS'` as each layer connects, `'CON'` once all have, `'MSG'` with each message, parsed as for `irc.message` (`a.command`, `+a[1]+` and the rest), and `'END'` with the reason, or nil when it was closed here. Nothing comes after `'END'`.
+* *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.
+* *Closing:* `conn:close()` closes it, and the handler gets `'END'` with no reason; closing it again does nothing. A reload closes every connection the plugin opened *without* calling the handler, since the code that opened it is gone. Keep what the handler records in `api.state`, so the next load can see what was under way.
+
+The handler runs on the client's main loop and must not block. An error from it is logged as the plugin's, and later events still call it. `/plugins` counts the plugin's open connections. Bad arguments, such as an unknown layer type, raise an error from `api.connect`; any other failure, such as a refused connection, arrives as `'END'`.
 
 == Errors
 

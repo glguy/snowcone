@@ -70,8 +70,8 @@ local function error_text(ctx, win, text, entry)
     win:waddstr '\n'
 end
 
--- What a plugin's owner holds: its tasks by name, and how many timers,
--- and its open HTTP listeners
+-- What a plugin's owner holds: its tasks by name, how many timers and
+-- connections, and its open HTTP listeners
 local function running(entry)
     local own = plugins.owner(entry.name)
     local tasks = {}
@@ -79,15 +79,18 @@ local function running(entry)
         if t.owner == own then table.insert(tasks, scrub(t.name)) end
     end
     table.sort(tasks)
-    local timers = 0
+    local timers, connections = 0, 0
     for _, r in resources.each() do
-        if r.owner == own and r.kind == 'timer' then timers = timers + 1 end
+        if r.owner == own then
+            if r.kind == 'timer' then timers = timers + 1 end
+            if r.kind == 'connection' then connections = connections + 1 end
+        end
     end
     local listeners = {}
     for _, l in ipairs(entry.listeners) do
         if resources.get(l.id) then table.insert(listeners, scrub(l.host .. ':' .. l.service)) end
     end
-    return tasks, timers, listeners
+    return tasks, timers, connections, listeners
 end
 
 local function render_plugin(ctx, win, entry)
@@ -171,9 +174,10 @@ local function render_plugin(ctx, win, entry)
     for _, topic in ipairs(bus.topics_of(own)) do table.insert(topics, scrub(topic)) end
     if row('events', #topics) then words(ctx, win, name .. ' events', topics) end
 
-    local tasks, timers, listeners = running(entry)
+    local tasks, timers, connections, listeners = running(entry)
     if row('tasks', #tasks) then words(ctx, win, name .. ' tasks', tasks) end
     if row('timers', timers) then win:waddstr(tostring(timers), '\n') end
+    if connections > 0 and row('connections', connections) then win:waddstr(tostring(connections), '\n') end
     if entry.listeners[1] then
         label(win, 'http')
         words(ctx, win, name .. ' http', listeners)

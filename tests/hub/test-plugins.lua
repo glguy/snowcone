@@ -25,6 +25,7 @@ local file = require 'pl.file'
 ---@field test_drawn string|nil
 ---@field test_keys string[]
 ---@field test_calls integer
+---@field test_events string[]
 
 -- A directory of plugin files for these tests
 local dir = os.tmpname()
@@ -231,7 +232,7 @@ end
         T.boot {strict = false, ui = true, config = {plugins = {directory = dir, modules = {'badview'}}, networks = {}}}
         T.require 'hub.ui.control'.set_view 'broken'
         for _ = 1, 3 do HUB.current.routes['ui.draw']() end
-        HUB.current.routes['plugins.callback'](1)
+        T.sleep(10) -- the timer fires
         local logged = table.concat(T.log_lines 'error', '\n')
         local _, renders = logged:gsub('render fails', '')
         T.eq(renders, 1, 'the render failure once: ' .. logged)
@@ -268,7 +269,7 @@ end
 
         -- callbacks 1 to 4 are the timers above: they are gone, so a late
         -- firing of any of them runs nothing
-        for id = 1, 4 do HUB.current.routes['plugins.callback'](id) end
+        for id = 1, 4 do HUB.current.routes['plugins.callback'](HUB.current.id, id) end
         T.eq(#HUB.test_fired, 3, 'no callback is left to run')
         HUB.test_cancel(HUB.test_canceled)
         T.eq(T.log_lines 'error', {}, 'canceling one that is done does nothing')
@@ -785,6 +786,94 @@ end
 
         T.sleep(20)
         T.eq(count 'plugin replies timer', 1, 'a failure outside a command is an error')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
+T.case('api.connect: a connection the plugin owns, closed by a reload without calling it', function()
+    local file_path = path.join(dir, 'dialer.lua')
+    assert(file.write(file_path, [[
+return function(api)
+    local events = {}
+    HUB.test_events = events
+    local conn
+    api.command('dial', '', function()
+        conn = api.connect('server.test', 6697, {{type = 'tls'}}, function(event, a)
+            table.insert(events, event .. (type(a) == 'string' and ' ' .. a or ''))
+            if event == 'CON' then
+                conn:send('NICK', 'checker')
+            elseif event == 'MSG' and a.command == 'PING' then
+                conn:send('PONG', a[1])
+            elseif event == 'MSG' and a.command == 'ERROR' then
+                error 'handler fails'
+            end
+        end)
+    end)
+    api.command('say', '', function()
+        local ok, err = pcall(conn.send, conn, 'PRIVMSG', '#x', 'with spaces')
+        table.insert(events, ok and 'sent' or 'refused ' .. err:match '[^:]*$')
+    end)
+    api.command('hang', '', function() conn:close() conn:close() end)
+end
+]]))
+    local ok, err = pcall(function()
+        local fake = FakeTransport.new()
+        local cfg = {plugins = {directory = dir, modules = {'dialer'}}, networks = {}}
+        T.boot {strict = false, ui = true, transport = fake, config = cfg}
+        local resources = T.require 'hub.runtime.resources'
+        local log = T.require 'hub.runtime.log'
+        local function connections()
+            local n = 0
+            for _, r in resources.each() do
+                if r.owner == 'plugin:dialer' and r.kind == 'connection' then n = n + 1 end
+            end
+            return n
+        end
+
+        T.command 'dial'
+        local c = fake.last()
+        T.eq({c.host, c.port, c.layers[1].type}, {'server.test', 6697, 'tls'}, 'connected as asked')
+        T.eq(connections(), 1, 'held as the plugin\'s')
+        T.require 'hub.ui.control'.set_view 'plugins'
+        HUB.current.routes['ui.draw']()
+        local shown = false
+        for _, win in ipairs(fake_ncurses.windows) do
+            for y = 0, win.y or 0 do
+                if fake_ncurses.row(win, y):find('connections', 1, true) then shown = true end
+            end
+        end
+        T.ok(shown, '/plugins counts it')
+
+        c:con()
+        T.eq(c:take(), {'NICK checker'}, 'sends on CON')
+        c:recv 'PING :abc def'
+        T.eq(c:take(), {'PONG :abc def'}, 'built as api.send builds lines')
+        T.command 'say'
+        T.eq(c:take(), {'PRIVMSG #x :with spaces'}, 'a command sends on it')
+        c:recv 'ERROR :closing'
+        T.eq(log.errors().by_origin['plugin dialer connection'], 1, "the handler's error is the plugin's")
+
+        c:finish 'reset by peer'
+        T.eq(connections(), 0, 'an ended connection is let go')
+        T.command 'say'
+        T.eq(HUB.test_events[#HUB.test_events], 'refused the connection is closed', 'no sending after the end')
+        T.eq(HUB.test_events[#HUB.test_events - 1], 'END reset by peer', 'the handler heard the end')
+
+        T.command 'dial'
+        c = fake.last()
+        T.command 'hang'
+        T.ok(c.closed, 'closed by the plugin, twice without harm')
+        T.eq(connections(), 0, 'and let go')
+
+        T.command 'dial' -- the third connection: callback id 3
+        c = fake.last()
+        T.ok(T.reload {config = cfg}, 'reloaded')
+        T.ok(c.closed, 'a reload closes it')
+        for _ = 1, 3 do T.command 'dial' end -- the new generation has an id 3 too
+        local events = HUB.test_events
+        c:finish(nil) -- the old connection's late end
+        T.eq(events, {}, 'reaches no callback of the new generation')
     end)
     os.remove(file_path)
     if not ok then error(err, 0) end
