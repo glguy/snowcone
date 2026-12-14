@@ -852,6 +852,11 @@ return function(api)
     api.command{name = 'rtrybug', fn = function()
         api.try(function() error 'a bug inside' end)
     end}
+    api.command{name = 'ropt', spec = '$g? $i? $R', fn = function(_, ...)
+        local n = select('#', ...)
+        local word, number, rest = ...
+        return string.format('%d: %s %s [%s]', n, tostring(word), tostring(number), rest)
+    end}
     api.command{name = 'rtask', fn = function()
         api.task('quick', function() api.fail('at once') end)
         api.task('later', function(t) t:sleep(1) api.fail('after a wait') end)
@@ -868,6 +873,11 @@ end
         T.command 'rlist'
         T.command 'rnone'
         T.eq(T.log_lines 'replies', {'found here', 'one', 'two'}, 'replies logged under the plugin')
+
+        for _, line in ipairs {'ropt', 'ropt a', 'ropt a 7 the rest'} do T.command(line) end
+        local got = T.log_lines 'replies'
+        T.eq({got[4], got[5], got[6]}, {'3: nil nil []', '3: a nil []', '3: a 7 [the rest]'},
+            'optional words left out come as nil, and what follows still in its place')
 
         T.command 'rstr there'
         local errors = T.log_lines 'error'
@@ -1238,18 +1248,20 @@ end
         T.boot {config = {plugins = {directory = dir, modules = {'matching'}}, networks = {}}}
         local api = HUB.test_api
         local pair = api.matcher '$g $i'
-        T.eq(pair 'repo 3', {'repo', 3}, 'a word and an integer, converted')
-        T.eq(pair '  repo   3  ', {'repo', 3}, 'spaces around them ignored')
+        T.eq(pair 'repo 3', {'repo', 3, n = 2}, 'a word and an integer, converted, and counted')
+        T.eq(pair '  repo   3  ', {'repo', 3, n = 2}, 'spaces around them ignored')
         T.eq(pair 'repo x', nil, 'nil for a word that does not fit')
         T.eq(pair 'repo', nil, 'nil for one missing')
         T.eq(pair 'repo 3 more', nil, 'nil for one left over')
 
         local add = api.matcher 'add $g'
-        T.eq(add 'add #chan', {'#chan'}, 'a literal is matched, not passed')
+        T.eq(add 'add #chan', {'#chan', n = 1}, 'a literal is matched, not passed')
         T.eq(add 'del #chan', nil, 'nil for another literal')
-        T.eq(api.matcher '$q $r' "'two words' the rest of it", {'two words', 'the rest of it'}, 'quoted, then the rest')
-        T.eq(api.matcher '$R' '', {''}, 'an empty rest of the line')
-        T.eq(api.matcher '' '', {}, 'no arguments')
+        T.eq(api.matcher '$q $r' "'two words' the rest of it", {'two words', 'the rest of it', n = 2},
+            'quoted, then the rest')
+        T.eq(api.matcher '$R' '', {'', n = 1}, 'an empty rest of the line')
+        T.eq(api.matcher '' '', {n = 0}, 'no arguments')
+        T.eq(api.matcher '$g $i? $R' 'repo', {'repo', nil, '', n = 3}, 'an optional word left out: nil, counted')
         T.eq(api.matcher '' 'x', nil, 'none wanted')
 
         -- called and kept, as a plugin does: a tail call would leave no caller's line

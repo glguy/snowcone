@@ -16,6 +16,12 @@
 -- $t        message text: the rest of the line, not empty; last only
 -- $T        message text, possibly empty; last only
 --
+-- A word kind followed by ? ($g?, $i? and so on) is an optional word:
+-- taken when the arguments have one more word, which must then fit it,
+-- and nil when they don't. Optional words come last, followed by nothing
+-- or by a rest of the line that may be empty ($R or $T), so a word there
+-- always goes to the first of them.
+--
 -- Arguments are separated by one or more spaces; spaces after the last
 -- are ignored. A word is a run of bytes other than space, whatever the
 -- locale, so UTF-8 names come through whole. The arguments must fit the
@@ -52,7 +58,8 @@ local word_kinds <const> = {
 ---@field literal string|nil the word the arguments must repeat
 ---@field kind string|nil the letter after $
 ---@field rest boolean|nil the rest of the line ($r, $R, $t or $T)
----@field optional boolean|nil a rest of the line that may be empty ($R or $T)
+---@field optional boolean|nil a word that may be left out ($g? and so
+--- on), or a rest of the line that may be empty ($R or $T)
 ---@field text boolean|nil message text ($t or $T)
 
 --- An argument as typed, for the spec item at the same index.
@@ -70,7 +77,8 @@ local word_kinds <const> = {
 ---@field words hub.ArgWord[]
 ---@field leftover {lo: integer, hi: integer}|nil
 ---@field ok boolean the arguments fit the spec entirely
----@field params any[] the values, when ok
+---@field params any[] the values, when ok: an optional word left out is
+--- nil, so params.n counts them
 
 --- The end of a word that starts at pos: the closing quote of a $q string
 --- and whether it closes one, or the byte before the next space. A $q
@@ -93,7 +101,12 @@ end
 ---@param args string
 ---@return hub.ArgsAnalysis
 local function analyze(items, args)
-    local a = {items = items, words = {}, ok = true, params = {}}
+    local a = {items = items, words = {}, ok = true, params = {n = 0}}
+    local params = a.params
+    local function add(value)
+        params.n = params.n + 1
+        params[params.n] = value
+    end
     local pos = args:match '^ *()'
     for _, item in ipairs(items) do
         if item.rest then
@@ -103,11 +116,14 @@ local function analyze(items, args)
             elseif not item.optional then
                 a.ok = false
             end
-            table.insert(a.params, value)
+            add(value)
             pos = #args + 1
         elseif pos > #args then
-            a.ok = false
-            break
+            if not item.optional then
+                a.ok = false
+                break
+            end
+            add(nil)
         else
             local hi, closed = word_end(args, pos, item)
             local value
@@ -124,7 +140,7 @@ local function analyze(items, args)
             if value == nil then
                 a.ok = false
             elseif not item.literal then
-                table.insert(a.params, value)
+                add(value)
             end
             pos = args:match('^ *()', hi + 1)
         end
@@ -137,20 +153,21 @@ local function analyze(items, args)
 end
 
 --- Compile a spec into a matcher and an analyzer: matcher(args, params)
---- fills params and returns true when args fit the spec; analyzer(args)
---- tells what each part of args is.
+--- fills params, from 1 and counted in params.n, and returns true when
+--- args fit the spec; analyzer(args) tells what each part of args is.
 ---@param spec string
 ---@return fun(args: string, params: table): boolean matcher
 ---@return fun(args: string): hub.ArgsAnalysis analyzer
 return function(spec)
     local items = {}
     for token in spec:gmatch '[^ ]+' do
-        local kind = token:match '^%$(.)$'
+        local kind, mark = token:match '^%$(.)(%??)$'
         if kind == nil then
             table.insert(items, {literal = token})
         elseif word_kinds[kind] or kind == 'q' then
-            table.insert(items, {kind = kind})
+            table.insert(items, {kind = kind, optional = mark == '?' or nil})
         elseif kind == 'r' or kind == 'R' or kind == 't' or kind == 'T' then
+            if mark == '?' then error('only a word can be optional in ' .. spec .. ': ' .. token, 2) end
             local optional = kind == 'R' or kind == 'T' or nil
             local text = kind == 't' or kind == 'T' or nil
             table.insert(items, {kind = kind, rest = true, optional = optional, text = text})
@@ -158,10 +175,17 @@ return function(spec)
             error('unknown spec type in ' .. spec .. ': ' .. token, 2)
         end
     end
+    local after_optional
     for i, item in ipairs(items) do
         if item.rest and i < #items then
             error('rest of line before the end of ' .. spec, 2)
         end
+        if after_optional and not item.optional then
+            error(string.format('%s after the optional %s in %s',
+                item.rest and 'a rest of the line that may not be empty' or 'a required word',
+                after_optional, spec), 2)
+        end
+        if item.optional and not item.rest then after_optional = '$' .. item.kind .. '?' end
     end
 
     local function analyzer(args)
@@ -171,7 +195,9 @@ return function(spec)
     local function matcher(args, params)
         local a = analyze(items, args)
         if not a.ok then return false end
-        table.move(a.params, 1, #a.params, #params + 1, params)
+        local n = params.n or #params
+        table.move(a.params, 1, a.params.n, n + 1, params)
+        params.n = n + a.params.n
         return true
     end
 

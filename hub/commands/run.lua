@@ -115,7 +115,7 @@ function M.execute(text, origin)
     end
 
     log.dismiss()
-    local ok, err = xpcall(cmd.fn, traceback, context(origin, net), table.unpack(params))
+    local ok, err = xpcall(cmd.fn, traceback, context(origin, net), table.unpack(params, 1, params.n))
     if not ok then
         -- a failure is the user's request that can't be done, not a fault
         local message = fail.message(err)

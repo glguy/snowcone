@@ -1523,7 +1523,7 @@ local function on_privmsg(msg)
     if not may_use(caller, entry.command) then
         lines = {'only admins may use ' .. entry.command.name}
     elseif params then
-        local ok, result = api.try(entry.command.fn, caller, table.unpack(params))
+        local ok, result = api.try(entry.command.fn, caller, table.unpack(params, 1, params.n))
         lines = ok and (result or {}) or {result}
     else
         lines = {'usage: ' .. usage_line(entry.command)}

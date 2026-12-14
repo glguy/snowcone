@@ -40,7 +40,10 @@ local spec_words <const> = {
 ---@return string|nil
 function M.of_spec(spec)
     if spec == nil or spec == '' then return nil end
-    return (spec:gsub('%$(.)', function(c) return spec_words[c] or '...' end))
+    return (spec:gsub('%$(.)(%??)', function(c, mark)
+        local word = spec_words[c] or '...'
+        return mark == '?' and '[' .. word .. ']' or word
+    end))
 end
 
 --- The placeholders of a usage, or nil and why it doesn't parse.
@@ -147,7 +150,8 @@ function M.check(items, placeholders, dynamic)
         local required
         for _, p in ipairs(slot) do required = required or not p.optional and p end
         if item.optional and not slot[1].optional then
-            return 'an argument that may be empty shown as required: ' .. slot[1].label
+            return (item.rest and 'an argument that may be empty' or 'an optional argument')
+                .. ' shown as required: ' .. slot[1].label
         elseif not item.optional and not required then
             return 'a required argument shown as optional: ' .. slot[1].label
         elseif item.literal and slot[1].label ~= item.literal then

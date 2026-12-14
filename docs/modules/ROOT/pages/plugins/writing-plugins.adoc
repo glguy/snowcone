@@ -246,7 +246,9 @@ A spec is words separated by spaces. The arguments must fit it entirely. A word 
 |`$T` |Message text, possibly empty. Last only.
 |===
 
-A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As you type the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional, is logged when the plugin loads, and the placeholders come from the spec instead.
+A word kind followed by `?`, such as `$g?` or `$i?`, is an optional word: when the line has one more word, it is taken and must fit; when it doesn't, `fn` gets nil in its place. Optional words come last, followed by nothing or by `$R` or `$T`, so a word given always goes to the first optional one: with `+'$g? $i?'+`, `/check eu` gives `'eu', nil` and `/check eu 6697` gives `'eu', 6697`. A required word, a literal, `$r` or `$t` after an optional one is an error when the command is added.
+
+A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As you type the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional or a `$g?` required, is logged when the plugin loads, and the placeholders come from the spec instead.
 
 A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
 
@@ -305,7 +307,7 @@ The input line shows an argument red when it doesn't fit the spec. `exists` can 
 
 === Commands over IRC
 
-A plugin that answers commands sent to it, as the GitHub plugin answers private messages, can parse their arguments by the same specs with `api.matcher(spec)`. It returns a function that takes the text and returns a list of the arguments, converted as `fn` would get them, or nil when the text doesn't fit:
+A plugin that answers commands sent to it, as the GitHub plugin answers private messages, can parse their arguments by the same specs with `api.matcher(spec)`. It returns a function that takes the text and returns a list of the arguments, converted as `fn` would get them, or nil when the text doesn't fit. The list's `n` counts them, an optional word left out among them as nil, so pass them on with `+table.unpack(args, 1, args.n)+`:
 
 [source,lua]
 ----

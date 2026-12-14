@@ -122,10 +122,20 @@ end)
 T.case('command specs fit the whole line, word by word', function()
     T.boot {}
     local mkcommand = T.require 'hub.lib.mkcommand'
+    -- the values; their count, params.n, as count only when an optional
+    -- word left out makes a nil among them
     local function parse(spec, args)
         local params = {}
-        if mkcommand(spec)(args, params) then return params end
-        return false
+        if not mkcommand(spec)(args, params) then return false end
+        local n = params.n
+        params.n = nil
+        for i = 1, n do
+            if params[i] == nil then
+                params.count = n
+                break
+            end
+        end
+        return params
     end
     T.eq(parse('$g $r', 'alice'), false, 'a word with no text is a usage error')
     T.eq(parse('$g $r', '#chan'), false, 'and never splits the word')
@@ -154,6 +164,28 @@ T.case('command specs fit the whole line, word by word', function()
     T.eq(parse('', 'x'), false, 'none given')
     T.ok(not pcall(mkcommand, '$r $g'), 'rest before the end refused')
     T.ok(not pcall(mkcommand, '$z'), 'an unknown type refused')
+
+    -- optional words, last
+    T.eq(parse('$g $i?', 'a 7'), {'a', 7}, 'an optional word given')
+    T.eq(parse('$g $i?', 'a'), {'a', count = 2}, 'left out: nil, counted')
+    T.eq(parse('$g $i?', 'a x'), false, 'given, it must fit')
+    T.eq(parse('$g? $i?', ''), {count = 2}, 'all left out')
+    T.eq(parse('$g? $i?', 'x'), {'x', count = 2}, 'a word goes to the first')
+    T.eq(parse('$g? $i?', 'x 1 2'), false, 'a word left over')
+    T.eq(parse('$g? $R', ''), {[2] = '', count = 2}, 'an empty rest after one left out')
+    T.eq(parse('$g? $R', 'a b c'), {'a', 'b c'}, 'or the rest after it')
+    T.eq(parse('$q?', [['a b']]), {'a b'}, 'a quoted string may be optional')
+    T.ok(not pcall(mkcommand, '$g? $g'), 'a required word after an optional one refused')
+    T.ok(not pcall(mkcommand, '$g? add'), 'a literal too')
+    T.ok(not pcall(mkcommand, '$g? $r'), 'and a rest that may not be empty')
+    T.ok(not pcall(mkcommand, '$r?'), 'only words are optional')
+    local ok, err = pcall(mkcommand, '$z?')
+    T.ok(not ok and err:find('unknown spec type', 1, true), 'an unknown one is unknown: ' .. tostring(err))
+
+    -- params continue a list already there
+    local params = {'before', n = 1}
+    T.ok(mkcommand('$g? $g?')('x', params), 'fits')
+    T.eq(params, {'before', 'x', n = 3}, 'after it, counted')
 end)
 
 T.case('command specs tell what each part of a line being typed is', function()
@@ -191,11 +223,15 @@ T.case('command specs tell what each part of a line being typed is', function()
     T.eq(analyze('$q', 'bare'), {words = {{'bare', false}}, ok = false}, 'no quotes')
 
     local a = select(2, mkcommand('$g $i'))('a 7')
-    T.eq(a.params, {'a', 7}, 'the values, when it fits')
+    T.eq(a.params, {'a', 7, n = 2}, 'the values, when it fits')
     T.eq(a.items, {{kind = 'g'}, {kind = 'i'}}, 'and the items, for what is missing')
     T.eq(select(2, mkcommand('$g $T'))('').items[2], {kind = 'T', rest = true, optional = true, text = true},
         'message text, marked so')
     T.eq(select(2, mkcommand('$r'))('').items[1], {kind = 'r', rest = true}, 'and the rest not')
+
+    T.eq(analyze('$g $i?', 'a'), {words = {{'a', true}}, ok = true}, 'an optional word left out: no word')
+    T.eq(analyze('$g $i?', 'a x'), {words = {{'a', true}, {'x', false}}, ok = false}, 'one given that does not fit')
+    T.eq(select(2, mkcommand('$g?'))('').items[1], {kind = 'g', optional = true}, 'an optional word, marked so')
 end)
 
 T.case('a usage is the placeholders of its words', function()
@@ -253,6 +289,10 @@ T.case('placeholders line up with a spec and follow what is typed', function()
     T.ok(check('$R', '[nick...] [x]'):find 'repeating argument before', 'repeats last only')
     T.ok(check('$R', '[add] word'):find 'optional argument before a required', 'out of order')
     T.eq(check('$R', '[add] word', true), nil, 'unless the command places them itself')
+    T.eq(check('$g $i?', 'nick [count]'), nil, 'an optional word shown optional')
+    T.ok(check('$g $i?', 'nick count'):find 'an optional argument shown as required', 'not as required')
+    T.eq(check('$g? $R', '[name] [text]'), nil, 'before a rest that may be empty')
+    T.eq(usage.of_spec '$g $i? $R', 'word [number] [text]', 'a usage from a spec brackets it')
 
     local function pending(spec, text, args)
         local _, analyze = mkcommand(spec)
@@ -264,6 +304,8 @@ T.case('placeholders line up with a spec and follow what is typed', function()
     end
     T.eq(pending('$g $r', 'target text', ''), {'target', 'text'}, 'nothing typed')
     T.eq(pending('$g $r', 'target text', 'bo'), {'text'}, 'a word being typed fills its place')
+    T.eq(pending('$g? $i?', '[name] [port]', ''), {'name', 'port'}, 'optional words to come')
+    T.eq(pending('$g? $i?', '[name] [port]', 'ca '), {'port'}, 'one typed')
     T.eq(pending('$g $r', 'target text', 'bob hi there'), {}, 'the text takes many words')
     T.eq(pending('$i $g', 'n word', 'x'), {'word'}, 'a word that does not fit still fills its place')
     T.eq(pending('$g', 'nick', 'a b'), {}, 'nothing past what is left over')
