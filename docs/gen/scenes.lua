@@ -132,6 +132,39 @@ return {
         end,
     },
     {
+        name = 'connload',
+        cols = 90, rows = 8,
+        networks = {'libera'},
+        alt = 'The connload view: each server\'s connection rates, with a burst on one of them',
+        play = function(s)
+            -- connections at random times, each server at its own rate
+            local rates = {tungsten = 1.2, osmium = 0.9, lead = 0.6, cadmium = 0.5, zinc = 0.4, iridium = 0.3}
+            local arrivals = {}
+            local function arrive(server, from, to, rate)
+                for second = from, to - 1 do
+                    for _ = 1, 8 do
+                        if math.random() < rate / 8 then
+                            table.insert(arrivals, {second + math.random(), server})
+                        end
+                    end
+                end
+            end
+            -- five minutes of the network's usual traffic, then a burst on lead
+            for _, server in ipairs {'tungsten', 'osmium', 'lead', 'cadmium', 'zinc', 'iridium'} do
+                arrive(server, 0, 330, rates[server])
+            end
+            arrive('lead', 305, 325, 4)
+            table.sort(arrivals, function(a, b) return a[1] < b[1] end)
+            for i, arrival in ipairs(arrivals) do
+                s.recv('libera', s.at(arrival[1]) .. ':' .. arrival[2] .. '.libera.chat NOTICE * :*** Notice -- '
+                    .. string.format('Client connecting: guest%d (~g@host-%d.example.com) [198.51.100.%d] {?} <*> [guest]',
+                        i, i, i % 250 + 1))
+            end
+            s.at(330)
+            s.command 'connload'
+        end,
+    },
+    {
         name = 'config',
         cols = 80, rows = 26,
         networks = {'libera'},

@@ -120,6 +120,8 @@ The load views show each server's rate:
 
 Each shows the averages over 1, 5 and 15 minutes and a graph of the last minute, so a burst on one server stands out. With the `topology` feature, they also show each server's users, uplink, version, uptime and DNS rotations. Click a column's heading to sort by it. Click a server's name for its pane.
 
+include::partial$generated/screens/connload.adoc[]
+
 Two more views show rates by name, over the time since snowcone started:
 
 * banload (`/banload`) shows K-Lines a second by the operator who set them. Its →bans shows the bans view filtered to that operator.
