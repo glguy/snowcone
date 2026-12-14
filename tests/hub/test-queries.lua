@@ -138,7 +138,10 @@ T.case('whowas gathers every past entry, and reports failures', function()
     c:recv ':srv 369 me Old :End of WHOWAS'
     T.command 'whowas Old x'
     T.eq(c:take(), {}, 'a bad count sends nothing')
-    T.ok(T.log_lines 'error'[1]:find 'count must be a positive number', 'and says why')
+    T.ok(T.log_lines 'error'[1]:find('usage: /whowas nick [count]', 1, true), 'not a number: the usage')
+    T.command 'whowas Old 0'
+    T.eq(c:take(), {}, 'nor a count below one')
+    T.ok(T.log_lines 'error'[2]:find 'count must be a positive number', 'and says why')
 end)
 
 T.case('who reads its options as Solanum does', function()
@@ -264,7 +267,7 @@ T.case('who gathers a plain or WHOX reply, and reports failures', function()
 
     T.command 'who alice %n extra'
     T.eq(c:take(), {}, 'a third word sends nothing')
-    T.ok(T.log_lines 'error'[1]:find 'options are one word', 'and says why')
+    T.ok(T.log_lines 'error'[1]:find('usage: /who mask [options]', 1, true), 'the usage')
 
     -- a format goes only to a server that says it has WHOX
     c:recv ':srv 005 me -WHOX :are supported'

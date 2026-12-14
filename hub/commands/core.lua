@@ -107,14 +107,13 @@ end
 M.commands = {
     {
         name = 'reload',
-        spec = '$R',
+        spec = '$p?',
         usage = '[file]',
         group = 'client',
         complete = files.complete_file,
         help = 'Reload code and configuration, keeping connections and state; a file is read from then on',
         fn = function(_, file)
-            file = file:match '^%s*(.-)%s*$'
-            file = file ~= '' and config.user_path(file) or nil
+            file = file and config.user_path(file)
             -- Not from inside the command's own frame: the reload replaces
             -- the code that is running it
             timer.start('commands', 0, 'app.reload', file)
@@ -263,13 +262,12 @@ M.commands = {
     },
     {
         name = 'oper',
-        spec = '$R',
+        spec = '$g?',
         usage = '[credential]',
         group = 'connection',
         scope = 'net',
         help = 'Become an operator with a configured credential; without one, the automatic ones',
         fn = function(ctx, name)
-            name = name:match '^%s*(.-)%s*$'
             local credentials = config.pick_credentials(HUB.state.nets[ctx.net].cfg.oper, name)
             task.spawn('oper', {net = ctx.net, owner = 'commands'}, oper.first, credentials)
         end,
@@ -277,20 +275,19 @@ M.commands = {
     },
     {
         name = 'sasl',
-        spec = '$R',
+        spec = '$g?',
         usage = '[credential]',
         group = 'connection',
         scope = 'net',
         help = 'Authenticate now with a configured SASL credential; without one, the automatic ones',
         fn = function(ctx, name)
             local rec = HUB.state.nets[ctx.net]
-            name = name:match '^%s*(.-)%s*$'
             local credentials = config.pick_credentials(rec.cfg.sasl, name)
             if not (rec.irc and irc_model.has_sasl(rec.irc)) then
                 fail.raise('SASL is not available')
             end
             local opts <const> = {net = ctx.net, owner = 'commands'}
-            if name ~= '' then
+            if name then
                 task.spawn('sasl', opts, sasl.authenticate, credentials[1])
             else
                 task.spawn('sasl', opts, sasl.first, credentials)

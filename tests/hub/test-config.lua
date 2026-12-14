@@ -184,10 +184,10 @@ T.case('a command picks the credential it names, the automatic ones, or the firs
     local config = config_module()
     local creds = {automatic = {'b'}, credentials = {{name = 'a'}, {name = 'b'}, {mechanism = 'c'}}}
     T.eq(config.pick_credentials(creds, 'c'), {{mechanism = 'c'}}, 'by name, a mechanism by default')
-    T.eq(config.pick_credentials(creds, ''), {{name = 'b'}}, 'the automatic ones')
-    T.eq(config.pick_credentials({credentials = creds.credentials}, ''), {{name = 'a'}}, 'else the first')
+    T.eq(config.pick_credentials(creds, nil), {{name = 'b'}}, 'the automatic ones')
+    T.eq(config.pick_credentials({credentials = creds.credentials}, nil), {{name = 'a'}}, 'else the first')
     T.raises('unknown credential: d', config.pick_credentials, creds, 'd')
-    T.raises('no credentials', config.pick_credentials, nil, '')
+    T.raises('no credentials', config.pick_credentials, nil, nil)
 end)
 
 T.case('network defaults', function()

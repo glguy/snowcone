@@ -1530,7 +1530,7 @@ T.case('invite a nick to the shown channel or one named, and show the reply ther
     T.command('invite #x', nil, '#chan')
     T.ok(last_error():find('not a nick: #x', 1, true), 'a channel named for the nick')
     T.command('invite bob #a #b', nil, '#chan')
-    T.ok(last_error():find('one channel: #a #b', 1, true), 'two channels')
+    T.ok(last_error():find('usage: /invite nick [channel]', 1, true), 'two channels: the usage')
     T.eq(c:take(), {}, 'nothing sent for them')
 
     c:recv ':srv 341 me bob #chan'

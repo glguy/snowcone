@@ -282,7 +282,7 @@ M.commands = {
         end,
     },
     {
-        name = 'key_show', spec = '$g $R', usage = 'file [method]', group = 'keys',
+        name = 'key_show', spec = '$g $g?', usage = 'file [method]', group = 'keys',
         complete = function(_, before, seed)
             if not before:find '%S' then return files.complete_path(seed) end
             if before:match '^%S+%s+$' then return starting(method_words, seed) end
@@ -290,12 +290,11 @@ M.commands = {
         end,
         help = "Show a key file's public key, or with a method (sha512, spki_sha256...) a certificate's fingerprint",
         fn = function(_, filename, method)
-            method = method:match '^%s*(.-)%s*$'
-            if method ~= '' and not methods[method] then
+            if method and not methods[method] then
                 fail.raise('unknown method ' .. method .. '; one of ' .. table.concat(method_words, ', '))
             end
             task.spawn('key_show', {owner = 'crypto'}, function(t)
-                report(show(t, filename, method ~= '' and method or nil))
+                report(show(t, filename, method))
             end)
         end,
     },

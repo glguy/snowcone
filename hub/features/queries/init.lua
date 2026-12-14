@@ -172,22 +172,21 @@ local function complete_who(ctx, before, seed)
 end
 
 local function who_command()
-    return command('who', '$a $R', 'mask [options]',
+    return command('who', '$a $g?', 'mask [options]',
         'WHO a channel, nick or mask; options are o for operators only, then a WHOX %format',
     function(ctx, mask, options)
-        if options:find ' ' then fail.raise('options are one word: ' .. options) end
         -- a server without WHOX would answer a format with the plain
         -- reply, not the one asked for, and reads a +flags or -flags
         -- mask as a search whose end the task can't tell
         local irc = model(ctx.net)
         if irc and not irc.isupport.WHOX then
-            if select(2, who.parse_options(options)) then
+            if options and select(2, who.parse_options(options)) then
                 fail.raise(ctx.net .. ' does not support WHOX formats')
             elseif mask:find '^[+-]' then
                 fail.raise(ctx.net .. ' reads ' .. mask .. ' as a search by flags; send it with /quote WHO')
             end
         end
-        task.spawn('who', {net = ctx.net, owner = M.name}, who.run, mask, options ~= '' and options or nil)
+        task.spawn('who', {net = ctx.net, owner = M.name}, who.run, mask, options)
     end, complete_who)
 end
 
@@ -275,54 +274,44 @@ local etrace_options <const> = {'-full', '-v4', '-v6'}
 
 M.commands = {
     who_command(),
-    command('stats', '$a $R', 'letter [server]', "STATS a letter, of a server or ours, shown as tables",
+    command('stats', '$a $g?', 'letter [server]', "STATS a letter, of a server or ours, shown as tables",
     function(ctx, letter, server)
         -- the server takes the first byte, and names it in the end
         if not letter:match '^%g$' then fail.raise('a STATS letter is one ASCII character: ' .. letter) end
-        if server:find ' ' then fail.raise('one server: ' .. server) end
-        task.spawn('stats', {net = ctx.net, owner = M.name}, listing.stats, letter,
-            server ~= '' and server or nil)
+        task.spawn('stats', {net = ctx.net, owner = M.name}, listing.stats, letter, server)
     end, common.server_at(1)),
-    command('trace', '$R', '[target]', 'TRACE a server or nick, or ours, shown as tables',
+    command('trace', '$g?', '[target]', 'TRACE a server or nick, or ours, shown as tables',
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target ~= '' and target or nil)
+        task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target)
     end, server_or_nick),
-    command('motd', '$R', '[target]', "The MOTD of a server or nick's, or ours, shown as a table",
+    command('motd', '$g?', '[target]', "The MOTD of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        M.listing(ctx.net, 'motd', target ~= '' and target or nil)
+        M.listing(ctx.net, 'motd', target)
     end, server_or_nick),
-    command('info', '$R', '[target]', "The INFO of a server or nick's, or ours, shown as a table",
+    command('info', '$g?', '[target]', "The INFO of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        M.listing(ctx.net, 'info', target ~= '' and target or nil)
+        M.listing(ctx.net, 'info', target)
     end, server_or_nick),
-    command('version', '$R', '[target]', "The VERSION of a server or nick's, or ours, shown as a table",
+    command('version', '$g?', '[target]', "The VERSION of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        M.listing(ctx.net, 'version', target ~= '' and target or nil)
+        M.listing(ctx.net, 'version', target)
     end, server_or_nick),
-    command('admin', '$R', '[target]', "The ADMIN of a server or nick's, or ours, shown as a table",
+    command('admin', '$g?', '[target]', "The ADMIN of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        M.listing(ctx.net, 'admin', target ~= '' and target or nil)
+        M.listing(ctx.net, 'admin', target)
     end, server_or_nick),
-    command('time', '$R', '[target]', "The TIME of a server or nick's, or ours, shown as a table",
+    command('time', '$g?', '[target]', "The TIME of a server or nick's, or ours, shown as a table",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one target: ' .. target) end
-        M.listing(ctx.net, 'time', target ~= '' and target or nil)
+        M.listing(ctx.net, 'time', target)
     end, server_or_nick),
-    command('lusers', '$R', '[server]', 'LUSERS: the counts of users, operators, channels and servers',
+    command('lusers', '$g?', '[server]', 'LUSERS: the counts of users, operators, channels and servers',
     function(ctx, server)
-        if server:find ' ' then fail.raise('one server: ' .. server) end
-        M.listing(ctx.net, 'lusers', server ~= '' and server or nil)
+        M.listing(ctx.net, 'lusers', server)
     end, common.server_at(0)),
-    command('privs', '$R', '[nick]', "PRIVS: a nick's operator privileges, or ours, shown as a table",
+    command('privs', '$g?', '[nick]', "PRIVS: a nick's operator privileges, or ours, shown as a table",
     function(ctx, nick)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no PRIVS') end
-        if nick:find ' ' then fail.raise('one nick: ' .. nick) end
-        task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick ~= '' and nick or nil)
+        task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick)
     end, completion.default_first()),
     scan_command(),
     list_command(),
@@ -335,10 +324,9 @@ M.commands = {
     end, completion.default_first()),
     -- /help is ours
     -- the server's topics are its own
-    command('serverhelp', '$R', '[topic]', "The server's HELP on a topic, or its index, shown as a table",
+    command('serverhelp', '$g?', '[topic]', "The server's HELP on a topic, or its index, shown as a table",
     function(ctx, topic)
-        if topic:find ' ' then fail.raise('one topic: ' .. topic) end
-        task.spawn('help', {net = ctx.net, owner = M.name}, listing.help, topic ~= '' and topic or nil)
+        task.spawn('help', {net = ctx.net, owner = M.name}, listing.help, topic)
     end, completion.nothing),
     command('whois', '$g', 'nick', 'WHOIS a nick, shown in the detail pane', function(ctx, nick)
         M.whois(ctx.net, nick)
@@ -346,14 +334,10 @@ M.commands = {
     command('wii', '$a', 'nick', 'WHOIS a nick on its server (with idle time)', function(ctx, nick)
         M.whois(ctx.net, nick, true)
     end, completion.default_first()),
-    command('whowas', '$a $R', 'nick [count]', 'WHOWAS a nick, at most count entries',
+    command('whowas', '$a $i?', 'nick [count]', 'WHOWAS a nick, at most count entries',
     function(ctx, nick, count)
-        local n
-        if count ~= '' then
-            n = math.tointeger(tonumber(count))
-            if not n or n < 1 then fail.raise('count must be a positive number: ' .. count) end
-        end
-        M.whowas(ctx.net, nick, n)
+        if count and count < 1 then fail.raise('count must be a positive number: ' .. count) end
+        M.whowas(ctx.net, nick, count)
     end, completion.default_first()),
     command('masktrace', '$a $R', '[nick!]user@host [realname]',
         'MASKTRACE the users a mask matches, shown as a table',
@@ -372,10 +356,9 @@ M.commands = {
         end
         task.spawn('chantrace', {net = ctx.net, owner = M.name}, listing.chantrace, channel)
     end, completion.default_first()),
-    command('etrace', '$R', '[-full|-v4|-v6|nick]', "ETRACE our server's users, or a nick, shown as a table",
+    command('etrace', '$g?', '[-full|-v4|-v6|nick]', "ETRACE our server's users, or a nick, shown as a table",
     function(ctx, arg)
-        if arg:find ' ' then fail.raise('one argument: ' .. arg) end
-        task.spawn('etrace', {net = ctx.net, owner = M.name}, listing.etrace, arg ~= '' and arg or nil)
+        task.spawn('etrace', {net = ctx.net, owner = M.name}, listing.etrace, arg)
     end, function(_, before, seed)
         -- an option, or else a nick
         if before:find '%S' then return {} end

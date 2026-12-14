@@ -116,11 +116,9 @@ M.commands = {
         bus.emit('chat.focus', {net = ctx.net, target = target})
         if text ~= '' then chat.say(ctx.net, target, text) end
     end),
-    command('close', '$R', '[target]', 'Close a buffer, the shown one by default, parting its channel',
+    command('close', '$g?', '[target]', 'Close a buffer, the shown one by default, parting its channel',
     function(ctx, target)
-        if target == '' then
-            target = ctx.target
-        end
+        target = target or ctx.target
         if not target then
             fail.raise('no buffer to close')
         end
@@ -154,10 +152,10 @@ M.commands = {
         open_targets(ctx.net, target)
         send.send_typed(ctx.net, nil, 'PRIVMSG', target, '\x01' .. text .. '\x01')
     end, completion.default_first(ctcp_requests)),
-    command('chaninfo', '$R', '[channel]',
+    command('chaninfo', '$g?', '[channel]',
         "Show a channel's topic, modes and members",
     function(ctx, target)
-        if target == '' then target = ctx.target end
+        target = target or ctx.target
         local irc = model(ctx.net)
         if not (target and irc and irc_model.is_channel_name(irc, target)) then
             fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
@@ -165,20 +163,19 @@ M.commands = {
         chat.channel_info(ctx.net, target)
         bus.emit('chat.show_channel', {net = ctx.net, target = target})
     end, completion.default_first()),
-    command('nickinfo', '$R', '[nick]',
+    command('nickinfo', '$g?', '[nick]',
         "Show what we know of a nick: its presence, shared channels and last message",
     function(ctx, target)
-        if target == '' then target = ctx.target end
+        target = target or ctx.target
         if not target or chat.is_channel(ctx.net, target) or chat.is_server(ctx.net, target) then
             fail.raise('not a nick: ' .. tostring(target or 'no buffer'))
         end
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
     end, completion.default_first()),
-    command('serverinfo', '$R', '[server]',
+    command('serverinfo', '$g?', '[server]',
         "Show what we know of a server and ask it for its version, MOTD and more",
     function(ctx, target)
-        if target:find ' ' then fail.raise('one server: ' .. target) end
-        if target == '' then target = ctx.target end
+        target = target or ctx.target
         if not (target and chat.is_server_name(ctx.net, target)) then
             fail.raise('not a server: ' .. tostring(target or 'no buffer'))
         end
@@ -201,10 +198,9 @@ M.commands = {
         if why then fail.raise(why) end
         chat.part(ctx.net, channel, reason)
     end),
-    command('invite', '$a $R', 'nick [channel]', 'Invite a nick to the shown channel, or the one named',
+    command('invite', '$a $g?', 'nick [channel]', 'Invite a nick to the shown channel, or the one named',
     function(ctx, nick, channel)
-        if channel:find ' ' then fail.raise('one channel: ' .. channel) end
-        if channel == '' then
+        if not channel then
             channel = modes.shown_channel(ctx)
         elseif not chat.is_channel(ctx.net, channel) then
             fail.raise('not a channel: ' .. channel)

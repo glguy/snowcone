@@ -270,11 +270,11 @@ end
 --- without a name the `automatic` ones, or else the first. Raises when
 --- there is none, or none by that name.
 ---@param cfg table|nil the `sasl` or `oper` table
----@param name string the command's argument, '' for none
+---@param name string|nil the credential's name, nil for none
 ---@return table[]
 function M.pick_credentials(cfg, name)
     local credentials = cfg and cfg.credentials or {}
-    if name ~= '' then
+    if name then
         local credential = M.get_credential(credentials, name)
         if not credential then
             error('unknown credential: ' .. name, 0)

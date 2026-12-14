@@ -99,12 +99,9 @@ local function complete_rehash(ctx, before, seed)
 end
 
 local function rehash_command()
-    return admin_command('serverrehash', '$R', '[option] [server]',
+    return admin_command('serverrehash', '$a? $g?', '[option] [server]',
         'REHASH the config, or what an option names (BANS, MOTD, TKLINES ...), on a server or a mask of them',
-    function(ctx, rest)
-        local words = words_of(rest)
-        if #words > 2 then fail.raise('an option and a server: ' .. rest) end
-        local option, server = words[1], words[2]
+    function(ctx, option, server)
         -- as the server reads one word
         if option and not server and option:find '[.*?]' then option, server = nil, option end
         if option and not is_option(ctx.net, option) then
@@ -137,19 +134,12 @@ local function stop_command(name, command, help)
     end)
 end
 
--- The one word of an optional rest, or nil when empty
-local function one_word(what, rest)
-    if rest:find ' ' then fail.raise('one ' .. what .. ': ' .. rest) end
-    if rest ~= '' then return rest end
-end
-
 -- A command taking a module and maybe a server
 local function on_module(name, usage, help)
     local command = name:upper()
-    return module_command(name, '$a $R', usage, help, function(ctx, module, server)
-        local where = one_word('server', server)
-        if where then
-            send.send(ctx.net, command, module, where)
+    return module_command(name, '$a $g?', usage, help, function(ctx, module, server)
+        if server then
+            send.send(ctx.net, command, module, server)
         else
             send.send(ctx.net, command, module)
         end
@@ -157,37 +147,30 @@ local function on_module(name, usage, help)
 end
 
 M.commands = {
-    module_command('modlist', '$R', '[pattern] [server]',
+    module_command('modlist', '$a? $g?', '[pattern] [server]',
         'MODLIST the modules loaded, whose names match a pattern, of a server or ours, shown as a table',
-    function(ctx, rest)
-        local pattern, server, extra = rest:match '^(%S+) (%S+) ?(.*)$'
-        if not pattern then pattern = one_word('pattern', rest) end
-        if extra and extra ~= '' then fail.raise('a pattern and a server: ' .. rest) end
+    function(ctx, pattern, server)
         if server and server:find '[*?]' then fail.raise('MODLIST asks one server, named in full: ' .. server) end
         task.spawn('modlist', {net = ctx.net, owner = M.name}, listing.modlist, pattern, server)
     end, common.server_at(1)),
     on_module('modload', '[path/]module [server]', 'MODLOAD a module, on a server or a mask of them'),
     on_module('modunload', 'module [server]', 'MODUNLOAD a module, on a server or a mask of them'),
     on_module('modreload', 'module [server]', 'MODRELOAD a module, on a server or a mask of them'),
-    module_command('modrestart', '$R', '[server]',
+    module_command('modrestart', '$g?', '[server]',
         'MODRESTART: unload every module and load those of autoload, on a server or a mask of them',
     function(ctx, server)
-        local where = one_word('server', server)
-        if where then
-            send.send(ctx.net, 'MODRESTART', where)
+        if server then
+            send.send(ctx.net, 'MODRESTART', server)
         else
             send.send(ctx.net, 'MODRESTART')
         end
     end, common.server_at(0)),
-    admin_command('serverconnect', '$a $R', 'server [port] [from]',
+    admin_command('serverconnect', '$a $a? $g?', 'server [port] [from]',
         'CONNECT a server to ours, or to the server from; port 0 or none is its connect block\'s',
-    function(ctx, server, rest)
-        local words = words_of(rest)
-        if #words > 2 then fail.raise('a port and a server: ' .. rest) end
-        local port, from = words[1], words[2]
+    function(ctx, server, port, from)
         if port and not math.tointeger(tonumber(port)) then
             -- the server to connect from, with the connect block's port
-            if from then fail.raise('the port comes before the server: ' .. rest) end
+            if from then fail.raise('the port comes before the server: ' .. port .. ' ' .. from) end
             port, from = '0', port
         end
         if port and (tonumber(port) < 0 or tonumber(port) > 65535) then fail.raise('not a port: ' .. port) end

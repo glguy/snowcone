@@ -1463,7 +1463,7 @@ T.case('a server buffer opens a server pane, from the status bar or /serverinfo,
     cmdline.execute 'serverinfo bob'
     T.ok(T.log_lines 'error'[2]:find('not a server: bob', 1, true), '/serverinfo refuses a nick')
     cmdline.execute 'serverinfo a.example b.example'
-    T.ok(T.log_lines 'error'[3]:find('one server: a.example b.example', 1, true), 'and two')
+    T.ok(T.log_lines 'error'[3]:find('usage: /serverinfo [server]', 1, true), 'and two: the usage')
     cmdline.execute 'serverinfo $$*.example'
     T.ok(T.log_lines 'error'[4]:find('not a server: $$*.example', 1, true), 'and a broadcast mask')
 end)

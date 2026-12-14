@@ -221,17 +221,16 @@ end
 
 M.commands = {
     {
-        name = 'config', spec = '$R', usage = '[save|discard]', group = 'client',
+        name = 'config', spec = '$g?', usage = '[save|discard]', group = 'client',
         help = 'Show the configuration file and its staged changes; save or discard them',
         fn = function(_, word)
-            word = word:match '^%s*(.-)%s*$'
             if word == 'save' then
                 config_edit.save()
                 log.add('config', 'saved into %s; reloading', config.shown_path(HUB.state.config.file))
             elseif word == 'discard' then
                 config_edit.discard()
                 log.add('config', 'staged changes discarded')
-            elseif word ~= '' then
+            elseif word then
                 fail.raise('config takes save or discard, not ' .. word)
             else
                 config_edit.refresh()
