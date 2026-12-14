@@ -59,9 +59,23 @@ end
 local api, net, config, all_events
 
 --- Save the configuration so it survives restarts
---- @param new_config table
-local function save_config(new_config)
-    api.save(new_config)
+local function save()
+    api.save(config)
+end
+
+--- A new configuration with nothing set. A saved one lacking a key takes
+--- its value from here.
+--- @return table
+local function default_config()
+    return {
+        debug = false,
+        port = 8000,
+        projects = {},
+        credentials = {},
+        admins = {},
+        mutes = {},
+        next_mute = 1,
+    }
 end
 
 --- Send a command to the configured network
@@ -237,7 +251,7 @@ local function prune_mutes()
             pruned = true
         end
     end
-    if pruned then save_config(config) end
+    if pruned then save() end
 end
 
 --- Set x_target, x_commit_id and x_action for a check suite or workflow
@@ -900,7 +914,7 @@ commands = {
                 events = {},
                 push_limit = 1,
             }
-            save_config(config)
+            save()
             join_channels()
             return {'Added ' .. repo}
         end},
@@ -912,7 +926,7 @@ commands = {
             if not project then return nil, err end
             local old = project.channel
             project.channel = channel
-            save_config(config)
+            save()
             join_channels()
             part_if_unused(old)
             return {repo .. ' announces in ' .. channel}
@@ -930,7 +944,7 @@ commands = {
                     config.mutes[mute_id] = nil
                 end
             end
-            save_config(config)
+            save()
             part_if_unused(project.channel)
             return {'Removed ' .. repo}
         end},
@@ -939,7 +953,7 @@ commands = {
         help = 'Set the webhook secret of an authid',
         fn = function(_, authid, secret)
             config.credentials[authid] = secret
-            save_config(config)
+            save()
             return {'Set the secret of ' .. authid}
         end},
 
@@ -953,7 +967,7 @@ commands = {
             for _, project in pairs(config.projects) do
                 project.authorized[authid] = nil
             end
-            save_config(config)
+            save()
             return {'Removed ' .. authid}
         end},
 
@@ -966,7 +980,7 @@ commands = {
                 return nil, 'no such authid: ' .. authid
             end
             project.authorized[authid] = true
-            save_config(config)
+            save()
             return {authid .. ' may announce ' .. repo}
         end},
 
@@ -976,7 +990,7 @@ commands = {
             local project, err = find_project(repo)
             if not project then return nil, err end
             project.authorized[authid] = nil
-            save_config(config)
+            save()
             return {authid .. ' may not announce ' .. repo}
         end},
 
@@ -989,7 +1003,7 @@ commands = {
             -- the spelling given last is the one shown
             project.managers[find_name(project.managers, account) or account] = nil
             project.managers[account] = true
-            save_config(config)
+            save()
             return {account .. ' manages ' .. repo}
         end},
 
@@ -1004,7 +1018,7 @@ commands = {
             end
             project.managers[name] = nil
             if not next(project.managers) then project.managers = nil end
-            save_config(config)
+            save()
             return {account .. ' no longer manages ' .. repo}
         end},
 
@@ -1021,7 +1035,7 @@ commands = {
         fn = function(_, account)
             config.admins[find_name(config.admins, account) or account] = nil
             config.admins[account] = true
-            save_config(config)
+            save()
             return {account .. ' is an admin'}
         end},
 
@@ -1033,7 +1047,7 @@ commands = {
                 return nil, 'not an admin: ' .. account
             end
             config.admins[name] = nil
-            save_config(config)
+            save()
             return {account .. ' is no longer an admin'}
         end},
 
@@ -1074,7 +1088,7 @@ commands = {
             local problem = event_problem(event)
             if problem then return nil, problem end
             project.events[event] = true
-            save_config(config)
+            save()
             return {'Event enabled'}
         end},
 
@@ -1091,7 +1105,7 @@ commands = {
                 return {'Event already disabled'}
             end
             project.events[event] = nil
-            save_config(config)
+            save()
             return {'Event disabled'}
         end},
 
@@ -1104,7 +1118,7 @@ commands = {
             local dst, err2 = managed_project(caller, repo_dst)
             if not dst then return nil, err2 end
             dst.events = tablex.copy(src.events)
-            save_config(config)
+            save()
             return {'Copied the events of ' .. repo_src .. ' to ' .. repo_dst}
         end},
 
@@ -1125,7 +1139,7 @@ commands = {
                 return nil, 'limit out of bounds: from 1 to 20'
             end
             project.push_limit = limit
-            save_config(config)
+            save()
             return {'Push limit for ' .. repo .. ' is now ' .. project.push_limit}
         end},
 
@@ -1146,7 +1160,7 @@ commands = {
             local mute_id = config.next_mute
             config.next_mute = mute_id + 1
             config.mutes[mute_id] = mute
-            save_config(config)
+            save()
             return {'Added mute ' .. mute_id}
         end},
 
@@ -1158,7 +1172,7 @@ commands = {
                 return nil, 'no such mute: ' .. id
             end
             config.mutes[id] = nil
-            save_config(config)
+            save()
             return {'Removed mute ' .. id}
         end},
 
@@ -1193,7 +1207,7 @@ commands = {
                 return nil, 'bad port number: ' .. port
             end
             config.port = port
-            save_config(config)
+            save()
             return {'Port ' .. port .. ' from the next reload'}
         end},
 
@@ -1201,7 +1215,7 @@ commands = {
         help = 'Save request bodies for inspection and replay',
         fn = function()
             config.debug = true
-            save_config(config)
+            save()
             return {'Saving request bodies in ' .. cache_dir()}
         end},
 
@@ -1209,7 +1223,7 @@ commands = {
         help = 'Stop saving request bodies',
         fn = function()
             config.debug = false
-            save_config(config)
+            save()
             return {'Not saving request bodies'}
         end},
 
@@ -1273,16 +1287,12 @@ return function(plugin_api)
         error('set the network to announce on in [plugins.custom.github] network', 0)
     end
 
-    -- Install a default configuration if one doesn't exist
+    -- The saved configuration, with defaults for what it lacks. It is
+    -- written when a command changes it, not here.
     config = api.load() or {}
-    if not config.debug         then config.debug       = false end
-    if not config.projects      then config.projects    = {}    end
-    if not config.credentials   then config.credentials = {}    end
-    if not config.port          then config.port        = 8000  end
-    if not config.mutes         then config.mutes       = {}    end
-    if not config.next_mute     then config.next_mute   = 1     end
-    if not config.admins        then config.admins      = {}    end
-    save_config(config)
+    for key, value in pairs(default_config()) do
+        if config[key] == nil then config[key] = value end
+    end
 
     -- Populate a set of all the valid event names
     all_events = {}

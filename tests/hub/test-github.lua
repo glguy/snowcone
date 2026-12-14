@@ -39,9 +39,11 @@ local function saved()
 end
 
 -- Boot hub with the plugin and one network, registered; returns the
--- connection, the httpd handler and what registration sent
-local function boot(projects)
-    assert(file.write(dat, pretty.write {
+-- connection, the httpd handler and what registration sent. The plugin
+-- starts from saved data with these projects, or with opts.data in
+-- place of all of it, or with no saved data when opts.data is false.
+local function boot(projects, opts)
+    local data = {
         credentials = {gh = SECRET, other = 'other secret'},
         projects = projects or {
             [REPO] = {
@@ -61,7 +63,13 @@ local function boot(projects)
         next_mute = 1,
         admins = {alice = true},
         port = 8123,
-    }))
+    }
+    if opts and opts.data ~= nil then data = opts.data end
+    if data then
+        assert(file.write(dat, pretty.write(data)))
+    else
+        os.remove(dat)
+    end
 
     local real = snowcone.start_httpd
     local listener
@@ -661,6 +669,25 @@ T.case('client commands save, join and check events', function()
     command 'gh_drop_credential gh'
     T.eq(saved().credentials.gh, nil, 'credential dropped')
     T.eq(saved().projects[REPO].authorized, {}, 'and its authorizations')
+end)
+
+T.case('without saved data the plugin starts from defaults, and saves only on a change', function()
+    local c, listener = boot(nil, {data = false})
+    c:take()
+    T.eq(listener.port, 8000, 'the default port')
+    T.ok(not path.exists(dat), 'nothing saved by starting')
+    command 'gh_add_admin alice'
+    T.eq(saved(), {debug = false, port = 8000, projects = {}, credentials = {}, admins = {alice = true},
+        mutes = {}, next_mute = 1}, 'the defaults saved with the change')
+end)
+
+T.case('saved data lacking keys takes their defaults and keeps the rest', function()
+    local c, listener = boot(nil, {data = {port = 8124, debug = false, admins = {alice = true}}})
+    c:take()
+    T.eq(listener.port, 8124, 'the saved port')
+    T.eq(saved(), {port = 8124, debug = false, admins = {alice = true}}, 'the file left alone')
+    T.eq(from(c, 'alice', 'projects'), {'NOTICE alice Projects:'}, 'no projects by default')
+    T.eq(from(c, 'alice', 'mute sender=x'), {'NOTICE alice :Added mute 1'}, 'mutes numbered from 1')
 end)
 
 T.case('saved data survives a restart', function()
