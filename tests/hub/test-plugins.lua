@@ -732,6 +732,89 @@ T.case("/plugins counts a plugin's errors since it was loaded: a reload that fix
     if not ok then error(err, 0) end
 end)
 
+T.case("api.command's complete: Tab's candidates, those starting with what is typed; errors are the plugin's", function()
+    local file_path = path.join(dir, 'completer.lua')
+    assert(file.write(file_path, [[
+return function(api)
+    local function nothing() end
+    api.command('pick', '$g $g', nothing, nil, nil, {complete = function(_, before, _, words)
+        HUB.test_words = words
+        if before == '' then return {'beta', 'Alpha', 'alpine'} end
+        if #words == 1 then return nil end
+        return {}
+    end, exists = function(_, i, word, earlier)
+        HUB.test_earlier = earlier
+        if i == 1 then return word == 'Alpha' or word == 'alpine' or word == 'beta' end
+        return word ~= earlier[1]
+    end})
+    local calls = 0
+    HUB.test_exists_calls = function() return calls end
+    api.command('shaky', '$g', nothing, nil, nil, {exists = function()
+        calls = calls + 1
+        error 'shaky'
+    end})
+    api.command('vague', '$g', nothing, nil, nil, {exists = function() return 'yes' end})
+    api.command('pickname', '$g', nothing, nil, nil, {net = true, complete = function(ctx)
+        HUB.test_ctx_net = ctx.net
+        return {'Nick{}', 'other', 'nick[x'}, true
+    end})
+    api.command('bad', '$g', nothing, nil, nil, {complete = function() return 3 end})
+    api.command('mixed', '$g', nothing, nil, nil, {complete = function() return {'a', 1} end})
+    api.command('boom', '$g', nothing, nil, nil, {complete = function() error 'boom' end})
+    HUB.test_refused = not pcall(api.command, 'odd', '$g', nothing, nil, nil, {complete = 'x'})
+        and not pcall(api.command, 'odder', '$g', nothing, nil, nil, {exists = 'x'})
+end
+]]))
+    local ok, err = pcall(function()
+        T.boot_registered {
+            features = {'chat'}, ui = true,
+            config = {plugins = {directory = dir, modules = {'completer'}}},
+        }
+        T.eq(T.complete_args('pick ', ''), {'beta', 'Alpha', 'alpine'}, 'all, in the order given')
+        T.eq(T.complete_args('pick ', 'al'), {'Alpha', 'alpine'}, 'those starting with it, in any case')
+        T.eq(T.complete_args('pick x ', ''), nil, 'nil: the default')
+        T.eq(T.complete_args('pick x y ', ''), {}, 'none')
+        T.complete_args('pick  x   ', '')
+        T.eq(HUB.test_words, {'x'}, 'the words before, as a list')
+
+        -- the input line marks a word naming nothing red
+        local cmdline = T.require 'hub.ui.cmdline'
+        local function roles(text)
+            local t = {}
+            for _, span in ipairs(cmdline.decorate(text, -1).spans) do
+                if span.role ~= 'sep' then table.insert(t, span.role) end
+            end
+            return t
+        end
+        T.eq(roles 'pick beta Alpha', {'good', 'plain', 'plain'}, 'both there')
+        T.eq(roles 'pick gamma beta', {'good', 'bad', 'plain'}, 'the first not')
+        T.eq(roles 'pick beta beta', {'good', 'plain', 'bad'}, 'the second not, by the first')
+        T.eq(HUB.test_earlier, {'beta'}, 'exists has the words before')
+
+        local t, names = T.complete_args('pickname ', 'NICK{', 'test')
+        T.eq({t, names}, {{'Nick{}', 'nick[x'}, true}, "names, as the network folds them")
+        T.eq(HUB.test_ctx_net, 'test', 'the context names the network')
+
+        T.eq(HUB.test_refused, true, 'a complete or exists that is no function is refused')
+
+        local before_shaky = #T.log_lines 'error'
+        T.eq(roles 'shaky x', {'good', 'plain'}, 'an exists that fails: as if there')
+        T.eq(roles 'shaky y', {'good', 'plain'}, 'still')
+        T.eq({HUB.test_exists_calls(), #T.log_lines 'error' - before_shaky}, {1, 1}, 'reported once, then left off')
+        T.eq(roles 'vague x', {'good', 'plain'}, 'a result that is no boolean: as if there')
+        T.eq(#T.log_lines 'error' - before_shaky, 2, 'and an error')
+        local errors_before = #T.log_lines 'error'
+        for _, command in ipairs {'bad', 'mixed', 'boom'} do
+            T.eq(T.complete_args(command .. ' ', ''), nil, command .. ': the default')
+        end
+        local errors = T.log_lines 'error'
+        T.eq(#errors - errors_before, 3, 'each an error: ' .. table.concat(errors, ' | '))
+        T.ok(table.concat(errors, '\n'):find('plugin completer command boom complete', 1, true), 'named for the command')
+    end)
+    os.remove(file_path)
+    if not ok then error(err, 0) end
+end)
+
 T.case('commands reply by returning lines, and a failure is one line, not an error, from a task too', function()
     local file_path = path.join(dir, 'replies.lua')
     assert(file.write(file_path, [[

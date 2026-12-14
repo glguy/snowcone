@@ -158,7 +158,9 @@ function M.decorate(text, cursor)
         local lo, hi = w.lo + shift, w.hi + shift
         local fits = w.ok
         if fits and usable and cmd.exists and not item.rest then
-            fits = cmd.exists(ctx, i, text:sub(lo, hi))
+            local earlier = {}
+            for j = 1, i - 1 do earlier[j] = line.args:sub(a.words[j].lo, a.words[j].hi) end
+            fits = cmd.exists(ctx, i, text:sub(lo, hi), earlier)
         end
         local role = 'plain'
         if item.text then

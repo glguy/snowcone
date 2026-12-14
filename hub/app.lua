@@ -123,9 +123,10 @@ local function add_command(current, name, cmd)
         -- how the input line shows that rest (ui/cmdline), in place of
         -- placeholders filled in order
         shape = cmd.shape,
-        -- exists(ctx, i, word): whether the word for spec item i names
-        -- something there is, such as a watch by number; the input line
-        -- shows it red when not
+        -- exists(ctx, i, word, earlier): whether the word for spec item i
+        -- names something there is, such as a watch by number, earlier the
+        -- words of the items before it; the input line shows it red when
+        -- not, and asks on every draw
         exists = cmd.exists,
         help = cmd.help,
         scope = cmd.scope or 'global',

@@ -17,7 +17,15 @@
 --   api.command(name, spec, fn, help, usage, opts)  fn(ctx, ...) as for
 --                                    built-in commands; usage such as
 --                                    'nick [count]'; opts {net = true} makes
---                                    it act on a network (ctx.net, /x@net)
+--                                    it act on a network (ctx.net, /x@net),
+--                                    opts.complete(ctx, before, seed, words)
+--                                    gives Tab's candidates for an argument,
+--                                    as a built-in's complete, words the
+--                                    arguments before it, those not starting
+--                                    with seed left out; opts.exists(ctx, i,
+--                                    word, earlier) whether argument i names
+--                                    something there is, the input line
+--                                    showing it red when not
 --   api.view(id, {title, render, keys, keypress, status, modes,
 --                 terminal_title, scope, document})
 --   api.show_view(id)                show a view, the plugin's or another
@@ -250,6 +258,50 @@ end
 -- The STATUSMSG prefixes before ISUPPORT says, as net/irc.lua has them
 local default_statusmsg <const> = '@+'
 
+-- Of a plugin's Tab candidates, those starting with seed: names as the
+-- network folds them, and other text in any ASCII case. nil, for the
+-- default, passes through.
+---@return string[]|nil
+---@return boolean|nil names
+local function starting(net, seed, candidates, names)
+    if candidates == nil then return nil end
+    if type(candidates) ~= 'table' then error('complete: candidates are a list of strings, or nil', 0) end
+    local rec = net and HUB.state.nets[net]
+    local mapping = names and rec and rec.irc and rec.irc.casemapping
+    local function norm(text)
+        if names then return casemap.fold(mapping, text) end
+        return text:lower()
+    end
+    local want = norm(seed)
+    local t = {}
+    for _, candidate in ipairs(candidates) do
+        if type(candidate) ~= 'string' then error('complete: candidates are a list of strings, or nil', 0) end
+        if norm(candidate:sub(1, #seed)) == want then table.insert(t, candidate) end
+    end
+    return t, names
+end
+
+-- A plugin command's exists, for the input line, which asks on every
+-- draw: an error is reported once, and the hook is left off until the
+-- next reload, every word taken to exist
+local function exists_hook(name, what, exists)
+    local broken = false
+    local run = guarded(name, what .. ' exists', function(...)
+        local result = exists(...)
+        if type(result) ~= 'boolean' then error('exists: the result is true or false', 0) end
+        return result
+    end)
+    return function(ctx, i, word, earlier)
+        if broken then return true end
+        local result = run(ctx, i, word, tablex.copy(earlier or {}))
+        if result == nil then
+            broken = true
+            return true
+        end
+        return result
+    end
+end
+
 -- A target's STATUSMSG prefix, nil without one, and the name after it.
 -- A prefix is only before a channel's name, and the target is tried as a
 -- name before each character comes off: '+' can be both a STATUSMSG
@@ -353,6 +405,14 @@ local function make_api(name, entry, current)
     function api.command(command, spec, fn, help, usage, opts)
         local what = 'command ' .. command
         local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, 'pass')
+        local complete = opts and opts.complete
+        if complete ~= nil and type(complete) ~= 'function' then
+            error('api.command: opts.complete is a function', 2)
+        end
+        local exists = opts and opts.exists
+        if exists ~= nil and type(exists) ~= 'function' then
+            error('api.command: opts.exists is a function', 2)
+        end
         guard(name, what, current.add_command, owner(name), {
             name = command, spec = spec,
             fn = function(...)
@@ -364,6 +424,12 @@ local function make_api(name, entry, current)
             usage = usage or usage_of.of_spec(spec),
             group = 'plugin ' .. name,
             scope = opts and opts.net and 'net' or nil,
+            complete = complete and guarded(name, what .. ' complete', function(ctx, before, seed)
+                local words = {}
+                for word in before:gmatch '%S+' do table.insert(words, word) end
+                return starting(ctx.net, seed, complete(ctx, before, seed, words))
+            end),
+            exists = exists and exists_hook(name, what, exists),
         })
     end
 

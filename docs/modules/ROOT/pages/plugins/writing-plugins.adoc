@@ -215,7 +215,7 @@ api.command(name, spec, fn, help, usage, opts)
 |`fn` |Called as `fn(ctx, ...)` with the parsed arguments.
 |`help` |The line in `/help`, where plugin commands are grouped by plugin. Default: `+from plugin <name>+`.
 |`usage` |The arguments as people read them, such as `+'nick [count]'+`, shown by `/help` and as the input line's placeholders. Default: worked out from `spec`.
-|`opts` |`+{net = true}+` makes it a <<network-commands,network command>>.
+|`opts` |`+{net = true}+` makes it a <<network-commands,network command>>. `complete` gives Tab's <<completion,candidates>> for its arguments, and `exists` says whether one names something there is.
 |===
 
 A spec is words separated by spaces. The arguments must fit it entirely. A word that doesn't start with `$` is a literal that the user has to type and `fn` doesn't get. The rest each give `fn` one argument:
@@ -254,6 +254,37 @@ end, 'List the events a project announces', 'repo')
 ----
 
 `api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
+
+[#completion]
+=== Completion and checking as you type
+
+Tab on a command's argument offers channels and nicks, unless `opts.complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which argument it is. It returns:
+
+* a list of candidates, which Tab cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
+* nil, for the channels and nicks,
+* or `{}`, for none.
+
+A second result of `true` says the candidates are names: they are matched and sorted as the network folds names, and Tab starts from whichever spoke last in the buffer shown, as it does for nicks.
+
+[source,lua]
+----
+api.command('events', '$g', show_events, 'List the events a project announces', 'repo', {
+    complete = function(_, _, _, words)
+        if #words > 0 then return {} end   -- one argument
+        local repos = {}
+        for repo in pairs(projects) do table.insert(repos, repo) end
+        table.sort(repos)
+        return repos
+    end,
+    exists = function(_, _, repo) return projects[repo] ~= nil end,
+})
+----
+
+An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in <<errors,Errors>>; Tab then offers channels and nicks.
+
+The input line shows an argument red when it doesn't fit the spec. `opts.exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which argument, from 1, `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
+
+`exists` is called each time the input line is drawn, so it should only look things up. An error in it, or a result that isn't true or false, is reported once as an error in the plugin, and until the next reload every word is taken to exist.
 
 === Commands over IRC
 
