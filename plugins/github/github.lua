@@ -10,10 +10,11 @@
 --   modules = ['github']
 --
 --   [plugins.custom.github]
---   network = 'libera'   # where to announce and take staff commands
+--   network = 'libera'   # where to announce and take commands
 --
--- Projects, credentials, mutes and the port are saved in github.dat beside
--- the plugin; github.events.txt there lists the valid event names.
+-- Projects and their managers, admins, credentials, mutes and the port
+-- are saved in github.dat beside the plugin; github.events.txt there
+-- lists the valid event names.
 --
 -- Author: Eric Mertens (glguy@libera.chat)
 -- License: ISC
@@ -665,6 +666,36 @@ local function event_problem(event)
     end
 end
 
+--- Someone giving a command: the client, or an account in private message
+--- @class github.Caller
+--- @field account string? the services account; nil for the client
+--- @field admin boolean
+
+--- The client, which may do anything
+--- @type github.Caller
+local client_caller = {admin = true}
+
+--- Whether a caller manages the project named repo: admins manage all
+--- @param caller github.Caller
+--- @param repo string
+--- @return boolean
+local function manages(caller, repo)
+    if caller.admin then return true end
+    local project = config.projects[repo]
+    return project ~= nil and project.managers ~= nil and project.managers[caller.account] == true
+end
+
+--- Whether a caller manages any project
+--- @param caller github.Caller
+--- @return boolean
+local function manages_any(caller)
+    if caller.admin then return true end
+    for repo in pairs(config.projects) do
+        if manages(caller, repo) then return true end
+    end
+    return false
+end
+
 --- The project named repo, or nil and why there is none
 --- @param repo string
 --- @return table?, string?
@@ -672,6 +703,19 @@ local function find_project(repo)
     local project = config.projects[repo]
     if project then return project end
     return nil, 'no such project: ' .. repo
+end
+
+--- The project named repo, if the caller manages it, or nil and why not
+--- @param caller github.Caller
+--- @param repo string
+--- @return table?, string?
+local function managed_project(caller, repo)
+    local project, err = find_project(repo)
+    if not project then return nil, err end
+    if not manages(caller, repo) then
+        return nil, 'you do not manage ' .. repo
+    end
+    return project
 end
 
 --- Whether an event's name alone, without an action, names some events
@@ -751,6 +795,15 @@ local function parse_mute(words)
     return mute
 end
 
+--- Whether a caller may see and remove a mute: one on a project they
+--- manage, or any, for an admin
+--- @param caller github.Caller
+--- @param mute table
+--- @return boolean
+local function may_see_mute(caller, mute)
+    return caller.admin or mute.rule.project ~= nil and manages(caller, mute.rule.project)
+end
+
 --- A command's name and arguments, as /help and the IRC help show them
 --- @param command table
 --- @return string
@@ -762,29 +815,39 @@ local function usage_line(command)
 end
 
 --- The plugin's commands, in the order /help lists them. Each runs in the
---- client as /gh_<name>, unless client is false; those marked staff also
---- run for staff in private message, as <name>. spec and usage are as for
---- api.command. fn gets the arguments the spec parses and returns the
---- lines to reply with, if any, or nil and why it couldn't act.
+--- client as /gh_<name>, unless client is false. Those with an access
+--- also run in private message, as <name>: for admins, or for managers,
+--- which admins are too. spec and usage are as for api.command. fn gets
+--- the caller and the arguments the spec parses, and returns the lines to
+--- reply with, if any, or nil and why it couldn't act. A command that
+--- changes a project checks that the caller manages it.
 --- @class github.Command
 --- @field name string
 --- @field spec string
 --- @field usage string?
 --- @field help string
---- @field staff boolean?
+--- @field access ('admin'|'manager')?
 --- @field client boolean?
---- @field fn fun(...): string[]?, string?
+--- @field fn fun(caller: github.Caller, ...): string[]?, string?
+
+--- Whether a caller may use a command in private message
+--- @param caller github.Caller
+--- @param command github.Command
+--- @return boolean
+local function may_use(caller, command)
+    return command.access == 'manager' or command.access == 'admin' and caller.admin
+end
 
 --- @type github.Command[]
 local commands
 commands = {
-    {name = 'help', spec = '$R', usage = '[command]', staff = true, client = false,
+    {name = 'help', spec = '$R', usage = '[command]', access = 'manager', client = false,
         help = 'List the commands, or explain one',
-        fn = function(name)
+        fn = function(caller, name)
             name = name:lower()
             local names = {}
             for _, command in ipairs(commands) do
-                if command.staff then
+                if may_use(caller, command) then
                     if command.name == name then
                         return {usage_line(command) .. ' - ' .. command.help}
                     end
@@ -794,15 +857,15 @@ commands = {
             return keys_as_lines(names, 'Commands:')
         end},
 
-    {name = 'projects', spec = '', staff = true,
+    {name = 'projects', spec = '', access = 'manager',
         help = 'List the projects',
         fn = function()
             return keys_as_lines(config.projects, 'Projects:')
         end},
 
-    {name = 'add_project', spec = '$g $g', usage = 'repo channel',
+    {name = 'add_project', spec = '$g $g', usage = 'repo channel', access = 'admin',
         help = 'Add a project announced in a channel',
-        fn = function(repo, channel)
+        fn = function(_, repo, channel)
             if config.projects[repo] then
                 return nil, 'project exists: ' .. repo
             end
@@ -817,9 +880,9 @@ commands = {
             return {'Added ' .. repo}
         end},
 
-    {name = 'set_channel', spec = '$g $g', usage = 'repo channel',
+    {name = 'set_channel', spec = '$g $g', usage = 'repo channel', access = 'admin',
         help = "Change a project's channel",
-        fn = function(repo, channel)
+        fn = function(_, repo, channel)
             local project, err = find_project(repo)
             if not project then return nil, err end
             project.channel = channel
@@ -828,9 +891,9 @@ commands = {
             return {repo .. ' announces in ' .. channel}
         end},
 
-    {name = 'drop_project', spec = '$g', usage = 'repo',
+    {name = 'drop_project', spec = '$g', usage = 'repo', access = 'admin',
         help = 'Remove a project',
-        fn = function(repo)
+        fn = function(_, repo)
             local project, err = find_project(repo)
             if not project then return nil, err end
             config.projects[repo] = nil
@@ -838,17 +901,17 @@ commands = {
             return {'Removed ' .. repo}
         end},
 
-    {name = 'set_credential', spec = '$g $g', usage = 'authid secret',
+    {name = 'set_credential', spec = '$g $g', usage = 'authid secret', access = 'admin',
         help = 'Set the webhook secret of an authid',
-        fn = function(authid, secret)
+        fn = function(_, authid, secret)
             config.credentials[authid] = secret
             save_config(config)
             return {'Set the secret of ' .. authid}
         end},
 
-    {name = 'drop_credential', spec = '$g', usage = 'authid',
+    {name = 'drop_credential', spec = '$g', usage = 'authid', access = 'admin',
         help = 'Remove a webhook secret and its authorizations',
-        fn = function(authid)
+        fn = function(_, authid)
             if not config.credentials[authid] then
                 return nil, 'no such authid: ' .. authid
             end
@@ -860,9 +923,9 @@ commands = {
             return {'Removed ' .. authid}
         end},
 
-    {name = 'authorize', spec = '$g $g', usage = 'repo authid',
+    {name = 'authorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
         help = 'Let an authid announce a project',
-        fn = function(repo, authid)
+        fn = function(_, repo, authid)
             local project, err = find_project(repo)
             if not project then return nil, err end
             if not config.credentials[authid] then
@@ -873,9 +936,9 @@ commands = {
             return {authid .. ' may announce ' .. repo}
         end},
 
-    {name = 'deauthorize', spec = '$g $g', usage = 'repo authid',
+    {name = 'deauthorize', spec = '$g $g', usage = 'repo authid', access = 'admin',
         help = 'Stop an authid announcing a project',
-        fn = function(repo, authid)
+        fn = function(_, repo, authid)
             local project, err = find_project(repo)
             if not project then return nil, err end
             project.authorized[authid] = nil
@@ -883,17 +946,75 @@ commands = {
             return {authid .. ' may not announce ' .. repo}
         end},
 
-    {name = 'events', spec = '$g', usage = 'repo', staff = true,
+    {name = 'add_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
+        help = "Let an account manage a project's events, push limit and mutes",
+        fn = function(_, repo, account)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            project.managers = project.managers or {}
+            project.managers[account] = true
+            save_config(config)
+            return {account .. ' manages ' .. repo}
+        end},
+
+    {name = 'drop_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
+        help = 'Stop an account managing a project',
+        fn = function(_, repo, account)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            if not (project.managers and project.managers[account]) then
+                return nil, account .. ' does not manage ' .. repo
+            end
+            project.managers[account] = nil
+            if not next(project.managers) then project.managers = nil end
+            save_config(config)
+            return {account .. ' no longer manages ' .. repo}
+        end},
+
+    {name = 'managers', spec = '$g', usage = 'repo', access = 'manager',
+        help = "List a project's managers",
+        fn = function(_, repo)
+            local project, err = find_project(repo)
+            if not project then return nil, err end
+            return keys_as_lines(project.managers or {}, 'Managers:')
+        end},
+
+    {name = 'add_admin', spec = '$g', usage = 'account',
+        help = 'Let an account set up projects and manage them all, in private message',
+        fn = function(_, account)
+            config.admins[account] = true
+            save_config(config)
+            return {account .. ' is an admin'}
+        end},
+
+    {name = 'drop_admin', spec = '$g', usage = 'account',
+        help = 'Stop an account being an admin',
+        fn = function(_, account)
+            if not config.admins[account] then
+                return nil, 'not an admin: ' .. account
+            end
+            config.admins[account] = nil
+            save_config(config)
+            return {account .. ' is no longer an admin'}
+        end},
+
+    {name = 'admins', spec = '', access = 'admin',
+        help = 'List the admins',
+        fn = function()
+            return keys_as_lines(config.admins, 'Admins:')
+        end},
+
+    {name = 'events', spec = '$g', usage = 'repo', access = 'manager',
         help = 'List the events a project announces',
-        fn = function(repo)
+        fn = function(_, repo)
             local project, err = find_project(repo)
             if not project then return nil, err end
             return keys_as_lines(project.events, 'Events:')
         end},
 
-    {name = 'list_events', spec = '$R', usage = '[search]', staff = true,
+    {name = 'list_events', spec = '$R', usage = '[search]', access = 'manager',
         help = 'List the valid event names, or those containing search',
-        fn = function(search)
+        fn = function(_, search)
             local events = {}
             for event in pairs(all_events) do
                 if event:find(search, 1, true) then
@@ -903,10 +1024,10 @@ commands = {
             return keys_as_lines(events, 'Events:')
         end},
 
-    {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', staff = true,
+    {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         help = 'Announce an event for a project',
-        fn = function(repo, event)
-            local project, err = find_project(repo)
+        fn = function(caller, repo, event)
+            local project, err = managed_project(caller, repo)
             if not project then return nil, err end
             if project.events[event] then
                 return {'Event already enabled'}
@@ -918,10 +1039,10 @@ commands = {
             return {'Event enabled'}
         end},
 
-    {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', staff = true,
+    {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         help = 'Stop announcing an event for a project',
-        fn = function(repo, event)
-            local project, err = find_project(repo)
+        fn = function(caller, repo, event)
+            local project, err = managed_project(caller, repo)
             if not project then return nil, err end
             -- an event dropped from github.events.txt can still be turned off
             if not project.events[event] then
@@ -936,30 +1057,30 @@ commands = {
         end},
 
     --- Short-cut when setting up a new project to copy the settings of a previous project
-    {name = 'event_copy_from_to', spec = '$g $g', usage = 'from to',
+    {name = 'event_copy_from_to', spec = '$g $g', usage = 'from to', access = 'manager',
         help = "Copy one project's events to another",
-        fn = function(repo_src, repo_dst)
+        fn = function(caller, repo_src, repo_dst)
             local src, err = find_project(repo_src)
             if not src then return nil, err end
-            local dst, err2 = find_project(repo_dst)
+            local dst, err2 = managed_project(caller, repo_dst)
             if not dst then return nil, err2 end
             dst.events = tablex.copy(src.events)
             save_config(config)
             return {'Copied the events of ' .. repo_src .. ' to ' .. repo_dst}
         end},
 
-    {name = 'get_push_limit', spec = '$g', usage = 'repo', staff = true,
+    {name = 'get_push_limit', spec = '$g', usage = 'repo', access = 'manager',
         help = 'Show how many lines one event may announce',
-        fn = function(repo)
+        fn = function(_, repo)
             local project, err = find_project(repo)
             if not project then return nil, err end
             return {'Push limit for ' .. repo .. ' is ' .. project.push_limit}
         end},
 
-    {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', staff = true,
+    {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', access = 'manager',
         help = 'Set how many lines one event may announce, from 1 to 20',
-        fn = function(repo, limit)
-            local project, err = find_project(repo)
+        fn = function(caller, repo, limit)
+            local project, err = managed_project(caller, repo)
             if not project then return nil, err end
             if limit < 1 or 20 < limit then
                 return nil, 'limit out of bounds: from 1 to 20'
@@ -969,13 +1090,20 @@ commands = {
             return {'Push limit for ' .. repo .. ' is now ' .. project.push_limit}
         end},
 
-    {name = 'mute', spec = '$r', usage = 'key=value...', staff = true,
+    {name = 'mute', spec = '$r', usage = 'key=value...', access = 'manager',
         help = 'Stop announcing events matching every criterion given: project, sender, pr, issue, \z
                 and event, a full name or an event for all its actions; \z
-                for days= and hours= added together, or until unmuted',
-        fn = function(criteria)
+                for days= and hours= added together, or until unmuted. \z
+                Only admins may leave out the project.',
+        fn = function(caller, criteria)
             local mute, err = parse_mute(split(criteria))
             if not mute then return nil, err end
+            local project = mute.rule.project
+            if project and not manages(caller, project) then
+                return nil, 'you do not manage ' .. project
+            elseif not (project or caller.admin) then
+                return nil, 'name a project you manage'
+            end
             local mute_id = config.next_mute
             config.next_mute = mute_id + 1
             config.mutes[mute_id] = mute
@@ -983,10 +1111,11 @@ commands = {
             return {'Added mute ' .. mute_id}
         end},
 
-    {name = 'unmute', spec = '$i', usage = 'id', staff = true,
+    {name = 'unmute', spec = '$i', usage = 'id', access = 'manager',
         help = 'Remove a mute',
-        fn = function(id)
-            if not config.mutes[id] then
+        fn = function(caller, id)
+            local mute = config.mutes[id]
+            if not (mute and may_see_mute(caller, mute)) then
                 return nil, 'no such mute: ' .. id
             end
             config.mutes[id] = nil
@@ -994,32 +1123,33 @@ commands = {
             return {'Removed mute ' .. id}
         end},
 
-    {name = 'mutes', spec = '', staff = true,
+    {name = 'mutes', spec = '', access = 'manager',
         help = 'List the mutes, with their ids and time left',
-        fn = function()
+        fn = function(caller)
             prune_mutes()
-            if not next(config.mutes) then
-                return {'No mutes'}
-            end
-
             local result = {}
             for mute_id, mute in tablex.sort(config.mutes) do
-                local line = mute_id .. ':'
-                local rule = mute.rule
-                if mute.expire  then line = line .. ' expire=' .. pretty_seconds(mute.expire - os.time()) end
-                if rule.project then line = line .. ' project=' .. rule.project end
-                if rule.sender  then line = line .. ' sender='  .. rule.sender  end
-                if rule.event   then line = line .. ' event='   .. rule.event   end
-                if rule.issue   then line = line .. ' issue='   .. rule.issue   end
-                if rule.pr      then line = line .. ' pr='      .. rule.pr      end
-                table.insert(result, line)
+                if may_see_mute(caller, mute) then
+                    local line = mute_id .. ':'
+                    local rule = mute.rule
+                    if mute.expire  then line = line .. ' expire=' .. pretty_seconds(mute.expire - os.time()) end
+                    if rule.project then line = line .. ' project=' .. rule.project end
+                    if rule.sender  then line = line .. ' sender='  .. rule.sender  end
+                    if rule.event   then line = line .. ' event='   .. rule.event   end
+                    if rule.issue   then line = line .. ' issue='   .. rule.issue   end
+                    if rule.pr      then line = line .. ' pr='      .. rule.pr      end
+                    table.insert(result, line)
+                end
+            end
+            if not next(result) then
+                return {'No mutes'}
             end
             return result
         end},
 
     {name = 'set_port', spec = '$i', usage = 'port',
         help = 'Set the webhook port, used from the next reload',
-        fn = function(port)
+        fn = function(_, port)
             if port <= 0 or port > 65535 then
                 return nil, 'bad port number: ' .. port
             end
@@ -1046,7 +1176,7 @@ commands = {
 
     {name = 'replay', spec = '$g $g', usage = 'event file',
         help = 'Replay an event from a request body saved in debug mode',
-        fn = function(event, name)
+        fn = function(_, event, name)
             local raw = file.read(path.join(cache_dir(), name))
             if not raw then
                 return nil, 'no such file: ' .. name
@@ -1055,27 +1185,36 @@ commands = {
         end},
 }
 
---- Staff commands by name, each with its spec's matcher; set at startup
+--- Commands for private message by name, each with its spec's matcher;
+--- set at startup
 --- @type table<string, {command: github.Command, match: fun(args: string, params: table): boolean}>
-local staff_commands
+local irc_commands
 
---- Answer a staff member's command sent in private message
+--- Answer a command sent in private message by an admin or a manager.
+--- They are known by their services account, from the account tag; the
+--- rest are ignored.
 --- @param msg table PRIVMSG
 local function on_privmsg(msg)
-    -- Only accept commands from staff
-    if not (msg.host and msg.host:match('^libera/staff/')) then return end
+    local account = msg.tags.account
+    if not account then return end
 
     -- Only accept direct messages, not those to a channel
     if msg[1]:match '^[@+]*[#&]' then return end
 
+    --- @type github.Caller
+    local caller = {account = account, admin = config.admins[account] == true}
+    if not manages_any(caller) then return end
+
     local name, args = msg[2]:match '^ *([^ ]+) *(.*)$'
-    local entry = name and staff_commands[name:lower()]
+    local entry = name and irc_commands[name:lower()]
     if not entry then return end
 
     local params = {}
     local lines, problem
-    if entry.match(args, params) then
-        lines, problem = entry.command.fn(table.unpack(params))
+    if not may_use(caller, entry.command) then
+        problem = 'only admins may use ' .. entry.command.name
+    elseif entry.match(args, params) then
+        lines, problem = entry.command.fn(caller, table.unpack(params))
     else
         problem = 'usage: ' .. usage_line(entry.command)
     end
@@ -1103,6 +1242,7 @@ return function(plugin_api)
     if not config.port          then config.port        = 8000  end
     if not config.mutes         then config.mutes       = {}    end
     if not config.next_mute     then config.next_mute   = 1     end
+    if not config.admins        then config.admins      = {}    end
     save_config(config)
 
     -- Populate a set of all the valid event names
@@ -1123,14 +1263,14 @@ return function(plugin_api)
     end)
 
     local mkcommand = HUB.current.gen.require 'hub.lib.mkcommand'
-    staff_commands = {}
+    irc_commands = {}
     for _, command in ipairs(commands) do
-        if command.staff then
-            staff_commands[command.name] = {command = command, match = (mkcommand(command.spec))}
+        if command.access then
+            irc_commands[command.name] = {command = command, match = (mkcommand(command.spec))}
         end
         if command.client ~= false then
             api.command('gh_' .. command.name, command.spec, function(_, ...)
-                local lines, problem = command.fn(...)
+                local lines, problem = command.fn(client_caller, ...)
                 if problem then error(problem, 0) end
                 for _, line in ipairs(lines or {}) do
                     api.log('%s', line)
@@ -1142,12 +1282,16 @@ return function(plugin_api)
     api.view('github', {
         render = function(_, win)
             ncurses.colorset(ncurses.COLOR_BLUE, nil, win)
-            win:waddstr('    Project                                  Channel              Events\n')
+            win:waddstr('    Project                                  Channel              Events  Managers\n')
             ncurses.attrset(ncurses.WA_NORMAL, 0, win)
-            -- names and channels come from staff over IRC: scrubbed
+            -- names, channels and accounts come over IRC: scrubbed
             for key, project in tablex.sort(config.projects) do
-                win:waddstr(string.format('    %-40s %-20s %d\n', scrub(key), scrub(project.channel),
-                    tablex.size(project.events)))
+                local managers = {}
+                for account in tablex.sort(project.managers or {}) do
+                    table.insert(managers, scrub(account))
+                end
+                win:waddstr(string.format('    %-40s %-20s %6d  %s\n', scrub(key), scrub(project.channel),
+                    tablex.size(project.events), table.concat(managers, ' ')))
             end
         end,
     })

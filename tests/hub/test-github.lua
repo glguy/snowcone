@@ -59,6 +59,7 @@ local function boot(projects)
         },
         mutes = {},
         next_mute = 1,
+        admins = {alice = true},
         port = 8123,
     }))
 
@@ -145,10 +146,18 @@ local function plain_all(lines)
     return out
 end
 
--- Send a private message from a staff member; returns the replies
-local function staff(c, text, target)
-    c:recv(':staffer!u@libera/staff/staffer PRIVMSG ' .. (target or 'me') .. ' :' .. text)
+-- Send a private message from a nick logged in to the account of the
+-- same name, or to none when account is false; returns the replies
+local function from(c, account, text, target, nick)
+    local tag = account and '@account=' .. account .. ' ' or ''
+    nick = nick or account or 'nobody'
+    c:recv(tag .. ':' .. nick .. '!u@host.example PRIVMSG ' .. (target or 'me') .. ' :' .. text)
     return plain_all(c:take())
+end
+
+-- Send a private message from the admin, alice
+local function admin(c, text, target)
+    return from(c, 'alice', text, target)
 end
 
 local function command(text)
@@ -375,17 +384,17 @@ end)
 T.case('mutes', function()
     local c, listener = boot()
     c:take()
-    T.eq(staff(c, 'mute project=' .. REPO .. ' pr=12a'), {'NOTICE staffer :bad pr: 12a'}, 'bad pr refused')
-    T.eq(staff(c, 'mute issue=x'), {'NOTICE staffer :bad issue: x'}, 'bad issue refused')
-    T.eq(staff(c, 'mute bogus'), {'NOTICE staffer :syntax error near: bogus'}, 'syntax error')
-    T.eq(staff(c, 'mute'), {'NOTICE staffer :usage: mute key=value...'}, 'no criteria')
-    T.eq(staff(c, 'mute days=1'), {'NOTICE staffer :no criteria given'}, 'only a duration')
-    T.eq(staff(c, 'mute pr=1 days=-1'), {'NOTICE staffer :bad days: -1'}, 'negative days refused')
-    T.eq(staff(c, 'mute pr=1 hours=1e999'), {'NOTICE staffer :bad hours: 1e999'}, 'infinite hours refused')
-    T.eq(staff(c, 'mute pr=1 days=1e308'), {'NOTICE staffer :duration too long'}, 'overflowing days refused')
+    T.eq(admin(c, 'mute project=' .. REPO .. ' pr=12a'), {'NOTICE alice :bad pr: 12a'}, 'bad pr refused')
+    T.eq(admin(c, 'mute issue=x'), {'NOTICE alice :bad issue: x'}, 'bad issue refused')
+    T.eq(admin(c, 'mute bogus'), {'NOTICE alice :syntax error near: bogus'}, 'syntax error')
+    T.eq(admin(c, 'mute'), {'NOTICE alice :usage: mute key=value...'}, 'no criteria')
+    T.eq(admin(c, 'mute days=1'), {'NOTICE alice :no criteria given'}, 'only a duration')
+    T.eq(admin(c, 'mute pr=1 days=-1'), {'NOTICE alice :bad days: -1'}, 'negative days refused')
+    T.eq(admin(c, 'mute pr=1 hours=1e999'), {'NOTICE alice :bad hours: 1e999'}, 'infinite hours refused')
+    T.eq(admin(c, 'mute pr=1 days=1e308'), {'NOTICE alice :duration too long'}, 'overflowing days refused')
     T.eq(saved().mutes, {}, 'none of those saved')
 
-    T.eq(staff(c, 'mute pr=12 days=1 hours=2'), {'NOTICE staffer :Added mute 1'}, 'mute a PR')
+    T.eq(admin(c, 'mute pr=12 days=1 hours=2'), {'NOTICE alice :Added mute 1'}, 'mute a PR')
     local mute = saved().mutes[1]
     T.eq(mute.rule, {pr = 12}, 'rule')
     T.ok(math.abs(mute.expire - os.time() - 26 * 3600) < 5, 'days and hours add up')
@@ -403,25 +412,25 @@ T.case('mutes', function()
     }), 204, 'another PR')
     T.eq(#c:take(), 1, 'not muted')
 
-    T.eq(staff(c, 'mutes')[1]:match '^NOTICE staffer :1: expire=1d2h', 'NOTICE staffer :1: expire=1d2h', 'listed')
-    T.eq(staff(c, 'unmute 1'), {'NOTICE staffer :Removed mute 1'}, 'unmuted')
-    T.eq(staff(c, 'unmute 1'), {'NOTICE staffer :no such mute: 1'}, 'already gone')
-    T.eq(staff(c, 'unmute'), {'NOTICE staffer :usage: unmute id'}, 'no id')
-    T.eq(staff(c, 'mutes'), {'NOTICE staffer :No mutes'}, 'none left')
+    T.eq(admin(c, 'mutes')[1]:match '^NOTICE alice :1: expire=1d2h', 'NOTICE alice :1: expire=1d2h', 'listed')
+    T.eq(admin(c, 'unmute 1'), {'NOTICE alice :Removed mute 1'}, 'unmuted')
+    T.eq(admin(c, 'unmute 1'), {'NOTICE alice :no such mute: 1'}, 'already gone')
+    T.eq(admin(c, 'unmute'), {'NOTICE alice :usage: unmute id'}, 'no id')
+    T.eq(admin(c, 'mutes'), {'NOTICE alice :No mutes'}, 'none left')
 end)
 
 T.case('expired mutes are dropped', function()
     local c, listener = boot()
     c:take()
-    T.eq(staff(c, 'mute sender=glguy hours=0.0001'), {'NOTICE staffer :Added mute 1'}, 'a short mute')
+    T.eq(admin(c, 'mute sender=glguy hours=0.0001'), {'NOTICE alice :Added mute 1'}, 'a short mute')
     -- an hour later
     local time = os.time
     ---@diagnostic disable-next-line: duplicate-set-field
     os.time = function(t) return t and time(t) or time() + 3600 end -- luacheck: ignore 122
     T.cleanup(function() os.time = time end) -- luacheck: ignore 122
-    T.eq(staff(c, 'mutes'), {'NOTICE staffer :No mutes'}, 'not listed once expired')
+    T.eq(admin(c, 'mutes'), {'NOTICE alice :No mutes'}, 'not listed once expired')
     T.eq(saved().mutes, {}, 'removed without an event arriving')
-    T.eq(staff(c, 'mute sender=glguy hours=0.0001'), {'NOTICE staffer :Added mute 2'}, 'another short mute')
+    T.eq(admin(c, 'mute sender=glguy hours=0.0001'), {'NOTICE alice :Added mute 2'}, 'another short mute')
     os.time = function(t) return t and time(t) or time() + 7200 end -- luacheck: ignore 122
     T.eq(deliver(listener, 'push', push()), 204, 'accepted')
     T.eq(#c:take(), 1, 'announced')
@@ -431,8 +440,8 @@ end)
 T.case("a mute's event is a full name, or an event's name for all its actions", function()
     local c, listener = boot()
     c:take()
-    T.eq(staff(c, 'mute event=issues:open'), {'NOTICE staffer :unknown event: issues:open'}, 'misspelled action')
-    T.eq(staff(c, 'mute event=isues'), {'NOTICE staffer :unknown event: isues'}, 'misspelled event')
+    T.eq(admin(c, 'mute event=issues:open'), {'NOTICE alice :unknown event: issues:open'}, 'misspelled action')
+    T.eq(admin(c, 'mute event=isues'), {'NOTICE alice :unknown event: isues'}, 'misspelled event')
     T.eq(saved().mutes, {}, 'neither saved')
 
     local function issue(action)
@@ -441,16 +450,16 @@ T.case("a mute's event is a full name, or an event's name for all its actions", 
             issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = json_null},
         })
     end
-    T.eq(staff(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE staffer :Event enabled'}, 'closed on')
+    T.eq(admin(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE alice :Event enabled'}, 'closed on')
 
-    T.eq(staff(c, 'mute event=issues:opened'), {'NOTICE staffer :Added mute 1'}, 'one action')
+    T.eq(admin(c, 'mute event=issues:opened'), {'NOTICE alice :Added mute 1'}, 'one action')
     T.eq(issue 'opened', 204, 'opened')
     T.eq(c:take(), {}, 'muted')
     T.eq(issue 'closed', 204, 'closed')
     T.eq(#c:take(), 1, 'another action not muted')
-    staff(c, 'unmute 1')
+    admin(c, 'unmute 1')
 
-    T.eq(staff(c, 'mute event=issues'), {'NOTICE staffer :Added mute 2'}, 'every action')
+    T.eq(admin(c, 'mute event=issues'), {'NOTICE alice :Added mute 2'}, 'every action')
     T.eq(issue 'opened', 204, 'opened')
     T.eq(issue 'closed', 204, 'closed')
     T.eq(c:take(), {}, 'both muted')
@@ -458,36 +467,39 @@ T.case("a mute's event is a full name, or an event's name for all its actions", 
     T.eq(#c:take(), 1, 'another event not muted')
 end)
 
-T.case('staff commands in private message', function()
+T.case('commands in private message', function()
     local c = boot()
     c:take()
-    T.eq(staff(c, 'projects'), {'NOTICE staffer :Projects: ' .. REPO}, 'projects')
-    c:recv ':someone!u@host.example PRIVMSG me :projects'
-    T.eq(c:take(), {}, 'only staff')
-    T.eq(staff(c, 'projects', '#rutile'), {}, 'only private messages')
-    T.eq(staff(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE staffer :unknown event: nope:nope'}, 'unknown event')
-    T.eq(staff(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE staffer :event not yet implemented: star:created'},
+    T.eq(admin(c, 'projects'), {'NOTICE alice :Projects: ' .. REPO}, 'projects')
+    T.eq(from(c, false, 'projects', nil, 'alice'), {}, 'not without an account, whatever the nick')
+    T.eq(from(c, 'someone', 'projects'), {}, 'not from an account that is no admin or manager')
+    c:recv ':alice!u@libera/staff/alice PRIVMSG me :projects'
+    T.eq(c:take(), {}, 'not for a staff cloak alone')
+    T.eq(admin(c, 'projects', '#rutile'), {}, 'only private messages')
+    T.eq(admin(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE alice :unknown event: nope:nope'}, 'unknown event')
+    T.eq(admin(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE alice :event not yet implemented: star:created'},
         'event without a formatter')
-    T.eq(staff(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE staffer :Event enabled'}, 'event on')
+    T.eq(admin(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE alice :Event enabled'}, 'event on')
     T.ok(saved().projects[REPO].events['issues:closed'], 'saved')
-    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' 5'), {'NOTICE staffer :Push limit for ' .. REPO .. ' is now 5'},
+    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' 5'), {'NOTICE alice :Push limit for ' .. REPO .. ' is now 5'},
         'push limit')
-    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' 50'), {'NOTICE staffer :limit out of bounds: from 1 to 20'}, 'bounds')
-    T.eq(staff(c, 'set_push_limit ' .. REPO), {'NOTICE staffer :usage: set_push_limit repo limit'},
+    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' 50'), {'NOTICE alice :limit out of bounds: from 1 to 20'}, 'bounds')
+    T.eq(admin(c, 'set_push_limit ' .. REPO), {'NOTICE alice :usage: set_push_limit repo limit'},
         'missing limit')
-    T.eq(staff(c, 'set_push_limit ' .. REPO .. ' many'), {'NOTICE staffer :usage: set_push_limit repo limit'},
+    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' many'), {'NOTICE alice :usage: set_push_limit repo limit'},
         'limit not a number')
-    T.eq(staff(c, 'HELP event_off'),
-        {'NOTICE staffer :event_off repo event[:action] - Stop announcing an event for a project'},
+    T.eq(admin(c, 'HELP event_off'),
+        {'NOTICE alice :event_off repo event[:action] - Stop announcing an event for a project'},
         'help for one command')
-    T.eq(staff(c, 'set_port 1'), {}, 'client-only commands are not for staff')
-    T.ok(staff(c, 'help')[1]:find('Commands:', 1, true), 'help')
+    T.eq(admin(c, 'set_port 1'), {}, 'client-only commands are not for admins')
+    T.eq(admin(c, 'add_admin bob'), {}, 'nor is adding admins')
+    T.ok(admin(c, 'help')[1]:find('Commands:', 1, true), 'help')
 
     -- many short names: separators count toward the 400 limit
-    local lines = staff(c, 'list_events :')
+    local lines = admin(c, 'list_events :')
     T.ok(#lines > 1, 'split over lines')
     for _, line in ipairs(lines) do
-        local text = line:match '^NOTICE staffer :(.*)$'
+        local text = line:match '^NOTICE alice :(.*)$'
         T.ok(#text <= 400, 'line within 400: ' .. #text)
     end
 end)
@@ -495,10 +507,77 @@ end)
 T.case('an event no longer in github.events.txt can still be turned off', function()
     local c = boot {[REPO] = {channel = '#rutile', authorized = {}, events = {['gone:away'] = true}, push_limit = 1}}
     c:take()
-    T.eq(staff(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE staffer :Event disabled'}, 'turned off')
+    T.eq(admin(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE alice :Event disabled'}, 'turned off')
     T.eq(saved().projects[REPO].events, {}, 'saved')
-    T.eq(staff(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE staffer :unknown event: gone:away'},
+    T.eq(admin(c, 'event_off ' .. REPO .. ' gone:away'), {'NOTICE alice :unknown event: gone:away'},
         'a misspelling is still caught')
+end)
+
+T.case('admins set projects up, and managers manage only theirs', function()
+    local c, listener = boot()
+    c:take()
+    local function bob(text) return from(c, 'bob', text) end
+    local OTHER = 'Libera-Chat/other'
+
+    -- an admin sets up a project, its webhook and its manager over IRC
+    T.eq(admin(c, 'add_project ' .. OTHER .. ' #other'), {'JOIN #other,#rutile', 'NOTICE alice :Added ' .. OTHER},
+        'project added and its channel joined')
+    T.eq(admin(c, 'set_credential hook s3cret'), {'NOTICE alice :Set the secret of hook'}, 'credential set')
+    T.eq(saved().credentials.hook, 's3cret', 'and saved')
+    T.eq(admin(c, 'authorize ' .. OTHER .. ' hook'), {'NOTICE alice :hook may announce ' .. OTHER}, 'authorized')
+    T.eq(deliver(listener, 'push', payload {repository = {full_name = OTHER, name = 'other',
+        owner = {login = 'Libera-Chat'}}}, 'hook', 's3cret'), 204, 'its webhook is accepted')
+
+    T.eq(bob 'projects', {}, 'bob is no one yet')
+    T.eq(admin(c, 'add_manager ' .. OTHER .. ' bob'), {'NOTICE alice :bob manages ' .. OTHER}, 'manager added')
+    T.eq(saved().projects[OTHER].managers, {bob = true}, 'saved with the project')
+    T.eq(bob('managers ' .. OTHER), {'NOTICE bob :Managers: bob'}, 'managers listed')
+
+    -- bob manages his project, and only reads the others
+    T.eq(bob('event_on ' .. OTHER .. ' push'), {'NOTICE bob :Event enabled'}, 'his events')
+    T.eq(bob('set_push_limit ' .. OTHER .. ' 3'), {'NOTICE bob :Push limit for ' .. OTHER .. ' is now 3'}, 'his limit')
+    T.eq(bob('event_copy_from_to ' .. REPO .. ' ' .. OTHER), {'NOTICE bob :Copied the events of ' .. REPO
+        .. ' to ' .. OTHER}, 'copied from another project to his')
+    T.eq(bob('events ' .. REPO)[1]:match '^NOTICE bob :Events:' ~= nil, true, 'reads another project')
+    T.eq(bob('event_on ' .. REPO .. ' issues:closed'), {'NOTICE bob :you do not manage ' .. REPO}, 'not others')
+    T.eq(bob('set_push_limit ' .. REPO .. ' 3'), {'NOTICE bob :you do not manage ' .. REPO}, 'nor their limits')
+    T.eq(bob('event_copy_from_to ' .. OTHER .. ' ' .. REPO), {'NOTICE bob :you do not manage ' .. REPO},
+        'nor copies to them')
+
+    -- admin commands are refused to him, and not listed for him
+    T.eq(bob('add_project x/y #y'), {'NOTICE bob :only admins may use add_project'}, 'no projects')
+    T.eq(bob('set_credential hook other'), {'NOTICE bob :only admins may use set_credential'}, 'no credentials')
+    T.eq(bob('add_manager ' .. REPO .. ' bob'), {'NOTICE bob :only admins may use add_manager'}, 'no managers')
+    T.ok(not table.concat(bob 'help', ' '):find('add_project', 1, true), 'help lists only his commands')
+    T.ok(table.concat(admin(c, 'help'), ' '):find('add_project', 1, true), "and an admin's")
+
+    -- mutes: his name his project, and he sees only those
+    T.eq(bob 'mute sender=x', {'NOTICE bob :name a project you manage'}, 'no mute on every project')
+    T.eq(bob('mute project=' .. REPO .. ' sender=x'), {'NOTICE bob :you do not manage ' .. REPO}, 'nor on others')
+    T.eq(admin(c, 'mute sender=x'), {'NOTICE alice :Added mute 1'}, 'an admin mutes everything')
+    T.eq(bob('mute project=' .. OTHER .. ' sender=x'), {'NOTICE bob :Added mute 2'}, 'his project')
+    T.eq(bob 'mutes', {'NOTICE bob :2: project=' .. OTHER .. ' sender=x'}, 'he sees his mute')
+    T.eq(#admin(c, 'mutes'), 2, 'an admin sees both')
+    T.eq(bob 'unmute 1', {'NOTICE bob :no such mute: 1'}, 'he cannot remove the global one')
+    T.eq(bob 'unmute 2', {'NOTICE bob :Removed mute 2'}, 'but can his own')
+
+    -- dropped, he is no one again
+    T.eq(admin(c, 'drop_manager ' .. OTHER .. ' bob'), {'NOTICE alice :bob no longer manages ' .. OTHER}, 'dropped')
+    T.eq(saved().projects[OTHER].managers, nil, 'no managers left')
+    T.eq(bob 'projects', {}, 'ignored again')
+    T.eq(admin(c, 'drop_manager ' .. OTHER .. ' bob'), {'NOTICE alice :bob does not manage ' .. OTHER}, 'twice')
+end)
+
+T.case('admins are added only in the client', function()
+    local c = boot()
+    c:take()
+    T.eq(from(c, 'carol', 'projects'), {}, 'not yet an admin')
+    command 'gh_add_admin carol'
+    T.eq(saved().admins, {alice = true, carol = true}, 'saved')
+    T.eq(from(c, 'carol', 'admins'), {'NOTICE carol :Admins: alice carol'}, 'an admin now')
+    T.eq(from(c, 'carol', 'drop_admin alice'), {}, 'admins cannot remove admins')
+    command 'gh_drop_admin carol'
+    T.eq(from(c, 'carol', 'projects'), {}, 'no longer an admin')
 end)
 
 T.case('client commands save, join and check events', function()
@@ -513,6 +592,7 @@ T.case('client commands save, join and check events', function()
     for i, entry in ipairs(names) do names[i] = entry[2] end
     T.eq(names, {'gh_projects', 'gh_add_project', 'gh_set_channel', 'gh_drop_project',
         'gh_set_credential', 'gh_drop_credential', 'gh_authorize', 'gh_deauthorize',
+        'gh_add_manager', 'gh_drop_manager', 'gh_managers', 'gh_add_admin', 'gh_drop_admin', 'gh_admins',
         'gh_events', 'gh_list_events', 'gh_event_on', 'gh_event_off', 'gh_event_copy_from_to',
         'gh_get_push_limit', 'gh_set_push_limit', 'gh_mute', 'gh_unmute', 'gh_mutes',
         'gh_set_port', 'gh_debug_on', 'gh_debug_off', 'gh_replay'}, 'in order')
@@ -536,7 +616,7 @@ T.case('client commands save, join and check events', function()
     local replies = T.log_lines 'github'
     T.eq(replies[#replies], 'Event enabled', 'replies go to the log')
 
-    -- the staff commands run in the client too
+    -- the private message commands run in the client too
     command 'gh_set_push_limit a/b 4'
     T.eq(saved().projects['a/b'].push_limit, 4, 'push limit set from the client')
     command 'gh_mute project=a/b sender=bot'
@@ -550,7 +630,7 @@ end)
 T.case('saved data survives a restart', function()
     local c = boot()
     c:take()
-    staff(c, 'set_push_limit ' .. REPO .. ' 3')
+    admin(c, 'set_push_limit ' .. REPO .. ' 3')
     local real = snowcone.start_httpd
     snowcone.start_httpd = function() return {close = function() end} end
     T.boot {config = {
@@ -561,7 +641,7 @@ T.case('saved data survives a restart', function()
     T.eq(saved().projects[REPO].push_limit, 3, 'kept')
 end)
 
-T.case('the view draws, scrubbing what staff typed', function()
+T.case('the view draws, scrubbing what came over IRC', function()
     boot()
     T.command 'gh_add_project Libera-Chat/x\x03 #a\x02b'
     local control = T.require 'hub.ui.control'

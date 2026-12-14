@@ -59,34 +59,51 @@ A delivery whose signature doesn't match its authid's secret is refused. So is o
 
 Supported events: `push` (including tags and force pushes), `issues`, `issue_comment`, `commit_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, `workflow_run`, and `deploy` for r10k deployments. A check suite names only the app that ran it, such as GitHub Actions; `workflow_run` names each workflow, so enable `workflow_run:completed` to see which ones ran.
 
+## Who may do what
+
+In the client you can do everything. Over IRC, the plugin answers private messages from two kinds of people, known by their services account. It takes the account from the `account` tag the server puts on each message, so someone who isn't logged in gets no answer, whatever their nick or host.
+
+- **Admins** set projects up and manage them all: projects, their channels, webhook credentials, authorizations and managers. Only the client can add or remove admins, with `/gh_add_admin <account>` and `/gh_drop_admin <account>`.
+- **Managers** look after the projects an admin assigned them, with `add_manager <repo> <account>`. For those projects they turn events on and off, set the push limit and mute. They can read every project's settings.
+
+Messages from anyone else are ignored. A webhook secret set over IRC passes through the network, and any bouncer or client logs that keep private messages.
+
 ## Commands
 
-Every command runs in the client as `/gh_<name>`, and replies in the status log; a problem, such as an unknown project, is reported as the plugin's error. Staff (users whose host starts with `libera/staff/`) can also send the commands marked *staff* to the plugin's nick in private message, as `<name>` without the `gh_`, and get the replies as notices. There, `help [command]` lists those commands or explains one.
+Every command runs in the client as `/gh_<name>`, and replies in the status log; a problem, such as an unknown project, is reported as the plugin's error. Admins and managers send the commands open to them to the plugin's nick in private message, as `<name>` without the `gh_`, and get the replies as notices. There, `help [command]` lists the commands they can use, or explains one.
 
-| Command | Staff | Effect |
+| Command | Over IRC | Effect |
 |---|---|---|
-| `projects` | staff | List the projects |
-| `add_project <repo> <channel>` | | Add a project announced in a channel |
-| `set_channel <repo> <channel>` | | Change a project's channel |
-| `drop_project <repo>` | | Remove a project |
-| `set_credential <authid> <secret>` | | Set the webhook secret of an authid |
-| `drop_credential <authid>` | | Remove an authid and its authorizations |
-| `authorize <repo> <authid>` | | Let an authid announce a project |
-| `deauthorize <repo> <authid>` | | Stop an authid announcing a project |
-| `events <repo>` | staff | List the events a project announces |
-| `list_events [search]` | staff | List the valid event names, optionally only those containing `search` |
-| `event_on <repo> <event>` | staff | Announce an event for a project |
-| `event_off <repo> <event>` | staff | Stop announcing an event, even one no longer in `github.events.txt` |
-| `event_copy_from_to <from> <to>` | | Copy one project's events to another |
-| `get_push_limit <repo>` | staff | Show how many lines one event may announce |
-| `set_push_limit <repo> <limit>` | staff | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
-| `mute <key>=<value>...` | staff | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is a full name, such as `issues:opened`, or an event alone, such as `issues`, for all its actions. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. |
-| `mutes` | staff | List the mutes, with their ids and time left. Expired mutes are removed. |
-| `unmute <id>` | staff | Remove a mute |
+| `projects` | managers | List the projects |
+| `add_project <repo> <channel>` | admins | Add a project announced in a channel |
+| `set_channel <repo> <channel>` | admins | Change a project's channel |
+| `drop_project <repo>` | admins | Remove a project |
+| `set_credential <authid> <secret>` | admins | Set the webhook secret of an authid |
+| `drop_credential <authid>` | admins | Remove an authid and its authorizations |
+| `authorize <repo> <authid>` | admins | Let an authid announce a project |
+| `deauthorize <repo> <authid>` | admins | Stop an authid announcing a project |
+| `add_manager <repo> <account>` | admins | Let an account manage a project |
+| `drop_manager <repo> <account>` | admins | Stop an account managing a project |
+| `managers <repo>` | managers | List a project's managers |
+| `add_admin <account>` | | Make an account an admin |
+| `drop_admin <account>` | | Stop an account being an admin |
+| `admins` | admins | List the admins |
+| `events <repo>` | managers | List the events a project announces |
+| `list_events [search]` | managers | List the valid event names, optionally only those containing `search` |
+| `event_on <repo> <event>` | managers | Announce an event for a project |
+| `event_off <repo> <event>` | managers | Stop announcing an event, even one no longer in `github.events.txt` |
+| `event_copy_from_to <from> <to>` | managers | Copy one project's events to another |
+| `get_push_limit <repo>` | managers | Show how many lines one event may announce |
+| `set_push_limit <repo> <limit>` | managers | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
+| `mute <key>=<value>...` | managers | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is a full name, such as `issues:opened`, or an event alone, such as `issues`, for all its actions. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. A manager must name a project of theirs; only admins can mute across every project. |
+| `mutes` | managers | List the mutes, with their ids and time left. Expired mutes are removed. A manager sees those on their projects. |
+| `unmute <id>` | managers | Remove a mute; a manager, one on their projects |
 | `set_port <port>` | | Set the webhook port, used from the next `/reload` |
 | `debug_on`, `debug_off` | | Save each request body to `~/.cache/snowcone/gh-notify-<event>-<delivery>.json`, or stop |
 | `replay <event> <file>` | | Handle a saved request body again, from that directory |
 
+A manager's commands that change a project refuse a project they don't manage.
+
 ## Saved data
 
-Projects, credentials, mutes and the port are saved in `github.dat` in the plugins directory, as a Lua table. They are updated by the commands above, so editing the file by hand is rarely needed. If you do edit it, run `/reload` afterwards.
+Projects and their managers, admins, credentials, mutes and the port are saved in `github.dat` in the plugins directory, as a Lua table. They are updated by the commands above, so editing the file by hand is rarely needed. If you do edit it, run `/reload` afterwards.
