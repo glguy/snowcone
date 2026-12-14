@@ -11,6 +11,7 @@
 -- What only a feature knows how to check, such as chat's hide rules, it
 -- checks itself, in its check_config (app.lua).
 
+local pl_dir  <const> = require 'pl.dir'
 local file    <const> = require 'pl.file'
 local path    <const> = require 'pl.path'
 local tablex  <const> = require 'pl.tablex'
@@ -199,8 +200,22 @@ local function parse(filename, text)
     return raw
 end
 
+--- The text of a configuration file, or '' when there is no file there:
+--- the configuration is then empty, and saving it makes the file. Nil and
+--- why for a file that is there but can't be read.
+---@param filename string
+---@return string|nil text
+---@return string|nil err
+function M.read_text(filename)
+    local text, err = file.read(filename)
+    if text then return text end
+    if not path.exists(filename) then return '' end
+    return nil, err
+end
+
 --- Read the configuration file chosen by /reload, else the one named by
---- --config, else hub.toml in the configuration directory.
+--- --config, else hub.toml in the configuration directory. A file named
+--- must be there; without hub.toml, the configuration is empty.
 ---@param dir string
 ---@param flags hub.CommandLine
 ---@param chosen string|nil
@@ -217,9 +232,9 @@ local function read_file(dir, flags, chosen)
     end
 
     local filename = path.join(dir, 'hub.toml')
-    local text = file.read(filename)
+    local text, err = M.read_text(filename)
     if not text then
-        error('Failed to read configuration file: ' .. filename, 0)
+        error('Failed to read configuration file: ' .. tostring(err), 0)
     end
     return parse(filename, text), filename
 end
@@ -467,9 +482,9 @@ function M.save(edit, staged)
     if filename == nil or filename == '(provided)' then
         error('the configuration was not read from a file', 0)
     end
-    local text = file.read(filename)
+    local text, read_err = M.read_text(filename)
     if not text then
-        error('Failed to read configuration file: ' .. filename, 0)
+        error('Failed to read configuration file: ' .. tostring(read_err), 0)
     end
     local raw, err = mytoml.parse_toml(text, {layout = true})
     if raw == nil then
@@ -495,6 +510,11 @@ function M.save(edit, staged)
         end
     end
 
+    -- the first save makes the configuration directory too
+    local made, made_err = pl_dir.makepath(path.dirname(path.abspath(filename)))
+    if not made then
+        error('Failed to write configuration file: ' .. tostring(made_err), 0)
+    end
     local ok, write_err = snowcone.replace_file(filename, out)
     if not ok then
         error('Failed to write configuration file, which is left as it was: ' .. tostring(write_err), 0)

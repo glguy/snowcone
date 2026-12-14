@@ -44,7 +44,8 @@ has no work left.
 0 when \fBsnowcone\fP quits or a program finishes; 1 when it fails to load or
 reports a Lua error; 2 when \fBsnowcone\fP can't read its command line.
 .SH GETTING STARTED
-\fBsnowcone\fP reads ~/.config/\fBsnowcone\fP/hub.toml. A minimal configuration names
+\fBsnowcone\fP reads ~/.config/\fBsnowcone\fP/hub.toml, and without it starts with no
+networks. A minimal configuration names
 one network with a short id, how to reach it and a nick:
 .PP
 .nf
@@ -293,7 +294,8 @@ Quit, as C-c does.
 .TP
 .B
 ~/.config/\fBsnowcone\fP/hub.toml
-The configuration, in TOML (or the file given with \fB--config\fP).
+The configuration, in TOML (or the file given with \fB--config\fP); without
+it, the configuration is empty.
 $XDG_CONFIG_HOME replaces ~/.config when it is set.
 .TP
 .B

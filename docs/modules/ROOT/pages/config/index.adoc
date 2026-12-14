@@ -10,7 +10,7 @@ snowcone reads the first of these that applies:
 . the file named with `--config=PATH` (or `--config PATH`),
 . `$XDG_CONFIG_HOME/snowcone/hub.toml` (by default `~/.config/snowcone/hub.toml`).
 
-A file given with `/reload` or `--config` must be named `*.toml`.
+A file given with `/reload` or `--config` must be there, and named `*.toml`. Without `hub.toml`, snowcone starts with an empty configuration: no networks, and every other setting at its default. The first save, from `/config save` or `/savewatches`, writes the file, and the directory too if it isn't there.
 
 `$XDG_CONFIG_HOME/snowcone` is the _configuration directory_. Files snowcone keeps by default, such as the `plugins` directory and the `words` list, are there.
 

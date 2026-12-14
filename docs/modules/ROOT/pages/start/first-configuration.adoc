@@ -1,6 +1,6 @@
 = A first configuration
 
-snowcone reads `~/.config/snowcone/hub.toml`, or `$XDG_CONFIG_HOME/snowcone/hub.toml` when `XDG_CONFIG_HOME` is set. That directory is the _configuration directory_; files snowcone keeps for itself go there too. `--config=PATH` reads another file instead. See xref:config/index.adoc#where-it-lives[Where it lives].
+snowcone reads `~/.config/snowcone/hub.toml`, or `$XDG_CONFIG_HOME/snowcone/hub.toml` when `XDG_CONFIG_HOME` is set. That directory is the _configuration directory_; files snowcone keeps for itself go there too. `--config=PATH` reads another file instead. Without a file, snowcone starts with no networks. See xref:config/index.adoc#where-it-lives[Where it lives].
 
 This page builds a configuration up a step at a time. Every step is a working file.
 

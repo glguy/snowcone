@@ -27,7 +27,8 @@ EXIT STATUS
   reports a Lua error; 2 when snowcone can't read its command line.
 
 GETTING STARTED
-  snowcone reads ~/.config/snowcone/hub.toml. A minimal configuration names
+  snowcone reads ~/.config/snowcone/hub.toml, and without it starts with no
+  networks. A minimal configuration names
   one network with a short id, how to reach it and a nick:
 
 	[[networks]]
@@ -164,7 +165,8 @@ SIGNALS
 
 FILES
   ~/.config/snowcone/hub.toml  
-    The configuration, in TOML (or the file given with --config).
+    The configuration, in TOML (or the file given with --config); without
+    it, the configuration is empty.
     $XDG_CONFIG_HOME replaces ~/.config when it is set.
 
   ~/.config/snowcone/plugins/  

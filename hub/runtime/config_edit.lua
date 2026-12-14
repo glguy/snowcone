@@ -25,7 +25,6 @@
 local config  <const> = require 'hub.runtime.config'
 local argv    <const> = require 'hub.runtime.argv'
 local diff    <const> = require 'hub.lib.diff'
-local file    <const> = require 'pl.file'
 local cschema <const> = require 'hub.runtime.config_schema'
 local nav     <const> = require 'hub.runtime.config_nav'
 local schema  <const> = require 'hub.lib.schema'
@@ -610,9 +609,9 @@ function M.view()
     if filename == nil or filename == '(provided)' then
         return {file = filename, error = 'the configuration was not read from a file'}
     end
-    local text = file.read(filename)
+    local text, read_err = config.read_text(filename)
     if not text then
-        return {file = filename, error = 'Failed to read configuration file: ' .. filename}
+        return {file = filename, error = 'Failed to read configuration file: ' .. tostring(read_err)}
     end
     local key = string.format('%s|%d|%d', filename, st.version, HUB.current and HUB.current.id or 0)
     if cache.key == key and cache.text == text then return cache end

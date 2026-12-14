@@ -89,6 +89,34 @@ T.case('a configuration file must be readable TOML, named *.toml', function()
     T.raises(dir .. '/bad.toml: ', config.load, {'--config=' .. write(dir .. '/bad.toml', 'x = = 1')})
 end)
 
+T.case('without hub.toml the configuration is empty, and a save makes the file', function()
+    local config = config_module()
+    -- the configuration directory, not made yet
+    local dir = tempdir() .. '/snowcone'
+    local real_dir = config.config_dir
+    ---@diagnostic disable-next-line: duplicate-set-field
+    config.config_dir = function() return dir end
+    T.cleanup(function() config.config_dir = real_dir end)
+
+    local cfg = config.load {}
+    T.eq({cfg.file, #cfg.networks}, {dir .. '/hub.toml', 0}, 'empty, from where the file would be')
+    T.raises('Failed to read configuration file: ' .. dir .. '/named.toml', config.load,
+        {'--config=' .. dir .. '/named.toml'})
+
+    -- /config shows it as an empty file, and a save makes it, the
+    -- directory too
+    HUB.state.config = cfg
+    local view = T.require 'hub.runtime.config_edit'.view()
+    T.eq({view.error, view.text}, {nil, ''}, 'an empty file to /config')
+    config.save(function(raw) raw.ui = {theme = 'classic'} end)
+    T.eq(require 'pl.file'.read(dir .. '/hub.toml'), '[ui]\ntheme = "classic"\n', 'written')
+
+    -- a file that is there but can't be read isn't taken as empty
+    assert(os.execute(string.format('chmod 000 %q', dir .. '/hub.toml')))
+    T.cleanup(function() os.execute(string.format('chmod 644 %q', dir .. '/hub.toml')) end)
+    T.raises('Failed to read configuration file: ' .. dir .. '/hub.toml', config.load, {})
+end)
+
 T.case('networks are checked as a whole: ids, reconnect delays, rate limits', function()
     local config = config_module()
     local function net(extra)

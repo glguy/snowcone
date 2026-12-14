@@ -1004,4 +1004,23 @@ TEST_F(Hub, CommandLineHelpResizeAndQuit)
     expect_clean_exit(term);
 }
 
+/// hub as first started: no configuration file, and no --config
+struct HubWithoutConfig : testing::Test
+{
+    TempDir config;
+    Terminal term{{SOURCE_DIR "/hub/init.lua"}, 24, 80, {"XDG_CONFIG_HOME=" + config.path}};
+};
+
+TEST_F(HubWithoutConfig, StartsEmptyAndWritesNothing)
+{
+    // With no file, the configuration is empty: no networks, the console
+    ASSERT_TRUE(term.wait_until([&] { return term.row(23).starts_with("console"); })) << term.screen();
+    EXPECT_EQ("No network selected", term.row(0));
+
+    term.send("/quit\r");
+    expect_clean_exit(term);
+    // nothing written until a save
+    EXPECT_FALSE(std::filesystem::exists(config.path + "/snowcone/hub.toml"));
+}
+
 } // namespace
