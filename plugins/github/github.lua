@@ -637,6 +637,18 @@ local function keys_as_lines(tab, prefix, sep)
     return lines
 end
 
+--- The name in a set of accounts or channels that matches name: the same
+--- with IRC's rfc1459 casemapping, as services compare account names
+--- @param set table<string, any>
+--- @param name string
+--- @return string?
+local function find_name(set, name)
+    local key = snowcone.irccase(name)
+    for candidate in pairs(set) do
+        if snowcone.irccase(candidate) == key then return candidate end
+    end
+end
+
 --- Issue a JOIN command for the channels we need to be able to announce in.
 --- The server ignores a JOIN for a channel we're already in.
 local function join_channels()
@@ -647,6 +659,19 @@ local function join_channels()
 
     for _, line in ipairs(keys_as_lines(channels, nil, ',')) do
         send('JOIN', line)
+    end
+end
+
+--- Leave a channel that no project announces in any more. Not being
+--- connected is no matter: registering joins only the channels in use.
+--- @param channel string
+local function part_if_unused(channel)
+    local channels = {}
+    for _, project in pairs(config.projects) do
+        channels[project.channel] = true
+    end
+    if not find_name(channels, channel) then
+        pcall(send, 'PART', channel)
     end
 end
 
@@ -682,7 +707,7 @@ local client_caller = {admin = true}
 local function manages(caller, repo)
     if caller.admin then return true end
     local project = config.projects[repo]
-    return project ~= nil and project.managers ~= nil and project.managers[caller.account] == true
+    return project ~= nil and project.managers ~= nil and find_name(project.managers, caller.account) ~= nil
 end
 
 --- Whether a caller manages any project
@@ -885,9 +910,11 @@ commands = {
         fn = function(_, repo, channel)
             local project, err = find_project(repo)
             if not project then return nil, err end
+            local old = project.channel
             project.channel = channel
             save_config(config)
             join_channels()
+            part_if_unused(old)
             return {repo .. ' announces in ' .. channel}
         end},
 
@@ -897,7 +924,14 @@ commands = {
             local project, err = find_project(repo)
             if not project then return nil, err end
             config.projects[repo] = nil
+            -- its mutes, which no longer apply, and its managers go with it
+            for mute_id, mute in pairs(config.mutes) do
+                if mute.rule.project == repo then
+                    config.mutes[mute_id] = nil
+                end
+            end
             save_config(config)
+            part_if_unused(project.channel)
             return {'Removed ' .. repo}
         end},
 
@@ -952,6 +986,8 @@ commands = {
             local project, err = find_project(repo)
             if not project then return nil, err end
             project.managers = project.managers or {}
+            -- the spelling given last is the one shown
+            project.managers[find_name(project.managers, account) or account] = nil
             project.managers[account] = true
             save_config(config)
             return {account .. ' manages ' .. repo}
@@ -962,10 +998,11 @@ commands = {
         fn = function(_, repo, account)
             local project, err = find_project(repo)
             if not project then return nil, err end
-            if not (project.managers and project.managers[account]) then
+            local name = project.managers and find_name(project.managers, account)
+            if not name then
                 return nil, account .. ' does not manage ' .. repo
             end
-            project.managers[account] = nil
+            project.managers[name] = nil
             if not next(project.managers) then project.managers = nil end
             save_config(config)
             return {account .. ' no longer manages ' .. repo}
@@ -982,6 +1019,7 @@ commands = {
     {name = 'add_admin', spec = '$g', usage = 'account',
         help = 'Let an account set up projects and manage them all, in private message',
         fn = function(_, account)
+            config.admins[find_name(config.admins, account) or account] = nil
             config.admins[account] = true
             save_config(config)
             return {account .. ' is an admin'}
@@ -990,10 +1028,11 @@ commands = {
     {name = 'drop_admin', spec = '$g', usage = 'account',
         help = 'Stop an account being an admin',
         fn = function(_, account)
-            if not config.admins[account] then
+            local name = find_name(config.admins, account)
+            if not name then
                 return nil, 'not an admin: ' .. account
             end
-            config.admins[account] = nil
+            config.admins[name] = nil
             save_config(config)
             return {account .. ' is no longer an admin'}
         end},
@@ -1202,7 +1241,7 @@ local function on_privmsg(msg)
     if msg[1]:match '^[@+]*[#&]' then return end
 
     --- @type github.Caller
-    local caller = {account = account, admin = config.admins[account] == true}
+    local caller = {account = account, admin = find_name(config.admins, account) ~= nil}
     if not manages_any(caller) then return end
 
     local name, args = msg[2]:match '^ *([^ ]+) *(.*)$'

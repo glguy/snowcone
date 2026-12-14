@@ -580,6 +580,42 @@ T.case('admins are added only in the client', function()
     T.eq(from(c, 'carol', 'projects'), {}, 'no longer an admin')
 end)
 
+T.case('account names match in any case', function()
+    local c = boot()
+    c:take()
+    T.eq(from(c, 'ALICE', 'admins'), {'NOTICE ALICE :Admins: alice'}, 'an admin, tagged in another case')
+    command 'gh_add_admin Carol'
+    T.eq(from(c, 'carol', 'admins'), {'NOTICE carol :Admins: Carol alice'}, 'added in one case, tagged in another')
+    command 'gh_add_admin CAROL'
+    T.eq(saved().admins, {alice = true, CAROL = true}, 'one entry, spelled as given last')
+    command 'gh_drop_admin carol'
+    T.eq(saved().admins, {alice = true}, 'dropped in any case')
+
+    T.eq(admin(c, 'add_manager ' .. REPO .. ' Bob'), {'NOTICE alice :Bob manages ' .. REPO}, 'manager added')
+    T.eq(from(c, 'BOB', 'set_push_limit ' .. REPO .. ' 2'), {'NOTICE BOB :Push limit for ' .. REPO .. ' is now 2'},
+        'manages in another case')
+    T.eq(admin(c, 'add_manager ' .. REPO .. ' bob'), {'NOTICE alice :bob manages ' .. REPO}, 'added again')
+    T.eq(saved().projects[REPO].managers, {bob = true}, 'still one entry')
+    T.eq(admin(c, 'drop_manager ' .. REPO .. ' BOB'), {'NOTICE alice :BOB no longer manages ' .. REPO},
+        'dropped in any case')
+end)
+
+T.case('channels no project uses are left; mutes go with their project', function()
+    local c = boot()
+    c:take()
+    T.eq(admin(c, 'add_project a/b #new'), {'JOIN #new,#rutile', 'NOTICE alice :Added a/b'}, 'second project')
+    T.eq(admin(c, 'set_channel a/b #Rutile'),
+        {'JOIN #Rutile,#rutile', 'PART #new', 'NOTICE alice :a/b announces in #Rutile'},
+        'moved: the old channel left')
+    T.eq(admin(c, 'set_channel a/b #new'), {'JOIN #new,#rutile', 'NOTICE alice :a/b announces in #new'},
+        'moved back: #rutile, in any case, still has a project')
+
+    T.eq(admin(c, 'mute project=a/b sender=x'), {'NOTICE alice :Added mute 1'}, 'a mute on it')
+    T.eq(admin(c, 'mute project=' .. REPO .. ' sender=x'), {'NOTICE alice :Added mute 2'}, 'one on the other')
+    T.eq(admin(c, 'drop_project a/b'), {'PART #new', 'NOTICE alice :Removed a/b'}, 'dropped: its channel left')
+    T.eq(saved().mutes, {[2] = {rule = {project = REPO, sender = 'x'}}}, 'its mute removed, the other kept')
+end)
+
 T.case('client commands save, join and check events', function()
     local c = boot()
     c:take()

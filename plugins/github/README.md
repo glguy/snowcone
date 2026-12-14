@@ -61,7 +61,7 @@ Supported events: `push` (including tags and force pushes), `issues`, `issue_com
 
 ## Who may do what
 
-In the client you can do everything. Over IRC, the plugin answers private messages from two kinds of people, known by their services account. It takes the account from the `account` tag the server puts on each message, so someone who isn't logged in gets no answer, whatever their nick or host.
+In the client you can do everything. Over IRC, the plugin answers private messages from two kinds of people, known by their services account. It takes the account from the `account` tag the server puts on each message, so someone who isn't logged in gets no answer, whatever their nick or host. Account names match in any case, as services compare them.
 
 - **Admins** set projects up and manage them all: projects, their channels, webhook credentials, authorizations and managers. Only the client can add or remove admins, with `/gh_add_admin <account>` and `/gh_drop_admin <account>`.
 - **Managers** look after the projects an admin assigned them, with `add_manager <repo> <account>`. For those projects they turn events on and off, set the push limit and mute. They can read every project's settings.
@@ -76,8 +76,8 @@ Every command runs in the client as `/gh_<name>`, and replies in the status log;
 |---|---|---|
 | `projects` | managers | List the projects |
 | `add_project <repo> <channel>` | admins | Add a project announced in a channel |
-| `set_channel <repo> <channel>` | admins | Change a project's channel |
-| `drop_project <repo>` | admins | Remove a project |
+| `set_channel <repo> <channel>` | admins | Change a project's channel, leaving the old one if no project announces there |
+| `drop_project <repo>` | admins | Remove a project, with its managers and mutes, leaving its channel if no other project announces there |
 | `set_credential <authid> <secret>` | admins | Set the webhook secret of an authid |
 | `drop_credential <authid>` | admins | Remove an authid and its authorizations |
 | `authorize <repo> <authid>` | admins | Let an authid announce a project |
