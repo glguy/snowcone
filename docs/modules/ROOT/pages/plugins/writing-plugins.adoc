@@ -194,7 +194,7 @@ A command that fails, a file that can't be read and an aborted prompt are the us
 
 == Events
 
-`api.on(topic, fn)` calls `fn(ev)` for each event on a topic. xref:reference/events.adoc[Events] lists every topic and its payload. Events about a network carry `net`, so a plugin that works on one network should check it.
+`api.on(topic, fn)` calls `fn(ev)` for each event on a topic. xref:plugins/events.adoc[Event topics] lists every topic and its payload. Events about a network carry `net`, so a plugin that works on one network should check it.
 
 * Events are delivered synchronously, in order of subscription. Plugins subscribe after snowcone's own modules, so by the time a plugin hears an event, features have already handled it.
 * A handler must not block, because the whole client waits for it. To wait for something, start a <<tasks,task>>.

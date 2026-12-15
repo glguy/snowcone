@@ -2,7 +2,7 @@
 --
 -- Each generation builds its own bus; subscriptions are never persisted.
 -- Every topic emitted with a literal name MUST be listed in the handbook's
--- docs/modules/ROOT/pages/reference/events.adoc.
+-- docs/modules/ROOT/pages/plugins/events.adoc.
 
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local traceback <const> = require 'hub.lib.traceback'

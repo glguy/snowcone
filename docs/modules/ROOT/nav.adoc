@@ -26,10 +26,10 @@
 .Reference
 * xref:reference/commands.adoc[]
 * xref:reference/prefilter.adoc[]
-* xref:reference/events.adoc[]
 
 .Extending
 * xref:plugins/writing-plugins.adoc[]
+* xref:plugins/events.adoc[]
 
 .Internals
 * xref:internals/index.adoc[]

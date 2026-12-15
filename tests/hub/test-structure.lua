@@ -399,7 +399,7 @@ T.case('native APIs are used only from their layer', function()
 end)
 
 T.case("every emitted topic is listed in the handbook's events page", function()
-    local events = path.join(root, '..', 'docs', 'modules', 'ROOT', 'pages', 'reference', 'events.adoc')
+    local events = path.join(root, '..', 'docs', 'modules', 'ROOT', 'pages', 'plugins', 'events.adoc')
     local listed = {}
     -- a table row starts with the topic in monospace, `topic` or `+topic+`
     for topic in assert(file.read(events)):gmatch '\n|`%+?([^`+]+)%+?` |' do

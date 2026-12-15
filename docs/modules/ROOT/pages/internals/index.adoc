@@ -6,7 +6,7 @@ It holds the architecture and its rules. How a module does its part is in the co
 
 Related pages and files:
 
-* xref:reference/events.adoc[]: every event topic and its payload.
+* xref:plugins/events.adoc[]: every event topic and its payload.
 * xref:plugins/writing-plugins.adoc[]: the plugin api.
 * The xref:config/index.adoc[Configuration] part: every setting of the configuration file.
 * `hub/NOTES.md`: decisions and their reasons, and mistakes not to repeat.

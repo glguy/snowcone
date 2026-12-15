@@ -7,6 +7,6 @@ This handbook is in parts, by what you came to do:
 Getting started:: xref:start/install.adoc[Install snowcone], write xref:start/first-configuration.adoc[a first configuration] and xref:start/tour.adoc[find your way around the screen].
 Using snowcone:: xref:guides/index.adoc[What snowcone is for], from chatting on many networks to banning on one, and how to do it.
 Configuration:: xref:config/index.adoc[Every setting] of the configuration file. Its tables are made from the client's own schema, so they are always complete.
-Reference:: What to look up: xref:reference/commands.adoc[every command], the xref:reference/prefilter.adoc[prefilter queries], the xref:reference/events.adoc[event topics].
-Extending:: xref:plugins/writing-plugins.adoc[Writing plugins].
+Reference:: What to look up: xref:reference/commands.adoc[every command] and the xref:reference/prefilter.adoc[prefilter queries].
+Extending:: xref:plugins/writing-plugins.adoc[Writing plugins], and the xref:plugins/events.adoc[event topics] they can follow.
 Internals:: xref:internals/index.adoc[How snowcone is built], and the rules that keep it that way, for anyone changing it.
