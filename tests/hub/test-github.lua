@@ -220,6 +220,21 @@ T.case('pushes announce up to the push limit', function()
     }, 'head commit, then earlier ones up to the limit')
 end)
 
+T.case("show_repo off leaves the repository's name out", function()
+    local c, listener = boot()
+    c:take()
+    local function announced()
+        T.eq(deliver(listener, 'push', push()), 204, 'accepted')
+        return plain_all(c:take())
+    end
+    local text = 'glguy pushed main 012345678: head - https://example.test/compare'
+    T.eq(admin(c, 'set ' .. REPO .. ' show_repo off'), {'NOTICE alice :show_repo for ' .. REPO .. ' is now off'}, 'off')
+    T.eq(saved().projects[REPO].show_repo, false, 'saved')
+    T.eq(announced(), {'NOTICE #rutile :' .. text}, 'without the name')
+    admin(c, 'set ' .. REPO .. ' show_repo on')
+    T.eq(announced(), {'NOTICE #rutile :[' .. REPO .. '] ' .. text}, 'with it again')
+end)
+
 T.case('a tag or a branch at an existing commit has no commits', function()
     local c, listener = boot()
     c:take()
@@ -491,13 +506,20 @@ T.case('commands in private message', function()
         'event without a formatter')
     T.eq(admin(c, 'event_on ' .. REPO .. ' issues:closed'), {'NOTICE alice :Event enabled'}, 'event on')
     T.ok(saved().projects[REPO].events['issues:closed'], 'saved')
-    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' 5'), {'NOTICE alice :Push limit for ' .. REPO .. ' is now 5'},
+    T.eq(admin(c, 'set ' .. REPO .. ' push_limit 5'), {'NOTICE alice :push_limit for ' .. REPO .. ' is now 5'},
         'push limit')
-    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' 50'), {'NOTICE alice :limit out of bounds: from 1 to 20'}, 'bounds')
-    T.eq(admin(c, 'set_push_limit ' .. REPO), {'NOTICE alice :usage: set_push_limit repo limit'},
-        'missing limit')
-    T.eq(admin(c, 'set_push_limit ' .. REPO .. ' many'), {'NOTICE alice :usage: set_push_limit repo limit'},
+    T.eq(admin(c, 'set ' .. REPO .. ' push_limit 50'), {'NOTICE alice :bad push_limit: 50, not 1 to 20'}, 'bounds')
+    T.eq(admin(c, 'set ' .. REPO .. ' push_limit'), {'NOTICE alice :usage: set repo setting value'}, 'missing value')
+    T.eq(admin(c, 'set ' .. REPO .. ' push_limit many'), {'NOTICE alice :bad push_limit: many, not 1 to 20'},
         'limit not a number')
+    T.eq(admin(c, 'set ' .. REPO .. ' show_repo maybe'), {'NOTICE alice :bad show_repo: maybe, not on or off'},
+        'neither on nor off')
+    T.eq(admin(c, 'set ' .. REPO .. ' channel #x'), {'NOTICE alice :no such setting: channel'},
+        'only settings, not whatever else a project has')
+    T.eq(admin(c, 'settings ' .. REPO), {
+        'NOTICE alice :push_limit=5 - How many lines one push may announce: 1 to 20',
+        "NOTICE alice :show_repo=on - Start announcements with the repository's name: on or off",
+    }, 'settings listed, with a default for one not set')
     T.eq(admin(c, 'HELP event_off'),
         {'NOTICE alice :event_off repo event[:action] - Stop announcing an event for a project'},
         'help for one command')
@@ -545,12 +567,12 @@ T.case('admins set projects up, and managers manage only theirs', function()
 
     -- bob manages his project, and only reads the others
     T.eq(bob('event_on ' .. OTHER .. ' push'), {'NOTICE bob :Event enabled'}, 'his events')
-    T.eq(bob('set_push_limit ' .. OTHER .. ' 3'), {'NOTICE bob :Push limit for ' .. OTHER .. ' is now 3'}, 'his limit')
+    T.eq(bob('set ' .. OTHER .. ' push_limit 3'), {'NOTICE bob :push_limit for ' .. OTHER .. ' is now 3'}, 'his limit')
     T.eq(bob('event_copy_from_to ' .. REPO .. ' ' .. OTHER), {'NOTICE bob :Copied the events of ' .. REPO
         .. ' to ' .. OTHER}, 'copied from another project to his')
     T.eq(bob('events ' .. REPO)[1]:match '^NOTICE bob :Events:' ~= nil, true, 'reads another project')
     T.eq(bob('event_on ' .. REPO .. ' issues:closed'), {'NOTICE bob :you do not manage ' .. REPO}, 'not others')
-    T.eq(bob('set_push_limit ' .. REPO .. ' 3'), {'NOTICE bob :you do not manage ' .. REPO}, 'nor their limits')
+    T.eq(bob('set ' .. REPO .. ' push_limit 3'), {'NOTICE bob :you do not manage ' .. REPO}, 'nor their limits')
     T.eq(bob('event_copy_from_to ' .. OTHER .. ' ' .. REPO), {'NOTICE bob :you do not manage ' .. REPO},
         'nor copies to them')
 
@@ -602,7 +624,7 @@ T.case('account names match in any case', function()
     T.eq(saved().admins, {alice = true}, 'dropped in any case')
 
     T.eq(admin(c, 'add_manager ' .. REPO .. ' Bob'), {'NOTICE alice :Bob manages ' .. REPO}, 'manager added')
-    T.eq(from(c, 'BOB', 'set_push_limit ' .. REPO .. ' 2'), {'NOTICE BOB :Push limit for ' .. REPO .. ' is now 2'},
+    T.eq(from(c, 'BOB', 'set ' .. REPO .. ' push_limit 2'), {'NOTICE BOB :push_limit for ' .. REPO .. ' is now 2'},
         'manages in another case')
     T.eq(admin(c, 'add_manager ' .. REPO .. ' bob'), {'NOTICE alice :bob manages ' .. REPO}, 'added again')
     T.eq(saved().projects[REPO].managers, {bob = true}, 'still one entry')
@@ -643,7 +665,7 @@ T.case('client commands save, join and check events', function()
         'gh_set_credential', 'gh_drop_credential', 'gh_authorize', 'gh_deauthorize',
         'gh_add_manager', 'gh_drop_manager', 'gh_managers', 'gh_add_admin', 'gh_drop_admin', 'gh_admins',
         'gh_events', 'gh_list_events', 'gh_event_on', 'gh_event_off', 'gh_event_copy_from_to',
-        'gh_get_push_limit', 'gh_set_push_limit', 'gh_mute', 'gh_unmute', 'gh_mutes',
+        'gh_settings', 'gh_set', 'gh_mute', 'gh_unmute', 'gh_mutes',
         'gh_set_port', 'gh_debug_on', 'gh_debug_off', 'gh_replay'}, 'in order')
     T.eq(HUB.current.commands.gh_authorize.usage, 'repo authid', 'with usages')
 
@@ -664,7 +686,7 @@ T.case('client commands save, join and check events', function()
     T.eq(replies[#replies], 'Event enabled', 'replies go to the log')
 
     -- the private message commands run in the client too
-    command 'gh_set_push_limit a/b 4'
+    command 'gh_set a/b push_limit 4'
     T.eq(saved().projects['a/b'].push_limit, 4, 'push limit set from the client')
     command 'gh_mute project=a/b sender=bot'
     T.eq(saved().mutes[1].rule, {project = 'a/b', sender = 'bot'}, 'muted from the client')
@@ -707,6 +729,10 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
     T.eq(types[1], 'pull_request', "replay: GitHub's event names")
     for _, event in ipairs(types) do T.ok(not event:find(':', 1, true), 'without actions: ' .. event) end
 
+    T.eq(T.complete_args('gh_set a/b ', ''), {'push_limit', 'show_repo'}, 'settings')
+    T.eq(T.complete_args('gh_set a/b show_repo ', ''), {'on', 'off'}, "a setting's values")
+    T.eq(T.complete_args('gh_set a/b push_limit ', ''), {}, 'none for a number')
+    T.eq(T.complete_args('gh_set a/b nope ', ''), {}, 'nor for no setting')
     T.eq(T.complete_args('gh_mute ', 'p'), {'project=', 'pr='}, 'criteria')
     T.eq(T.complete_args('gh_mute sender=x ', 'project=a'), {'project=a/b'}, 'a value, after any criterion')
     T.eq(T.complete_args('gh_mute ', 'Project=L'), {'Project=' .. REPO}, 'the key as typed')
@@ -733,6 +759,9 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
     T.eq(exists('drop_manager', 'a/b', 'CAROL'), {true, true}, 'a manager, in any case')
     T.eq(exists('drop_manager', REPO, 'carol'), {true, false}, 'not of this project')
     T.eq(exists('add_manager', 'a/b', 'anyone'), {true, true}, 'any account to add')
+    T.eq(exists('set', 'a/b', 'show_repo', 'off'), {true, true, true}, 'a setting and its value')
+    T.eq(exists('set', 'a/b', 'push_limit', '21'), {true, true, false}, 'a value out of bounds')
+    T.eq(exists('set', 'a/b', 'nope', 'on'), {true, false, false}, 'no such setting')
     T.eq(exists('drop_admin', 'Alice'), {true}, 'an admin')
     T.eq(exists('drop_admin', 'bob'), {false}, 'not an admin')
     T.eq(exists('event_on', 'a/b', 'pull_request:opened'), {true, true}, 'an event')
@@ -792,7 +821,7 @@ end)
 T.case('saved data survives a restart', function()
     local c = boot()
     c:take()
-    admin(c, 'set_push_limit ' .. REPO .. ' 3')
+    admin(c, 'set ' .. REPO .. ' push_limit 3')
     local real = snowcone.start_httpd
     snowcone.start_httpd = function() return {close = function() end} end
     T.boot {config = {

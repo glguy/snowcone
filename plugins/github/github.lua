@@ -85,6 +85,68 @@ local function send(command, ...)
 end
 
 --#endregion
+--#region PROJECT SETTINGS
+
+--- A setting each project has a value of, saved in the project under the
+--- setting's name once it is set. Adding one here is all it takes for the
+--- settings and set commands, and Tab, to know it.
+--- @class github.Setting
+--- @field help string
+--- @field default any
+--- @field parse fun(word: string): any the value a word names, or nil
+--- @field show fun(value: any): string the word for a value
+--- @field expects string the words parse takes, for an error
+--- @field words string[] Tab's candidates
+
+--- A setting that is on or off
+--- @param default boolean
+--- @param help string
+--- @return github.Setting
+local function switch(default, help)
+    return {
+        help = help, default = default, expects = 'on or off', words = {'on', 'off'},
+        parse = function(word)
+            if word == 'on' then return true end
+            if word == 'off' then return false end
+        end,
+        show = function(value) return value and 'on' or 'off' end,
+    }
+end
+
+--- A setting that is a whole number from low to high
+--- @param default integer
+--- @param low integer
+--- @param high integer
+--- @param help string
+--- @return github.Setting
+local function whole_number(default, low, high, help)
+    return {
+        help = help, default = default, expects = low .. ' to ' .. high, words = {},
+        parse = function(word)
+            local n = word:match '^%d+$' and math.tointeger(tonumber(word))
+            if n and low <= n and n <= high then return n end
+        end,
+        show = tostring,
+    }
+end
+
+--- @type table<string, github.Setting>
+local settings = {
+    push_limit = whole_number(1, 1, 20, 'How many lines one push may announce'),
+    show_repo = switch(true, "Start announcements with the repository's name"),
+}
+
+--- A project's value of a setting: the one set, or the default
+--- @param project table
+--- @param name string
+--- @return any
+local function get_setting(project, name)
+    local value = project[name]
+    if value == nil then return settings[name].default end
+    return value
+end
+
+--#endregion
 --#region MESSAGE FORMATTING
 -- a table with each of names as a key, for asking whether one is there
 local function Set(names)
@@ -277,7 +339,11 @@ local function describe_run(body, run)
     end
 end
 
-local common_prefix = '[{.repository.owner.login}/\x02{.repository.name}\x02] '
+--- What an announcement starts with, unless the project's show_repo is off
+local repo_prefix = '[{.repository.owner.login}/\x02{.repository.name}\x02] '
+
+-- do_notify sets x_prefix, to repo_prefix or nothing
+local common_prefix = '{#.x_prefix}'
 local action_prefix = common_prefix .. '\x02{.sender.login}\x02 {#.x_action} '
 
 --- A commit's summary: the first line of its message
@@ -526,11 +592,12 @@ local function do_notify(authid, delivery, event, raw_body)
             end
         end
 
+        body.x_prefix = get_setting(project, 'show_repo') and interpolate(body, repo_prefix) or ''
         messages = formatter(body)
     end
 
     if messages then
-        local n = math.min(project.push_limit, #messages)
+        local n = math.min(get_setting(project, 'push_limit'), #messages)
         for i = 1, n do
             local ok, err = api.try(send, 'NOTICE', project.channel, messages[i])
             if not ok then
@@ -950,7 +1017,6 @@ commands = {
                 channel = channel,
                 authorized = {},
                 events = {},
-                push_limit = 1,
             }
             save()
             join_if_registered()
@@ -1037,7 +1103,7 @@ commands = {
 
     {name = 'add_manager', spec = '$g $g', usage = 'repo account', access = 'admin',
         complete = {'repo', 'account'},
-        help = "Let an account manage a project's events, push limit and mutes",
+        help = "Let an account manage a project's events, settings and mutes",
         fn = function(_, repo, account)
             local project = find_project(repo)
             project.managers = project.managers or {}
@@ -1167,25 +1233,33 @@ commands = {
             return {'Copied the events of ' .. repo_src .. ' to ' .. repo_dst}
         end},
 
-    {name = 'get_push_limit', spec = '$g', usage = 'repo', access = 'manager',
+    {name = 'settings', spec = '$g', usage = 'repo', access = 'manager',
         complete = {'repo'},
-        help = 'Show how many lines one event may announce',
+        help = "List a project's settings, with their values",
         fn = function(_, repo)
             local project = find_project(repo)
-            return {'Push limit for ' .. repo .. ' is ' .. project.push_limit}
+            local lines = {}
+            for name, setting in tablex.sort(settings) do
+                table.insert(lines, name .. '=' .. setting.show(get_setting(project, name))
+                    .. ' - ' .. setting.help .. ': ' .. setting.expects)
+            end
+            return lines
         end},
 
-    {name = 'set_push_limit', spec = '$g $i', usage = 'repo limit', access = 'manager',
-        complete = {'repo', 'none'},
-        help = 'Set how many lines one event may announce, from 1 to 20',
-        fn = function(caller, repo, limit)
+    {name = 'set', spec = '$g $g $g', usage = 'repo setting value', access = 'manager',
+        complete = {'repo', 'setting', 'setting_value'},
+        help = "Change one of a project's settings, as the settings command lists them",
+        fn = function(caller, repo, name, word)
             local project = managed_project(caller, repo)
-            if limit < 1 or 20 < limit then
-                api.fail('limit out of bounds: from 1 to 20')
+            local setting = settings[name]
+            if not setting then api.fail('no such setting: ' .. name) end
+            local value = setting.parse(word)
+            if value == nil then
+                api.fail('bad ' .. name .. ': ' .. word .. ', not ' .. setting.expects)
             end
-            project.push_limit = limit
+            project[name] = value
             save()
-            return {'Push limit for ' .. repo .. ' is now ' .. project.push_limit}
+            return {name .. ' for ' .. repo .. ' is now ' .. setting.show(value)}
         end},
 
     {name = 'mute', spec = '$r', usage = 'key=value...', access = 'manager',
@@ -1416,6 +1490,21 @@ local kinds = {
         exists = function(word, earlier)
             local project = project_of(earlier)
             return all_events[word] ~= nil or project ~= nil and project.events[word] ~= nil
+        end,
+    },
+    setting = {
+        complete = function() return sorted_keys(settings) end,
+        exists = function(word) return settings[word] ~= nil end,
+    },
+    -- a value of the setting given second
+    setting_value = {
+        complete = function(words)
+            local setting = settings[words[2]]
+            return setting and setting.words or {}
+        end,
+        exists = function(word, earlier)
+            local setting = settings[earlier[2]]
+            return setting ~= nil and setting.parse(word) ~= nil
         end,
     },
     -- a key, then its value once the key is typed

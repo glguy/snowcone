@@ -64,7 +64,7 @@ Supported events: `push` (including tags and force pushes), `issues`, `issue_com
 In the client you can do everything. Over IRC, the plugin answers private messages from two kinds of people, known by their services account. It takes the account from the `account` tag the server puts on each message, so someone who isn't logged in gets no answer, whatever their nick or host. Account names match in any case, as services compare them.
 
 - **Admins** set projects up and manage them all: projects, their channels, webhook credentials, authorizations and managers. Only the client can add or remove admins, with `/gh_add_admin <account>` and `/gh_drop_admin <account>`.
-- **Managers** look after the projects an admin assigned them, with `add_manager <repo> <account>`. For those projects they turn events on and off, set the push limit and mute. They can read every project's settings.
+- **Managers** look after the projects an admin assigned them, with `add_manager <repo> <account>`. For those projects they turn events on and off, change settings and mute. They can read every project's settings.
 
 Messages from anyone else are ignored. A webhook secret set over IRC passes through the network, and any bouncer or client logs that keep private messages.
 
@@ -93,8 +93,8 @@ Every command runs in the client as `/gh_<name>`, and replies in the status log;
 | `event_on <repo> <event>` | managers | Announce an event for a project |
 | `event_off <repo> <event>` | managers | Stop announcing an event, even one no longer in `github.events.txt` |
 | `event_copy_from_to <from> <to>` | managers | Copy one project's events to another |
-| `get_push_limit <repo>` | managers | Show how many lines one event may announce |
-| `set_push_limit <repo> <limit>` | managers | Set it, from 1 to 20. A push announces its latest commit, then earlier commits up to the limit. |
+| `settings <repo>` | managers | List a project's [settings](#settings), with their values |
+| `set <repo> <setting> <value>` | managers | Change one of a project's settings |
 | `mute <key>=<value>...` | managers | Stop announcing events that match every criterion given: `project`, `sender`, `event`, `pr`, `issue`. `event` is a full name, such as `issues:opened`, or an event alone, such as `issues`, for all its actions. `days` and `hours`, added together, limit how long it lasts; without them it lasts until unmuted. A manager must name a project of theirs; only admins can mute across every project. |
 | `mutes` | managers | List the mutes, with their ids and time left. Expired mutes are removed. A manager sees those on their projects. |
 | `unmute <id>` | managers | Remove a mute; a manager, one on their projects |
@@ -104,6 +104,17 @@ Every command runs in the client as `/gh_<name>`, and replies in the status log;
 
 A manager's commands that change a project refuse a project they don't manage.
 
+## Settings
+
+Each project has these settings, changed with `set`:
+
+| Setting | Values | Default | Effect |
+|---|---|---|---|
+| `push_limit` | 1 to 20 | 1 | How many lines one push may announce: its latest commit, then earlier commits up to the limit |
+| `show_repo` | `on`, `off` | `on` | Start announcements with the repository's name, as `[Libera-Chat/rutile]`. Turn it off in a channel that hears from only one repository. |
+
+For example, `/gh_set Libera-Chat/rutile show_repo off`.
+
 ## Saved data
 
-Projects and their managers, admins, credentials, mutes and the port are saved in `github.dat` in the plugins directory, as a Lua table. They are updated by the commands above, so editing the file by hand is rarely needed. If you do edit it, run `/reload` afterwards.
+Projects with their settings and managers, admins, credentials, mutes and the port are saved in `github.dat` in the plugins directory, as a Lua table. They are updated by the commands above, so editing the file by hand is rarely needed. If you do edit it, run `/reload` afterwards.
