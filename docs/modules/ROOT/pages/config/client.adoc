@@ -4,7 +4,7 @@ These tables apply to the whole client, whichever network is current.
 
 == The screen
 
-`[ui]` sets how the screen looks, and which views C-n and C-p go through.
+`[ui]` sets how the screen looks, and which views kbd:[C-n] and kbd:[C-p] go through.
 
 [source,toml]
 ----
@@ -18,7 +18,7 @@ include::partial$generated/config/ui.adoc[]
 [#mentions]
 == Mentions
 
-`[mention]` says what makes a channel message a mention. A mention turns its buffer's name magenta, and its network shows `!` in the status bar; M-a goes to it first, and it can send a <<notifications,notification>>.
+`[mention]` says what makes a channel message a mention. A mention turns its buffer's name magenta, and its network shows `!` in the status bar; kbd:[M-a] goes to it first, and it can send a <<notifications,notification>>.
 
 [source,toml]
 ----
@@ -64,7 +64,7 @@ Misspelled words are underlined in red while you talk, and in the message text o
 
 include::partial$generated/screens/typing.adoc[]
 
-* M-$ replaces the misspelled word at the cursor, or else the last one before it (in a command, only in its message text), with each suggestion in turn, and then the word as it was. C-_ undoes the whole run. A word with formatting codes inside it is left for you to fix by hand.
+* kbd:[M-$] replaces the misspelled word at the cursor, or else the last one before it (in a command, only in its message text), with each suggestion in turn, and then the word as it was. kbd:[C-_] undoes the whole run. A word with formatting codes inside it is left for you to fix by hand.
 * `/spell WORD` shows whether a word is spelled right and offers suggestions.
 * `/spell_add WORD` accepts it from now on.
 

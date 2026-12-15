@@ -40,7 +40,7 @@ A nick gets a buffer of its own when you open one, with `/talk`, `/msg` or a mes
 [#mentions]
 == Mentions
 
-Other people's messages mark their buffer unseen: its name turns yellow in the status bar and the jump pane, and its network shows `{plus}`. Joins, parts and your own lines don't. A mention turns the name magenta instead, and the network shows `!`: M-a goes to it first, and it can send a xref:config/client.adoc#notifications[notification].
+Other people's messages mark their buffer unseen: its name turns yellow in the status bar and the jump pane, and its network shows `{plus}`. Joins, parts and your own lines don't. A mention turns the name magenta instead, and the network shows `!`: kbd:[M-a] goes to it first, and it can send a xref:config/client.adoc#notifications[notification].
 
 * In a channel, a mention is a message matching the mention settings: the buffer's own, else the network's `[networks.mention]`, else the xref:config/client.adoc#mentions[top-level `[mention]`].
 * In a private buffer, a mention is a message addressed to your nick, other than a CTCP request such as VERSION (an action is a mention). A message to a broadcast mask, or to a nick you no longer have, is not. The network's and top-level mention settings don't change this; a buffer's own do.
@@ -57,7 +57,7 @@ In the buffer, a magenta ▸ marks each message whose text matches the buffer's 
 [#hide-rules]
 == Hide rules
 
-The buffer view leaves out the messages that hide rules hide. M-h shows them in the buffer shown, and again hides them. Each buffer keeps its own setting while you switch between buffers, and its mode reads `show` while it shows them. Bringing a hidden message into view, as a click on a reply does, shows them too. `/filter` searches every message, hidden or not.
+The buffer view leaves out the messages that hide rules hide. kbd:[M-h] shows them in the buffer shown, and again hides them. Each buffer keeps its own setting while you switch between buffers, and its mode reads `show` while it shows them. Bringing a hidden message into view, as a click on a reply does, shows them too. `/filter` searches every message, hidden or not.
 
 [source,toml]
 ----
@@ -89,7 +89,7 @@ The text `pattern` and `regex` see has its IRC formatting removed, and an action
 
 === What a hidden message does
 
-A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new goes to the inbox, which shows it only with M-h; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
+A hidden message is kept in its buffer. It never marks the buffer unseen and is never a mention, so it sends no notification. A hidden private message from someone new goes to the inbox, which shows it only with kbd:[M-h]; discard such messages instead. Your own messages are never hidden or discarded. The message's detail pane names the rule that decided it, such as `networks.libera.hide.1`.
 
 A message is decided as it reaches its buffer, including from chat history. A QUIT or NICK reaches each buffer of a channel the user was in, so a rule naming one buffer can hide it there and not in the others. A reload changes how later messages are decided, not the ones already kept.
 

@@ -63,11 +63,11 @@ The bans view lists K-Lines, D-Lines, X-Lines, RESVs and kills as the server not
 
 [cols="1,4"]
 |===
-|`q` |bans in force
-|`w` |ended bans and removals
-|`e` |every kind
-|`r` |kills
-|`[`, `]` |show the row before or after in the detail pane
+|kbd:[q] |bans in force
+|kbd:[w] |ended bans and removals
+|kbd:[e] |every kind
+|kbd:[r] |kills
+|kbd:[[], kbd:[\]] |show the row before or after in the detail pane
 |===
 
 Click a row to show the ban in the detail pane, live: the users it hits appear as it hits them, and so does its end. `→cliexit` shows the users it disconnected.

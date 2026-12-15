@@ -18,7 +18,7 @@ From the left, the status bar shows:
 
 == Networks
 
-The current network is the one the views show. Click a network in the status bar, press M-1 to M-9, or type `/net id` to make one current. Shift-click a network to dismiss its unseen chat without going there.
+The current network is the one the views show. Click a network in the status bar, press kbd:[M-1] to kbd:[M-9], or type `/net id` to make one current. Shift-click a network to dismiss its unseen chat without going there.
 
 `/networks` lists every network with its state, lag and nick. A network with `autoconnect = false` is left out of the status bar until `/connect`. `/disconnect` drops a connection and keeps its buffers. `/shelve` disconnects too, takes the network off the status bar and discards its buffers. `/session` shows everything about the current network's connection.
 
@@ -26,43 +26,63 @@ A command that acts on a network can name another one after the command, without
 
 == Views
 
-C-n and C-p go through the views of xref:config/client.adoc#cfg.ui.profile[`[ui\] profile`], and F1, F2 and so on pick one directly. The function keys are renumbered when the current network changes, since views of features it lacks are left out. Every view is also a command, and a network's view can be named with its network: `/cliconn@libera`.
+Each view in the table below has a command that opens it: `/status` opens the status view. A command for a view of one network can name the network, as `/cliconn@libera`; without a name it shows the current one.
 
-[cols="1,4"]
+The views used most are also in the _rotation_. kbd:[C-n] and kbd:[C-p] step through it, and kbd:[F1], kbd:[F2] and so on pick from it directly. xref:config/client.adoc#cfg.ui.profile[`[ui\] profile`] chooses the rotation: `dashboard` for operators, `chat`, or `all`, the default, which has the views of both. The last column says which of the two a view is in. One with a dash is in none, so open it by its command.
+
+[%header,cols="2,6,2"]
 |===
-2+|For chat
-|`/buffer` |The channels and people you talk to. See xref:guides/chatting.adoc[].
-2+|For operators, from server notices
-|`/cliconn`, `/cliexit` |Recent connections and exits. See xref:guides/watching.adoc[], and for K-Lines xref:guides/banning.adoc[].
-|`/connload`, `/exitload` |Connections and exits per server, with the network's topology.
-|`/bans` |K-Lines, D-Lines, X-Lines and RESVs, their removals, and kills.
-|`/channels` |New channels, flooders and spambots.
-|`/netcount` |Users per address range, from the xref:config/servers-file.adoc[servers file].
-|`/watches` |The connection watches and their hits.
-2+|For every network
-|`/console` |The current network's raw IRC traffic.
-|`/networks` |Every network at a glance.
-|`/status` |snowcone's log.
-|`/help` |Every command, by group.
+|View |Shows |Rotation
+
+3+|*Chat*
+|`/buffer` |The channels and people you talk to. See xref:guides/chatting.adoc[]. |chat
+
+3+|*Server notices, for operators*
+|`/cliconn` |Recent connections. See xref:guides/watching.adoc#connections-and-exits[Connections and exits], and for K-Lines xref:guides/banning.adoc[]. |dashboard
+|`/cliexit` |Recent exits. |dashboard
+|`/connload` |Connections a second on each server, with the network's topology. See xref:guides/watching.adoc#rates[Rates]. |dashboard
+|`/exitload` |Exits a second on each server, with the network's topology. |dashboard
+|`/bans` |K-Lines, D-Lines, X-Lines and RESVs, their removals, and kills. |dashboard
+|`/channels` |New channels, flooders and spambots. |dashboard
+|`/netcount` |Users in each address range the xref:config/servers-file.adoc[servers file] tracks. |dashboard
+|`/watches` |The connection watches and their hits. See xref:guides/watching.adoc#watches[Watches]. |dashboard
+|`/repeats` |Nicks and addresses that keep reconnecting. |–
+|`/banload` |K-Lines a second by each operator. |–
+|`/spamload` |Spam filter hits a second on each server. |–
+
+3+|*Networks*
+|`/console` |The current network's raw IRC traffic. |both
+|`/networks` |Every network's state, lag and nick. |both
+|`/session` |Everything about the current network's connection: server, modes, capabilities and channels. |–
+
+3+|*snowcone itself*
+|`/status` |The log, where errors are reported. |both
+|`/help` |Every command, by group. |–
+|`/plugins` |The plugins, what each added, and any errors. A plugin's own views open from here. |–
+|`/client` |What snowcone is doing and holding: tasks, memory and how full each store is. |–
 |===
 
-Further views are outside the rotation: `/session`, `/repeats`, `/banload`, `/spamload`, `/plugins` and `/client`.
+The rotation leaves out views the current network has no use for: the server-notice views need its `snotice` feature, and `/buffer` its `chat` feature. The function keys are numbered without them, so a key can open a different view after you change networks.
 
 == Typing
 
-`/` starts a command. While you type it, placeholders show the arguments still to come, and Tab completes. In the buffer view, `t` starts a message; xref:guides/chatting.adoc#talking[Talking] lists the rest. Enter sends the line, and Esc or C-g abandons it.
+kbd:[/] starts a command. While you type it, placeholders show the arguments still to come, those in italics optional. Here `/dline` has its duration, and its address is next:
+
+include::partial$generated/screens/placeholders.adoc[]
+
+kbd:[Tab] completes what you are typing. In the buffer view, kbd:[t] starts a message; xref:guides/chatting.adoc#talking[Talking] lists the rest. kbd:[Enter] sends the line, and kbd:[Esc] or kbd:[C-g] abandons it.
 
 `/quote` sends a line to the server as typed, tags included: `/quote @{plus}draft/react=👍;{plus}draft/reply=abc TAGMSG #chan`.
 
-M-p opens a palette of IRC colors and styles for the line.
+kbd:[M-p] opens a palette of IRC colors and styles for the line.
 
 == Filtering and scrolling
 
-C-s or `/filter` filters the view by pattern. The connection views also take a query with `/prefilter`; see xref:reference/prefilter.adoc[].
+kbd:[C-s] or `/filter` filters the view by pattern. The connection views also take a query with `/prefilter`; see xref:reference/prefilter.adoc[].
 
-Page Up and Page Down, the arrows, and Home and End (all the way) scroll every view the same way, and so does the mouse wheel. Scrolling back pins the view where it is. Esc clears a view's scroll and filter.
+kbd:[Page Up] and kbd:[Page Down], the arrows, and kbd:[Home] and kbd:[End] (all the way) scroll every view the same way, and so does the mouse wheel. Scrolling back pins the view where it is. kbd:[Esc] clears a view's scroll and filter.
 
-Every scrolling list is a rolling buffer. New lines replace the oldest ones above the divider, so nothing moves under the mouse. C-l redraws the screen and lays the list out afresh from the top, newest at the bottom. New lines then finish the screen and start again from the top.
+Every scrolling list is a rolling buffer. New lines replace the oldest ones above the divider, so nothing moves under the mouse. kbd:[C-l] redraws the screen and lays the list out afresh from the top, newest at the bottom. New lines then finish the screen and start again from the top.
 
 == The detail pane
 
@@ -74,9 +94,9 @@ The pane is as tall as what it shows, up to half the screen. The band under it h
 
 While the pane is open:
 
-* Esc closes it first, outside an input mode.
-* The paging keys, and the wheel over the pane, scroll it. Left and Right scroll a wide one.
-* C-s and `/filter` filter the pane instead of the view, when it holds a list.
+* kbd:[Esc] closes it first, outside an input mode.
+* The paging keys, and the wheel over the pane, scroll it. kbd:[Left] and kbd:[Right] scroll a wide one.
+* kbd:[C-s] and `/filter` filter the pane instead of the view, when it holds a list.
 * Click a table's column heading to sort by it, again to reverse, and once more for the order received. A table's headings stay at the top while its rows scroll.
 * A `/quote` reply shows its lines as received. Its `table` control shows them as tables instead, with a column per field, and `raw` goes back.
 
@@ -84,7 +104,7 @@ While the pane is open:
 
 == Help
 
-`?` lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ← returns to what it covered, and the keys go on working while it is open. While typing, where `?` is text, M-? does the same. `/help` lists every command with its arguments, and C-s searches it.
+kbd:[?] lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ← returns to what it covered, and the keys go on working while it is open. While typing, where kbd:[?] is text, kbd:[M-?] does the same. `/help` lists every command with its arguments, and kbd:[C-s] searches it.
 
 The guides under xref:guides/index.adoc[Using snowcone] go through each task.
 
@@ -92,4 +112,4 @@ The guides under xref:guides/index.adoc[Using snowcone] go through each task.
 
 `/reload`, or SIGUSR1, loads new code and configuration and keeps the connections, the scrollback and the line being typed. Changed connection settings wait for `/reconnect`. See xref:guides/reloading.adoc[].
 
-`/quit`, or C-c, closes every connection and exits. C-z suspends snowcone.
+`/quit`, or kbd:[C-c], closes every connection and exits. kbd:[C-z] suspends snowcone.

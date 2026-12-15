@@ -7,19 +7,19 @@ These are the things people use it for, and where to read about each.
 == Chatting
 
 Talk on several networks at once::
-Every network you configure connects at startup, unless it says `autoconnect = false`, and stays connected, reconnecting by itself. The status bar lists them; M-1 to M-9, a click, or `/net` makes one current, and `/quote@oftc ...` runs a command on another without switching. See xref:config/networks.adoc[].
+Every network you configure connects at startup, unless it says `autoconnect = false`, and stays connected, reconnecting by itself. The status bar lists them; kbd:[M-1] to kbd:[M-9], a click, or `/net` makes one current, and `/quote@oftc ...` runs a command on another without switching. See xref:config/networks.adoc[].
 
 Keep up with channels and private messages::
-Each channel and nick has a buffer. `/talk` opens one, and M-a jumps to the next with unseen messages, mentions first. Private messages from strangers wait in the `\*inbox*` until you open a buffer for them. See xref:guides/chatting.adoc[].
+Each channel and nick has a buffer. `/talk` opens one, and kbd:[M-a] jumps to the next with unseen messages, mentions first. Private messages from strangers wait in the `\*inbox*` until you open a buffer for them. See xref:guides/chatting.adoc[].
 
 Be told when someone needs you::
 Mention patterns mark the messages meant for you, and while the terminal is in the background snowcone can ring the bell or send a desktop notification. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
 
 Cut the noise::
-Hide rules leave out joins, parts, bots or anything else you choose, per buffer, and M-h brings them back. Discarding rules keep unwanted messages out altogether. See xref:config/buffers.adoc#hide-rules[Hide rules].
+Hide rules leave out joins, parts, bots or anything else you choose, per buffer, and kbd:[M-h] brings them back. Discarding rules keep unwanted messages out altogether. See xref:config/buffers.adoc#hide-rules[Hide rules].
 
 Write well::
-Lines show their IRC formatting as they will be seen, M-p opens a palette of styles and colors, and misspelled words are underlined as you type. See xref:config/client.adoc#spell[Spell checking].
+Lines show their IRC formatting as they will be seen, kbd:[M-p] opens a palette of styles and colors, and misspelled words are underlined as you type. See xref:config/client.adoc#spell[Spell checking].
 
 Use a bouncer::
 snowcone logs in to soju or ZNC with `username:password`, takes the bouncer's chat history, and leaves the nick changes of the bouncer's other clients alone. See xref:config/registering.adoc#cfg.networks.registration.username[`registration.username`].

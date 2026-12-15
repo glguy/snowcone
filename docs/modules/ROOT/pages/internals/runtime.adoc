@@ -24,7 +24,7 @@
 
 Duplicate routes, commands or views fail the build.
 
-A command is `+{name, spec, usage, fn, help, scope, feature, group}+`: `spec` is for the parser and `usage` (`+nick [count]+`) for people; `fn(ctx, ...)` gets a `hub.CommandContext`, which has `net` and whatever ran the line adds (from the UI, the shown buffer as `target` and the cliconn view's `filter`); `group` (default: the feature) places it in `/help`. Optional fields serve the input line: `complete` gives Tab's candidates for an argument (`lib/complete.lua` makes the usual ones, `runtime/files.lua` a path's and `features/common.lua` a server's), `shape` how a rest-of-line argument shows, and `exists` whether a word names something there is, given the words before it. `app.lua`{apos}s `+add_command+` describes each. `commands/run.lua` runs a line for a given origin, so commands run headless.
+A command is `+{name, spec, usage, fn, help, scope, feature, group}+`: `spec` is for the parser and `usage` (`+nick [count]+`) for people; `fn(ctx, ...)` gets a `hub.CommandContext`, which has `net` and whatever ran the line adds (from the UI, the shown buffer as `target` and the cliconn view's `filter`); `group` (default: the feature) places it in `/help`. Optional fields serve the input line: `complete` gives the candidates kbd:[Tab] offers for an argument (`lib/complete.lua` makes the usual ones, `runtime/files.lua` a path's and `features/common.lua` a server's), `shape` how a rest-of-line argument shows, and `exists` whether a word names something there is, given the words before it. `app.lua`{apos}s `+add_command+` describes each. `commands/run.lua` runs a line for a given origin, so commands run headless.
 
 == The HUB root
 
@@ -48,7 +48,7 @@ Every native callback enters through `dispatch.enter(route, ...)`: the route run
 
 == Events
 
-`bus.emit(topic, ev)` delivers synchronously, in subscription order, each subscriber under `xpcall`, then wakes tasks waiting on the event. Topics are `area.event`; events about a network carry `net`. xref:reference/events.adoc[Events] lists every topic, and a test checks that every literal topic emitted is listed.
+`bus.emit(topic, ev)` delivers synchronously, in subscription order, each subscriber under `xpcall`, then wakes tasks waiting on the event. Topics are `area.event`; events about a network carry `net`. xref:plugins/events.adoc[Event topics] lists every topic, and a test checks that every literal topic emitted is listed.
 
 == Resources, timers and tasks
 

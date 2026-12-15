@@ -23,13 +23,13 @@ Recent exits. See xref:guides/watching.adoc#connections-and-exits[Connections an
 Connections a second per server, with the network's topology. See xref:guides/watching.adoc#rates[Rates].
 // end::connload[]
 // tag::console[]
-The network's raw IRC traffic. Server notices and PING, PONG and AWAY are hidden until M-h.
+The network's raw IRC traffic. Server notices and PING, PONG and AWAY are hidden until kbd:[M-h].
 // end::console[]
 // tag::exitload[]
 Exits a second per server, with the network's topology. See xref:guides/watching.adoc#rates[Rates].
 // end::exitload[]
 // tag::help[]
-Every command, by group, with its usage. C-s searches it.
+Every command, by group, with its usage. kbd:[C-s] searches it.
 // end::help[]
 // tag::netcount[]
 Users per address range, from the servers file. See xref:guides/watching.adoc#address-ranges[Address ranges].

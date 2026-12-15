@@ -33,21 +33,21 @@ Clicks and keys narrow what the view shows, and the status bar names each narrow
 
 [cols="1,4"]
 |===
-|`q` |users still connected only (`live`)
-|`w` |users who have left only (`dead`)
-|`e` |both again
+|kbd:[q] |users still connected only (`live`)
+|kbd:[w] |users who have left only (`dead`)
+|kbd:[e] |both again
 |a server |that server's rows only (`server`)
 |a ◆ |the rows that watch marked (`marked`)
-|Esc |all of these off
+|kbd:[Esc] |all of these off
 |===
 
-C-s, or `/filter pattern`, filters by pattern. A row matches when the pattern matches any of these:
+kbd:[C-s], or `/filter pattern`, filters by pattern. A row matches when the pattern matches any of these:
 
 * `nick!user@host#realname`, or `nick!user@address#realname`;
 * the account, the real name, the address, its organization or its AS number written as `AS1234`;
 * the reason the user left.
 
-The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. Esc clears it.
+The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. kbd:[Esc] clears it.
 
 `/prefilter` narrows by field rather than by pattern, and combines conditions with `and`, `or` and `not`:
 
@@ -74,7 +74,7 @@ Add one as you work:
 /addwatch filter red flash
 ----
 
-The pattern goes in quotes. The word `filter` in its place takes cliconn's current filter, so you can try a pattern with C-s first and then keep it. Then come a color (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`; red when none is given), `beep` or `nobeep`, and `flash` or `noflash`, in any order.
+The pattern goes in quotes. The word `filter` in its place takes cliconn's current filter, so you can try a pattern with kbd:[C-s] first and then keep it. Then come a color (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`; red when none is given), `beep` or `nobeep`, and `flash` or `noflash`, in any order.
 
 The watches view (`/watches`) lists the network's watches, numbered, with their hits. Each one has chips:
 

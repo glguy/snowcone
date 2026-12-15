@@ -63,6 +63,16 @@ return {
         end,
     },
     {
+        name = 'placeholders',
+        cols = 80, rows = 1,
+        networks = {'libera'},
+        alt = 'The input line with /dline 1d typed, then placeholders for the address and, in italics, ON, server and reason',
+        play = function(s)
+            s.key '/'
+            s.type 'dline 1d '
+        end,
+    },
+    {
         name = 'detail',
         cols = 80, rows = 20,
         networks = {'libera'},
