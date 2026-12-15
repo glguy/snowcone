@@ -1,5 +1,5 @@
 // tag::filter[]
-The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. C-s filters as you type.
+The pattern is a PCRE2 regular expression when snowcone has rex_pcre2, and a Lua pattern otherwise. A pattern with no capital letters ignores case. kbd:[C-s] filters as you type.
 // end::filter[]
 // tag::profile[]
 xref:config/client.adoc#cfg.ui.profile[`[ui\] profile`] sets the rotation snowcone starts with. `/profile` changes it until snowcone exits, or until a reload brings a different `[ui] profile`.

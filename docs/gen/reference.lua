@@ -231,9 +231,11 @@ local function type_of(s)
 end
 
 -- A schema doc as a sentence of AsciiDoc: a literal [[ in it, as in
--- `[[networks]]`, would otherwise be read as an anchor
+-- `[[networks]]`, would otherwise be read as an anchor, and a key such
+-- as C-n is set as a key
 local function sentence(text)
     text = text:gsub('%[%[', '\\[[')
+    text = text:gsub('%f[%w][CM]%-%w%f[%W]', 'kbd:[%0]')
     if text:match '[.!?]$' then return text end
     return text .. '.'
 end

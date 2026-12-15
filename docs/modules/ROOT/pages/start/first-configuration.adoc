@@ -25,7 +25,7 @@ type = 'tls'
 nick = 'mynick'
 ----
 
-`profile = 'chat'` opens snowcone in the buffer view, where chat happens, and keeps C-n and C-p to the views a chat user needs. Leave it out if you operate a network: the default profile, `all`, opens in the server-notice views, and these stay empty until you are an operator. A third profile, `dashboard`, leaves out the buffer view.
+`profile = 'chat'` opens snowcone in the buffer view, where chat happens, and keeps kbd:[C-n] and kbd:[C-p] to the views a chat user needs. Leave it out if you operate a network: the default profile, `all`, opens in the server-notice views, and these stay empty until you are an operator. A third profile, `dashboard`, leaves out the buffer view.
 
 Each `\[[networks]]` entry is one network. Its `id` is the network's name in the status bar and in commands, so keep it short. The tables after it, such as `[networks.socket]`, belong to that network. `socket` says where to connect, the `tls` layer makes the connection TLS, and `identity` says who to register as.
 
@@ -33,9 +33,9 @@ Each `\[[networks]]` entry is one network. Its `id` is the network's name in the
 
 Run snowcone: `out/install/PRESET/bin/snowcone` after a preset install, or `snowcone` once it is on your `PATH` (see xref:start/install.adoc#building-and-installing[Building and installing]). It connects to every configured network, and the status bar lists them, each colored by its connection's state. Then:
 
-* `/talk #channel` joins a channel and opens its buffer. There, `t` starts a message, Enter sends it and Esc abandons it.
-* `?` lists the keys that work where you are, and `/help` lists every command.
-* `/quit`, or C-c, disconnects and exits.
+* `/talk #channel` joins a channel and opens its buffer. There, kbd:[t] starts a message, kbd:[Enter] sends it and kbd:[Esc] abandons it.
+* kbd:[?] lists the keys that work where you are, and `/help` lists every command.
+* `/quit`, or kbd:[C-c], disconnects and exits.
 
 If the file has a mistake, snowcone exits and prints the error, which names the setting at fault, as in `Unexpected field ui.profil`. A setting snowcone doesn't know is a mistake too, so a misspelled key never goes unnoticed. Once snowcone is running, xref:guides/reloading.adoc[`/reload`] reads the file again. If the file then has a mistake, snowcone keeps the configuration it has and shows the error.
 
@@ -73,7 +73,7 @@ join = true
 activity = false
 ----
 
-`label` gives the buffer a fixed key in the jump pane: in the buffer view, `j` then `s` goes to `#snowcone`. With `activity = false`, only mentions mark a busy channel unseen. xref:config/buffers.adoc[] describes the rest, including the hide rules that leave joins, parts or bots out of a buffer.
+`label` gives the buffer a fixed key in the jump pane: in the buffer view, kbd:[j] then kbd:[s] goes to `#snowcone`. With `activity = false`, only mentions mark a busy channel unseen. xref:config/buffers.adoc[] describes the rest, including the hide rules that leave joins, parts or bots out of a buffer.
 
 == Mentions and notifications
 
@@ -90,11 +90,11 @@ backend = 'bell'
 
 The pattern is a https://www.lua.org/manual/5.4/manual.html#6.4.1[Lua pattern], which matches case for case. This one finds `mynick` or `Mynick` as a whole word. With rex_pcre2 installed, `regexes` takes PCRE2 regular expressions as well.
 
-A mention turns its buffer's name magenta, and M-a goes to it first. While the terminal is in the background, a mention sends a notification: `bell` rings the terminal bell, `mac` posts a macOS notification through xref:start/install.adoc#what-you-need[terminal-notifier], and `iterm2` asks iTerm2 for one. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
+A mention turns its buffer's name magenta, and kbd:[M-a] goes to it first. While the terminal is in the background, a mention sends a notification: `bell` rings the terminal bell, `mac` posts a macOS notification through xref:start/install.adoc#what-you-need[terminal-notifier], and `iterm2` asks iTerm2 for one. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
 
 == A second network
 
-Add another `\[[networks]]` entry. snowcone stays connected to all of them at once, and M-1 to M-9 move between them.
+Add another `\[[networks]]` entry. snowcone stays connected to all of them at once, and kbd:[M-1] to kbd:[M-9] move between them.
 
 [source,toml]
 ----

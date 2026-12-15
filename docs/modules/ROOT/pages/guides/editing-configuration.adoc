@@ -10,7 +10,7 @@ A xref:config/index.adoc#overriding-a-setting-for-one-run[command-line override]
 
 A list entry is named as in an override, and when one is removed, the entries after it move up. A required setting can be removed, to be given again before saving, but not one that says what kind an entry is, such as a layer's `type`: remove the entry instead.
 
-Tab completes the path a key at a time, from the schema and the file with the staged changes applied. After the path it offers the value set now, a table or list written inline, the default, and `true` and `false` or the words the setting takes. A secret's value is offered too, since Tab is asking for it.
+kbd:[Tab] completes the path a key at a time, from the schema and the file with the staged changes applied. After the path it offers the value set now, a table or list written inline, the default, and `true` and `false` or the words the setting takes. A secret's value is offered too, since kbd:[Tab] is asking for it.
 
 Each change is checked against the schema as it is staged, except that the settings it holds needn't yet have their required fields. The whole file is checked only when it is saved, so a change that needs another before it loads, such as a server's `host` and `port`, can be made in steps.
 

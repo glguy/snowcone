@@ -130,3 +130,4 @@ The generator fails on a scene that raises or logs an error, leaves one of its n
 * The application is snowcone. `hub/` is only the directory its Lua code is in.
 * A setting's one-line purpose belongs in the schema, and a command's in its `help`, where the client shows them. Everything longer belongs in the notes file or the page.
 * Write `\[[` for a literal `[[` in monospace, as in `\[[networks]]`, so AsciiDoc doesn't take it for an anchor.
+* Write a key to press as `+kbd:[C-n]+`, named as snowcone's key listing names it, with a literal `]` as `+kbd:[\]]+`. A key name in code, such as a plugin's `'C-n'`, stays in monospace.

@@ -1,6 +1,6 @@
 = Chatting
 
-Chat happens in the buffer view, `/buffer`: one buffer for each channel and each person you talk to, on each network. Press `?` there at any time for every key that works where you are.
+Chat happens in the buffer view, `/buffer`: one buffer for each channel and each person you talk to, on each network. Press kbd:[?] there at any time for every key that works where you are.
 
 This needs the `chat` feature, which is on unless the network turns it off.
 
@@ -16,7 +16,7 @@ This needs the `chat` feature, which is on unless the network turns it off.
 
 Channels you are in stay joined: after a reconnect snowcone joins them again, with their keys, configured or not. To join a channel at every connection, give it `join = true` in the xref:config/buffers.adoc#buffers[buffer settings].
 
-`/close` closes the shown buffer, parting its channel; M-C-k does the same. `/part` leaves the channel but keeps its buffer and what it holds.
+`/close` closes the shown buffer, parting its channel; kbd:[M-C-k] does the same. `/part` leaves the channel but keeps its buffer and what it holds.
 
 `/away message` marks you away with that message, and `/away` alone marks you back. A reconnect sets you away again, and `/away` while disconnected takes effect on the next connection. `/shelve` forgets it, as it forgets the channels you were in.
 
@@ -24,7 +24,7 @@ Channels you are in stay joined: after a reconnect snowcone joins them again, wi
 
 The status bar shows where you are, and what needs you:
 
-* the network, among the others, and the buffer's name, which opens its information (as `i` does): a channel's topic, modes and members, or what is known of a nick;
+* the network, among the others, and the buffer's name, which opens its information (as kbd:[i] does): a channel's topic, modes and members, or what is known of a nick;
 * ← before the name when there is a buffer to go back to;
 * who is typing there;
 * the buffers with unseen messages, mentions first: click one to go there, or shift-click it to mark it seen without going.
@@ -33,11 +33,11 @@ To move:
 
 [cols="1,4"]
 |===
-|M-a |the next buffer with unseen messages, mentions first
-|M-s |back to the buffer before
-|`n`, `p` |the next and previous buffer
-|`j` |the jump pane: every buffer with a one-key label; type the label, or click the name
-|M-1..M-9 |another network, as the status bar orders them
+|kbd:[M-a] |the next buffer with unseen messages, mentions first
+|kbd:[M-s] |back to the buffer before
+|kbd:[n], kbd:[p] |the next and previous buffer
+|kbd:[j] |the jump pane: every buffer with a one-key label; type the label, or click the name
+|kbd:[M-1] to kbd:[M-9] |another network, as the status bar orders them
 |===
 
 A buffer keeps its label in the jump pane for as long as it is open. Give one a fixed label, or leave a buffer out of the pane, in the xref:config/buffers.adoc#cfg.networks.buffers.label[buffer settings].
@@ -56,38 +56,38 @@ In a buffer, start typing with:
 
 [cols="1,4"]
 |===
-|`t` |a message
-|`a` |an action, as `/me`
-|`T` |a notice
-|M-t |a message, without telling the channel you are typing
+|kbd:[t] |a message
+|kbd:[a] |an action, as `/me`
+|kbd:[T] |a notice
+|kbd:[M-t] |a message, without telling the channel you are typing
 |===
 
-Enter sends the line and leaves the mode; Esc leaves it without sending. The line shows its IRC formatting as it will be seen, M-p opens a palette of colors and styles, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and M-$ steps through suggestions.
+kbd:[Enter] sends the line and leaves the mode; kbd:[Esc] leaves it without sending. The line shows its IRC formatting as it will be seen, kbd:[M-p] opens a palette of colors and styles, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and kbd:[M-$] steps through suggestions.
 
-Tab completes the nicks in the channel, and channel names.
+kbd:[Tab] completes the nicks in the channel, and channel names.
 
-Up and Down step through the lines you have said before (commands have a history of their own), and C-r searches them as you type. Down on the line you are writing keeps it in history unsent, for later.
+kbd:[Up] and kbd:[Down] step through the lines you have said before (commands have a history of their own), and kbd:[C-r] searches them as you type. kbd:[Down] on the line you are writing keeps it in history unsent, for later.
 
 === Several lines
 
-A paste of several lines stays as several lines, and M-Enter breaks a line by hand. Each Enter sends the first line and leaves the rest, counted beside the mode, as `talk +2`. Empty lines are never sent.
+A paste of several lines stays as several lines, and kbd:[M-Enter] breaks a line by hand. Each kbd:[Enter] sends the first line and leaves the rest, counted beside the mode, as `talk +2`. Empty lines are never sent.
 
 === Lines that are too long
 
-The server cuts a line that is too long for it to relay whole. snowcone shows a red `|` where the cut would come, and beside the mode the bytes it is over, as `talk -37`. Enter won't send it until it fits: snowcone never splits a line for you.
+The server cuts a line that is too long for it to relay whole. snowcone shows a red `|` where the cut would come, and beside the mode the bytes it is over, as `talk -37`. kbd:[Enter] won't send it until it fits: snowcone never splits a line for you.
 
 == Replies, whispers and the people behind a message
 
-Click a message's sender to show the message in the detail pane, with who sent it and when; `[` and `]` step to the message before and after. Then:
+Click a message's sender to show the message in the detail pane, with who sent it and when; kbd:[[] and kbd:[\]] step to the message before and after. Then:
 
 [cols="1,4"]
 |===
-|`r` |reply to it: the next line goes out marked as a reply to it, which snowcone shows with `↩`; press `r` again to answer nothing
-|`w` |whisper to its sender: a private message shown to them in the channel; press `w` again to say it to the whole channel
-|`@`, `+` |send the next line to the channel's operators, or voiced users, only
+|kbd:[r] |reply to it: the next line goes out marked as a reply to it, which snowcone shows with `↩`; press kbd:[r] again to answer nothing
+|kbd:[w] |whisper to its sender: a private message shown to them in the channel; press kbd:[w] again to say it to the whole channel
+|kbd:[@], kbd:[+] |send the next line to the channel's operators, or voiced users, only
 |===
 
-These choose how the next line goes out; start it with `t` or `a` as usual, so `r t` replies and `w r t` whispers a reply. The status bar shows the choice after the buffer's name, until a line is sent or Esc clears it. Each needs the server's support.
+These choose how the next line goes out; start it with kbd:[t] or kbd:[a] as usual, so kbd:[r] kbd:[t] replies and kbd:[w] kbd:[r] kbd:[t] whispers a reply. The status bar shows the choice after the buffer's name, until a line is sent or kbd:[Esc] clears it. Each needs the server's support.
 
 `/wmsg #channel nick text` whispers without a message to start from.
 
@@ -101,7 +101,7 @@ On a server that keeps chat history (`draft/chathistory`, as soju and Ergo do), 
 
 == Leaving things out
 
-Hide rules leave joins, parts, bots or anything else out of the buffer view. M-h shows what they hide in the shown buffer, and again hides it. See xref:config/buffers.adoc#hide-rules[Hide rules].
+Hide rules leave joins, parts, bots or anything else out of the buffer view. kbd:[M-h] shows what they hide in the shown buffer, and again hides it. See xref:config/buffers.adoc#hide-rules[Hide rules].
 
 == Running a channel
 
@@ -121,4 +121,4 @@ On the shown channel:
 
 == On several networks
 
-Each network has its own buffers. M-1 to M-9, a click on the status bar, or `/net id` chooses the current network, and the buffer view shows its buffers. A command can name another network without switching: `/msg@oftc nick hello`.
+Each network has its own buffers. kbd:[M-1] to kbd:[M-9], a click on the status bar, or `/net id` chooses the current network, and the buffer view shows its buffers. A command can name another network without switching: `/msg@oftc nick hello`.

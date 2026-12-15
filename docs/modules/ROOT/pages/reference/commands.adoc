@@ -2,7 +2,7 @@
 
 Every command snowcone has, by group, as `/help` groups them. `/help` in snowcone lists the commands available where you are, and the guides under xref:guides/index.adoc[Using snowcone] show them at work. Plugins add commands of their own, which `/help` lists and this page doesn't.
 
-`/` starts a command. While you type, placeholders show the arguments still to come, and Tab completes command names and many arguments. Up and Down step through the commands you have typed before.
+kbd:[/] starts a command. While you type, placeholders show the arguments still to come, and kbd:[Tab] completes command names and many arguments. kbd:[Up] and kbd:[Down] step through the commands you have typed before.
 
 == Reading a usage
 
@@ -30,7 +30,7 @@ A command marked _on a network_ acts on the current network, the one the views s
 
 The others act on the client as a whole.
 
-A command marked as needing a feature is available only on a network that has it; see xref:config/networks.adoc#features[Features]. `/help` leaves out what the current network can't use, and M-g in it shows every feature's commands.
+A command marked as needing a feature is available only on a network that has it; see xref:config/networks.adoc#features[Features]. `/help` leaves out what the current network can't use, and kbd:[M-g] in it shows every feature's commands.
 
 == Client
 

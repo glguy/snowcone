@@ -222,7 +222,7 @@ api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
 |`help` |The line in `/help`, where plugin commands are grouped by plugin. Default: `+from plugin <name>+`.
 |`usage` |The arguments as people read them, such as `+'nick [count]'+`, shown by `/help` and as the input line's placeholders. Default: worked out from `spec`.
 |`net` |True for a <<network-commands,network command>>.
-|`complete` |Tab's <<completion,candidates>> for its arguments.
+|`complete` |The <<completion,candidates>> kbd:[Tab] offers for its arguments.
 |`exists` |Whether an argument names something there is, for the input line.
 |===
 
@@ -274,13 +274,13 @@ api.command{
 [#completion]
 === Completion and checking as you type
 
-Tab on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
+kbd:[Tab] on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
 
-* a list of candidates, which Tab cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
+* a list of candidates, which kbd:[Tab] cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
 * nil, for the channels and nicks,
 * or `{}`, for none.
 
-A second result of `true` says the candidates are names: they are matched and sorted as the network folds names, and Tab starts from whichever spoke last in the buffer shown, as it does for nicks.
+A second result of `true` says the candidates are names: they are matched and sorted as the network folds names, and kbd:[Tab] starts from whichever spoke last in the buffer shown, as it does for nicks.
 
 [source,lua]
 ----
@@ -299,7 +299,7 @@ api.command{
 }
 ----
 
-An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in <<errors,Errors>>; Tab then offers channels and nicks.
+An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in <<errors,Errors>>; kbd:[Tab] then offers channels and nicks.
 
 The input line shows an argument red when it doesn't fit the spec. `exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which word, from 1, a spec's literal words counted (`exists` is asked about those too), `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
 
@@ -483,7 +483,7 @@ api.view('seen', {
 
 `ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `+add_chip(win, label, action, role)+` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `+chip_gap(win)+` between two chips side by side (a space, or none when rounded caps already part them), `+add_segments(win, segments)+` for the choices of one setting (each `+{label, action, on, disabled}+`, the one in effect `on`), `+add_disclosure(win, open, text, action)+` for what folds rows under it (▸ before `text` when folded, ▾ when open), `+add_button(win, text, action, plain)+` for any other text, and `+add_click(y, lo, hi, action)+`. A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. xref:internals/user-interface.adoc#views[Views], in Internals, has more on them.
 
-*Keys.* A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order the key listing (`?`) shows them:
+*Keys.* A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order the key listing (kbd:[?]) shows them:
 
 [source,lua]
 ----
@@ -509,7 +509,7 @@ A key name is a string. A single character is that character: `'a'`, `'A'`, `'é
 
 `keypress(ctx, key)` takes the keys a list can't name, such as one letter per entry; it is asked after `keys`. An entry with only `label` and `help` describes what it takes. A key may appear once in a list. A list that is not well formed is reported as the plugin's error when it adds the view or kind, which is not added.
 
-*Opening a view.* A plugin's view has no command of its own and isn't in the C-n/C-p rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `+api.show_view(id)+`, for instance from a command:
+*Opening a view.* A plugin's view has no command of its own and isn't in the kbd:[C-n]/kbd:[C-p] rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `+api.show_view(id)+`, for instance from a command:
 
 [source,lua]
 ----
@@ -586,7 +586,7 @@ api.command{
 |`title(detail)` |Optional text for the pane's rule. Default: the kind's name.
 |`keys`, `keypress(ctx, key)` |Optional, as for a <<views,view>>. They come before the view's.
 |`modes(detail)` |Optional list of strings to show on the rule.
-|`wide` |True for rows that don't wrap; Left and Right scroll them.
+|`wide` |True for rows that don't wrap; kbd:[Left] and kbd:[Right] scroll them.
 |===
 
 `ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
