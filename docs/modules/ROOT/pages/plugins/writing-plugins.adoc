@@ -721,7 +721,7 @@ A plugin's errors stay with that plugin: the rest of the client and other plugin
 |`api.fail` is called outside a command, a key, a button, a task or `api.try` |Reported as an error.
 |===
 
-Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and use `+/filter plugin <name>+` to see only one plugin's lines. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.
+Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and filter the view by a plugin's name, as `/filter seen`, to see only the lines that mention it: what it logs and its errors. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.
 
 `api.log(fmt, ...)` writes to the status view under the plugin's name; with only one argument, the text is used as it is.
 
@@ -741,7 +741,7 @@ Edit the plugin's file, run `/reload` and try it. A reload keeps every connectio
 
 [arabic]
 . `/plugins` says whether the plugin started, and what it added. If it failed, click the error for its traceback.
-. Run its commands and open its views. `/status` shows what it logs and any <<errors,errors>>; `+/filter plugin <name>+` there leaves only its errors.
+. Run its commands and open its views. `/status` shows what it logs and any <<errors,errors>>; `/filter seen` there shows only the lines that mention `seen`, which are this plugin's log lines and errors.
 . To see a value while the plugin runs, log it with `api.log`, or keep it in `api.state` and look at it with `/eval`, which opens it in the detail pane:
 +
 ----
