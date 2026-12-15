@@ -50,7 +50,7 @@ return {
         draw.normal(win)
 
         for i, watch in ipairs(S.watches) do
-            ctx.add_chip(win, 'x', function() stores.remove_watch(ctx.net, watch) end, 'danger')
+            ctx.add_chip(win, '×', function() stores.remove_watch(ctx.net, watch) end, 'danger')
             toggle(ctx, win, watch, 'active', 'A', 'a')
             toggle(ctx, win, watch, 'beep', 'B', 'b')
             toggle(ctx, win, watch, 'flash', 'F', 'f')

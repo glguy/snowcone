@@ -271,7 +271,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     local function unset_chip(first)
         if v ~= nil and config_edit.removable(s) then
             if not first then gap(ctx, win) end
-            ctx.add_chip(win, 'x', function() stage(config_edit.unset, path) end, 'danger')
+            ctx.add_chip(win, '×', function() stage(config_edit.unset, path) end, 'danger')
         end
     end
 
@@ -441,7 +441,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             gap(ctx, win)
             ctx.add_chip(win, '↓', function() move(i + 1) end, i < #list and 'neutral' or 'disabled')
             gap(ctx, win)
-            ctx.add_chip(win, 'x', function()
+            ctx.add_chip(win, '×', function()
                 if stage(config_edit.unset, path_text(append(keys, i))) then renumber_open(vs, path, removing(i)) end
             end, 'danger')
             win:waddstr '\n'
@@ -494,7 +494,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
             ctx.add_chip(win, '↓', function() stage(config_edit.move, path, i, i + 1) end,
                 i < #list and 'neutral' or 'disabled')
             gap(ctx, win)
-            ctx.add_chip(win, 'x', function() stage(config_edit.unset, item_path) end, 'danger')
+            ctx.add_chip(win, '×', function() stage(config_edit.unset, item_path) end, 'danger')
             win:waddstr '\n'
         end
         win:waddstr(string.rep(' ', indent + 2))

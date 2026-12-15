@@ -165,7 +165,7 @@ local function rule(pad, detail, title, tags, position)
 end
 
 --- The pane's rule on the modern theme, at the cursor: a band of the
---- status bar's colors with ✕ (to close), ← (to go back) and the title
+--- status bar's colors with × (to close), ← (to go back) and the title
 --- and its tags on the left, as a Mac window has them, and the scroll
 --- position and DISCARD on the right.
 local function band(pad, detail, title, tags, position)
@@ -173,7 +173,7 @@ local function band(pad, detail, title, tags, position)
     draw.set_base(pad, text, surface)
     draw.normal(pad)
     pad:waddstr ' '
-    clicks.chip(pad, '✕', control.close_detail)
+    clicks.chip(pad, '×', control.close_detail)
     pad:waddstr ' '
     if control.can_go_back() then
         clicks.button(pad, '←', control.back_detail, true)

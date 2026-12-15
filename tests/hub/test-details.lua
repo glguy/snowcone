@@ -843,7 +843,7 @@ T.case('a MODLIST opens as a table of modules, the version and description apart
     T.ok(text:find('ip_cloaking extension -    1.0     Cloaks hosts  0x7f0000002000', 1, true), 'not core is -')
 end)
 
-T.case('the accept list shows a nick a row, each with [x] to take it off', function()
+T.case('the accept list shows a nick a row, each with [×] to take it off', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
     local cmdline = T.require 'hub.ui.cmdline'
@@ -856,14 +856,14 @@ T.case('the accept list shows a nick a row, each with [x] to take it off', funct
     T.eq(control.detail().kind, 'accept', 'shown')
     local text = detail_text()
     T.ok(text:find('2 nicks, as of', 1, true), 'how many, and how old')
-    T.ok(text:find('%[x%] alice') and text:find('%[x%] bob'), 'each with [x]')
-    click_detail('[x] alice', #'[x] ')
+    T.ok(text:find('%[×%] alice') and text:find('%[×%] bob'), 'each with [×]')
+    click_detail('[×] alice', utf8.len '[×] ')
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'alice'}, 'a nick opens its pane')
     control.back_detail()
 
     control.set_filter('detail', 'al')
     text = detail_text()
-    T.ok(text:find('[x] alice', 1, true) and not text:find('[x] bob', 1, true), 'filtered')
+    T.ok(text:find('[×] alice', 1, true) and not text:find('[×] bob', 1, true), 'filtered')
     T.ok(text:find('1 of 2 nicks match', 1, true), 'counted')
     control.set_filter('detail', nil)
 
@@ -871,25 +871,25 @@ T.case('the accept list shows a nick a row, each with [x] to take it off', funct
     local rows = rows_of(detail_pad())
     local clicked = false
     for y = 0, #rows do
-        local x = rows[y]:find('[x] bob', 1, true)
+        local x = rows[y]:find('[×] bob', 1, true)
         if x then
             entry('on_mouse', y, utf8.len(rows[y], 1, x), false)
             clicked = true
         end
     end
-    T.ok(clicked, "bob's [x] drawn")
+    T.ok(clicked, "bob's [×] drawn")
     T.eq(c:take(), {'ACCEPT -bob', 'ACCEPT *'}, 'taken off, then asked for again')
     c:recv ':srv 281 me alice '
     c:recv ':srv 282 me :End of /ACCEPT list.'
     text = detail_text()
-    T.ok(text:find('[x] alice', 1, true) and not text:find('bob', 1, true), 'the list as it is now')
+    T.ok(text:find('[×] alice', 1, true) and not text:find('bob', 1, true), 'the list as it is now')
 
     -- not connected, a click says so
     T.require 'hub.net.manager'.disconnect 'test'
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
     for y = 0, #rows do
-        local x = rows[y]:find('[x] alice', 1, true)
+        local x = rows[y]:find('[×] alice', 1, true)
         if x then entry('on_mouse', y, utf8.len(rows[y], 1, x), false) end
     end
     local lines = T.log_lines 'accept'
@@ -2191,11 +2191,11 @@ T.case('the modern theme draws the rule as a band: close and title left, DISCARD
     local band
     for y = 0, detail_pad().h - 1 do
         local row = fake_ncurses.row(detail_pad(), y)
-        if row:find('✕', 1, true) then band = row end
+        if row:find('×', 1, true) then band = row end
     end
     T.ok(band, 'a close button')
     T.ok(not band:find('─', 1, true), 'no line')
-    T.ok(band:find('^  ✕  %S'), 'close first, then the title: ' .. band)
+    T.ok(band:find('^  ×  %S'), 'close first, then the title: ' .. band)
     T.ok(band:find(' DISCARD  $'), 'DISCARD at the right: ' .. band)
 
     -- the row of the band on the screen, found by clicking at a column
@@ -2441,9 +2441,9 @@ T.case('channel information: topic, modes, members and lists, live', function()
     T.ok(text:find('new.example', 1, true) < text:find('old.example', 1, true), 'newest first')
     T.ok(text:find('bans: ▾ 2 entries', 1, true), 'open')
 
-    -- [x] removes an entry; the server's MODE takes it off the list
-    click_detail '[x] *!*@old.example'
-    T.eq(c:take(), {'MODE #chan -b *!*@old.example'}, 'removed by [x]')
+    -- [×] removes an entry; the server's MODE takes it off the list
+    click_detail '[×] *!*@old.example'
+    T.eq(c:take(), {'MODE #chan -b *!*@old.example'}, 'removed by [×]')
     c:recv ':op!o@h MODE #chan -b *!*@old.example'
     T.ok(not detail_text():find('old.example', 1, true), 'gone from the list')
     c:recv ':op!o@h MODE #chan +b *!*@old.example'
@@ -2699,7 +2699,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     T.command('ban *!*@x', 'test', '#Ext')
     T.eq(c:take(), {'MODE #Ext +b *!*@x', 'MODE #Ext', 'TOPIC #Ext', 'MODE #Ext +b'}, '/ban')
     chat.unset_list('test', '#Ext', 'b', '*!*@bad.example')
-    T.eq(c:take(), {'MODE #Ext -b *!*@bad.example', 'MODE #Ext', 'TOPIC #Ext', 'MODE #Ext +b'}, '[x]')
+    T.eq(c:take(), {'MODE #Ext -b *!*@bad.example', 'MODE #Ext', 'TOPIC #Ext', 'MODE #Ext +b'}, '[×]')
     T.eq(T.log_lines 'error', {}, 'no errors')
 
     -- a refusal shows in the buffer
@@ -2904,18 +2904,18 @@ T.case("a secret's form is chosen as it is added, and a table form shows its set
     vs.open['networks.test'] = true
     vs.open['networks.test.registration'] = true
     local text = detail_text()
-    T.ok(text:find('password command [x]', 1, true), 'its form, and x: ' .. text)
+    T.ok(text:find('password command [×]', 1, true), 'its form, and x: ' .. text)
     T.ok(text:find('command "pass"', 1, true) and text:find('▸ arguments 2 entries', 1, true), 'its settings: ' .. text)
     T.ok(text:find('multiline [true|false] default', 1, true), 'a switch of its own: ' .. text)
 
     -- another form: x, then add it
-    click_detail('password command [x]', #'password command [')
+    click_detail('password command [×]', #'password command [')
     text = detail_text()
     T.ok(text:find('password [+text] [+command] [+prompt] [+file]', 1, true), 'its forms to add: ' .. text)
     click_detail '[+file]'
     T.eq(edit.view().preview.networks[1].registration.password, {}, 'a file to fill in')
     text = detail_text()
-    T.ok(text:find('password file [x]', 1, true), text)
+    T.ok(text:find('password file [×]', 1, true), text)
     T.ok(text:find('file required [edit]', 1, true), 'what it needs, in red: ' .. text)
 end)
 
@@ -2949,7 +2949,7 @@ T.case('a list of values has a row for each, and adds through the input line', f
     vs.open['networks.test.mention'] = true
     vs.open['networks.test.mention.patterns'] = true
     local text = detail_text()
-    T.ok(text:find('1 "one" [edit] [↑] [↓] [x]', 1, true) and text:find('2 "two" [edit]', 1, true), text)
+    T.ok(text:find('1 "one" [edit] [↑] [↓] [×]', 1, true) and text:find('2 "two" [edit]', 1, true), text)
     click_detail('2 "two" [edit] [↑]', utf8.len '2 "two" [edit] [')
     local preview = edit.view().preview
     T.eq(preview.networks[1].mention.patterns, {'two', 'one'}, 'moved up')
@@ -2970,10 +2970,10 @@ T.case('a required setting with several forms can be removed, to add another', f
     vs.open['networks.test.oper.credentials'] = true
     vs.open['networks.test.oper.credentials.1'] = true
     local text = detail_text()
-    T.ok(text:find('key file [x]', 1, true), 'x on the key: ' .. text)
-    T.ok(text:find('username "op" [edit] [x]\n', 1, true), 'x on a required setting too, as /unset takes: ' .. text)
+    T.ok(text:find('key file [×]', 1, true), 'x on the key: ' .. text)
+    T.ok(text:find('username "op" [edit] [×]\n', 1, true), 'x on a required setting too, as /unset takes: ' .. text)
     T.ok(text:find('mechanism "challenge"\n', 1, true), 'nor anything on what says its kind: ' .. text)
-    click_detail('key file [x]', utf8.len 'key file [')
+    click_detail('key file [×]', utf8.len 'key file [')
     T.ok(detail_text():find('key required [+text]', 1, true), 'required, its forms to add: ' .. detail_text())
     click_detail '[+store]'
     T.eq(edit.view().preview.networks[1].oper.credentials[1].key, {}, 'another form')
@@ -2994,7 +2994,7 @@ T.case('a required table not set reads so, and a socket is added as one of its k
     click_detail '[+unix]'
     T.eq(edit.view().preview.networks[1].socket, {}, 'added')
     text = detail_text()
-    T.ok(text:find('socket unix [x]', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
+    T.ok(text:find('socket unix [×]', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
 end)
 
 T.case('a list not set reads so, and open entries keep their place as others go', function()
@@ -3009,7 +3009,7 @@ T.case('a list not set reads so, and open entries keep their place as others go'
     local text = detail_text()
     T.ok(text:find('hide not set [+add]', 1, true), 'not set, unlike empty: ' .. text)
     -- the first goes: the second is first now, still open with its mention
-    click_detail('1 #a [↑] [↓] [x]', utf8.len '1 #a [↑] [↓] [')
+    click_detail('1 #a [↑] [↓] [×]', utf8.len '1 #a [↑] [↓] [')
     T.eq({vs.open['networks.test.buffers.1'], vs.open['networks.test.buffers.1.mention'],
           vs.open['networks.test.buffers.2']}, {true, true, nil}, 'open state moved up with #b')
 end)

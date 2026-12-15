@@ -2,7 +2,7 @@
 --
 -- What a button does shows in how it looks. One that sets a mode, a
 -- setting or a choice, or runs an action, is a chip (M.chip): its label
--- on a color of its role, or in brackets on the classic theme, [↻], [x],
+-- on a color of its role, or in brackets on the classic theme, [↻], [×],
 -- [4h]. What folds rows under it is a disclosure (M.disclosure): plain,
 -- ▸ before its text when folded and ▾ when open. Choices of one setting
 -- are one control with a segment each (M.segments), the one in effect

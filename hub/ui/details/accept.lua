@@ -36,7 +36,7 @@ function M.render(ctx, win)
     for _, nick in ipairs(list.nicks) do
         if not pattern or matching.safematch(nick, pattern) then
             shown = shown + 1
-            ctx.add_chip(win, 'x', function() queries.accept(ctx.net, {'-' .. nick}) end, 'danger')
+            ctx.add_chip(win, '×', function() queries.accept(ctx.net, {'-' .. nick}) end, 'danger')
             win:waddstr ' '
             talk.draw_name(ctx, win, ctx.net, nick)
             win:waddstr '\n'

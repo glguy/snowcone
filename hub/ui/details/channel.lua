@@ -208,7 +208,7 @@ local function list_mode(ctx, win, channel, mode, pattern)
     for _, entry in ipairs(sorted) do
         win:waddstr(string.rep(' ', fields.width + 2))
         local mask = entry.mask
-        ctx.add_chip(win, 'x', function() chat.unset_list(ctx.net, name, mode, mask) end, 'danger')
+        ctx.add_chip(win, '×', function() chat.unset_list(ctx.net, name, mode, mask) end, 'danger')
         win:waddstr ' '
         draw.red(win)
         win:waddstr(scrub(entry.mask))
