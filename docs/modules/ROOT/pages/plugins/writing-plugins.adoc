@@ -735,4 +735,88 @@ Only `api` is meant for plugins. Everything else is snowcone's internals, and sn
 
 == Testing
 
-Plugins run headless, without a terminal or a network, using the harness snowcone's own tests use: https://github.com/glguy/snowcone/blob/main/tests/hub/test-plugins.lua[tests/hub/test-plugins.lua] tests the api this way, and https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] drives a whole plugin, with a fake transport playing the server, requests sent straight to its HTTP handler and commands through `T.command`. Plugins in this repository's `plugins/` directory are also checked by `luacheck`.
+=== Trying a plugin as you write it
+
+Edit the plugin's file, run `/reload` and try it. A reload keeps every connection, so this is quick even on a live network.
+
+[arabic]
+. `/plugins` says whether the plugin started, and what it added. If it failed, click the error for its traceback.
+. Run its commands and open its views. `/status` shows what it logs and any <<errors,errors>>; `+/filter plugin <name>+` there leaves only its errors.
+. To see a value while the plugin runs, log it with `api.log`, or keep it in `api.state` and look at it with `/eval`, which opens it in the detail pane:
++
+----
+/eval return HUB.state.features.plugins.seen
+----
+
+To try a plugin away from your usual networks, start a second snowcone with another configuration, `snowcone --config=test.toml`. Give it a `plugins.directory` of its own when the plugin saves data, as its files are kept there.
+
+=== Automated tests
+
+A test can start snowcone without a terminal or a network, play the server's side of a connection, run commands and check what the plugin did. It uses the harness snowcone's own tests use, in `tests/hub/`, so it needs a checkout of https://github.com/glguy/snowcone[snowcone's repository] as well as snowcone itself.
+
+This tests the `seen` plugin from <<a-first-plugin,the top of this page>>. Save it in the checkout as `tests/hub/test-seen.lua`, since the harness finds snowcone's code from where the test is:
+
+[source,lua]
+----
+local here = arg[0]:match '^(.*)/[^/]*$' or '.'
+local T = dofile(here .. '/lib.lua')
+local file = require 'pl.file'
+local path = require 'pl.path'
+
+-- A copy of the plugin in a directory of its own, away from your seen.dat
+local dir = os.tmpname()
+os.remove(dir)
+assert(path.mkdir(dir))
+local source = path.expanduser '~/.config/snowcone/plugins/seen.lua'
+assert(file.copy(source, path.join(dir, 'seen.lua')))
+
+local function boot()
+    local server = T.boot_registered{
+        features = {},
+        config = {plugins = {directory = dir, modules = {'seen'}}},
+    }
+    T.eq(T.log_lines 'error', {}, 'errors on starting')
+    return server
+end
+
+T.case('/seen says where a nick last spoke', function()
+    local server = boot()
+    server:recv ':alice!a@example.com PRIVMSG #snowcone :hello'
+    T.eq(T.log_lines 'error', {}, 'errors from the message')
+
+    T.command 'seen alice'
+    local lines = T.log_lines 'seen'
+    T.ok(lines[1]:find('alice spoke in #snowcone on test', 1, true), lines[1])
+end)
+
+T.case('/seen says when a nick has not spoken', function()
+    boot()
+    T.command 'seen bob'
+    T.eq(T.log_lines 'seen', {'bob has not been seen'})
+end)
+
+T.run()
+----
+
+Run it with snowcone, from the top of the checkout:
+
+[source,sh]
+----
+snowcone tests/hub/test-seen.lua
+----
+
+It prints a line for each case, and exits with an error if any failed:
+
+----
+ok - /seen says where a nick last spoke
+ok - /seen says when a nick has not spoken
+1..2
+----
+
+* `+T.boot_registered+` starts snowcone with the plugin and one network, `test`, already registered with our nick `me`. `features` lists the network's features to turn on, such as `'chat'`.
+* It returns the server's side of the connection. `server:recv(line)` sends the client a line, and `server:take()` returns the lines the client has sent since the last `take`, to check what a plugin sends.
+* `T.command` runs a command line, without the `/`.
+* `+T.log_lines+` returns the log's lines in a category; `api.log` uses the plugin's name.
+* Each case starts snowcone afresh. An error in the plugin is only logged, as it always is, so check that the `error` category is empty.
+
+The comments in https://github.com/glguy/snowcone/blob/main/tests/hub/lib.lua[tests/hub/lib.lua] describe the rest. For a larger example, https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] tests the whole GitHub plugin, its HTTP requests included. The harness is part of snowcone's internals and changes with them.
