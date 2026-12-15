@@ -132,6 +132,7 @@ end
 
 --- @type table<string, github.Setting>
 local settings = {
+    enabled = switch(true, 'Announce the project; off keeps its events and settings for later'),
     push_limit = whole_number(1, 1, 20, 'How many lines one push may announce'),
     show_repo = switch(true, "Start announcements with the repository's name"),
 }
@@ -577,7 +578,7 @@ local function do_notify(authid, delivery, event, raw_body)
 
     -- If a message is called for, store it here
     local messages
-    if project and project.events[full_event] then
+    if project and get_setting(project, 'enabled') and project.events[full_event] then
         local formatter = formatters[event]
         if not formatter then
             api.log('Error: No formatter for enabled event: %s', event)
@@ -1687,7 +1688,8 @@ return function(plugin_api)
                 for account in tablex.sort(project.managers or {}) do
                     table.insert(managers, scrub(account))
                 end
-                win:waddstr(string.format('    %-40s %-20s %6d  %s\n', scrub(key), scrub(project.channel),
+                win:waddstr(string.format('%-3s %-40s %-20s %6d  %s\n',
+                    get_setting(project, 'enabled') and '' or 'off', scrub(key), scrub(project.channel),
                     tablex.size(project.events), table.concat(managers, ' ')))
             end
         end,

@@ -235,6 +235,21 @@ T.case("show_repo off leaves the repository's name out", function()
     T.eq(announced(), {'NOTICE #rutile :[' .. REPO .. '] ' .. text}, 'with it again')
 end)
 
+T.case('enabled off silences a project and keeps its events', function()
+    local c, listener = boot()
+    c:take()
+    local events = saved().projects[REPO].events
+    T.eq(admin(c, 'set ' .. REPO .. ' enabled off'), {'NOTICE alice :enabled for ' .. REPO .. ' is now off'},
+        'off, staying in the channel')
+    T.eq(deliver(listener, 'push', push()), 204, 'still accepted')
+    T.eq(c:take(), {}, 'not announced')
+    T.eq(saved().projects[REPO].events, events, 'events kept')
+    T.eq(deliver(listener, 'push', push(), 'other', 'other secret'), 403, 'still only from its authids')
+    admin(c, 'set ' .. REPO .. ' enabled on')
+    T.eq(deliver(listener, 'push', push()), 204, 'accepted')
+    T.eq(#c:take(), 1, 'announced again')
+end)
+
 T.case('a tag or a branch at an existing commit has no commits', function()
     local c, listener = boot()
     c:take()
@@ -517,6 +532,7 @@ T.case('commands in private message', function()
     T.eq(admin(c, 'set ' .. REPO .. ' channel #x'), {'NOTICE alice :no such setting: channel'},
         'only settings, not whatever else a project has')
     T.eq(admin(c, 'settings ' .. REPO), {
+        'NOTICE alice :enabled=on - Announce the project; off keeps its events and settings for later: on or off',
         'NOTICE alice :push_limit=5 - How many lines one push may announce: 1 to 20',
         "NOTICE alice :show_repo=on - Start announcements with the repository's name: on or off",
     }, 'settings listed, with a default for one not set')
@@ -729,7 +745,7 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
     T.eq(types[1], 'pull_request', "replay: GitHub's event names")
     for _, event in ipairs(types) do T.ok(not event:find(':', 1, true), 'without actions: ' .. event) end
 
-    T.eq(T.complete_args('gh_set a/b ', ''), {'push_limit', 'show_repo'}, 'settings')
+    T.eq(T.complete_args('gh_set a/b ', ''), {'enabled', 'push_limit', 'show_repo'}, 'settings')
     T.eq(T.complete_args('gh_set a/b show_repo ', ''), {'on', 'off'}, "a setting's values")
     T.eq(T.complete_args('gh_set a/b push_limit ', ''), {}, 'none for a number')
     T.eq(T.complete_args('gh_set a/b nope ', ''), {}, 'nor for no setting')
@@ -835,19 +851,22 @@ end)
 T.case('the view draws, scrubbing what came over IRC', function()
     boot()
     T.command 'gh_add_project Libera-Chat/x\x03 #a\x02b'
+    T.command('gh_set ' .. REPO .. ' enabled off')
     local control = T.require 'hub.ui.control'
     control.set_view 'github'
     HUB.current.routes['ui.draw']()
     T.eq(T.log_lines 'error', {}, 'no errors')
-    local shown = false
+    local shown, off = false, false
     for _, win in ipairs(fake_ncurses.windows) do
         for y = 0, win.y or 0 do
             local row = fake_ncurses.row(win, y)
             T.ok(not row:find '[\x00-\x1f]', 'no control characters: ' .. row)
             if row:find('Libera-Chat/x\u{2403}', 1, true) and row:find('#a\u{2402}b', 1, true) then shown = true end
+            if row:find('off ' .. REPO, 1, true) then off = true end
         end
     end
     T.ok(shown, 'shown as symbols')
+    T.ok(off, 'a disabled project marked')
 end)
 
 T.case("a request whose handler fails is the plugin's error, and gets a 500; so does a listener that can't start, not a client's failed connection", function()

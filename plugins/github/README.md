@@ -110,6 +110,7 @@ Each project has these settings, changed with `set`:
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
+| `enabled` | `on`, `off` | `on` | Announce the project. Turn it off to silence the project for a while: its events, settings and managers are kept, and the plugin stays in its channel. The plugin's view marks it `off`. |
 | `push_limit` | 1 to 20 | 1 | How many lines one push may announce: its latest commit, then earlier commits up to the limit |
 | `show_repo` | `on`, `off` | `on` | Start announcements with the repository's name, as `[Libera-Chat/rutile]`. Turn it off in a channel that hears from only one repository. |
 
