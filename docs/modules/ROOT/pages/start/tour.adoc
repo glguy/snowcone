@@ -66,7 +66,11 @@ The rotation leaves out views the current network has no use for: the server-not
 
 == Typing
 
-kbd:[/] starts a command. While you type it, placeholders show the arguments still to come, and kbd:[Tab] completes. In the buffer view, kbd:[t] starts a message; xref:guides/chatting.adoc#talking[Talking] lists the rest. kbd:[Enter] sends the line, and kbd:[Esc] or kbd:[C-g] abandons it.
+kbd:[/] starts a command. While you type it, placeholders show the arguments still to come, those in italics optional. Here `/dline` has its duration, and its address is next:
+
+include::partial$generated/screens/placeholders.adoc[]
+
+kbd:[Tab] completes what you are typing. In the buffer view, kbd:[t] starts a message; xref:guides/chatting.adoc#talking[Talking] lists the rest. kbd:[Enter] sends the line, and kbd:[Esc] or kbd:[C-g] abandons it.
 
 `/quote` sends a line to the server as typed, tags included: `/quote @{plus}draft/react=👍;{plus}draft/reply=abc TAGMSG #chan`.
 
