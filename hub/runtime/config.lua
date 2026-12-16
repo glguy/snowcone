@@ -1,8 +1,9 @@
 -- Reading and validating configuration.
 --
 -- The result is plain data:
---   {file, dir, ui, plugins, notifications, mention, spell,
+--   {file, dir, absent, ui, plugins, notifications, mention, spell,
 --    networks = {{id, features = {[name] = true}, ...}, ...}}
+-- `absent` is set when there is no file at `file` yet.
 -- Secrets stay as configured (strings, {command=}, {file=}, {prompt=});
 -- they are resolved at connect time by runtime/secrets.lua. A network's
 -- servers file is read here into `servers`; one that can't be read fails
@@ -222,6 +223,7 @@ end
 ---@param chosen string|nil
 ---@return table raw
 ---@return string filename
+---@return boolean|nil absent there is no hub.toml
 local function read_file(dir, flags, chosen)
     local named = chosen or flags.config
     if named then
@@ -237,7 +239,18 @@ local function read_file(dir, flags, chosen)
     if not text then
         error('Failed to read configuration file: ' .. tostring(err), 0)
     end
-    return parse(filename, text), filename
+    return parse(filename, text), filename, not path.exists(filename) or nil
+end
+
+--- The text of the file cfg was loaded from, to change it: as read_text
+--- gives it when there was no file then, else the file must still be
+--- there, since a save over one taken away would hold only what it changed.
+---@param cfg table
+---@return string|nil text
+---@return string|nil err
+function M.loaded_text(cfg)
+    if cfg.absent then return M.read_text(cfg.file) end
+    return file.read(cfg.file)
 end
 
 --- The first `sasl` or `oper` credential with a given name; a
@@ -471,8 +484,10 @@ function M.load(args, override, chosen)
         end
         return cfg
     end
-    local raw, filename = read_file(M.config_dir(), argv.parse(args), chosen)
-    return from_file(raw, filename, args)
+    local raw, filename, absent = read_file(M.config_dir(), argv.parse(args), chosen)
+    local cfg = from_file(raw, filename, args)
+    cfg.absent = absent
+    return cfg
 end
 
 --- Change the configuration file and load it. `edit` changes the file's
@@ -486,10 +501,11 @@ end
 --- follows once the caller returns.
 ---
 --- While /set and /unset have changes staged (runtime/config_edit.lua),
---- only their own save, `staged`, may write: another would change the
---- text they were staged on, and leave them to be discarded.
+--- only their own save may write: another would change the text they
+--- were staged on, and leave them to be discarded. Their save gives that
+--- text, `staged`, and is refused when the file read here has another.
 ---@param edit fun(raw: table)
----@param staged boolean|nil the save of the staged changes
+---@param staged string|nil for the save of the staged changes, the text they were staged on
 function M.save(edit, staged)
     local pending = HUB.state.config_edit
     if not staged and pending and #pending.changes > 0 then
@@ -501,11 +517,15 @@ function M.save(edit, staged)
         fail.raise('the configuration was not read from a file')
     end
     ---@cast filename -nil fail.raise raised otherwise
-    local text, read_err = M.read_text(filename)
+    ---@cast cfg -nil it has the filename
+    local text, read_err = M.loaded_text(cfg)
     if not text then
         fail.raise('Failed to read configuration file: ' .. tostring(read_err))
     end
     ---@cast text -nil fail.raise raised otherwise
+    if staged and text ~= staged then
+        fail.raise(filename .. ' changed since the changes were staged on it: /config discard drops them')
+    end
     local raw, err = mytoml.parse_toml(text, {layout = true})
     if raw == nil then
         fail.raise(filename .. ': ' .. tostring(err))

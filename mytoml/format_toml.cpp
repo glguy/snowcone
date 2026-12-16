@@ -329,10 +329,11 @@ private:
             path.pop_back();
         }
 
-        // [[headers]] only for an array of tables
+        // [[headers]] only for an array of tables, with one to write
         auto& fmt = out.as_array_fmt();
         if (fmt.fmt == toml::array_format::array_of_tables
-            && not std::ranges::all_of(array, [](Value const& v) { return v.is_table(); }))
+            && (array.empty()
+                || not std::ranges::all_of(array, [](Value const& v) { return v.is_table(); })))
         {
             fmt.fmt = toml::array_format::default_format;
         }

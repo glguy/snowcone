@@ -133,6 +133,11 @@ local function stage(f, ...)
     return ok
 end
 
+-- What t, when it is a table, has at key
+local function value_at(t, key)
+    if type(t) == 'table' then return t[key] end
+end
+
 local function changed(v, base)
     if type(v) == 'table' and type(base) == 'table' then
         return not tablex.deepcompare(v, base, true)
@@ -482,7 +487,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         for i, item in ipairs(list) do
             local item_path = path_text(append(keys, i))
             win:waddstr(string.rep(' ', indent + 2))
-            if changed(item, type(base) == 'table' and base[i] or nil) then draw.yellow(win) else draw.green(win) end
+            if changed(item, value_at(base, i)) then draw.yellow(win) else draw.green(win) end
             win:waddstr(scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
             draw.normal(win)
             win:waddstr ' '
@@ -543,7 +548,7 @@ end
 function render_record(ctx, win, s, value, base, keys, indent)
     for _, name in ipairs(field_names(s, value)) do
         local field = s.fields[name]
-        setting(ctx, win, field, name, value and value[name], type(base) == 'table' and base[name] or nil,
+        setting(ctx, win, field, name, value_at(value, name), value_at(base, name),
             append(keys, name), indent, field.required)
     end
 end

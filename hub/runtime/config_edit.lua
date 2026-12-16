@@ -393,7 +393,11 @@ end
 ---@param path string
 ---@param label string
 function M.append(path, label)
-    local s = schema_at(path)
+    local s, list = schema_at(path)
+    -- the file may have been given something else there since it loaded
+    if list ~= nil and (type(list) ~= 'table' or next(list) ~= nil and #list == 0) then
+        fail.raise(path .. ' is not a list')
+    end
     local labels = M.addable(s)
     if not tablex.find(labels, label) then
         fail.raise(string.format('%s can take %s', path,
@@ -624,7 +628,8 @@ function M.view()
     if filename == nil or filename == '(provided)' then
         return {file = filename, error = 'the configuration was not read from a file'}
     end
-    local text, read_err = config.read_text(filename)
+    ---@cast cfg -nil it has the filename
+    local text, read_err = config.loaded_text(cfg)
     if not text then
         return {file = filename, error = 'Failed to read configuration file: ' .. tostring(read_err)}
     end
@@ -674,7 +679,7 @@ function M.save()
         refuse(v)
     end
     -- config.save's refusals are failures, and the replay's faults errors
-    local ok, err = pcall(config.save, M.replay, true)
+    local ok, err = pcall(config.save, M.replay, st.text)
     if not ok then
         st.error = tostring(err)
         error(err, 0)

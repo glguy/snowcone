@@ -186,6 +186,18 @@ T.case('a [header] with only headers under it, and no comment, is left out', fun
     T.ok(format(t):find('[[n]]\n[n.s]\na = 1\n', 1, true), "an array's table keeps its [[header]]: " .. format(t))
 end)
 
+T.case('a [[list]] with no tables left is written as []', function()
+    -- alone under its table, and beside a key
+    for _, case in ipairs {
+        {'[[a.b]]\nx = 1\n', '[a]\nb = []\n'},
+        {'[a]\ny = 1\n\n[[a.b]]\nx = 1\n', '[a]\ny = 1\nb = []\n'},
+    } do
+        local t = layout(case[1])
+        table.remove(t.a.b)
+        T.eq(format(t), case[2], case[1])
+    end
+end)
+
 T.case('what TOML can\'t hold is refused, naming where it is', function()
     local function refused(value, needle)
         local out, err = mytoml.format_toml(value)

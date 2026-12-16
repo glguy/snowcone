@@ -2815,6 +2815,27 @@ T.case('the config pane shows the file by its schema', function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case('the config pane shows a setting the file has as false in yellow only once changed', function()
+    config_pane(config_toml)
+    local vs = T.require 'hub.ui.control'.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    -- the color of the setting's name, on the screen
+    local function color()
+        detail_text()
+        for _, row in pairs(fake_ncurses.screen) do
+            local text = {}
+            for x = 0, tty_width - 1 do text[x + 1] = row[x] and row[x][1] or ' ' end
+            local at = table.concat(text):match '^ *()autoconnect '
+            if at then return row[at - 1][2] end
+        end
+        error('no autoconnect in ' .. detail_text())
+    end
+    T.eq(color(), ncurses.COLOR_CYAN, 'as the file has it')
+    T.require 'hub.runtime.config_edit'.set('networks.test.autoconnect', true)
+    T.eq(color(), ncurses.COLOR_YELLOW, 'changed')
+end)
+
 T.case('the config pane marks what a command-line override covers', function()
     config_pane(config_toml)
     local saved = HUB.boot.args

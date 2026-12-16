@@ -982,6 +982,54 @@ T.case('changes are refused on a file that changed since they were staged', func
     T.eq(#edit.changes(), 1, 'staging again once discarded')
 end)
 
+T.case('a save is refused when the file changes as it starts', function()
+    local edit, file = edit_on(idle_network_toml)
+    local config = T.require 'hub.runtime.config'
+    edit.set('networks.1.quit_message', 'bye')
+    -- changed after the save looks at its changes, before it reads the file
+    local changed = idle_network_toml:gsub("id = 'test'", "id = 'other'")
+    T.ok(changed ~= idle_network_toml, 'another network there')
+    local save = config.save
+    ---@diagnostic disable-next-line: duplicate-set-field
+    config.save = function(...)
+        write(file, changed)
+        return save(...)
+    end
+    T.cleanup(function() config.save = save end)
+    T.raises('changed since the changes were staged', edit.save)
+    T.eq(require 'pl.file'.read(file), changed, 'left alone')
+    T.eq(#edit.changes(), 1, 'the changes kept')
+end)
+
+T.case('a file taken away since it was loaded is not made again by a save', function()
+    local edit, file = edit_on(idle_network_toml)
+    local config = T.require 'hub.runtime.config'
+    edit.set('ui.theme', 'classic')
+    os.remove(file)
+    T.raises('Failed to read configuration file', edit.save)
+    edit.discard()
+    T.raises('Failed to read configuration file', edit.set, 'ui.theme', 'classic')
+    T.raises('Failed to read configuration file', config.save, function(raw) raw.ui = {theme = 'classic'} end)
+    T.ok(not require 'pl.path'.exists(file), 'still gone')
+end)
+
+T.case('adding to what the file no longer has as a list is refused', function()
+    local edit, file = edit_on(idle_network_toml)
+    for _, text in ipairs {"networks = 'x'\n", "networks = {id = 'x'}\n"} do
+        write(file, text)
+        T.raises('networks is not a list', edit.append, 'networks', '')
+        T.eq(#edit.changes(), 0, 'nothing staged')
+    end
+end)
+
+T.case('the only entry of a [[list]] can be removed', function()
+    local edit, file = edit_on(idle_network_toml .. "[[networks.sasl.credentials]]\nmechanism = 'EXTERNAL'\n")
+    edit.unset 'networks.test.sasl.credentials.1'
+    T.ok(edit.diff(), 'the diff shows it')
+    edit.save()
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(file)).networks[1].sasl, {credentials = {}}, 'saved')
+end)
+
 T.case('changes are refused on another file than they were staged on', function()
     local edit = edit_on(idle_network_toml)
     edit.set('networks.test.quit_message', 'forA')
