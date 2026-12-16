@@ -1118,6 +1118,71 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     T.eq(preview().registration.password, {file = '/run/pass'}, 'or by file')
 end)
 
+T.case('a setting of several forms keeps its form when what shows it is removed', function()
+    local edit = edit_on((idle_network_toml:gsub('socket = %b{}', "socket = {path = '/a'}"))
+        .. "registration.password = {file = 'x'}\n")
+    local nav = T.require 'hub.runtime.config_nav'
+    for _, case in ipairs {
+        {'networks.test.socket', 'path', 'unix', 'host'},
+        {'networks.test.registration.password', 'file', 'file', 'command'},
+    } do
+        local path, key, label, other = table.unpack(case)
+        edit.unset(path .. '.' .. key)
+        T.eq(nav.choose(edit.target(edit.view().preview, path)).label, label, path)
+        T.raises('remove it first', edit.set, path .. '.' .. other, 'x')
+        edit.set(path .. '.' .. key, 'again')
+        T.eq(select(2, edit.target(edit.view().preview, path)), {[key] = 'again'}, 'given again')
+        -- removed whole, it can be another
+        edit.unset(path)
+        edit.set(path .. '.' .. other, 'x')
+        T.eq(select(2, edit.target(edit.view().preview, path)), {[other] = 'x'}, 'another form')
+    end
+end)
+
+T.case('the way down the schema: what is under each kind of setting', function()
+    config_module()
+    local nav = T.require 'hub.runtime.config_nav'
+    local text = {type = 'string'}
+    local a = {type = 'table', label = 'a', fields = {x = text, both = text}}
+    local b = {type = 'table', label = 'b', fields = {y = text, both = text}}
+    local forms = {oneOf = {a, b}}
+    local entry = {type = 'table', fields = {id = text}}
+    local named = {type = 'table', elements = entry, name_by = 'id'}
+
+    local function under(s, value, key, expected, what)
+        local found, v, unfit = nav.descend(s, value, key)
+        T.ok(found == expected[1], what .. ': its schema')
+        T.eq({v, unfit}, {expected[2], expected[3]}, what)
+    end
+    under(a, {x = false}, 'x', {text, false}, 'a field, false kept')
+    under(a, nil, 'x', {text}, 'a field of a table not given')
+    under(a, {}, 'z', {}, 'no such field')
+    under(named, {{id = 'n'}}, 'n', {entry, {id = 'n'}}, 'an entry by name')
+    under(named, {{id = 'n'}}, 1, {entry, {id = 'n'}}, 'and by number')
+    under(named, {{id = 'n'}, {id = 'n'}}, 'n', {entry}, 'none by a name two have')
+    under({type = 'table', elements = text}, {'v'}, 'v', {}, 'entries without names')
+    under({type = 'table', assocs = text}, {k = 'v'}, 'k', {text, 'v'}, 'any key')
+    under({type = 'table'}, {k = 1}, 'k', {nav.ANY, 1}, 'an unregulated table')
+    under(nav.ANY, 3, 'k', {nav.ANY}, 'past a value in one')
+    under(text, 'v', 'k', {}, 'under text')
+    under(forms, {y = '1'}, 'y', {text, '1'}, 'the form the value takes')
+    under(forms, nil, 'y', {}, 'no form yet')
+    under(forms, {z = 1}, 'y', {nil, nil, true}, 'a value that fits no form')
+
+    local value = {}
+    T.ok(nav.choose(forms, value) == a, 'the first it could be')
+    nav.set_form(value, 'b')
+    T.ok(nav.choose(forms, value) == b, 'the form it was given')
+    T.ok(nav.form_with(forms, 'y') == b, 'the one form with a key')
+    T.eq({nav.form_with(forms, 'both')}, {nil, {'a', 'b'}}, 'more than one')
+
+    local function only(pattern) return nav.only_value {type = 'string', pattern = pattern} end
+    T.eq(only '^tls$', 'tls', 'one word')
+    for _, pattern in ipairs {'^t.s$', '^a-$', '^%w$', '^a', '.'} do
+        T.eq(only(pattern), nil, pattern .. ' fits more')
+    end
+end)
+
 T.case('/set adds an entry after the last, of the kind the field it sets says', function()
     local edit = edit_on(idle_network_toml)
     local function preview() return edit.view().preview.networks[1] end

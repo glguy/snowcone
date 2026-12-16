@@ -53,8 +53,8 @@ local M = {}
 ---@field to integer|nil for move, its number after
 ---@field record boolean|nil for set, the value is a new TOML table, which
 --- written empty would read as a list
----@field form string|nil for set, the label of the form the new table is,
---- which an empty one can't show
+---@field form string|nil the label of the form a table is, which it may
+--- not show: for set, the new table; for unset, the one holding the setting
 
 function M.init_state(S)
     S.config_edit = S.config_edit or {changes = {}, version = 0}
@@ -306,7 +306,17 @@ function M.unset(path)
     if not M.removable(s) then
         fail.raise(path .. ' says what kind of entry it is in: remove the entry, and add one of another kind')
     end
-    add {op = 'unset', path = path}
+    -- a table of several forms stays the one it is, as a UNIX socket does
+    -- without its path
+    local keys = path_keys(path)
+    keys[#keys] = nil
+    local holder, value = M.at(M.view().preview, keys)
+    local form
+    if holder and holder ~= ANY and holder.oneOf then
+        local chosen = nav.choose(holder, value)
+        form = chosen.fields and chosen.label
+    end
+    add {op = 'unset', path = path, form = form}
 end
 
 -- A new table of the form s: its required fields that only one value
@@ -512,7 +522,7 @@ function M.replay(raw)
             local value = tablex.deepcopy(change.value)
             toml_layout.keep_comments(parent, key)
             parent[key] = change.record and toml_layout.table(value, change.order or {}) or value
-            if change.form then nav.added_as(value, change.form) end
+            if change.form then nav.set_form(value, change.form) end
         elseif change.op == 'move' then
             local parent, key = config.walk(raw, keys, path, false)
             local list = parent and parent[key]
@@ -531,6 +541,7 @@ function M.replay(raw)
             elseif parent then
                 toml_layout.keep_comments(parent, key)
                 parent[key] = nil
+                if change.form then nav.set_form(parent, change.form) end
             end
             prune(raw, keys, made)
         else

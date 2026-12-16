@@ -6,7 +6,7 @@
 --
 -- A setting with several forms (oneOf) goes by the form its value takes
 -- (choose). A value being filled in may fit none yet, so it goes by the
--- form it was added as, or the one it is on its way to being.
+-- form it was given (set_form), or the one it is on its way to being.
 
 local schema <const> = require 'hub.lib.schema'
 
@@ -16,12 +16,14 @@ local M = {}
 M.ANY = {any = true}
 
 --- The one value a field fits, as a layer's `type` has: its pattern is
---- ^word$. Nil for any other field.
+--- ^word$, with nothing in it that a pattern reads as more than itself.
+--- Nil for any other field.
 ---@param field table
 ---@return string|nil
 function M.only_value(field)
-    local only = field.type == 'string' and field.pattern and field.pattern:match '^%^([%w_.%-]+)%$$'
-    if only and not only:find '%%' then return only end
+    if field.type == 'string' and field.pattern then
+        return field.pattern:match '^%^([%w_]+)%$$'
+    end
 end
 local only_value <const> = M.only_value
 
@@ -40,28 +42,28 @@ local function fits(alternative, value)
     return true
 end
 
--- The form each table added as one was added as: until filled in, it may
--- not show which it is
-local added_as <const> = setmetatable({}, {__mode = 'k'})
+-- The form each table was given: one just added, or with a setting taken
+-- out, may not show which it is
+local form_of <const> = setmetatable({}, {__mode = 'k'})
 
---- Remember that the table value was added as the form named label, for
---- choose, while it can't show it.
+--- Remember that the table value is the form named label, for choose,
+--- whatever it has yet.
 ---@param value table
 ---@param label string
-function M.added_as(value, label)
-    added_as[value] = label
+function M.set_form(value, label)
+    form_of[value] = label
 end
 
---- Of a oneOf's alternatives, the one value was added as, or the one it
---- takes, or else the table it is on its way to being, as a list entry
---- just added is; the oneOf itself when value is nil or fits none. Any
---- other schema is itself.
+--- Of a oneOf's alternatives, the one value was given (set_form), or the
+--- one it takes, or else the first table it is on its way to being, as a
+--- list entry just added is; the oneOf itself when value is nil or fits
+--- none. Any other schema is itself.
 ---@param s table
 ---@param value any
 ---@return table
 function M.choose(s, value)
     if not s.oneOf or value == nil then return s end
-    local label = type(value) == 'table' and added_as[value]
+    local label = type(value) == 'table' and form_of[value]
     if label then
         for _, alternative in ipairs(s.oneOf) do
             if alternative.label == label then return alternative end
