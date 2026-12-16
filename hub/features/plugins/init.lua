@@ -512,7 +512,9 @@ local function make_api(name, entry, current)
             ircd = rec.cfg.ircd,
             phase = rec.phase,
             registered = registered,
+            ---@diagnostic disable-next-line: need-check-nil a connected network has its model
             nick = registered and irc.nick or nil,
+            ---@diagnostic disable-next-line: need-check-nil a connected network has its model
             oper = registered and irc.oper == true,
             casemapping = irc and irc.casemapping or 'rfc1459',
             isupport = irc and tablex.copy(irc.isupport) or {},

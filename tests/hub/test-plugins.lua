@@ -30,6 +30,11 @@ local tablex = require 'pl.tablex'
 ---@field test_secrets table<string, string>
 ---@field test_api table
 ---@field test_settings table
+---@field test_words string[]
+---@field test_earlier string[]
+---@field test_exists_calls fun(): integer
+---@field test_ctx_net string
+---@field test_refused table
 
 -- A directory of plugin files for these tests
 local dir = os.tmpname()

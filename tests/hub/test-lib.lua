@@ -179,6 +179,7 @@ T.case('command specs fit the whole line, word by word', function()
     T.ok(not pcall(mkcommand, '$g? add'), 'a literal too')
     T.ok(not pcall(mkcommand, '$g? $r'), 'and a rest that may not be empty')
     T.ok(not pcall(mkcommand, '$r?'), 'only words are optional')
+    ---@type boolean, any
     local ok, err = pcall(mkcommand, '$z?')
     T.ok(not ok and err:find('unknown spec type', 1, true), 'an unknown one is unknown: ' .. tostring(err))
 

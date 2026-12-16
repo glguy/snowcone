@@ -1585,7 +1585,7 @@ end
 
 --- Commands for private message by name, each with its spec's matcher;
 --- set at startup
---- @type table<string, {command: github.Command, match: fun(text: string): any[]?}>
+--- @type table<string, {command: github.Command, match: fun(text: string): {n: integer, [integer]: any}?}>
 local irc_commands
 
 --- Answer a command sent in private message by an admin or a manager.

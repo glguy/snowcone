@@ -77,7 +77,7 @@ local word_kinds <const> = {
 ---@field words hub.ArgWord[]
 ---@field leftover {lo: integer, hi: integer}|nil
 ---@field ok boolean the arguments fit the spec entirely
----@field params any[] the values, when ok: an optional word left out is
+---@field params {n: integer, [integer]: any} the values, when ok: an optional word left out is
 --- nil, so params.n counts them
 
 --- The end of a word that starts at pos: the closing quote of a $q string
