@@ -27,7 +27,9 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <mutex>
 #include <memory>
 #include <optional>
@@ -1021,6 +1023,161 @@ TEST_F(HubWithoutConfig, StartsEmptyAndWritesNothing)
     expect_clean_exit(term);
     // nothing written until a save
     EXPECT_FALSE(std::filesystem::exists(config.path + "/snowcone/hub.toml"));
+}
+
+/// hub from a copy of its source, for tests that break it
+struct BrokenHub : testing::Test
+{
+    TempDir dir;
+    std::string const root = dir.path + "/hub";
+
+    void SetUp() override
+    {
+        std::filesystem::copy(SOURCE_DIR "/hub", root, std::filesystem::copy_options::recursive);
+    }
+
+    /// Replace a module's source
+    auto write(std::string_view const file, std::string_view const source) const -> void
+    {
+        std::ofstream out{root + "/" + std::string{file}};
+        out << source;
+        out.close();
+        ASSERT_TRUE(out) << file;
+    }
+
+    /// Add code to the end of a module, before it returns M
+    auto append(std::string_view const file, std::string_view const code) const -> void
+    {
+        std::ifstream in{root + "/" + std::string{file}};
+        std::string source{std::istreambuf_iterator<char>{in}, {}};
+        auto const at = source.rfind("return M");
+        ASSERT_NE(std::string::npos, at) << file;
+        write(file, source.insert(at, std::string{code} + "\n"));
+    }
+
+    auto start() const -> std::unique_ptr<Terminal>
+    {
+        return std::make_unique<Terminal>(
+            std::vector<std::string>{root + "/init.lua", "--config", script("hub.toml")},
+            24,
+            80,
+            std::vector<std::string>{"XDG_CONFIG_HOME=" + dir.path});
+    }
+
+    /// The client must fail, saying why on the restored terminal
+    auto expect_fails_to_start(std::string_view const message) const -> void
+    {
+        auto const term = start();
+        auto const status = term->wait();
+        ASSERT_TRUE(status) << "the client did not exit\n" << shown(term->output());
+        EXPECT_TRUE(WIFEXITED(*status) && WEXITSTATUS(*status) == EXIT_FAILURE) << "exit status " << *status;
+        EXPECT_TRUE(term->wait_output(message)) << shown(term->output());
+        expect_restored(*term);
+    }
+
+    /// Break a module under a running client and reload: the status view
+    /// must show the message, without leaving the screen
+    auto expect_reload_reports(
+        std::string_view const file, std::string_view const source, std::string_view const message) const -> void
+    {
+        auto const term = start();
+        ASSERT_TRUE(term->wait_until([&] { return term->row(23).starts_with("console"); })) << term->screen();
+        write(file, source);
+        term->signal(SIGUSR1);
+        EXPECT_TRUE(term->wait_until([&] {
+            return term->row(23).starts_with("status") && term->screen().find(message) != std::string::npos;
+        })) << term->screen();
+        EXPECT_EQ(1, occurrences(term->output(), "\x1b[?1049h")) << "left the screen\n" << shown(term->output());
+        term->send("/quit\r");
+        expect_clean_exit(*term);
+    }
+};
+
+// Stands in for runtime/geoip.lua, which activates before the UI
+constexpr char const* fails_to_activate = "return {init_state = function(S) S.geoip = S.geoip or {} end,\n"
+                                          "activate = function() error('cannot activate', 0) end}\n";
+
+TEST_F(BrokenHub, LoaderAtStart)
+{
+    write("runtime/loader.lua", "return {");
+    expect_fails_to_start("loader.lua:1:");
+}
+
+TEST_F(BrokenHub, TracebackAtStart)
+{
+    write("lib/traceback.lua", "return {");
+    expect_fails_to_start("traceback.lua:1:");
+}
+
+TEST_F(BrokenHub, ActivationAtStart)
+{
+    write("runtime/geoip.lua", fails_to_activate);
+    expect_fails_to_start("cannot activate");
+}
+
+TEST_F(BrokenHub, LoaderOnReload)
+{
+    expect_reload_reports("runtime/loader.lua", "return {", "reload: ");
+}
+
+TEST_F(BrokenHub, TracebackOnReload)
+{
+    expect_reload_reports("lib/traceback.lua", "return {", "reload: ");
+}
+
+TEST_F(BrokenHub, ActivationOnReload)
+{
+    expect_reload_reports("runtime/geoip.lua", fails_to_activate, "reload: cannot activate");
+}
+
+TEST_F(BrokenHub, UiActivationOnReload)
+{
+    auto const term = start();
+    ASSERT_TRUE(term->wait_until([&] { return term->row(23).starts_with("console"); })) << term->screen();
+    append("ui/control.lua", "M.ensure_usable_view = function() error('cannot activate', 0) end");
+    term->signal(SIGUSR1);
+    EXPECT_TRUE(term->wait_until([&] {
+        return term->row(23).starts_with("status")
+            && term->screen().find("reload: cannot activate") != std::string::npos;
+    })) << term->screen();
+    term->send("/quit\r");
+    expect_clean_exit(*term);
+}
+
+TEST_F(BrokenHub, DrawingOnReload)
+{
+    auto const term = start();
+    ASSERT_TRUE(term->wait_until([&] { return term->row(23).starts_with("console"); })) << term->screen();
+    append("ui/statusbar.lua", "M.draw = function() error('cannot draw', 0) end");
+    term->signal(SIGUSR1);
+    EXPECT_TRUE(term->wait_until([&] {
+        return term->row(0) == "The screen could not be drawn: cannot draw";
+    })) << term->screen();
+
+    // Once fixed, a reload typed blind brings the screen back
+    std::filesystem::copy_file(SOURCE_DIR "/hub/ui/statusbar.lua", root + "/ui/statusbar.lua",
+        std::filesystem::copy_options::overwrite_existing);
+    term->send("/reload\r");
+    EXPECT_TRUE(term->wait_until([&] {
+        return term->row(23).starts_with("console") && term->row(0) == "No network selected";
+    })) << term->screen();
+    term->send("/quit\r");
+    expect_clean_exit(*term);
+}
+
+TEST_F(BrokenHub, WindowsOnReload)
+{
+    auto const term = start();
+    ASSERT_TRUE(term->wait_until([&] { return term->row(23).starts_with("console"); })) << term->screen();
+    // neither the activation nor a frame gets a window
+    append("ui/pads.lua", "M.width = 'wide'");
+    term->signal(SIGUSR1);
+    EXPECT_TRUE(term->wait_until([&] {
+        return term->row(0).starts_with("The screen could not be drawn: ")
+            && term->screen().find("The last reload failed: ") != std::string::npos;
+    })) << term->screen();
+    term->send("/quit\r");
+    expect_clean_exit(*term);
 }
 
 } // namespace

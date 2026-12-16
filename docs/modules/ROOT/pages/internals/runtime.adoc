@@ -2,9 +2,11 @@
 
 == Generations and the loader
 
-`hub/init.lua` is a stub that loads `runtime/loader.lua` fresh and calls `loader.reload`. (The client reports an error in the main file by leaving curses mode, so nothing that can fail lives there.) Each reload builds a *generation*: a fresh module cache in which `require 'hub.x.y'` resolves to `x/y.lua` or `x/y/init.lua`; other names go to the real `require`, so Penlight and native libraries load once.
+`hub/init.lua` is a stub that loads `runtime/loader.lua` fresh and calls `loader.reload`. (The client reports an error in the main file by leaving curses mode, so nothing that can fail lives there. A `loader.lua` that doesn't load is reported by the running generation.) Each reload builds a *generation*: a fresh module cache in which `require 'hub.x.y'` resolves to `x/y.lua` or `x/y/init.lua`; other names go to the real `require`, so Penlight and native libraries load once.
 
 `app.build` loads the configuration (see xref:internals/configuration.adoc[Configuration]) and every module into the new generation. Only when all of it succeeded does it become `HUB.current`; `app.activate` then applies the configuration, starts the plugins (see xref:internals/features.adoc#plugins[Plugins]) and runs each module's `activate`. Any error before the swap leaves the old generation current; a plugin that fails to start is only logged.
+
+An error after the swap can't be undone, as networks may already have changed. On a reload the new generation stays current, the rest of the activation still runs, so the UI can show the error, and the reload is reported as failed. On the first load the client shuts down, closing what activation started, and exits with the error.
 
 == Module exports
 

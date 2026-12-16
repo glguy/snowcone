@@ -298,9 +298,10 @@ end)
 -- listed here, as 'file: route'.
 local upward_routes <const> = {
     -- generations: the loader activates the one it built, reports a failed
-    -- reload, and /reload and a saved configuration ask for one
+    -- reload, shuts down after a failed first load, and /reload and a saved configuration ask for one
     'runtime/loader.lua: app.activate',
     'runtime/loader.lua: app.reload_failed',
+    'runtime/loader.lua: app.shutdown',
     'runtime/config.lua: app.reload',
     'commands/core.lua: app.reload',
     -- quitting

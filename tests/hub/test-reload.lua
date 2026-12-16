@@ -386,6 +386,141 @@ T.case('tasks queued for the terminal keep their turns across reloads', function
     T.eq(T.tracebacks(), {}, 'quietly')
 end)
 
+-- Options for a load with one more module, hub.test.x, of this source
+local function with_source(source)
+    return {modules = {'hub.test.x'}, overrides = {['hub.test.x'] = source}}
+end
+
+T.case('an error as a module loads keeps the stack that led to it', function()
+    T.boot()
+    local ok, err = T.reload(with_source [[
+local function inner() error 'deep' end
+local function outer() inner() end
+outer()
+return {}]])
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('test/x.lua:1: in ', 1, true), err)
+    T.ok(err:find('test/x.lua:2: in ', 1, true), err)
+    T.eq(select(2, err:gsub('stack traceback:', '')), 1, 'one traceback')
+
+    ok, err = T.reload(with_source "error('for the user', 0)")
+    T.eq({ok, err}, {false, 'for the user'}, 'a level-0 message stays alone')
+end)
+
+T.case('a missing module names the files tried and who asked', function()
+    T.boot()
+    local ok, err = T.reload(with_source "\nlocal x = require 'hub.nope.thing'\nreturn {x}")
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('test/x.lua:2: module hub.nope.thing not found', 1, true), err)
+    T.ok(err:find('/nope/thing.lua or ', 1, true), err)
+    T.ok(err:find('/nope/thing/init.lua', 1, true), err)
+end)
+
+T.case('a circular require fails the load', function()
+    T.boot()
+    local ok, err = T.reload {
+        modules = {'hub.test.a'},
+        overrides = {
+            ['hub.test.a'] = "local b = require 'hub.test.b' return {b}",
+            ['hub.test.b'] = "local a = require 'hub.test.a' return {a}",
+        },
+    }
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('test/b.lua:1: circular require: hub.test.a', 1, true), err)
+end)
+
+T.case('an init_state that raises keeps the old generation', function()
+    T.boot(with_marker 'v1')
+    local before, state = HUB.current, HUB.state
+    local ok, err = T.reload(with_source "return {init_state = function() error 'bad state' end}")
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('bad state', 1, true), err)
+    T.ok(HUB.current == before and HUB.state == state, 'old generation and state')
+    T.ok(T.reload(with_marker 'v2'), 'good reload after it')
+end)
+
+T.case('an activation that fails on a reload still runs the rest', function()
+    T.boot()
+    local modules = {'hub.test.a', 'hub.test.b', 'hub.test.c'}
+    local ok, err = T.reload {modules = modules, overrides = {
+        ['hub.test.a'] = "return {activate = function() error 'first fails' end}",
+        ['hub.test.b'] = "return {activate = function() error 'second fails' end}",
+        ['hub.test.c'] = "return {activate = function(first) HUB.state.test = {loads = first and 1 or 2} end}",
+    }}
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('first fails', 1, true), err)
+    T.eq(HUB.generation, 2, 'the new generation is current')
+    T.eq(HUB.state.test, {loads = 2}, 'the module after them activated')
+    T.eq(HUB.last_reload.ok, false, 'recorded as failed')
+    T.ok(HUB.last_reload.error:find('first fails', 1, true), HUB.last_reload.error)
+    local errors = table.concat(T.log_lines 'error', '\n')
+    T.ok(errors:find('first fails', 1, true) and errors:find('second fails', 1, true), errors)
+
+    T.ok(T.reload(), 'good reload after it')
+    T.eq(HUB.last_reload.ok, true, 'recorded as ok')
+end)
+
+T.case('a broken lib/traceback fails the reload like any module', function()
+    T.boot()
+    local before = HUB.current
+    local ok, err = T.reload {overrides = {['hub.lib.traceback'] = 'return {'}}
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('lib/traceback.lua:1:', 1, true), err)
+    T.ok(HUB.current == before, 'old generation still current')
+    T.eq(HUB.last_reload.ok, false, 'recorded')
+    T.eq(#T.log_lines 'error', 1, 'logged')
+end)
+
+T.case('a loader that does not load is reported by the running generation', function()
+    local root = os.tmpname()
+    os.remove(root)
+    T.cleanup(function() require 'pl.dir'.rmtree(root) end)
+    assert(require 'pl.dir'.makepath(root .. '/runtime'))
+    assert(require 'pl.file'.write(root .. '/runtime/loader.lua', 'return {'))
+
+    T.boot()
+    local before = HUB.current
+    local ok, err = T.reload {root = root}
+    T.eq(ok, false, 'reload result')
+    T.ok(err:find('runtime/loader.lua:1:', 1, true), err)
+    T.ok(HUB.current == before, 'old generation still current')
+    T.eq(HUB.last_reload.ok, false, 'recorded')
+    T.eq(#T.log_lines 'error', 1, 'logged')
+end)
+
+T.case('a failure that cannot be reported does not raise', function()
+    T.boot()
+    HUB.current.routes['app.reload_failed'] = function() error('cannot report', 0) end
+    local written = {}
+    local stderr = io.stderr
+    T.cleanup(function() io.stderr = stderr end) -- luacheck: ignore 122
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    io.stderr = {write = function(_, ...) table.insert(written, table.concat {...}) end} -- luacheck: ignore 122
+    local ok = T.reload(with_source "error('the cause', 0)")
+    io.stderr = stderr -- luacheck: ignore 122
+    T.eq(ok, false, 'reload result')
+    local text = table.concat(written)
+    T.ok(text:find('the cause', 1, true) and text:find('cannot report', 1, true), text)
+end)
+
+T.case('a first load that fails as it activates ends the client', function()
+    -- in a client of its own, which the timer would keep running
+    local child = os.tmpname() .. '.lua'
+    T.cleanup(function() os.remove(child) end)
+    assert(require 'pl.file'.write(child, string.format([[
+local init = %q
+assert(loadfile(init))({init = init, ui = false, config = {}, modules = {'hub.test.x'}, overrides = {
+    ['hub.test.x'] = "local timer = require 'hub.runtime.timer'\n"
+        .. "return {activate = function() timer.start('test', 60000, 'app.tick') error 'cannot start' end}",
+}})]], T.init)))
+    local code, errors
+    local process = snowcone.execute(arg[-1], {child}, function(c, _, err) code, errors = c, err end, {input = ''})
+    T.cleanup(function() process:cancel() end)
+    T.wait_until(function() return code ~= nil end, 'the client exits')
+    T.eq(code, 1, 'exit status')
+    T.ok(errors:find('cannot start', 1, true), errors)
+end)
+
 T.case('the tick runs only when asked for', function()
     T.boot()
     local resources = T.require 'hub.runtime.resources'

@@ -2,7 +2,8 @@
 --
 -- The C++ side reports a load error here by leaving curses mode, so this
 -- file stays small and the real work happens in runtime/loader.lua, whose
--- errors are caught and logged without disturbing the running generation.
+-- errors are caught and logged without disturbing the running generation,
+-- as an error loading that file is here.
 --
 -- Tests call this chunk with an options table (see runtime/loader.lua).
 
@@ -27,5 +28,16 @@ if given == nil and HUB == nil then
     snowcone.start_ui()
 end
 
-local loader <const> = assert(loadfile(root .. '/runtime/loader.lua'))()
+local ok <const>, loader <const> = pcall(function()
+    return assert(loadfile(root .. '/runtime/loader.lua'))()
+end)
+if not ok then
+    if HUB and HUB.current then
+        HUB.current.routes['loader.failed'](loader)
+        return false, loader
+    end
+    -- Nothing is running to show the error; let the client report it
+    snowcone.shutdown()
+    error(loader, 0)
+end
 return loader.reload(root, init, 'hub.app', opts)

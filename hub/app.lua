@@ -21,6 +21,7 @@ local log        <const> = require 'hub.runtime.log'
 local resources  <const> = require 'hub.runtime.resources'
 local state      <const> = require 'hub.runtime.state'
 local timer      <const> = require 'hub.runtime.timer'
+local traceback  <const> = require 'hub.lib.traceback'
 local task       <const> = require 'hub.runtime.task'
 local mkcommand  <const> = require 'hub.lib.mkcommand'
 local usage      <const> = require 'hub.lib.usage'
@@ -31,6 +32,7 @@ local M = {}
 
 local function module_names(opts)
     local names = {
+        'hub.runtime.loader',
         'hub.runtime.dispatch',
         'hub.runtime.clock',
         'hub.runtime.log',
@@ -238,7 +240,24 @@ local function tick()
     collectgarbage 'step'
 end
 
+-- On a reload an error in one step doesn't keep the rest from running,
+-- since there is no going back to the old generation and the UI, whose
+-- step is among the last, has to show what went wrong. The first error is
+-- raised at the end, and any others are logged. On the first load an error
+-- ends the client, so it is raised at once.
 local function activate(first)
+    local failed, first_err = false, nil
+    local function step(f, ...)
+        if first then return f(...) end
+        local ok, err = xpcall(f, traceback, ...)
+        if ok then return end
+        if failed then
+            log.error('reload', err)
+        else
+            failed, first_err = true, err
+        end
+    end
+
     local current = HUB.current
     ---@cast current -nil the loader makes the generation current first
     HUB.state.config = current.config
@@ -248,40 +267,48 @@ local function activate(first)
     end
     -- networks first, so modules activate with every record in place
     if not HUB.quitting then
-        manager.apply_config(HUB.state.config)
+        step(manager.apply_config, HUB.state.config)
     end
 
     -- plugins before modules activate, so every command and view is in
     -- place; their failures are only logged
-    plugins.start {
-        subscribe = function(owner, topic, fn)
-            bus.on(current.bus, topic, owner, fn)
-        end,
-        add_command = function(owner, cmd)
-            add_command(current, owner, cmd)
-        end,
-        add_view = function(owner, view)
-            if current.views[view.id] then
-                error('view ' .. view.id .. ' is already defined', 0)
-            end
-            view.owner = owner
-            current.views[view.id] = view
-        end,
-    }
-    -- the networks of a plugin gone, failed, or no longer supplying them
-    if not HUB.quitting then
-        manager.sweep_supplied(current.id)
-    end
+    step(function()
+        plugins.start {
+            subscribe = function(owner, topic, fn)
+                bus.on(current.bus, topic, owner, fn)
+            end,
+            add_command = function(owner, cmd)
+                add_command(current, owner, cmd)
+            end,
+            add_view = function(owner, view)
+                if current.views[view.id] then
+                    error('view ' .. view.id .. ' is already defined', 0)
+                end
+                view.owner = owner
+                current.views[view.id] = view
+            end,
+        }
+        -- the networks of a plugin gone, failed, or no longer supplying
+        -- them; not reached when the plugins couldn't be started at all
+        if not HUB.quitting then
+            manager.sweep_supplied(current.id)
+        end
+    end)
 
     for _, entry in ipairs(current.modules) do
         local m = entry.module
         if type(m) == 'table' and m.activate and m ~= M then
-            m.activate(first)
+            step(m.activate, first)
         end
     end
 
     if HUB.boot.ui then
         dispatch.install_entry()
+    end
+
+    if failed then
+        dispatch.dirty()
+        error(first_err, 0)
     end
 
     if first then

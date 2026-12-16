@@ -15,11 +15,14 @@ local editor    <const> = require 'hub.ui.editor'
 local fail      <const> = require 'hub.lib.fail'
 local keymap    <const> = require 'hub.ui.keymap'
 local pads      <const> = require 'hub.ui.pads'
+local scrub     <const> = require 'hub.lib.scrub'
 local statusbar <const> = require 'hub.ui.statusbar'
 local talk      <const> = require 'hub.ui.talk'
 local termtitle <const> = require 'hub.ui.termtitle'
 local dispatch  <const> = require 'hub.runtime.dispatch'
+local loader    <const> = require 'hub.runtime.loader'
 local log       <const> = require 'hub.runtime.log'
+local traceback <const> = require 'hub.lib.traceback'
 local tty       <const> = require 'hub.runtime.tty'
 
 local M = {}
@@ -232,6 +235,26 @@ local function render()
     end
     ncurses.doupdate()
     termtitle.update(view, ctx)
+end
+
+-- Draw a frame. When that fails the log can't be shown either, so the
+-- bare screen says why in plain text, using no window and none of the
+-- drawing code. The next frame tries again.
+local function render_or_explain()
+    local ok, err = xpcall(render, traceback)
+    if ok then return end
+
+    clicks.reset()
+    ncurses.erase()
+    ncurses.mvaddstr(0, 0, 'The screen could not be drawn: ', scrub(tostring(err):match '^[^\n]*'), '\n')
+    local last = loader.last_reload()
+    if last and not last.ok then
+        ncurses.addstr('\nThe last reload failed: ', scrub(last.error or '?'), '\n')
+    end
+    ncurses.addstr '\nOnce it is fixed, type /reload or send SIGUSR1.'
+    ncurses.noutrefresh()
+    ncurses.doupdate()
+    error(err, 0)
 end
 
 -- Native entry points ================================================
@@ -511,7 +534,7 @@ M.routes = {
             log.add('ui', 'unknown native event: %s', ev)
         end
     end,
-    ['ui.draw'] = render,
+    ['ui.draw'] = render_or_explain,
     -- for code below the UI, through dispatch.show_view and open_detail
     ['ui.show_view'] = function(id)
         if HUB.current.views[id] == nil then
@@ -538,6 +561,10 @@ for k, v in pairs(control.routes) do
 end
 
 function M.activate(first)
+    -- the windows first: should the rest fail, there is a screen to say so
+    make_layout()
+    ncurses.clear()
+    dispatch.dirty()
     control.apply_config(HUB.state.config)
     if first then
         control.set_view(control.first_view())
@@ -545,9 +572,6 @@ function M.activate(first)
         control.ensure_usable_view()
     end
     control.check_prompts()
-    make_layout()
-    ncurses.clear()
-    dispatch.dirty()
 end
 
 return M
