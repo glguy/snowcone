@@ -146,12 +146,9 @@ local function draw_nets(win, ctx, titlecolor)
         else
             ncurses.colorset(color, bg, win)
         end
-        local _, x1 = ncurses.getyx(win)
-        win:waddstr(scrub(id))
-        local _, x2 = ncurses.getyx(win)
-        ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+        ctx.add_button(win, scrub(id), function(shifted)
             if shifted then talk.dismiss(id) else control.set_current_net(id) end
-        end)
+        end, true)
 
         -- unseen chat: ! for a mention, + otherwise (in black on the
         -- current network, where the colors would vanish)
@@ -500,7 +497,7 @@ function M.draw(win, textbox, layout, view, ctx)
             M.fragment(win, nil)
         end
 
-        ctx.add_click(tty_height - 1, 0, 9, control.next_view)
+        ctx.add_click(0, 0, 9, control.next_view)
         ncurses.cursset(0)
     end
 end

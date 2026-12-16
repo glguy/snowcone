@@ -77,11 +77,11 @@ local draw       <const> = require 'hub.ui.draw'
 local editor     <const> = require 'hub.ui.editor'
 local irc_model  <const> = require 'hub.net.irc'
 local log        <const> = require 'hub.runtime.log'
-local manager          <const> = require 'hub.net.manager'
+local manager    <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local message_text <const> = require 'hub.lib.message_text'
-local talk             <const> = require 'hub.ui.talk'
+local talk       <const> = require 'hub.ui.talk'
 local N          <const> = require 'hub.lib.numerics'
 local scrub      <const> = require 'hub.lib.scrub'
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
@@ -93,17 +93,20 @@ local typing_shown <const> = 2
 -- How many buffers with unseen messages the status bar names
 local active_shown <const> = 4
 
-local function chat_renderer(win, msg)
+local renderer = {}
+
+function renderer.PRIVMSG(win, msg)
     local text = msg[2] or ''
     local action = msg.command == 'PRIVMSG' and message_text.action(text)
     addircstr(win, action or text)
 end
 
-local renderer = {
-    PRIVMSG = chat_renderer,
-    NOTICE = chat_renderer,
-    WALLOPS = function(win, msg) addircstr(win, msg[1] or '') end,
-}
+renderer.NOTICE = renderer.PRIVMSG
+
+function renderer.WALLOPS(win, msg)
+    addircstr(win, msg[1] or '')
+end
+
 renderer.OPERWALL = renderer.WALLOPS
 
 function renderer.JOIN(win, msg)
@@ -324,37 +327,60 @@ local function render_msg(ctx, win, buffer, msg)
     if h then h(win, msg) end
 end
 
--- What the divider says of a hidden message: a verb (nil for chat) and
--- the rest, as plain text
+-- What the divider says of a hidden message, by command: a verb and the
+-- rest, as plain text
+local summary = {}
+
+function summary.JOIN(msg)
+    local account = msg[2]
+    return 'join', account and account ~= '*' and 'a:' .. account or ''
+end
+
+function summary.PART(msg)
+    return 'part', msg[2] or ''
+end
+
+function summary.QUIT(msg)
+    return 'quit', msg[1] or ''
+end
+
+function summary.NICK(msg)
+    return 'nick', msg[1] or ''
+end
+
+function summary.KICK(msg)
+    return 'kick', (msg[2] or '') .. ': ' .. (msg[3] or '')
+end
+
+function summary.MODE(msg)
+    return 'mode', table.concat(msg, ' ', 2)
+end
+
+function summary.TOPIC(msg)
+    return 'topic', msg[2] or ''
+end
+
+function summary.ACCOUNT(msg)
+    if msg[1] == '*' then return 'log-out', '' end
+    return 'log-in', msg[1] or ''
+end
+
+function summary.CHGHOST(msg)
+    return 'host', (msg[1] or '') .. '@' .. (msg[2] or '')
+end
+
+function summary.SETNAME(msg)
+    return 'realname', msg[1] or ''
+end
+
+summary[N.RPL_INVITING] = function(msg) return 'invited', msg[2] or '' end
+function summary.INVITE(msg) return 'invited', msg[1] or '' end
+
+-- The same for any message: the verb is nil for chat
 local function hidden_summary(msg)
     local command = msg.command
-    if command == 'JOIN' then
-        local account = msg[2]
-        return 'join', account and account ~= '*' and 'a:' .. account or ''
-    elseif command == 'PART' then
-        return 'part', msg[2] or ''
-    elseif command == 'QUIT' then
-        return 'quit', msg[1] or ''
-    elseif command == 'NICK' then
-        return 'nick', msg[1] or ''
-    elseif command == 'KICK' then
-        return 'kick', (msg[2] or '') .. ': ' .. (msg[3] or '')
-    elseif command == 'MODE' then
-        return 'mode', table.concat(msg, ' ', 2)
-    elseif command == 'TOPIC' then
-        return 'topic', msg[2] or ''
-    elseif command == 'ACCOUNT' then
-        if msg[1] == '*' then return 'log-out', '' end
-        return 'log-in', msg[1] or ''
-    elseif command == 'CHGHOST' then
-        return 'host', (msg[1] or '') .. '@' .. (msg[2] or '')
-    elseif command == 'SETNAME' then
-        return 'realname', msg[1] or ''
-    elseif command == N.RPL_INVITING then
-        return 'invited', msg[2] or ''
-    elseif command == 'INVITE' then
-        return 'invited', msg[1] or ''
-    end
+    local h = summary[command]
+    if h then return h(msg) end
     local text = message_text.of(msg)
     if text then return nil, text end
     return tostring(command), table.concat(msg, ' ')
@@ -711,10 +737,7 @@ return {
             -- ← goes back to the previous buffer, as M-s does
             local previous = ctx.vs.previous and ctx.vs.previous[net]
             if previous then
-                local _, x1 = ncurses.getyx(win)
-                win:waddstr '←'
-                local _, x2 = ncurses.getyx(win)
-                ctx.add_click(tty_height - 1, x1, x2, function() talk.set_target(net, previous) end)
+                ctx.add_button(win, '←', function() talk.set_target(net, previous) end, true)
                 win:waddstr ' '
             end
             local prefix = talk.statusmsg(net)
@@ -753,7 +776,7 @@ return {
             -- mask's nothing
             local _, x2 = ncurses.getyx(win)
             local open = talk.opener(net, name)
-            if open then ctx.add_click(tty_height - 1, x1, x2, open) end
+            if open then ctx.add_click(0, x1, x2, open) end
             -- the rest of the settings the next line goes out with
             local settings = talk.settings_text(net, true)
             if settings then
@@ -794,28 +817,22 @@ return {
             if i > 1 then win:waddstr ' ' end
             if buffer.mention then draw.magenta(win) else draw.yellow(win) end
             local name = buffer.name
-            local _, x1 = ncurses.getyx(win)
-            win:waddstr(scrub(name))
-            local _, x2 = ncurses.getyx(win)
             -- shift-click dismisses its unseen messages instead
-            ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+            ctx.add_button(win, scrub(name), function(shifted)
                 if shifted then talk.dismiss(net, {buffer}) else talk.set_target(net, name) end
-            end)
+            end, true)
         end
         if #active > active_shown then
             win:waddstr ' '
             if active[active_shown + 1].mention then draw.magenta(win) else draw.yellow(win) end
-            local _, x1 = ncurses.getyx(win)
-            win:waddstr('+', tostring(#active - active_shown))
-            local _, x2 = ncurses.getyx(win)
             -- shift-click dismisses the unseen messages of those it counts
-            ctx.add_click(tty_height - 1, x1, x2, function(shifted)
+            ctx.add_button(win, '+' .. (#active - active_shown), function(shifted)
                 if shifted then
                     talk.dismiss(net, table.move(active, active_shown + 1, #active, 1, {}))
                 else
                     control.open_detail('jump', net, {})
                 end
-            end)
+            end, true)
         end
         draw.normal(win)
     end,

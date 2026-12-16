@@ -220,9 +220,8 @@ local function render()
         refresh = draw_view(view, ctx, at)
     end
 
-    -- the status bar's clicks are in screen rows already
     statusbar.draw(input_win, textbox_pad, layout, view, ctx)
-    clicks.place(tty_height - 1, 1, tty_height - 1)
+    clicks.place(0, 1, tty_height - 1)
 
     ncurses.noutrefresh()
     if refresh_detail then refresh_detail() end
