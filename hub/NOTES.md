@@ -67,10 +67,14 @@ what someone might otherwise undo, not the history of what changed.
   QUIT and keeps drawing, so a slow network shows why it is waiting; the
   next exits at once. Shutdown cancels every task after abandoning the
   networks and before closing resources, so no pending lookup or child
-  keeps the event loop alive. Nothing draws after shutdown, which would put
-  the terminal back into curses mode. A ^C while a child has the terminal
-  is the child's. There is no fallback in C++: exiting cleanly is Lua's
-  job, and a broken client is killed from outside.
+  keeps the event loop alive. Handlers can still run after that, such as a
+  plugin's for the `net.closed` that led to it, so a resource added then is
+  closed at once and a task ends at its first wait. The terminal is
+  restored before all that, and errors logged from then on go to stderr
+  too, since nothing will show the log. Nothing draws after shutdown,
+  which would put the terminal back into curses mode. A ^C while a child
+  has the terminal is the child's. There is no fallback in C++: exiting
+  cleanly is Lua's job, and a broken client is killed from outside.
 - **Pastes** keep their lines in talk and command modes, blank lines
   dropped, each line sent by its own Enter; elsewhere they go in up to
   the first newline. One over the native 64 KiB limit is reported as an

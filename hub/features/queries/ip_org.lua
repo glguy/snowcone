@@ -6,6 +6,7 @@
 local path   <const> = require 'pl.path'
 local config <const> = require 'hub.runtime.config'
 local geoip  <const> = require 'hub.runtime.geoip'
+local log    <const> = require 'hub.runtime.log'
 
 local M = {}
 
@@ -15,7 +16,8 @@ local lookup_impl
 local function open()
     local has_mmdb, mmdb = pcall(require, 'mmdb')
     if has_mmdb then
-        local ok, db = pcall(mmdb.open, path.join(config.config_dir(), 'GeoLite2-ASN.mmdb'))
+        local filename = path.join(config.config_dir(), 'GeoLite2-ASN.mmdb')
+        local ok, db = pcall(mmdb.open, filename)
         if ok then
             return function(addr)
                 local result
@@ -28,6 +30,8 @@ local function open()
                     return result.autonomous_system_organization, result.autonomous_system_number
                 end
             end
+        elseif path.exists(filename) then
+            log.add('error', '%s: %s', filename, tostring(db))
         end
     end
 

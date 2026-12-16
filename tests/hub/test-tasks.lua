@@ -41,6 +41,74 @@ T.case('task timeouts, cancellation and DNS', function()
     T.eq(next(HUB.tasks), nil, 'no tasks left')
 end)
 
+T.case('a timer whose delay is no integer raises and is not held', function()
+    T.boot {strict = false}
+    local timer = T.require 'hub.runtime.timer'
+    local task = T.require 'hub.runtime.task'
+    T.raises('no integer representation', timer.start, 'test', 0.5, 'runtime.none')
+    T.eq(next(HUB.resources.items), nil, 'not held')
+    task.spawn('sleeper', {}, function(t) t:sleep(0.5) end)
+    T.eq(next(HUB.tasks), nil, 'the task ended')
+    T.eq(next(HUB.resources.items), nil, 'and left no timer')
+end)
+
+T.case('a handle that fails to close is logged, and the rest still close', function()
+    T.boot {}
+    local resources = T.require 'hub.runtime.resources'
+    local closed = 0
+    local good = {close = function() closed = closed + 1 end}
+    resources.add('thing', 'test', good, 'close')
+    resources.add('thing', 'test', {close = function() error 'stuck' end}, 'close')
+    resources.add('thing', 'test', {}, 'close')
+    resources.add('thing', 'test', good, 'close')
+    resources.close_owner 'test'
+    T.eq(closed, 2, 'the others closed')
+    T.eq(next(HUB.resources.items), nil, 'none held')
+    local errors = T.log_lines 'error'
+    T.eq(#errors, 2, 'both logged')
+    T.ok(table.concat(errors, '\n'):find('closing thing %(test%): .-stuck'), errors[1])
+    T.eq(T.require 'hub.runtime.log'.errors().by_origin['closing thing (test)'], 2, 'and counted')
+end)
+
+T.case('an error logged once the client is shutting down goes to stderr too', function()
+    T.boot {}
+    local log = T.require 'hub.runtime.log'
+    local written = {}
+    local real = io.stderr
+    T.cleanup(function() rawset(io, 'stderr', real) end)
+    rawset(io, 'stderr', {write = function(_, ...) table.insert(written, table.concat {...}) end})
+    log.add('error', 'before')
+    T.eq(written, {}, 'not while the log can be seen')
+    HUB.current.routes['app.shutdown']()
+    log.add('app', 'not an error')
+    log.error('late', 'boom\nstack traceback:\n\tx')
+    T.eq(written, {'snowcone: late: boom\n'}, 'the error, on one line')
+end)
+
+T.case('task.pcall catches errors, and lets a cancel through', function()
+    T.boot {}
+    local task = T.require 'hub.runtime.task'
+    local caught, after
+    task.spawn('catcher', {}, function(t)
+        caught = {task.pcall(error, 'oops', 0)}
+        task.cancel(t.id)
+        task.pcall(t.sleep, t, 1)
+        after = true
+    end)
+    T.eq(caught, {false, 'oops'}, 'an error caught')
+    T.eq(after, nil, 'the canceled task ended at its wait')
+    T.eq(T.log_lines 'error', {}, 'quietly')
+end)
+
+T.case('a QUIT that cannot be sent is logged, and the connection closed', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    T.register(c)
+    T.require 'hub.net.manager'.disconnect('test', 'a\nb')
+    T.ok(c.closed, 'closed')
+    T.ok(table.concat(T.log_lines 'irc', '\n'):find('QUIT not sent: ', 1, true), 'and why logged')
+end)
+
 T.case('a task is found while it lives, by id or by name and network', function()
     T.boot {} -- no network, so no connect task
     local task = T.require 'hub.runtime.task'

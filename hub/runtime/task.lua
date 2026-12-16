@@ -140,6 +140,17 @@ function M.is_canceled(err)
 end
 local is_canceled <const> = M.is_canceled
 
+--- pcall, for code in a task that handles errors itself: what ends a
+--- canceled task passes through.
+---@param f function
+---@return boolean ok
+---@return any ... what f returned, or the error
+function M.pcall(f, ...)
+    local results = table.pack(pcall(f, ...))
+    if not results[1] and is_canceled(results[2]) then error(results[2], 0) end
+    return table.unpack(results, 1, results.n)
+end
+
 --- End the running task as a canceled one ends, without a report: for a
 --- task whose work was canceled underneath it.
 function M.stop()
@@ -313,7 +324,9 @@ local function begin_wait(t, kind, timeout_ms)
     if coroutine.running() ~= t.co then
         error('a task can only wait from its own coroutine', 3)
     end
-    if HUB.tasks[t.id] ~= t then
+    -- canceled, or started by a handler that runs after shutdown, when a
+    -- lookup or child would delay the exit
+    if HUB.tasks[t.id] ~= t or dispatch.is_shut_down() then
         M.stop()
     end
     t.seq = t.seq + 1

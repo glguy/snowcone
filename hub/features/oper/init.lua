@@ -77,7 +77,7 @@ end
 ---@param t hub.Task
 ---@return (fun(): hub.Message|nil)|nil
 local function try_request(t, commands, ...)
-    local ok, replies = pcall(t.request, t, commands, 30000, ...)
+    local ok, replies = task.pcall(t.request, t, commands, 30000, ...)
     if ok then return replies end
     t:log('oper', '%s', replies)
 end
@@ -230,7 +230,7 @@ end
 -- share their replies: the replies, or nil and the reply that said there
 -- were none. Other failures are logged.
 local function test_quietly(t, command, mask)
-    local ok, replies, why, said = pcall(listing.test_quietly, t, command, mask)
+    local ok, replies, why, said = task.pcall(listing.test_quietly, t, command, mask)
     if not ok then
         t:log('oper', '%s', replies)
     elseif not replies and not (said and said.command == N.RPL_NOTESTLINE) then

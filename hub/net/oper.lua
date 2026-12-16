@@ -56,10 +56,8 @@ end
 ---@return boolean # we are an operator
 function M.first(t, credentials)
     for _, credential in ipairs(credentials) do
-        local ok, result = pcall(M.login, t, credential)
-        if not ok and task.is_canceled(result) then
-            error(result, 0)
-        elseif not ok then
+        local ok, result = task.pcall(M.login, t, credential)
+        if not ok then
             t:log('oper', '%s: %s', credential.name or credential.username, tostring(result))
         elseif result then
             return true

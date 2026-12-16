@@ -227,9 +227,9 @@ end
 local function read_file(dir, flags, chosen)
     local named = chosen or flags.config
     if named then
-        local text = file.read(named)
+        local text, err = file.read(named)
         if not text then
-            error('Failed to read configuration file: ' .. named, 0)
+            error('Failed to read configuration file: ' .. tostring(err), 0)
         end
         return parse(named, text), named
     end

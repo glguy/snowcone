@@ -9,7 +9,8 @@ local resources <const> = require 'hub.runtime.resources'
 
 local M = {}
 
---- Start a timer that calls route(...) after ms milliseconds.
+--- Start a timer that calls route(...) after ms milliseconds. A delay that
+--- isn't an integer raises an error. After shutdown nothing starts.
 ---@param owner string
 ---@param ms integer
 ---@param route string
@@ -18,7 +19,15 @@ local M = {}
 function M.start(owner, ms, route, ...)
     local t = snowcone.newtimer()
     local id = resources.add('timer', owner, t, 'cancel')
-    t:start(ms, dispatch.trampoline('runtime.timer', id, route, ...))
+    -- not held after shutdown, when an armed timer would delay the exit
+    if resources.get(id) then
+        local callback = dispatch.trampoline('runtime.timer', id, route, ...)
+        local ok, err = pcall(function() t:start(ms, callback) end)
+        if not ok then
+            resources.remove(id)
+            error(err, 0)
+        end
+    end
     return id
 end
 

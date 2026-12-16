@@ -121,7 +121,7 @@ local function removing(i)
     end
 end
 
--- Run a staging function, logging what it refuses; whether it staged.
+-- Run a staging function, or the save, logging what it refuses; whether it staged.
 -- A fault in the code is raised, for the button to report.
 local function stage(f, ...)
     local ok, err = xpcall(f, traceback, ...)
@@ -563,8 +563,7 @@ local function header(ctx, win, v)
     win:waddstr(scrub(v.file and config.shown_path(v.file) or '-'))
     win:waddstr '  '
     ctx.add_chip(win, 'save', function()
-        local ok = pcall(config_edit.save)
-        if ok then log.add('config', 'saved into %s; reloading', config.shown_path(v.file)) end
+        if stage(config_edit.save) then log.add('config', 'saved into %s; reloading', config.shown_path(v.file)) end
     end, n > 0 and 'ok' or 'disabled')
     gap(ctx, win)
     ctx.add_chip(win, 'discard', function() config_edit.discard() end, n > 0 and 'danger' or 'disabled')

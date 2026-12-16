@@ -2883,6 +2883,16 @@ T.case('the config pane stages from its controls, and saves', function()
     T.eq(HUB.state.config.ui.theme, 'classic', 'in effect')
 end)
 
+T.case('a save the config pane cannot make is logged', function()
+    config_pane(config_toml)
+    local edit = T.require 'hub.runtime.config_edit'
+    click_detail 'classic'
+    ---@diagnostic disable-next-line: duplicate-set-field
+    edit.save = function() T.require 'hub.lib.fail'.raise 'disk full' end
+    click_detail 'save'
+    T.eq(T.log_lines 'error', {'config: disk full'}, 'why')
+end)
+
 T.case('what the config pane adds starts open', function()
     config_pane(config_toml)
     local vs = T.require 'hub.ui.control'.detail()

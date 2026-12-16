@@ -13,6 +13,7 @@
 
 local file   <const> = require 'pl.file'
 local config <const> = require 'hub.runtime.config'
+local task   <const> = require 'hub.runtime.task'
 
 local M = {}
 
@@ -60,7 +61,7 @@ function M.prepare(t, entries)
     t.secrets = t.secrets or {}
     for _, entry in ipairs(entries) do
         if type(entry) == 'table' and not t.secrets[entry] then
-            local ok, value = pcall(resolve, t, entry)
+            local ok, value = task.pcall(resolve, t, entry)
             t.secrets[entry] = ok and {ok = true, value = value} or {ok = false, err = value}
         end
     end

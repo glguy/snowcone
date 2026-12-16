@@ -457,7 +457,7 @@ local function connect_body(t, attempt)
     end
     rec.pins = pins
 
-    local ok, layers = pcall(build_layers, t, cfg.layers, cfg.websocket)
+    local ok, layers = task.pcall(build_layers, t, cfg.layers, cfg.websocket)
     if not ok then
         return failed(id, attempt, 'config', layers)
     end
@@ -529,13 +529,14 @@ function M.disconnect(id, quit_msg)
     cancel_timer(rec, 'reconnect_timer')
 
     if rec.phase == 'connected' then
-        local ok = pcall(send.send_last, id, 'QUIT', quit_msg or rec.cfg.quit_message
+        local ok, err = pcall(send.send_last, id, 'QUIT', quit_msg or rec.cfg.quit_message
             or cschema.network.fields.quit_message.default)
         if ok then
             M.set_phase(id, 'closing')
             rec.close_timer = timer.start('net', M.quit_grace_ms, 'net.force_close', id, rec.attempt)
             return
         end
+        log.add_net(id, 'irc', 'QUIT not sent: %s', err)
     end
 
     if rec.phase ~= 'idle' and rec.phase ~= 'closing' then

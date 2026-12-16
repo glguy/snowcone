@@ -613,8 +613,12 @@ local function make_api(name, entry, current)
 
     function api.path(ext) return path.join(directory(), name .. '.' .. ext) end
     function api.load()
-        local text = file.read(api.path 'dat')
-        if text == nil then return nil end
+        local text, rerr = file.read(api.path 'dat')
+        if text == nil then
+            -- one that is there isn't nothing saved: api.save would lose it
+            if path.exists(api.path 'dat') then error(rerr, 0) end
+            return nil
+        end
         local value, err = luadata.read(text, api.path 'dat')
         if err then error(err, 0) end
         if type(value) ~= 'table' then error(api.path 'dat' .. ': not a table', 0) end
@@ -641,7 +645,12 @@ local function make_api(name, entry, current)
             timer_callbacks[timer_id] = nil
             return run()
         end)
-        timer_id = timer.start(owner(name), ms, 'plugins.callback', HUB.current.id, id)
+        local ok, result = pcall(timer.start, owner(name), ms, 'plugins.callback', HUB.current.id, id)
+        if not ok then
+            callbacks[id] = nil
+            error(result, 2)
+        end
+        timer_id = result
         timer_callbacks[timer_id] = id
         return timer_id
     end
@@ -656,7 +665,11 @@ local function make_api(name, entry, current)
 
     function api.httpd(host, service, handler)
         local id = register_callback(guarded(name, 'httpd', handler))
-        local rid = httpd.start(owner(name), host, service, 'plugins.callback', HUB.current.id, id)
+        local ok, rid = pcall(httpd.start, owner(name), host, service, 'plugins.callback', HUB.current.id, id)
+        if not ok then
+            callbacks[id] = nil
+            error(rid, 2)
+        end
         table.insert(entry.listeners, {id = rid, host = host, service = tostring(service)})
         return rid
     end

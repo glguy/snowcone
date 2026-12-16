@@ -9,6 +9,7 @@ local check     <const> = require 'hub.lib.check'
 local irc_model <const> = require 'hub.net.irc'
 local N         <const> = require 'hub.lib.numerics'
 local secrets   <const> = require 'hub.runtime.secrets'
+local task      <const> = require 'hub.runtime.task'
 
 local M = {}
 
@@ -140,7 +141,7 @@ end
 function M.authenticate(t, credentials)
     local mechanism = credentials.mechanism
 
-    local pass_success, password = pcall(secrets.resolve, t, credentials.password)
+    local pass_success, password = task.pcall(secrets.resolve, t, credentials.password)
     if not pass_success then
         t:log('sasl', 'Password resolution failed: %s', password)
         return false
@@ -149,7 +150,7 @@ function M.authenticate(t, credentials)
     local store = secrets.key_store(credentials.key)
     local key_success, key = true, store
     if not store then
-        key_success, key = pcall(secrets.resolve, t, credentials.key)
+        key_success, key = task.pcall(secrets.resolve, t, credentials.key)
     end
     if not key_success then
         t:log('sasl', 'Key resolution failed: %s', key)

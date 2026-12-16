@@ -282,6 +282,49 @@ end
     if not ok then error(err, 0) end
 end)
 
+T.case('api.load raises for a file that cannot be read', function()
+    assert(file.write(path.join(dir, 'unread.lua'), 'return function(api) HUB.test_api = api end'))
+    T.cleanup(function()
+        os.remove(path.join(dir, 'unread.lua'))
+        path.rmdir(path.join(dir, 'unread.dat'))
+    end)
+    T.boot {config = {plugins = {directory = dir, modules = {'unread'}}, networks = {}}}
+    T.eq(HUB.test_api.load(), nil, 'nothing saved yet')
+    -- a directory opens, and can't be read
+    assert(path.mkdir(path.join(dir, 'unread.dat')))
+    T.raises('unread.dat', HUB.test_api.load)
+end)
+
+T.case('what a plugin starts as the client shuts down does not delay the exit', function()
+    assert(file.write(path.join(dir, 'late.lua'), [[
+return function(api)
+    api.on('net.closed', function()
+        HUB.test_calls = HUB.test_calls + 1
+        HUB.test_timer = api.timer(0, function() HUB.test_fired = true end)
+        api.httpd('::1', 0, function() end)
+        api.task('late', function(t)
+            t:dnslookup 'localhost'
+            HUB.test_fired = true
+        end)
+        api.cancel_timer(HUB.test_timer)
+        api.timer(0, function() HUB.test_fired = true end)
+    end)
+end
+]]))
+    T.cleanup(function() os.remove(path.join(dir, 'late.lua')) end)
+    local c = T.boot_registered {config = {plugins = {directory = dir, modules = {'late'}}}}
+    HUB.test_calls = 0
+    HUB.current.routes['app.quit']()
+    c:finish()
+    T.ok(HUB.shut_down, 'shut down')
+    T.eq(HUB.test_calls, 1, 'the handler ran')
+    T.eq(next(HUB.resources.items), nil, 'nothing held')
+    T.eq(next(HUB.tasks), nil, 'no task waits')
+    T.sleep(50)
+    T.eq(HUB.test_fired, nil, 'nothing fired')
+    T.eq(T.log_lines 'error', {}, 'without an error')
+end)
+
 T.case('a plugin view and kind take keys by binding, then keypress; a bad key map is not added', function()
     assert(file.write(path.join(dir, 'keyed.lua'), [[
 return function(api)

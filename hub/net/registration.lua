@@ -17,6 +17,7 @@ local own_nick  <const> = require 'hub.net.nick'
 local oper      <const> = require 'hub.net.oper'
 local reclaim   <const> = require 'hub.net.reclaim'
 local secrets   <const> = require 'hub.runtime.secrets'
+local task      <const> = require 'hub.runtime.task'
 
 -- How long the end of MOTD may take after the welcome
 local motd_timeout_ms <const> = 30000
@@ -160,7 +161,7 @@ return function(t)
     end
 
     -- prepared by the connect task before the connection opened
-    local ok, password = pcall(secrets.server_password, t, cfg.registration)
+    local ok, password = task.pcall(secrets.server_password, t, cfg.registration)
     if not ok then
         t:log('irc', 'Password resolution failed: %s', password)
         password = nil

@@ -260,8 +260,10 @@ local function append_line(file, line)
         f:seek 'end' -- stdio needs a seek between reading and writing
     end
     local ok, werr = f:write(sep, line, '\n')
-    f:close()
+    -- a full disk can show only here, when what was buffered is written
+    local closed, cerr = f:close()
     if not ok then return nil, werr end
+    if not closed then return nil, cerr end
     return true
 end
 

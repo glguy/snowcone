@@ -222,12 +222,13 @@ end
 local function shutdown()
     if dispatch.is_shut_down() then return end
     dispatch.shut_down()
+    -- the terminal first, so errors from the rest can be seen on stderr
+    snowcone.shutdown()
     -- networks first, so a closing connection can't schedule a reconnect
     manager.abandon_all()
     -- a task's lookup or child process would keep the event loop running
     task.cancel_all()
     resources.close_all()
-    snowcone.shutdown()
 end
 
 local function tick()

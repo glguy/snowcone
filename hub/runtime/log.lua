@@ -3,12 +3,15 @@
 -- traceback), in a ring of M.capacity. The newest line is also kept for
 -- the status bar until dismissed. It receives the client's print()
 -- (the log.print route), echoes each line to stdout when booted with
--- echo, and counts errors by where they came from, for /client.
+-- echo, and counts errors by where they came from, for /client. Once the
+-- client is shutting down errors go to stderr too, as nothing will show
+-- the log.
 
 local bus        <const> = require 'hub.runtime.bus'
 local clock      <const> = require 'hub.runtime.clock'
 local dispatch   <const> = require 'hub.runtime.dispatch'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
+local scrub      <const> = require 'hub.lib.scrub'
 
 local M = {}
 
@@ -44,8 +47,12 @@ local function add(net, category, detail, fmt, ...)
     local S = HUB.state
 
     if S == nil or S.log == nil then
-        io.stderr:write(category, ': ', text, '\n')
+        io.stderr:write(category, ': ', scrub(text), '\n')
         return
+    end
+    -- as well as the log, which nothing will show
+    if category == 'error' and dispatch.is_shut_down() then
+        io.stderr:write('snowcone: ', scrub(net and net .. ': ' .. text or text), '\n')
     end
 
     local entry = {
