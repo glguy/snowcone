@@ -117,4 +117,4 @@ include::partial$generated/config/networks.watches.adoc[]
 
 The watches view lists watches with their hit counts. `/addwatch 'pattern'|filter [color] [[no]beep] [[no]flash]` adds a watch, its options in any order; the word `filter` in place of a pattern takes the cliconn view's filter. `/editwatch number` changes one, and `/delwatch number` deletes one: while you type it, the placeholders show the watch's settings. Watches added with `/addwatch` are kept alongside configured ones. On reload, configured watches are replaced and keep their hit counts.
 
-`/savewatches` writes the network's watches as they are now into its `\[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See xref:guides/editing-configuration.adoc[].
+`/savewatches` writes the network's watches as they are now into its `\[[networks.watches]]`: configured ones as edited, toggled or deleted, and the ones added since. See xref:guides/editing-configuration.adoc#formatting[Comments and formatting] for what saving does to the rest of the file.
