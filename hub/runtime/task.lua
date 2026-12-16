@@ -89,6 +89,20 @@ local function sorted_tasks()
     return list
 end
 
+-- The tasks in a wait of a kind, ordered by id, and the seq of each one's
+-- wait. For a delivery: a task it wakes may lead another to begin a new
+-- wait, which what is being delivered came before.
+local function waiting_tasks(kind)
+    local list, seqs = {}, {}
+    for _, t in ipairs(sorted_tasks()) do
+        if t.wait == kind then
+            table.insert(list, t)
+            seqs[t] = t.seq
+        end
+    end
+    return list, seqs
+end
+
 -- Give up the terminal, or a place in its queue. The task it passes to
 -- wakes from a timer, not here: this runs inside another task's wakeup or
 -- cancel, and at shutdown the task is canceled before its child starts.
@@ -169,14 +183,23 @@ function M.resume(id, seq, ...)
     if coroutine.status(t.co) == 'dead' and HUB.tasks[id] == t then
         HUB.tasks[id] = nil
     end
-    if not ok and not is_canceled(err) then
-        local message = fail.message(err)
-        if message then
-            -- a failure, as a command's is, named for the task
-            dispatch.report('task ' .. t.name, fail.new(t.name .. ': ' .. message), true)
-        else
-            dispatch.report('task ' .. t.name, traceback(err, t.co))
-        end
+    if ok then return end
+
+    local message = fail.message(err)
+    -- before the close, which unwinds the stack
+    local trace = not message and traceback(err, t.co)
+    -- An error leaves the body's <close> variables open. The result isn't
+    -- checked: it is the same error again, or one from closing them, which
+    -- cancel ignores too.
+    if coroutine.status(t.co) == 'dead' then
+        coroutine.close(t.co)
+    end
+    if is_canceled(err) then return end
+    if message then
+        -- a failure, as a command's is, named for the task
+        dispatch.report('task ' .. t.name, fail.new(t.name .. ': ' .. message), true)
+    else
+        dispatch.report('task ' .. t.name, trace)
     end
 end
 
@@ -273,8 +296,9 @@ end
 
 --- Wake tasks of a network waiting for this message's command.
 function M.deliver_irc(net, msg)
-    for _, t in ipairs(sorted_tasks()) do
-        if t.wait == 'irc' and t.net == net and t.commands[msg.command] then
+    local list, seqs = waiting_tasks 'irc'
+    for _, t in ipairs(list) do
+        if t.wait == 'irc' and t.seq == seqs[t] and t.net == net and t.commands[msg.command] then
             M.resume(t.id, t.seq, msg)
         end
     end
@@ -292,8 +316,9 @@ end
 
 --- Wake tasks waiting for this event. Called by bus.emit.
 function M.deliver_event(topic, ev)
-    for _, t in ipairs(sorted_tasks()) do
-        if t.wait == 'event' and t.topic == topic then
+    local list, seqs = waiting_tasks 'event'
+    for _, t in ipairs(list) do
+        if t.wait == 'event' and t.seq == seqs[t] and t.topic == topic then
             local ok, wanted = true, true
             if t.predicate then
                 ok, wanted = xpcall(t.predicate, traceback, ev)
@@ -337,8 +362,9 @@ local function begin_wait(t, kind, timeout_ms)
     end
 end
 
+-- A list's first element is a command; a set's [1], numeric 001, is true
 local function as_set(commands)
-    if commands[1] == nil then return commands end
+    if commands[1] == nil or commands[1] == true then return commands end
     local set = {}
     for _, c in ipairs(commands) do set[c] = true end
     return set

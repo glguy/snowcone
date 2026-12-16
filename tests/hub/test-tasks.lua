@@ -338,4 +338,80 @@ T.case('a task waiting on wait_irc resumes after a reload', function()
     T.eq(sent[1].msg.command, 'MODE', 'command')
 end)
 
+T.case('a task that ends with an error closes its <close> variables', function()
+    T.boot {strict = false}
+    local task = T.require 'hub.runtime.task'
+    local fail = T.require 'hub.lib.fail'
+    local closed = {}
+    local function resource(name)
+        return setmetatable({}, {__close = function() table.insert(closed, name) end})
+    end
+    task.spawn('broken', {}, function()
+        local _ <close> = resource 'error'
+        error 'went wrong'
+    end)
+    task.spawn('refused', {}, function()
+        local _ <close> = resource 'failure'
+        fail.raise 'cannot do that'
+    end)
+    task.spawn('quitter', {}, function(t)
+        local _ <close> = resource 'canceled'
+        t:cancel()
+        t:sleep(1000)
+    end)
+    T.eq(closed, {'error', 'failure', 'canceled'}, 'each closed once')
+    local errors = T.log_lines 'error'
+    T.eq(#errors, 2, 'each error reported once, the cancel not at all')
+    local text = table.concat(errors, '\n')
+    T.ok(text:find('went wrong', 1, true), text)
+    T.ok(text:find('refused: cannot do that', 1, true), text)
+end)
+
+T.case('wait_irc takes a set holding numeric 001', function()
+    boot {network('test')}
+    local task = T.require 'hub.runtime.task'
+    local got = {}
+    local function wait(t)
+        table.insert(got, t:wait_irc({[1] = true, [433] = true}).command)
+    end
+    task.spawn('first', {net = 'test'}, wait)
+    task.deliver_irc('test', {command = 1})
+    task.spawn('second', {net = 'test'}, wait)
+    task.deliver_irc('test', {command = 433})
+    T.eq(got, {1, 433}, 'either wakes it')
+end)
+
+T.case('a wait begun during a delivery is not woken by it', function()
+    boot {network('test')}
+    local task = T.require 'hub.runtime.task'
+    local got = {}
+    -- the first task's wakeup leads the second to the same kind of wait
+    task.spawn('irc 1', {net = 'test'}, function(t)
+        t:wait_irc {'X'}
+        t:emit('test.go', {})
+    end)
+    task.spawn('irc 2', {net = 'test'}, function(t)
+        t:wait_event 'test.go'
+        got.irc = t:wait_irc({'X'}).n
+    end)
+    task.deliver_irc('test', {command = 'X', n = 1})
+    T.eq(got.irc, nil, 'not the message from before the wait')
+    task.deliver_irc('test', {command = 'X', n = 2})
+    T.eq(got.irc, 2, 'the next one')
+
+    task.spawn('event 1', {net = 'test'}, function(t)
+        t:wait_event 'test.outer'
+        t:emit('test.inner', {})
+    end)
+    task.spawn('event 2', {net = 'test'}, function(t)
+        t:wait_event 'test.inner'
+        got.event = t:wait_event('test.outer').n
+    end)
+    local bus = T.require 'hub.runtime.bus'
+    bus.emit('test.outer', {n = 1})
+    T.eq(got.event, nil, 'not the event from before the wait')
+    bus.emit('test.outer', {n = 2})
+    T.eq(got.event, 2, 'the next one')
+end)
+
 T.run()
