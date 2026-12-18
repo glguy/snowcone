@@ -224,6 +224,9 @@ T.case('what TOML can\'t hold is refused, naming where it is', function()
     refused({a = {b = 'x\xffy'}}, "a.b: a string isn't UTF-8, as TOML requires")
     refused({a = {'\xc0\x80'}}, "a.1: a string isn't UTF-8") -- overlong NUL
     refused({a = {['\xed\xa0\x80'] = 1}}, "a: a key isn't UTF-8, as TOML requires") -- a surrogate
+    refused({['a.b'] = print}, '"a.b": function values') -- not a.b
+    refused({a = {['x y'] = {[''] = print}}}, 'a."x y"."": function values')
+    refused({['q"\\\n'] = print}, [["q\"\\\u000A": function values]])
     local deep = {}
     local t = deep
     for _ = 1, 200 do t.x = {}; t = t.x end

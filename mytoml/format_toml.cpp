@@ -85,6 +85,41 @@ auto is_utf8(std::string_view const text) -> bool
     return valid_utf8_prefix(text) == text.size();
 }
 
+/// Append key to out as TOML writes it: bare when it can be, else quoted,
+/// so a key holding a dot isn't read as two
+auto append_key(std::string& out, std::string_view const key) -> void
+{
+    auto const bare = [](unsigned char const c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+            || c == '_' || c == '-';
+    };
+    if (not key.empty() && std::ranges::all_of(key, bare))
+    {
+        out += key;
+        return;
+    }
+    out += '"';
+    for (unsigned char const c : key)
+    {
+        if (c == '"' || c == '\\')
+        {
+            out += '\\';
+            out += static_cast<char>(c);
+        }
+        else if (c < 0x20 || c == 0x7f)
+        {
+            char buf[8];
+            std::snprintf(buf, sizeof buf, "\\u%04X", c);
+            out += buf;
+        }
+        else
+        {
+            out += static_cast<char>(c);
+        }
+    }
+    out += '"';
+}
+
 class Reader
 {
     lua_State* L;
@@ -114,7 +149,7 @@ private:
         for (auto const& p : path)
         {
             if (not where.empty()) { where += '.'; }
-            where += p;
+            append_key(where, p);
         }
         error = where.empty() ? std::string{what} : where + ": " + std::string{what};
         return false;
