@@ -49,28 +49,20 @@ auto string_at(lua_State* const L, int const idx) -> std::string_view
     return {s, len};
 }
 
-/// The fewest significant digits that write x so it reads back as x;
-/// toml11's default, 6, would round most numbers
-auto shortest_precision(double const x) -> std::size_t
-{
-    char buf[64];
-    for (int prec = 1; prec < 17; ++prec)
-    {
-        std::snprintf(buf, sizeof buf, "%.*g", prec, x);
-        if (std::strtod(buf, nullptr) == x) { return static_cast<std::size_t>(prec); }
-    }
-    return 17;
-}
-
-/// The precision to write x with: the shortest that reads back, widened to
-/// the digits before the point, since %g, as toml11 writes, uses an
+/// The precision to write x with: the fewest significant digits that read
+/// back as x, where toml11's default, 6, would round most numbers, widened
+/// to the digits before the point, since %g, as toml11 writes, uses an
 /// exponent when there are more of those than the precision: 100.0 would
 /// be 1e+02. Up to 16 of them; numbers larger than that keep the exponent.
 auto float_precision(double const x) -> std::size_t
 {
-    auto const prec = shortest_precision(x);
     char buf[64];
-    std::snprintf(buf, sizeof buf, "%.*e", static_cast<int>(prec) - 1, x);
+    std::size_t prec = 1;
+    for (; prec < 17; ++prec)
+    {
+        std::snprintf(buf, sizeof buf, "%.*e", static_cast<int>(prec) - 1, x);
+        if (std::strtod(buf, nullptr) == x) { break; }
+    }
     auto const e = std::strchr(buf, 'e');
     if (e == nullptr) { return prec; } // inf or nan
     auto const exponent = std::strtol(e + 1, nullptr, 10);
@@ -236,14 +228,9 @@ private:
         auto const& text = value.as_string();
         auto& f = value.as_string_fmt();
         auto const has_control = [&text](bool const multiline) {
-            for (std::size_t i = 0; i < text.size(); ++i)
-            {
-                auto const c = static_cast<unsigned char>(text[i]);
-                if (c == '\t') { continue; }
-                if (multiline && c == '\n') { continue; }
-                if (c < 0x20 || c == 0x7f) { return true; }
-            }
-            return false;
+            return std::ranges::any_of(text, [multiline](unsigned char const c) {
+                return (c < 0x20 || c == 0x7f) && c != '\t' && not (multiline && c == '\n');
+            });
         };
         switch (f.fmt) {
             case toml::string_format::literal:
@@ -277,14 +264,10 @@ private:
             lua_pop(L, 2);
             return lua_rawlen(L, idx) > 0;
         }
-        if (layout != 0 && field(layout, names.kind) == LUA_TSTRING)
-        {
-            auto const array = string_at(L, -1) == "array";
-            lua_pop(L, 1);
-            return array;
-        }
-        if (layout != 0) { lua_pop(L, 1); }
-        return true;
+        if (layout == 0) { return true; }
+        auto const array = field(layout, names.kind) != LUA_TSTRING || string_at(L, -1) == "array";
+        lua_pop(L, 1);
+        return array;
     }
 
     /// The value at idx, then the layout `items` holds for it (0 for none)
