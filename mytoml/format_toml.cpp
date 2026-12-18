@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <string>
 #include <string_view>
@@ -59,6 +60,22 @@ auto shortest_precision(double const x) -> std::size_t
         if (std::strtod(buf, nullptr) == x) { return static_cast<std::size_t>(prec); }
     }
     return 17;
+}
+
+/// The precision to write x with: the shortest that reads back, widened to
+/// the digits before the point, since %g, as toml11 writes, uses an
+/// exponent when there are more of those than the precision: 100.0 would
+/// be 1e+02. Up to 16 of them; numbers larger than that keep the exponent.
+auto float_precision(double const x) -> std::size_t
+{
+    auto const prec = shortest_precision(x);
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.*e", static_cast<int>(prec) - 1, x);
+    auto const e = std::strchr(buf, 'e');
+    if (e == nullptr) { return prec; } // inf or nan
+    auto const exponent = std::strtol(e + 1, nullptr, 10);
+    if (exponent < 0 || exponent >= 16) { return prec; }
+    return std::max(prec, static_cast<std::size_t>(exponent) + 1);
 }
 
 /// TOML text is UTF-8, so a string or key that isn't would make a file
@@ -249,7 +266,7 @@ private:
                 } else {
                     auto const x = static_cast<double>(lua_tonumber(L, idx));
                     out = Value(x);
-                    out.as_floating_fmt().prec = shortest_precision(x);
+                    out.as_floating_fmt().prec = float_precision(x);
                 }
                 break;
             case LUA_TSTRING: {

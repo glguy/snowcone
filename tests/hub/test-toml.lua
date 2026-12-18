@@ -95,6 +95,17 @@ T.case('a changed number takes the default format', function()
     T.ok(out:find('k = 0x[fF][fF]\n'), 'an unchanged one keeps its own: ' .. out)
 end)
 
+T.case('a new float is written without an exponent while it has few digits', function()
+    T.eq(format {f = 100.0}, 'f = 100.0\n')
+    T.eq(format {f = 3600.0}, 'f = 3600.0\n')
+    T.eq(format {f = 1500.25}, 'f = 1500.25\n')
+    T.eq(format {f = 1e15}, 'f = 1000000000000000.0\n')
+    T.eq(format {f = 0.5}, 'f = 0.5\n')
+    T.eq(format {f = 1e-07}, 'f = 1e-07\n', 'a small one keeps its exponent')
+    T.eq(format {f = 1e16}, 'f = 1e+16\n', 'so does a large one')
+    T.eq(format {f = 1/0}, 'f = inf\n')
+end)
+
 T.case('a table made only by its subtables gets a header for an inline subtable', function()
     local t = layout '[a.b]\nx = 1\n[c]\ny = {z = 1}\n'
     t.a.y = t.c.y
