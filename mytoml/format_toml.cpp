@@ -191,7 +191,9 @@ private:
 
     /// A string style the text can't be written in becomes basic, which
     /// can write anything: a literal string can't hold its own quote or a
-    /// control character, nor a single-line one a line break. A multiline
+    /// control character, nor a single-line one a line break, nor a
+    /// multiline one a carriage return, even in CR LF, which a reader may
+    /// turn into LF; basic quotes write it as \r. A multiline
     /// string whose text starts with a line break needs one after the
     /// quotes, which TOML drops.
     static auto fit_string_format(Value& value) -> void
@@ -204,7 +206,6 @@ private:
                 auto const c = static_cast<unsigned char>(text[i]);
                 if (c == '\t') { continue; }
                 if (multiline && c == '\n') { continue; }
-                if (multiline && c == '\r' && i + 1 < text.size() && text[i + 1] == '\n') { continue; }
                 if (c < 0x20 || c == 0x7f) { return true; }
             }
             return false;

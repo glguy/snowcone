@@ -80,6 +80,7 @@ T.case("a changed string that its quotes can't hold takes basic quotes", functio
     T.ok(written("s = 'abc'\n", 'a\tb\1'):find('^s = "'), 'a control character')
     T.ok(written("s = 'abc'\n", 'two\nlines'):find('^s = "'), 'a line break')
     T.ok(written("s = '''\nabc'''\n", "x ''' y"):find('"""', 1, true), "multiline: its own quotes")
+    T.ok(written("s = '''\nabc'''\n", 'a\r\nb'):find('"""\na\\r\nb"""', 1, true), 'multiline: CR LF')
     written("s = '''\nabc'''\n", '\nstarts with a break')
     written('s = """abc"""\n', '\nstarts with a break')
 end)
