@@ -12,7 +12,7 @@ local timer     <const> = require 'hub.runtime.timer'
 
 local M = {}
 
-M.interval = 0.1 -- seconds
+M.interval = 0.2 -- seconds
 
 --- Hold the draw at the end of this native callback until it is due.
 function M.hold()

@@ -3,12 +3,16 @@
 -- that has nothing. A reply can have tens of thousands of rows, so all
 -- that looks at every row (the layout, the order, the text each row
 -- matches the filter by, the rows a filter shows) is done once and kept
--- on a holder the caller gives, what the rows belong to; drawing touches
--- only the rows shown.
+-- here for the holder the caller gives, what the rows belong to; drawing
+-- touches only the rows shown. Holders are kept weakly, and by this
+-- generation's code: a reload works the tables out again.
 --
 -- Click a column's header to sort by it, again to reverse, and once more
--- for the order the rows came in. The holder keeps the choice, in sort.
--- Rows without a cell in the column come last either way.
+-- for the order the rows came in. The choice is kept in a sorts table the
+-- caller gives, part of its view state, under a name for the table: a
+-- hub.TableSort, or false for the order the rows came in. Until a choice,
+-- the table is in the order the caller gives as its default. Rows without
+-- a cell in the column come last either way.
 --
 -- A column is {header, text(row), key(row), paint(win, row), formatted,
 -- optional, click(row, net)}: text gives the cell's text, nil for none;
@@ -30,6 +34,18 @@ local scrub     <const> = require 'hub.lib.scrub'
 local strip     <const> = require 'hub.lib.strip_formatting'
 
 local M = {}
+
+--- What a table is sorted by: the index of its column in the columns.
+---@class hub.TableSort
+---@field column integer
+---@field descending boolean
+
+--- The sort chosen for a table, by its name, in a view state's sorts.
+---@alias hub.TableSorts table<string|integer, hub.TableSort|false>
+
+-- Each holder's table: {columns, rows, layout, ordered, haystacks,
+-- matches}, worked out again for other columns or rows
+local kept <const> = setmetatable({}, {__mode = 'k'})
 
 -- A cell's text as it is drawn
 local function shown(col, text)
@@ -120,23 +136,35 @@ local function sorted(col, rows, descending)
     return out
 end
 
---- The table of rows under columns, kept on holder: its layout, and the
+--- The sort of the table named name: the one chosen in sorts, else the
+--- default.
+---@param sorts hub.TableSorts|nil
+---@param name string|integer
+---@param default hub.TableSort|nil
+---@return hub.TableSort|nil
+function M.sort_of(sorts, name, default)
+    local chosen = sorts and sorts[name]
+    if chosen == nil then return default end
+    return chosen or nil
+end
+
+--- The table of rows under columns, kept for holder: its layout, and the
 --- rows the filter pattern shows (all of them without one), in the order
---- of holder.sort. A holder whose columns aren't these, as after a
---- reload, is worked out again.
+--- of sort. A holder whose columns or rows aren't these is worked out
+--- again.
 ---@param holder table
 ---@param columns table[]
 ---@param rows any[]
 ---@param pattern string|nil
+---@param sort hub.TableSort|nil
 ---@return table[] layout
 ---@return any[] shown
-function M.of(holder, columns, rows, pattern)
-    local t = holder.table
+function M.of(holder, columns, rows, pattern, sort)
+    local t = kept[holder]
     if not (t and t.columns == columns and t.rows == rows) then
         t = {columns = columns, rows = rows, layout = M.layout(columns, rows)}
-        holder.table = t
+        kept[holder] = t
     end
-    local sort = holder.sort
     local col = sort and columns[sort.column]
     local ordered = rows
     if sort and col then
@@ -164,25 +192,27 @@ function M.of(holder, columns, rows, pattern)
     return t.layout, t.matches.rows
 end
 
--- A click on the header of a column: ascending, descending, unsorted
-local function sort_by(holder, index)
-    local sort = holder.sort
-    if not (sort and sort.column == index) then
-        holder.sort = {column = index, descending = false}
-    elseif not sort.descending then
-        holder.sort = {column = index, descending = true}
-    else
-        holder.sort = nil
+--- Draw the header row, each column's a button to sort the table named
+--- name by it, choosing in sorts, with ▲ or ▼ in the gap after the one it
+--- is sorted by, as draw.heading draws a heading. A click sorts by the
+--- column ascending, then descending, then in the order the rows came in.
+---@param sorts hub.TableSorts
+---@param name string|integer
+---@param default hub.TableSort|nil
+function M.draw_header(win, layout, sorts, name, default)
+    local sort = M.sort_of(sorts, name, default)
+    local function sort_by(index)
+        if not (sort and sort.column == index) then
+            sorts[name] = {column = index, descending = false}
+        elseif not sort.descending then
+            sorts[name] = {column = index, descending = true}
+        else
+            sorts[name] = false
+        end
     end
-end
-
---- Draw the header row, each column's a button to sort the holder's table
---- by it, with ▲ or ▼ in the gap after the one it is sorted by, as
---- draw.heading draws a heading.
-function M.draw_header(win, layout, holder)
     draw.heading(win)
     for i, c in ipairs(layout) do
-        local header, sort = c.col.header, holder.sort
+        local header = c.col.header
         local text = header
         if sort and sort.column == c.index then text = text .. (sort.descending and '▼' or '▲') end
         -- the whole column's width, for a wider target, within the window:
@@ -192,7 +222,7 @@ function M.draw_header(win, layout, holder)
         if draw.width(text) > room then break end
         local padding = math.min(c.width, room) - draw.width(text)
         clicks.button(win, text .. string.rep(' ', padding),
-            function() sort_by(holder, c.index) end, true)
+            function() sort_by(c.index) end, true)
         if c.width >= room then break end
         -- a mark may have taken the gap
         if i < #layout and draw.width(text) <= c.width then win:waddstr ' ' end

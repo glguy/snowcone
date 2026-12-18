@@ -99,6 +99,30 @@ T.case('a module may not create globals', function()
     T.eq(rawget(_G, 'leaked'), nil, 'no global was made')
 end)
 
+-- Every case's state is checked as it shuts down (tests/hub/lib.lua);
+-- this checks the check
+T.case('state is plain data: no functions, coroutines or methods', function()
+    T.boot()
+    local S = HUB.state
+    S.test_bad = {
+        f = function() end,
+        co = coroutine.create(function() end),
+        [print] = 1,
+        list = setmetatable({}, {__index = table}),
+        weak = setmetatable({{1}}, {__mode = 'k'}),
+    }
+    local problems = T.state_problems()
+    table.sort(problems)
+    T.eq(problems, {
+        'state.test_bad.co: a thread',
+        'state.test_bad.f: a function',
+        'state.test_bad.list: a metatable with __index',
+        'state.test_bad[function] (key): a function',
+    }, 'each named by its path; a weak table is data')
+    S.test_bad = nil
+    T.eq(T.state_problems(), {}, 'a booted client has none')
+end)
+
 T.case('a configuration error fails the reload without a traceback', function()
     T.boot()
     local ok, err = T.reload {config = {networks = {{id = 'x'}}}}

@@ -951,18 +951,21 @@ T.case('a STATS opens as tables by reply, read for what their fields mean, laid 
         'its times read out')
     T.ok(text:find('a line of text', 1, true), 'text as text')
 
-    -- laid out once, and again only for a new filter
-    local view = detail.data.view
-    local layout = view.sections[1].table.layout
+    -- laid out once, and not again for a new filter
+    local tables = T.require 'hub.ui.table'
+    local layout, laid = tables.layout, 0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    tables.layout = function(...) laid = laid + 1 return layout(...) end
+    T.cleanup(function() tables.layout = layout end)
     detail_text()
-    T.ok(detail.data.view == view and view.sections[1].table.layout == layout, 'kept')
+    T.eq(laid, 0, 'kept')
 
     control.set_filter('detail', 'worse')
     text = detail_text()
     T.ok(not text:find 'bad.example', 'filtered out')
     T.ok(not text:find 'RPL_STATSLINKINFO', 'with the tables that have no match')
     T.ok(text:find('1 of 4 replies match', 1, true), 'counted')
-    T.ok(view.sections[1].table.layout == layout, 'the layout kept')
+    T.eq(laid, 0, 'the layout kept')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
@@ -1129,8 +1132,8 @@ T.case("a click on a table's header sorts by the column, then reverses, then res
     detail.scroll = 1e9
     T.eq(column '^(%l+)%s+60%s*$', {'zzz', 'aaa'}, 'the classes unsorted')
 
-    -- the choice outlives the tables being worked out again, as on reload
-    detail.data.view.version = nil
+    -- the choice outlives a reload, which works the tables out again
+    T.ok(T.reload(), 'reloaded')
     detail.scroll = 20
     users = column '^users%s+(u%d%d)'
     T.ok(users[1] > users[2], 'still sorted')
@@ -1144,7 +1147,7 @@ T.case("a table's sort doesn't depend on the locale, and its wide headers can be
     local function order(texts)
         local rows = {}
         for i, text in ipairs(texts) do rows[i] = {text} end
-        local _, shown = tables.of({sort = {column = 1, descending = false}}, columns, rows)
+        local _, shown = tables.of({}, columns, rows, nil, {column = 1, descending = false})
         local out = {}
         for i, row in ipairs(shown) do out[i] = row[1] end
         return out
@@ -1162,15 +1165,15 @@ T.case("a table's sort doesn't depend on the locale, and its wide headers can be
     -- a last column that runs past the window's edge
     local clicks = T.require 'hub.ui.clicks'
     local win = ncurses.newpad(2, 40)
-    local holder = {}
+    local holder, sorts = {}, {}
     local wide = {{header = 'a', text = function(r) return r[1] end}, {header = 'b', text = function(r) return r[2] end},
         {header = 'c', text = function(r) return r[1] end}}
     local layout = tables.of(holder, wide, {{string.rep('x', 20), string.rep('y', 60)}})
     clicks.reset()
-    tables.draw_header(win, layout, holder)
+    tables.draw_header(win, layout, sorts, 'wide')
     clicks.place(0, 2, 0)
     T.ok(clicks.hit(0, 21, false), 'clickable')
-    T.eq(holder.sort, {column = 2, descending = false}, 'sorts')
+    T.eq(sorts.wide, {column = 2, descending = false}, 'sorts')
     T.ok(not clicks.hit(1, 0, false), 'nothing past the edge')
 end)
 
@@ -1210,10 +1213,10 @@ T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', functi
     c:take()
     for i, addr in ipairs(given) do c:recv(string.format(':srv 354 me %s n%d', addr, i)) end
     c:recv ':srv 315 me #chan :End of /WHO list.'
-    local who = control.detail().data
-    who.sort = {column = 2, descending = false}
+    local detail = control.detail()
+    detail.sorts = {who = {column = 2, descending = false}}
     T.eq(shown(1), ascending, 'a WHO')
-    who.sort = {column = 2, descending = true}
+    detail.sorts.who = {column = 2, descending = true}
     T.eq(shown(1), descending, 'reversed')
 
     cmdline.execute 'etrace'
@@ -1222,11 +1225,10 @@ T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', functi
         c:recv(string.format(':srv 709 me User users n%d u h.example %s :Real', i, addr))
     end
     c:recv ':srv 262 me srv.example :End of TRACE'
-    HUB.current.routes['ui.draw']()
-    local section = control.detail().data.view.sections[1]
-    section.sort = {column = 6, descending = false}
+    detail = control.detail()
+    detail.sorts = {[709] = {column = 6, descending = false}}
     T.eq(shown(5), ascending, 'a trace')
-    section.sort = {column = 6, descending = true}
+    detail.sorts[709] = {column = 6, descending = true}
     T.eq(shown(5), descending, 'reversed')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
@@ -1967,10 +1969,13 @@ T.case("a /quote's reply shows as tables at [table|raw], and back again", functi
     T.ok(text:find('NOTICE  1', 1, true) and text:find('me a notice', 1, true),
         'a command, its arguments as text')
 
-    local reply = control.detail().data
-    local view = reply.view
+    local tables = T.require 'hub.ui.table'
+    local layout, laid = tables.layout, 0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    tables.layout = function(...) laid = laid + 1 return layout(...) end
+    T.cleanup(function() tables.layout = layout end)
     detail_text()
-    T.ok(reply.view == view, 'the tables kept on the reply')
+    T.eq(laid, 0, 'the tables kept for the reply')
 
     click 'raw'
     text = detail_text()

@@ -3,8 +3,9 @@
 -- for what it means: the status's away, bot, operator and prefixes in
 -- their colors, the address with its organization, the idle time as a
 -- duration, and "-" for a field the server left empty (ui/table.lua,
--- which keeps its layout on the hub.Who). The table is wide, for Left and
--- Right; click a column's header to sort by it, a nick or channel for its
+-- which keeps its layout for the hub.Who). The table is wide, for Left and
+-- Right; click a column's header to sort by it, which the detail keeps,
+-- a nick or channel for its
 -- pane; the filter (C-s, /filter) shows only the users with a field
 -- that matches.
 
@@ -126,12 +127,14 @@ function M.rows(ctx)
     ---@type hub.Who
     local w = ctx.vs.data
     local pattern = control.filter(ctx.id)
-    local layout, shown = tables.of(w, columns_of(w.fields), w.rows, pattern)
+    local sorts = ctx.vs.sorts or {}
+    ctx.vs.sorts = sorts
+    local layout, shown = tables.of(w, columns_of(w.fields), w.rows, pattern, tables.sort_of(sorts, 'who'))
 
     local body = math.max(#shown, 1)
     return 1 + body + (pattern and 1 or 0), function(win, i)
         if i == 1 then
-            tables.draw_header(win, layout, w)
+            tables.draw_header(win, layout, sorts, 'who')
         elseif i <= 1 + #shown then
             tables.draw_row(win, layout, shown[i - 1], ctx.net)
         elseif i == 2 and #shown == 0 then
@@ -146,7 +149,7 @@ function M.rows(ctx)
         end
     end, function(i)
         if i > 1 and i <= 1 + #shown then
-            return function(win) tables.draw_header(win, layout, w) end
+            return function(win) tables.draw_header(win, layout, sorts, 'who') end
         end
     end
 end

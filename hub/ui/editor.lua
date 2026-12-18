@@ -539,7 +539,8 @@ end
 local function kill(self, lo, hi, backward)
     if lo <= hi then
         save(self)
-        local t = tablex.sub(self.buffer, lo, hi)
+        -- a plain list, as state is: tablex.sub makes a pl.List
+        local t = table.move(self.buffer, lo, hi, 1, {})
         tablex.removevalues(self.buffer, lo, hi)
         local kills = self.kills
         local newest = OrderedMap.get(kills, OrderedMap.last(kills))
@@ -797,12 +798,11 @@ function M.swap_words(self)
     if s2 < e1 then return end -- fewer than two words
 
     save(self)
-    local b = self.buffer
-    local t = tablex.sub(b, 1, s1 - 1)
-    tablex.insertvalues(t, tablex.sub(b, s2, e2 - 1))
-    tablex.insertvalues(t, tablex.sub(b, e1, s2 - 1))
-    tablex.insertvalues(t, tablex.sub(b, s1, e1 - 1))
-    tablex.insertvalues(t, tablex.sub(b, e2, -1))
+    -- a plain list, as state is: tablex.sub makes a pl.List
+    local b, t = self.buffer, {}
+    for _, span in ipairs {{1, s1 - 1}, {s2, e2 - 1}, {e1, s2 - 1}, {s1, e1 - 1}, {e2, #b}} do
+        table.move(b, span[1], span[2], #t + 1, t)
+    end
     self.buffer = t
     M.move(self, e2)
 end

@@ -16,12 +16,13 @@
 -- (hub.ListingLines) is one table of their text, whatever replies hold
 -- them.
 --
--- The rows, their cells and the tables are worked out once and kept on
--- the listing, for its list of messages: a STATS can have tens of
+-- The rows, their cells and the tables are worked out once and kept
+-- here, for the listing's list of messages: a STATS can have tens of
 -- thousands of rows, and only those shown are drawn. The filter (C-s,
 -- /filter) shows the rows with a cell that matches. Click a column's
--- header to sort its table by it; a listing may say which column its
--- tables are sorted by until then (hub.ListingSort).
+-- header to sort its table by it, a choice the detail keeps for each
+-- numeric; a listing may say which column its tables are sorted by until
+-- then (hub.ListingSort).
 
 local address_key <const> = require 'hub.lib.address_key'
 local control <const> = require 'hub.ui.control'
@@ -229,9 +230,10 @@ end
 
 -- Sections ===========================================================
 
--- Changes with every load, so a listing kept across a reload is laid out
--- again by the code loaded
-local version <const> = {}
+-- Each holder's sections, {messages, sections}, kept weakly and by this
+-- generation's code, so a listing kept across a reload is laid out again
+-- by the code loaded
+local kept <const> = setmetatable({}, {__mode = 'k'})
 
 -- The text of a reply as lines show it: a row for each
 ---@param lines hub.ListingLines
@@ -246,9 +248,9 @@ local function line_texts(lines, msg)
     return words
 end
 
---- The sections of messages, worked out once and kept on holder for
---- those messages: {numeric, name, columns, rows}, a row the cells of a
---- reply.
+--- The sections of messages, worked out once and kept for holder and
+--- those messages: {command, name, columns, rows, default}, a row the
+--- cells of a reply, default the order its table has until one is chosen.
 ---@param net string|nil
 ---@param holder table
 ---@param messages hub.Message[]
@@ -256,13 +258,8 @@ end
 ---@param lines hub.ListingLines|nil every reply as lines of text
 ---@param sort hub.ListingSort|nil a new section's order
 local function sections_of(net, holder, messages, relabel, lines, sort)
-    local view = holder.view
-    if view and view.version == version and view.messages == messages then return view.sections end
-    -- what the tables were sorted by stays
-    local sorts = {}
-    for _, section in ipairs(view and view.sections or {}) do
-        sorts[section.command] = section.sort
-    end
+    local view = kept[holder]
+    if view and view.messages == messages then return view.sections end
     local meant = replies.of(net)
     local sections, by_command = {}, {}
     for _, msg in ipairs(messages) do
@@ -282,14 +279,14 @@ local function sections_of(net, holder, messages, relabel, lines, sort)
             else
                 columns, convert = plain(type(n) == 'number' and 2 or 1)
             end
-            local initial
+            local default
             if sort then
                 for i, col in ipairs(columns) do
-                    if col.header == sort.header then initial = {column = i, descending = sort.descending} end
+                    if col.header == sort.header then default = {column = i, descending = sort.descending} end
                 end
             end
             section = {command = n, name = ircd.numeric_name(net, n), columns = columns,
-                convert = convert, rows = {}, sort = sorts[n] or initial}
+                convert = convert, rows = {}, default = default}
             by_command[n] = section
             table.insert(sections, section)
         end
@@ -301,7 +298,7 @@ local function sections_of(net, holder, messages, relabel, lines, sort)
             table.insert(section.rows, section.convert(msg))
         end
     end
-    holder.view = {version = version, messages = messages, sections = sections}
+    kept[holder] = {messages = messages, sections = sections}
     return sections
 end
 
@@ -323,7 +320,8 @@ end
 --- section with rows shown a blank row between, its heading, its header
 --- and its rows; a note when there are no replies or none match; with a
 --- filter how many match. A section's header stays above its rows
---- scrolled under it. The tables are kept on holder.
+--- scrolled under it. The tables are kept for holder, and the sort
+--- chosen for each in the detail, by numeric.
 ---@param ctx hub.ViewContext
 ---@param opts {holder: table, messages: hub.Message[], errors: hub.Message[]|nil,
 --- relabel: table<string, string>|nil, lines: hub.ListingLines|nil, before: table[]|nil,
@@ -333,6 +331,8 @@ end
 ---@return fun(i: integer): fun(win: ncurses.Window)|nil pinned
 function M.runs(ctx, opts)
     local pattern = control.filter(ctx.id)
+    local sorts = ctx.vs.sorts or {}
+    ctx.vs.sorts = sorts
     local sections = sections_of(ctx.net, opts.holder, opts.messages, opts.relabel, opts.lines, opts.sort)
 
     -- the rows in runs, each {count, draw(win, j), layout, section}: a run
@@ -347,7 +347,8 @@ function M.runs(ctx, opts)
 
     local matched = 0
     for _, section in ipairs(sections) do
-        local layout, shown = tables.of(section, section.columns, section.rows, pattern)
+        local sort = tables.sort_of(sorts, section.command, section.default)
+        local layout, shown = tables.of(section, section.columns, section.rows, pattern, sort)
         matched = matched + #shown
         if #shown > 0 then
             if runs[1] then run(1, function() end) end
@@ -362,7 +363,7 @@ function M.runs(ctx, opts)
                     or string.format('  %d', #section.rows))
                 draw.normal(win)
             end)
-            run(1, function(win) tables.draw_header(win, layout, section) end)
+            run(1, function(win) tables.draw_header(win, layout, sorts, section.command, section.default) end)
             run(#shown, function(win, j) tables.draw_row(win, layout, shown[j], ctx.net) end, layout, section)
         end
     end
@@ -394,7 +395,9 @@ function M.runs(ctx, opts)
         for _, r in ipairs(runs) do
             if i <= r[1] then
                 local layout, section = r[3], r[4]
-                return layout and function(win) tables.draw_header(win, layout, section) end
+                return layout and function(win)
+                    tables.draw_header(win, layout, sorts, section.command, section.default)
+                end
             end
             i = i - r[1]
         end

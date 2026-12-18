@@ -7,7 +7,7 @@
 -- `table`, of the table|raw control, shows the reply as tables instead
 -- (ui/details/listing.lua), a table per kind of reply with a column per
 -- field, and `raw` goes back; the detail keeps which, in vs.table, and
--- the reply the tables.
+-- the order chosen for each table.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local command_color <const> = require 'hub.ui.command_color'

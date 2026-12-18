@@ -68,7 +68,6 @@ local task      <const> = require 'hub.runtime.task'
 ---@field at integer epoch seconds when the end came
 ---@field task integer the id of the task that gathered it
 ---@field sort hub.ListingSort|nil how its tables are sorted at first
----@field view table|nil the UI's tables, worked out once (ui/details/listing.lua)
 
 --- Replies shown as lines of text, in one table: each reply's last
 --- argument, less `strip`; with `words`, a row for each of its words.

@@ -17,6 +17,7 @@
 ---@class hub.State
 ---@field test {loads: integer}
 ---@field test_touched boolean|nil
+---@field test_bad table|nil
 
 local T = {}
 
@@ -260,10 +261,54 @@ function T.complete_args(prefix, seed, net, target)
     return T.require 'hub.commands.run'.complete_args(prefix, seed, origin(net, target))
 end
 
+--- Where HUB.state isn't plain data, as reloads need it (Principles, in
+--- docs/modules/ROOT/pages/internals/index.adoc): a function, coroutine
+--- or userdata as a key or value, or a metatable that does more than make
+--- a table weak. Each is named by its path, like state.log.vals[3].
+---@return string[]
+function T.state_problems()
+    local problems, seen = {}, {}
+    local function name(k)
+        if type(k) == 'string' and k:match '^[%a_][%w_]*$' then return '.' .. k end
+        if type(k) == 'string' or math.type(k) == 'integer' then return string.format('[%q]', k) end
+        return '[' .. type(k) .. ']'
+    end
+    local function walk(v, at)
+        local t = type(v)
+        if t == 'function' or t == 'thread' or t == 'userdata' then
+            table.insert(problems, at .. ': a ' .. t)
+        elseif t == 'table' and not seen[v] then
+            seen[v] = true
+            local mt = getmetatable(v)
+            if mt ~= nil then
+                for mk in next, (type(mt) == 'table' and mt or {[1] = true}) do
+                    if mk ~= '__mode' then
+                        table.insert(problems, at .. ': a metatable with ' .. tostring(mk))
+                        break
+                    end
+                end
+            end
+            for k, x in next, v do
+                walk(k, at .. name(k) .. ' (key)')
+                walk(x, at .. name(k))
+            end
+        end
+    end
+    walk(HUB.state, 'state')
+    return problems
+end
+
+-- What T.shutdown found in the state of the HUB it forgot, for T.run to
+-- fail the case with
+local state_problems = {}
+
 --- Close everything the previous case left behind and forget HUB: its
 --- tasks first, whose lookups and children would otherwise answer into a
---- HUB that is gone.
+--- HUB that is gone. Checks that the HUB's state is plain data first.
 function T.shutdown()
+    if HUB and HUB.state then
+        for _, problem in ipairs(T.state_problems()) do table.insert(state_problems, problem) end
+    end
     if HUB and HUB.current then
         T.require 'hub.runtime.task'.cancel_all()
         T.require 'hub.runtime.resources'.close_all()
@@ -373,6 +418,11 @@ function T.run(timeout_ms)
             end
             cleanups = {}
             T.shutdown()
+            if ok and state_problems[1] then
+                ok, err = false, 'state is not plain data:\n  '
+                    .. table.concat(state_problems, '\n  ', 1, math.min(#state_problems, 10))
+            end
+            state_problems = {}
             watchdog:cancel()
             if ok then
                 print('ok - ' .. c.name)

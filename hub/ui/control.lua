@@ -274,6 +274,7 @@ end
 ---@field realign boolean|nil asks the next frame to lay a rolling log out from the top (ui/draw.lua)
 ---@field filter string|nil the saved filter
 ---@field expanded table<string, boolean>|nil open lists (ui/fields.lua)
+---@field sorts hub.TableSorts|nil the order chosen for each table (ui/table.lua)
 ---@field [string] any
 
 ---@param id string
