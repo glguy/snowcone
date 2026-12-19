@@ -146,12 +146,14 @@ local function complete_path(raw, seed, assign)
     local adds = assign and not new and s ~= ANY and not in_the_way(v) and nav.choose(s, v).elements
     if adds then names[#names + 1] = '+' end
     for _, name in ipairs(names) do
-        if name:sub(1, #part):lower() == part then
-            -- as config.path_keys reads it
-            keys[#keys + 1] = name:find '^%d+$' and math.tointeger(tonumber(name)) or name
-            -- by position, as at finds them: located, so they resolve
-            local child_s, child_v = config_edit.at(raw, config.resolve(raw, keys, seed))
-            keys[#keys] = nil
+        -- as config.path_keys reads it
+        keys[#keys + 1] = name:find '^%d+$' and math.tointeger(tonumber(name)) or name
+        -- by position, as at finds them; none where a path can't go, as +
+        -- into a list the file gives names
+        local resolves, resolved = pcall(config.resolve, raw, keys, seed)
+        keys[#keys] = nil
+        if resolves and name:sub(1, #part):lower() == part then
+            local child_s, child_v = config_edit.at(raw, resolved)
             local text = before .. name
             if assign then
                 local holds = not new and child_s and holds_settings(child_s, child_v)

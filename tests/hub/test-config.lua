@@ -744,6 +744,12 @@ local function edit_on(text)
     return T.require 'hub.runtime.config_edit', file
 end
 
+T.case('Tab offers no + into a list a file that does not load gives names', function()
+    local _, file = edit_on(idle_network_toml)
+    write(file, idle_network_toml .. '[mention.patterns]\na = 1\n')
+    T.eq(T.complete_args('set ', 'mention.patterns.'), {}, 'nothing, and no fault')
+end)
+
 T.case('staged changes are checked against the schema as they are made', function()
     local edit = edit_on(idle_network_toml)
     edit.set('networks.test.quit_message', 'bye')
