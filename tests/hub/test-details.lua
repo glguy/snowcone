@@ -2990,7 +2990,7 @@ T.case('a list of values has a row for each, and adds through the input line', f
     local preview = edit.view().preview
     T.eq(preview.networks[1].mention.patterns, {'two', 'one'}, 'moved up')
     click_detail('[+add]', 1)
-    T.eq(editor.content(control.editor()), "set networks.test.mention.patterns.3 ''", '+add is /set of the next')
+    T.eq(editor.content(control.editor()), "set networks.test.mention.patterns.+ ''", '+add is /set of one more')
     click_detail('1 "two" [edit]', utf8.len '1 "two" [')
     T.eq(editor.content(control.editor()), 'set networks.test.mention.patterns.1 "two"', 'edit is /set of it')
 end)

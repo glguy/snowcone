@@ -20,12 +20,13 @@ local M = {}
 -- entry's number.
 
 --- Whether a key reads back as itself in a KEY.PATH: not empty, not all
---- digits, which index a list, and without a dot, which splits keys, or
+--- digits, which index a list, not $ or +, the last entry and a new one,
+--- and without a dot, which splits keys, or
 --- an = or space, which end the path in an override and in /set.
 ---@param key string
 ---@return boolean
 function M.nameable(key)
-    return key ~= '' and not key:find '[.=%s]' and not key:find '^%d+$'
+    return key ~= '' and key ~= '+' and key ~= '$' and not key:find '[.=%s]' and not key:find '^%d+$'
 end
 
 --- The position of the entry of list whose `by` field is name: nil when

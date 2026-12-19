@@ -31,7 +31,7 @@ end
 --
 -- A KEY.PATH completes a key at a time: the schema's fields, and from the
 -- file with the staged changes on it, a list's entries (a network by its
--- id) and the keys of a table of any keys. After KEY.PATH, the value set
+-- id), + for one more in /set, and the keys of a table of any keys. After KEY.PATH, the value set
 -- now, a table or list written inline, its default, and the values the
 -- schema lists: true and false, or the words it takes. The value set now
 -- is offered even when it is or holds a secret: Tab is asking for it.
@@ -124,9 +124,10 @@ local function keys_of(path)
 end
 
 -- Tab's candidates for a KEY.PATH in raw. For /set (assign), a table is
--- followed by its dot and a setting by a space, and the one table that
--- fits on its own is gone into; /unset leaves out what it refuses, a
--- field that says what kind of entry it is in.
+-- followed by its dot and a setting by a space, a list's entries by +,
+-- one more, and the one table that fits on its own is gone into; /unset
+-- leaves out what it refuses, a field that says what kind of entry it is
+-- in.
 local function complete_path(raw, seed, assign)
     local head, part = seed:match '^(.*)%.([^.]*)$'
     local keys = {}
@@ -137,9 +138,12 @@ local function complete_path(raw, seed, assign)
     local before = head and head .. '.' or ''
     local t = {}
     part = (part or seed):lower()
-    for _, name in ipairs(key_names(s, v)) do
+    local names = key_names(s, v)
+    local adds = assign and s ~= ANY and not in_the_way(v) and nav.choose(s, v).elements
+    if adds then names[#names + 1] = '+' end
+    for _, name in ipairs(names) do
         if name:sub(1, #part):lower() == part then
-            keys[#keys + 1] = math.tointeger(tonumber(name)) or name
+            keys[#keys + 1] = name == '+' and (v and #v or 0) + 1 or math.tointeger(tonumber(name)) or name
             local child_s, child_v = config_edit.at(raw, keys)
             keys[#keys] = nil
             local text = before .. name
@@ -243,7 +247,7 @@ M.commands = {
         help = 'Stage a change to the configuration file, its value read as in a command-line override',
         fn = function(_, path, value)
             -- the value as typed, which runtime/config reads
-            config_edit.set(path, fail.call(config.parse_value, value))
+            path = config_edit.set(path, fail.call(config.parse_value, value))
             staged('set ' .. path, path)
         end,
         complete = complete_set,
@@ -252,7 +256,7 @@ M.commands = {
         name = 'unset', spec = '$g', usage = 'KEY.PATH', group = 'client',
         help = 'Stage removing a setting from the configuration file',
         fn = function(_, path)
-            config_edit.unset(path)
+            path = config_edit.unset(path)
             staged('unset ' .. path, path)
         end,
         complete = complete_unset,

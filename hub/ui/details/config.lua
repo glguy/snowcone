@@ -464,7 +464,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         local function add_chip()
             ctx.add_chip(win, '+add', function()
                 vs.open[path] = true
-                prefill(path_text(append(keys, type(v) == 'table' and #v + 1 or 1)),
+                prefill(path_text(append(keys, '+')),
                     takes_text(chosen.elements) and "''" or '')
             end, 'accent')
         end

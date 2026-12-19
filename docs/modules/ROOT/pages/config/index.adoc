@@ -30,7 +30,7 @@ A file that fails to load leaves the running configuration in place; see xref:gu
 
 Settings can be overridden on the command line with `key.path=value`, for example `ui.profile=chat`. Overrides are applied to the file's contents before checking.
 
-* A key of decimal digits in the path indexes a list, and may name an entry already there or one more at the end.
+* A key of decimal digits in the path indexes a list, and names an entry already there. `$` names a list's last entry, and `{plus}` adds one at its end. Overrides apply in order, so `networks.libera.layers.{plus}.type=socks5` adds a layer and `networks.libera.layers.$.host=proxy` after it fills it in.
 * A network can also be named by its id, and a network's buffer by its name: `networks.libera.reclaim_nick=false`, `networks.libera.buffers.#snowcone.join=true`. An entry whose id or name has a dot, an `=` or a space, is all digits, or is shared with another entry is named only by its number, and errors name it the same way.
 * No key in a path can have an `=` or a space.
 * The value is read as a TOML value (`true`, `3`, `'text'`, `[1, 2]`), or else taken as text. TOML that holds more than the one value, or a comment, is refused.

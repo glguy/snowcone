@@ -5,8 +5,10 @@
 -- A change names its setting by KEY.PATH, as a command-line override
 -- does (config.path_keys, config.resolve): an entry of a list by its
 -- number, or by the field its schema names entries by, as a network by
--- its id. Each is checked against the schema as it is staged, and the
--- whole only when saved: one setting may need another before it loads,
+-- its id, $ for its last, and + for one to add at its end, which only
+-- /set does; a change keeps the number $ is when it is staged. Each is
+-- checked against the schema as it is staged, and the whole only when
+-- saved: one setting may need another before it loads,
 -- as a server's host needs its port. Saving replays the changes, in
 -- order, on the file (config.save).
 --
@@ -72,8 +74,24 @@ local function changed()
     if #st.changes == 0 then st.file, st.text = nil, nil end
 end
 
--- Add a change, the first one marking the file and text it is staged on
+-- path with each key in `marks` (as $) the number of the entry it is
+-- in the file with the changes applied
+local function numbered(path, marks)
+    local keys = config.path_keys(path, path)
+    local at
+    for i, key in ipairs(keys) do
+        if marks[key] then
+            at = at or config.resolve(M.view().preview, keys, path)
+            keys[i] = at[i]
+        end
+    end
+    return table.concat(keys, '.')
+end
+
+-- Add a change, the first one marking the file and text it is staged on,
+-- its $ as the number of the entry it is now
 local function add(change)
+    change.path = numbered(change.path, {['$'] = true})
     local st = state()
     if #st.changes == 0 then
         local v = M.view()
@@ -177,34 +195,24 @@ end
 --- Where a change to the setting at path goes in raw, the file with the
 --- changes applied: its schema and value. Under a setting of several
 --- table forms that isn't given yet, a key takes what the forms that
---- have it take, as a socket's type is tcp, sctp or unix. Raises, saying why, for a setting the schema doesn't have,
---- one under a value that fits none of its kinds or isn't a table, and an
---- entry of a list that isn't there; with `extend`, the last key may be
---- one more entry at the end, to add. Tab offers what this takes.
+--- have it take, as a socket's type is tcp, sctp or unix. Raises, saying
+--- why, for a setting the schema doesn't have, one under a value that
+--- fits none of its kinds or isn't a table, and an entry of a list that
+--- isn't there; + is a new one at its end. Tab offers what this takes.
 ---@param raw table|nil
 ---@param path string
----@param extend boolean|nil
 ---@return table schema
 ---@return any value
-function M.target(raw, path, extend)
+function M.target(raw, path)
     -- named as given, for errors; entries' names checked and turned to
     -- their numbers, to find them by. A path that doesn't read, or names
     -- an entry that isn't there, is the user's to fix.
     local named = path_keys(path)
-    local keys = raw and fail.call(config.resolve, raw, named, path) or named
+    local keys = fail.call(config.resolve, raw, named, path)
     local s, value = cschema.file, raw
     for i, key in ipairs(keys) do
         if value ~= nil and type(value) ~= 'table' then
             fail.raise('a value that is not a table is in the way: ' .. path)
-        end
-        -- an entry by its number: one that is there, or the next to add
-        local container = s ~= ANY and nav.choose(s, value)
-        ---@diagnostic disable-next-line: need-check-nil container is chosen when s isn't ANY
-        if math.type(key) == 'integer' and (s == ANY or container.elements) then
-            local limit = (value and #value or 0) + ((extend and i == #keys) and 1 or 0)
-            if key < 1 or key > limit then
-                fail.raise(string.format('no entry %d in %s', key, path))
-            end
         end
         local up, up_value = s, value
         local unfit
@@ -238,42 +246,48 @@ function M.target(raw, path, extend)
 end
 
 -- Where a change to path goes in the file with the changes applied, as
--- target says; none can be staged on changes the file no longer fits
-local function schema_at(path, extend)
+-- target says; none can be staged on changes the file no longer fits.
+-- Only `adding`, as a set is, may name a new entry with +.
+local function schema_at(path, adding)
     local v = M.view()
     if not v.preview then refuse(v) end
-    return M.target(v.preview, path, extend)
+    if not adding and tablex.find(path_keys(path), '+') then
+        fail.raise(path .. ': + names an entry to add, as /set does')
+    end
+    return M.target(v.preview, path)
 end
 
 -- Staging ============================================================
 
 -- When path is TABLE.KEY with TABLE a table not there yet, which setting
--- KEY makes: one past a list's last entry, or a setting of several table
--- forms that isn't given. Gives how to make it, as append or add_form,
--- the form setting KEY to value makes it (form_for), the schema of KEY,
--- and whether value is all KEY says. Nil for any other path, as one
--- into an entry of a list of text.
+-- KEY makes: a new entry, +, or a setting of several table forms that
+-- isn't given. Gives how to make it, as append or add_form, the form
+-- setting KEY to value makes it (form_for), the schema of KEY, whether
+-- value is all KEY says, and the path to KEY once TABLE is made. Nil for
+-- any other path, as one into an entry of a list of text.
 local function new_table_for(path, value)
     local keys = path_keys(path)
     if #keys < 2 then return nil end
     local table_path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.')
     local v = M.view()
     if not v.preview then return nil end
-    local ok, s, current = pcall(M.target, v.preview, table_path, true)
+    local ok, s, current = pcall(M.target, v.preview, table_path)
     -- only a table can be made by its key: a list of text has none
     if not ok or s == ANY or current ~= nil or not (s.fields or s.oneOf) then return nil end
-    local make, what
-    if math.type(keys[#keys - 1]) == 'integer' then
-        -- target gives no entry past the one after the last
+    local make, what, made_path
+    if keys[#keys - 1] == '+' then
         local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
-        make, what = function(label) M.append(list_path, label) end, table_path .. ' would be a new entry'
+        local list = select(2, M.target(v.preview, list_path))
+        made_path = string.format('%s.%d.%s', list_path, (list and #list or 0) + 1, keys[#keys])
+        make, what = function(label) M.append(list_path, label) end, 'a new entry in ' .. list_path
     elseif s.oneOf then
+        made_path = path
         make, what = function(label) M.add_form(table_path, label) end, table_path .. ' is not given'
     else
         return nil
     end
     local label, key_s, is_kind = form_for(s, keys[#keys], value, what, path)
-    return make, label, key_s, is_kind
+    return make, label, key_s, is_kind, made_path
 end
 
 -- Check value against s, leaving out what it holds that is required: a
@@ -288,27 +302,40 @@ local function check_value(s, path, value)
 end
 
 --- Stage setting path to value, which must fit its schema, but for what
---- it holds that is required, which the save checks. A key of a table
---- not there yet, the entry after a list's last or a setting of several
---- table forms not given, makes it, as append and add_form do, in the
---- form the key says: by its value for the field that says the form, as
---- a socket's or a layer's type, else the one form that has the key.
+--- it holds that is required, which the save checks. Its last key, +,
+--- adds the value to the end of a list. A key of a table not there yet, a
+--- new entry (+) or a setting of several table forms not given, makes it,
+--- as append and add_form do, in the form the key says: by its value for
+--- the field that says the form, as a socket's or a layer's type, else
+--- the one form that has the key. Returns the path set, with the number
+--- of the entry each $ and + is.
 ---@param path string
 ---@param value any
+---@return string
 function M.set(path, value)
-    local make, label, key_s, is_kind = new_table_for(path, value)
+    local keys = path_keys(path)
+    local new = tablex.find(keys, '+')
+    if new and new < #keys - 1 then
+        fail.raise(path .. ': + adds an entry by setting it, or one key of it')
+    end
+    local make, label, key_s, is_kind, made_path = new_table_for(path, value)
     if make then
         ---@cast label string given with make
+        ---@cast made_path string given with make
         -- checked before anything is staged
         check_value(key_s, path, value)
+        local set_path = numbered(made_path, {['$'] = true})
         make(label)
-        if not is_kind then M.set(path, value) end
-        return
+        if not is_kind then M.set(set_path, value) end
+        return set_path
     end
     local s = schema_at(path, true)
     check_value(s, path, value)
     local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
+    -- the + of the change stays, as it adds when replayed
+    local set_path = numbered(path, {['$'] = true, ['+'] = true})
     add {op = 'set', path = path, value = value, record = record}
+    return set_path
 end
 
 --- Whether a setting with schema s can be removed: any can, a required
@@ -321,8 +348,10 @@ function M.removable(s)
 end
 
 --- Stage removing the setting at path, as removable says it can be; an
---- entry of a list is taken out, and the ones after it move up.
+--- entry of a list is taken out, and the ones after it move up. Returns
+--- the path, with the number of the entry each $ is.
 ---@param path string
+---@return string
 function M.unset(path)
     local s = schema_at(path)
     if not M.removable(s) then
@@ -338,7 +367,9 @@ function M.unset(path)
         local chosen = nav.choose(holder, value)
         form = chosen.fields and chosen.label
     end
-    add {op = 'unset', path = path, form = form}
+    local change = {op = 'unset', path = path, form = form}
+    add(change)
+    return change.path
 end
 
 -- A new table of the form s: its required fields that only one value
@@ -364,11 +395,11 @@ end
 ---@param path string
 ---@param label string
 function M.add_form(path, label)
-    local s = schema_at(path, true)
+    local s = schema_at(path)
     if not s.oneOf then
         fail.raise(path .. ' has only one form')
     end
-    if select(2, schema_at(path, true)) ~= nil then
+    if select(2, schema_at(path)) ~= nil then
         fail.raise(path .. ' is set: remove it first')
     end
     local form
@@ -386,7 +417,7 @@ end
 --- it needs set is checked when saved, as a new entry's is.
 ---@param path string
 function M.add_table(path)
-    local s, value = schema_at(path, true)
+    local s, value = schema_at(path)
     if not (s.type == 'table' and s.fields) then
         fail.raise(path .. ' is not a table of settings')
     end

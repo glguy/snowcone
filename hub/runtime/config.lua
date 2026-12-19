@@ -34,7 +34,9 @@ function M.config_dir()
 end
 
 --- The keys of a KEY.PATH: split at dots, a key of decimal digits
---- indexing a list. `src` names the setting in errors.
+--- indexing a list, $ its last entry, and + a new one at its end
+--- (M.resolve).
+--- `src` names the setting in errors.
 ---@param keypath string
 ---@param src string
 ---@return (string|integer)[]
@@ -52,10 +54,11 @@ function M.path_keys(keypath, src)
     return keys
 end
 
---- The keys with each name of an entry, in a list that names them
---- (schema.entry_key), turned to the entry's position in raw. `src` names
---- the setting in errors.
----@param raw table
+--- The keys turned to positions in raw: $ to a list's last entry, + to
+--- the one after it, and each name of an entry, in a list that names them
+--- (schema.entry_key), to its entry's. A number names an entry there.
+--- `src` names the setting in errors.
+---@param raw table|nil
 ---@param keys (string|integer)[]
 ---@param src string
 ---@return (string|integer)[]
@@ -66,7 +69,21 @@ function M.resolve(raw, keys, src)
     for i, key in ipairs(keys) do
         local list = s and s ~= nav.ANY and nav.choose(s, value)
         local by = list and list.name_by
-        if by and type(key) == 'string' then
+        local n = type(value) == 'table' and #value or 0
+        if key == '+' or key == '$' then
+            local where = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
+            if list and not list.elements then
+                error(string.format('%s is not a list, for %s to name an entry of: %s', where, key, src), 0)
+            elseif key == '$' and n == 0 then
+                error(string.format('no entry in %s for $ to name: %s', where, src), 0)
+            end
+            key = key == '$' and n or n + 1
+        elseif math.type(key) == 'integer' then
+            -- past a value in the way, walking says so
+            if (value == nil or type(value) == 'table') and (key < 1 or key > n) then
+                error(string.format('no entry %d in %s', key, src), 0)
+            end
+        elseif by and type(key) == 'string' then
             local at = schema.entry_position(type(value) == 'table' and value or {}, by, key)
             if not at then
                 local where = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
@@ -84,8 +101,7 @@ end
 --- Follow keys from raw configuration to the table holding the last one,
 --- an entry of a list named as M.resolve says. With `create`, a missing
 --- table on the way is made; without, nil is returned. Returns the table
---- and the last key. A number past the entries there and one more, which
---- would leave a gap in the list, is refused.
+--- and the last key.
 ---@param tab table
 ---@param keys (string|integer)[]
 ---@param src string names the setting in errors
@@ -96,9 +112,6 @@ function M.walk(tab, keys, src, create)
     keys = M.resolve(tab, keys, src)
     for i = 1, #keys do
         local key = keys[i]
-        if math.type(key) == 'integer' and (key < 1 or key > #tab + 1) then
-            error(string.format('no entry %d in %s', key, src), 0)
-        end
         if i == #keys then break end
         if tab[key] == nil then
             if not create then return nil, keys[#keys] end
@@ -177,8 +190,9 @@ function M.literal(v)
 end
 
 --- Apply a command-line override, KEY.PATH=value, to raw configuration.
---- The path is split at dots; a number indexes a list, and a name an
---- entry of a list that names them (M.resolve), as a network by its id.
+--- The path is split at dots; a number indexes a list, $ is its last
+--- entry, + adds one at its end, and a name is an entry of a list that names them
+--- (M.resolve), as a network by its id.
 --- The value is read as a TOML value (true, 3, 'text', [1, 2]), or else
 --- taken as text.
 function M.apply_override(tab, src)

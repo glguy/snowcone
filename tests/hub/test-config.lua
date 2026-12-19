@@ -612,10 +612,14 @@ T.case('overrides reach any setting, with TOML values', function()
         local ok, err = pcall(config.apply_override, raw, bad)
         T.ok(not ok and not tostring(err):find 'traceback', bad .. ': ' .. tostring(err))
     end
-    T.raises('no entry 4 in networks.4.id=x', config.apply_override, raw, 'networks.4.id=x')
+    T.raises('no entry 3 in networks.3.id=x', config.apply_override, raw, 'networks.3.id=x')
     T.raises('no entry 0 in networks.0.id=x', config.apply_override, raw, 'networks.0.id=x')
-    config.apply_override(raw, 'networks.3.id=x')
-    T.eq(raw.networks[3], {id = 'x'}, 'one more at the end, but no gap')
+    config.apply_override(raw, 'networks.+.id=x')
+    T.eq(raw.networks[3], {id = 'x'}, '+ adds one at the end')
+    config.apply_override(raw, 'networks.$.quit_message=bye')
+    T.eq(raw.networks[3], {id = 'x', quit_message = 'bye'}, '$ is the last')
+    T.raises('ui is not a list, for $ to name an entry of: ui.$.x=1', config.apply_override, raw, 'ui.$.x=1')
+    T.raises('no entry in plugins.x for $ to name', config.apply_override, raw, 'plugins.x.$=1')
     T.raises('no entry 0x1 in networks', config.apply_override, raw, 'networks.0x1.id=y')
 end)
 
@@ -800,7 +804,7 @@ end)
 T.case("removing a value from a list moves the later ones' comments up with them", function()
     local edit = edit_on(idle_network_toml .. "\n[mention]\npatterns = [\n  'a',\n  # about b\n  'b',\n]\n")
     edit.unset('mention.patterns.1')
-    edit.set('mention.patterns.2', 'c')
+    edit.set('mention.patterns.+', 'c')
     edit.save()
     local saved = require 'pl.file'.read(HUB.state.config.file)
     T.ok(saved:find("# about b\n%s*'b',"), 'b keeps its comment: ' .. saved)
@@ -930,15 +934,21 @@ level = 3
     local function tab(command, seed) return T.complete_args(command .. ' ', seed) end
     local function value(path, seed) return T.complete_args('set ' .. path .. ' ', seed) end
     T.eq(tab('set', 'u'), {'ui.profile ', 'ui.separators ', 'ui.theme '}, 'into the one table that fits')
-    T.eq(tab('set', 'networks.'), {'networks.test.', 'networks.other.'}, 'networks by id, in order')
+    T.eq(tab('set', 'networks.'), {'networks.test.', 'networks.other.', 'networks.+.'},
+        'networks by id, in order, and one to add')
     T.eq(tab('set', 'networks.test.re'),
         {'networks.test.reclaim_nick ', 'networks.test.reconnect.', 'networks.test.registration.'},
         'settings and tables of them')
     T.eq(tab('set', 'networks.test.mention.p'), {'networks.test.mention.patterns '}, 'a list of words is set whole')
     T.eq(tab('unset', 'networks.test.hide.'), {'networks.test.hide.1'}, 'a list of tables by entry')
-    T.eq(tab('set', 'networks.test.hide.'), {'networks.test.hide.1.account ', 'networks.test.hide.1.action ',
-        'networks.test.hide.1.buffer ', 'networks.test.hide.1.command ', 'networks.test.hide.1.nick ',
-        'networks.test.hide.1.pattern ', 'networks.test.hide.1.regex '}, 'into the one entry')
+    T.eq(tab('set', 'networks.test.hide.'), {'networks.test.hide.1.', 'networks.test.hide.+.'},
+        'a list of tables by entry, and one to add')
+    T.eq(tab('set', 'networks.test.hide.$.n'), {'networks.test.hide.$.nick '}, 'the last')
+    T.eq(tab('set', 'networks.test.layers.')[1], 'networks.test.layers.+.alpn ', 'into a new entry, the only one')
+    T.eq(tab('set', 'networks.test.layers.+.p'), {'networks.test.layers.+.password ', 'networks.test.layers.+.pin ',
+        'networks.test.layers.+.port '}, 'the keys of each of its forms')
+    T.eq(value('networks.test.layers.+.type', ''), {'socks4', 'socks5', 'http', 'tls'}, 'and the types it takes')
+    T.eq(tab('set', 'networks.test.identity.nick.'), {}, 'no + where there is no list')
     T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level '}, 'any keys, as the file has them')
     T.eq(tab('set', 'networks.test.nope.'), {}, 'nothing under what is not there')
     T.eq(tab('set', 'networks.nope.'), {}, 'nor under a network')
@@ -1101,8 +1111,15 @@ password = 'hunter2'
     T.raises('no entry 1 in networks.test.oper.automatic.1.foo', edit.set, 'networks.test.oper.automatic.1.foo', 'x')
     T.raises('no entry 2 in', edit.unset, 'networks.test.oper.credentials.2')
     T.raises('a path', edit.set, 'networks.test.registration.password', {file = ''})
-    edit.set('networks.test.buffers.1', {name = '#x'})
-    T.eq(#edit.changes(), 1, 'one more at the end is a new entry')
+    T.raises('no entry 1 in', edit.set, 'networks.test.buffers.1', {name = '#x'})
+    T.eq(edit.set('networks.test.buffers.+', {name = '#x'}), 'networks.test.buffers.1', 'named by its number')
+    T.eq(#edit.changes(), 1, '+ is a new entry')
+    T.eq(edit.changes()[1].path, 'networks.test.buffers.+', 'and stays +, as it replays')
+    T.raises('+ adds an entry by setting it, or one key of it', edit.set, 'networks.+.socket.type', 'tcp')
+    T.raises('+ names an entry to add, as /set does', edit.unset, 'networks.test.buffers.+')
+    T.eq(edit.unset('networks.test.buffers.$'), 'networks.test.buffers.1', '$ is the last')
+    T.eq(edit.changes(), {}, 'and unsetting it leaves nothing to save')
+    T.raises('no entry in networks.test.buffers for $ to name', edit.set, 'networks.test.buffers.$.name', '#x')
 end)
 
 T.case('/set fills in a setting of several forms a setting at a time, the key saying the form', function()
@@ -1222,40 +1239,43 @@ T.case('the way down the schema: what is under each kind of setting', function()
     end
 end)
 
-T.case('/set adds an entry after the last, of the kind the field it sets says', function()
+T.case('/set adds an entry with +, of the kind the field it sets says, and $ is the last', function()
     local edit = edit_on(idle_network_toml)
     local function preview() return edit.view().preview.networks[1] end
-    edit.set('networks.test.layers.1.type', 'socks5')
+    T.eq(edit.set('networks.test.layers.+.type', 'socks5'), 'networks.test.layers.1.type', 'named by its number')
     T.eq(preview().layers, {{type = 'socks5'}}, 'a socks5 layer, by its type')
     T.eq(#edit.changes(), 1, 'one change, the entry')
-    edit.set('networks.test.layers.1.host', 'proxy')
-    edit.set('networks.test.layers.1.port', 1080)
+    T.eq(edit.set('networks.test.layers.$.host', 'proxy'), 'networks.test.layers.1.host', '$ by its number')
+    T.eq(edit.changes()[2].path, 'networks.test.layers.1.host', 'staged by its number too')
+    edit.set('networks.test.layers.$.port', 1080)
     T.eq(preview().layers, {{type = 'socks5', host = 'proxy', port = 1080}}, 'filled in')
-    T.raises('networks.test.layers.2 would be a new entry, and host is in several of its forms, '
+    T.raises('a new entry in networks.test.layers, and host is in several of its forms, '
         .. 'socks4, socks5, http: give its type first',
-        edit.set, 'networks.test.layers.2.host', 'h')
-    T.raises('networks.test.layers.2 would be a new entry: its type is one of socks4, socks5, http, tls',
-        edit.set, 'networks.test.layers.2.type', 'nope')
-    T.raises('networks.test.layers.2 would be a new entry, and no one of its forms, socks4, socks5, http, tls, '
-        .. 'has nope', edit.set, 'networks.test.layers.2.nope', 1)
+        edit.set, 'networks.test.layers.+.host', 'h')
+    T.raises('a new entry in networks.test.layers: its type is one of socks4, socks5, http, tls',
+        edit.set, 'networks.test.layers.+.type', 'nope')
+    T.raises('a new entry in networks.test.layers, and no one of its forms, socks4, socks5, http, tls, '
+        .. 'has nope', edit.set, 'networks.test.layers.+.nope', 1)
     T.raises('networks.test.layers.1.type says what kind of entry it is',
         edit.set, 'networks.test.layers.1.type', 'tls')
-    T.raises('no entry 3 in', edit.set, 'networks.test.layers.3.type', 'tls')
-    edit.set('networks.test.layers.2.type', 'tls')
+    T.raises('no entry 2 in', edit.set, 'networks.test.layers.2.type', 'tls')
+    edit.set('networks.test.layers.+.type', 'tls')
     T.eq(preview().layers[2], {type = 'tls'}, 'another')
 
-    edit.set('networks.test.oper.credentials.1.mechanism', 'challenge')
+    edit.set('networks.test.oper.credentials.+.mechanism', 'challenge')
     T.eq(preview().oper.credentials, {{mechanism = 'challenge'}}, 'an oper credential by its mechanism')
-    edit.set('networks.test.oper.credentials.1.key.file', 'k.pem')
+    edit.set('networks.test.oper.credentials.$.key.file', 'k.pem')
     T.eq(preview().oper.credentials[1].key, {file = 'k.pem'}, 'its key, by the key that says the form')
     edit.discard()
 
-    edit.set('networks.test.buffers.1.name', '#snowcone')
+    edit.set('networks.test.buffers.+.name', '#snowcone')
     T.eq(preview().buffers, {{name = '#snowcone'}}, 'a list of one kind, by any field')
     local n = #edit.changes()
-    T.raises('Type mismatch', edit.set, 'networks.test.buffers.2.join', 'yes')
+    T.raises('Type mismatch', edit.set, 'networks.test.buffers.+.join', 'yes')
     T.eq(#edit.changes(), n, 'nothing staged when the value is refused')
-    T.raises('no setting networks.test.buffers.2.nope', edit.set, 'networks.test.buffers.2.nope', 1)
+    T.raises('no setting networks.test.buffers.+.nope', edit.set, 'networks.test.buffers.+.nope', 1)
+    T.eq(edit.set('mention.patterns.+', 'x'), 'mention.patterns.1', 'a value added to a list')
+    T.eq(edit.view().preview.mention.patterns, {'x'}, 'there')
 end)
 
 T.case('an entry is named by its field only when that reads back, and no other has it', function()
@@ -1299,7 +1319,8 @@ name = 'nick.with.dots'
     T.eq(edit.differences(), {'networks.test.buffers.#snowcone.label', 'networks.test.buffers.2.hidden'},
         'differences name it the same way, by number when its name has a dot')
     T.eq(T.complete_args('set ', 'networks.test.buffers.'),
-        {'networks.test.buffers.#snowcone.', 'networks.test.buffers.2.'}, 'and so does Tab')
+        {'networks.test.buffers.#snowcone.', 'networks.test.buffers.2.', 'networks.test.buffers.+.'},
+        'and so does Tab')
     edit.unset('networks.test.buffers.#snowcone')
     T.eq(#edit.view().preview.networks[1].buffers, 1, 'removed by name')
 end)
