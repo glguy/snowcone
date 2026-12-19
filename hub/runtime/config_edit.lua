@@ -163,16 +163,23 @@ function M.target(raw, path, extend)
         elseif s == nil and up ~= ANY and up.oneOf then
             local chosen = nav.choose(up, up_value)
             local form, labels = nav.form_with(up, key)
+            -- the forms that have this setting, by label
+            local having = {}
+            for _, alternative in ipairs(up.oneOf) do
+                if alternative.fields and alternative.fields[key] then
+                    table.insert(having, alternative.label or '?')
+                end
+            end
             if chosen.oneOf and form then
                 -- not given yet: the form that has this setting
                 ---@diagnostic disable-next-line: cast-local-type form_with's form has key
                 s, value = nav.descend(form, up_value, key)
             elseif chosen.oneOf then
-                fail.raise(string.format('%s has several forms, %s, and no one of them has %s', where,
-                    table.concat(labels, ', '), tostring(key)))
-            elseif form then
+                fail.raise(string.format('%s has several forms, %s, and %s of them has %s', where,
+                    table.concat(labels, ', '), #having == 0 and 'no one' or 'more than one', tostring(key)))
+            elseif #having > 0 then
                 fail.raise(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
-                    chosen.label or '?', tostring(key), form.label or '?'))
+                    chosen.label or '?', tostring(key), table.concat(having, ' or ')))
             else
                 fail.raise('no setting ' .. path)
             end
@@ -260,8 +267,9 @@ end
 -- add_form does: SETTING's path, the form's label, the schema of FIELD,
 -- and whether value is all FIELD says, being the field that says the
 -- form, as a socket's type. That field goes by its value, any other by
--- the one form with it. Nil for any other path, and for a FIELD that no
--- one form has, which target explains.
+-- the one form with it; a field several forms have raises, asking for
+-- the one that says the form. Nil for any other path, and for a FIELD
+-- that no form has, which target explains.
 local function form_by_field(path, value)
     local keys = path_keys(path)
     if #keys < 2 then return nil end
@@ -283,8 +291,17 @@ local function form_by_field(path, value)
         fail.raise(string.format('%s is not given: its %s is one of %s', setting_path, field,
             table.concat(kinds, ', ')))
     end
-    local form = nav.form_with(s, field)
+    local form, labels = nav.form_with(s, field)
     if form and form.fields then return setting_path, form.label, form.fields[field], false end
+    if by_kind then
+        for _, alternative in ipairs(s.oneOf) do
+            if alternative.fields and alternative.fields[field] then
+                -- several forms have it, so it can't say which: no guess
+                fail.raise(string.format('%s is not given, and %s is in several of its forms, %s: give its %s first',
+                    setting_path, field, table.concat(labels, ', '), by_kind))
+            end
+        end
+    end
 end
 
 -- Check value against s, leaving out what it holds that is required: a
@@ -302,7 +319,8 @@ end
 --- it holds that is required, which the save checks. A key of a setting
 --- of several table forms, not given yet, adds the form the key says, as
 --- add_form does: by its value for the field that says the form, as a
---- socket's type, else the one form that has the key. A field of the
+--- socket's type, else the one form that has the key (several having it
+--- raises: the field that says the form goes first). A field of the
 --- entry after a list's last adds that entry, of the kind the field
 --- says, as append does.
 ---@param path string

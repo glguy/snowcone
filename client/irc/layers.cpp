@@ -383,11 +383,14 @@ struct SocketArg
     std::string_view path;
     std::string_view host;
     std::uint16_t port = 0;
+    /// SCTP to host and port, not TCP
+    bool sctp = false;
 };
 
 /// Raise a Lua argument error unless the value at the absolute stack index
-/// arg is a socket table: {type = "tcp", host = string, port = integer}, or
-/// {type = "unix", path = string} for a local socket. A missing or unknown
+/// arg is a socket table: {type = "tcp" or "sctp", host = string, port =
+/// integer}, or {type = "unix", path = string} for a local socket.
+/// "sctp" is accepted where SCTP isn't built: connecting then fails. A missing or unknown
 /// type is an error, as it is for a layer. Strings must be non-empty and free
 /// of NUL bytes, since the resolver and the socket API stop at one. Raw
 /// access only.
@@ -399,7 +402,8 @@ auto check_socket(lua_State* const L, int const arg) -> SocketArg
     auto const type = to_string_view(L, -1);
     lua_pop(L, 1);
     auto const is_unix = type == "unix"sv;
-    luaL_argcheck(L, is_unix || type == "tcp"sv, arg, "'type' must be \"tcp\" or \"unix\"");
+    auto const is_sctp = type == "sctp"sv;
+    luaL_argcheck(L, is_unix || is_sctp || type == "tcp"sv, arg, "'type' must be \"tcp\", \"sctp\" or \"unix\"");
 
     raw_field(L, arg, "path");
     raw_field(L, arg, "host");
@@ -420,14 +424,17 @@ auto check_socket(lua_State* const L, int const arg) -> SocketArg
     if (is_unix)
     {
         luaL_argcheck(L, good(path), arg, "'path' must be a non-empty string without NUL bytes");
-        luaL_argcheck(L, not host_given && not port_given, arg, "a unix socket takes no 'host' or 'port'");
+        luaL_argcheck(L, not host_given && not port_given, arg, "a socket of type unix takes no 'host' or 'port'");
         return SocketArg{.path = *path};
     }
 
-    luaL_argcheck(L, not path_given, arg, "a tcp socket takes no 'path'");
+    if (path_given)
+    {
+        luaL_argerror(L, arg, lua_pushfstring(L, "a socket of type %s takes no 'path'", is_sctp ? "sctp" : "tcp"));
+    }
     luaL_argcheck(L, good(host), arg, "'host' must be a non-empty string without NUL bytes");
     luaL_argcheck(L, isinteger && 1 <= port && port <= 65535, arg, "'port' must be an integer from 1 to 65535");
-    return SocketArg{.host = *host, .port = static_cast<std::uint16_t>(port)};
+    return SocketArg{.host = *host, .port = static_cast<std::uint16_t>(port), .sctp = is_sctp};
 }
 
 } // namespace
@@ -447,6 +454,13 @@ auto check_settings(lua_State* const L, int const socket_arg, int const layers_a
     {
         base = LocalLayer{
             .path = std::string{socket.path}
+        };
+    }
+    else if (socket.sctp)
+    {
+        base = SctpLayer{
+            .host = std::string{socket.host},
+            .port = socket.port,
         };
     }
     else

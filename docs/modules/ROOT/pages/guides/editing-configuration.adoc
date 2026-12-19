@@ -16,7 +16,7 @@ Each change is checked against the schema as it is staged, except that the setti
 
 === Settings of several forms
 
-A setting of several forms that isn't set yet takes the form of the key you set in it: `/set networks.libera.socket.host irc.libera.chat` starts a TCP socket, with its `type` set to `tcp`, and `socket.path` a UNIX one, as `socket.type unix` does; `registration.password.command` starts a secret run by a command. To change a setting's form, remove it first. Setting a field of the entry after a list's last adds that entry: `+/set networks.libera.buffers.3.name '#snowcone'+`. In a list of several kinds, set the field that says the kind first, as `/set networks.libera.layers.1.type socks5`, then the rest: `layers.1.host`, `layers.1.port`.
+A setting of several forms that isn't set yet takes the form of the key you set in it: `socket.path` starts a UNIX socket, with its `type` set to `unix`. A key in more than one form, as a socket's `host` is, says no form: set the `type` first, as `/set networks.libera.socket.type tcp`, then `socket.host` and `socket.port`; `registration.password.command` starts a secret run by a command. To change a setting's form, remove it first. Setting a field of the entry after a list's last adds that entry: `+/set networks.libera.buffers.3.name '#snowcone'+`. In a list of several kinds, set the field that says the kind first, as `/set networks.libera.layers.1.type socks5`, then the rest: `layers.1.host`, `layers.1.port`.
 
 == The configuration pane
 

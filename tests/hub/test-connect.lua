@@ -477,6 +477,22 @@ T.case('a socks4 layer is described in the transport', function()
     T.eq(rec().transport, 'tcp=192.0.2.7:1080 socks4=192.0.2.1:4321', 'described')
 end)
 
+T.case('an SCTP socket is passed on as configured, and described in the transport', function()
+    -- loads only where SCTP is built; this is about the hub, so say it is
+    local built = snowcone.sctp
+    snowcone.sctp = true
+    local ok, err = pcall(function()
+        local fake = boot {network('test', {socket = {type = 'sctp', host = 'irc.test', port = 6697}})}
+        local c = fake.last()
+        T.eq(c.socket, {type = 'sctp', host = 'irc.test', port = 6697}, 'the socket as configured')
+        c:progress('done', 'SCTP connected to 192.0.2.1:6697', {layer = 0, type = 'sctp', endpoint = '192.0.2.1:6697'})
+        c:con()
+        T.eq(rec().transport, 'sctp=192.0.2.1:6697', 'described')
+    end)
+    snowcone.sctp = built
+    if not ok then error(err, 0) end
+end)
+
 T.case('a target resolved here follows its proxy in the transport', function()
     local fake = boot {network('test', {layers = {{type = 'socks5', host = 'irc', port = 6697, resolve = 'client'},
         {type = 'http', host = 'irc2', port = 6697, resolve = 'client'}}})}

@@ -461,6 +461,20 @@ T.case('every feature requirement names known features', function()
     end
 end)
 
+T.case('an SCTP socket loads only where snowcone.sctp says it is built', function()
+    T.boot()
+    local net = {networks = {{id = 'x', socket = {type = 'sctp', host = 'h', port = 6697}, identity = {nick = 'n'}}}}
+    local built = snowcone.sctp
+    snowcone.sctp = true
+    local ok_built, err_built = pcall(check, net)
+    snowcone.sctp = false
+    local ok_not, err_not = pcall(check, net)
+    snowcone.sctp = built
+    T.ok(ok_built, 'accepted where built: ' .. tostring(err_built))
+    T.ok(not ok_not and err_not:find('networks.x.socket.type: SCTP is supported only on Linux', 1, true),
+        'refused elsewhere, saying why: ' .. tostring(err_not))
+end)
+
 T.case('the schema accepts network settings in every form, and refuses what would break a line', function()
     T.boot()
     T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}}}),
@@ -535,6 +549,8 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {socket = {type = 'udp', host = 'h', port = 1}},
         {socket = {type = 'unix', host = 'h', port = 1}},
         {socket = {type = 'tcp', path = '/p'}},
+        {socket = {type = 'sctp', path = '/p'}},
+        {socket = {type = 'sctp', host = 'h'}},
         {socket = {type = 'unix', path = ''}},
         {socket = {type = 'tcp', host = '', port = 1}},
         {layers = {{type = 'socks5', host = '', port = 1080}}},
@@ -1068,7 +1084,7 @@ password = 'hunter2'
     edit.unset('networks.test.socket')
     edit.add_form('networks.test.socket', 'unix')
     T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'a socket to fill in, its type set')
-    T.raises('networks.test.socket is unix, which has no host: remove it first to make it tcp',
+    T.raises('networks.test.socket is unix, which has no host: remove it first to make it tcp or sctp',
         edit.set, 'networks.test.socket.host', 'h')
     edit.set('networks.test.socket.path', '/tmp/irc.sock')
     T.eq(edit.view().preview.networks[1].socket, {type = 'unix', path = '/tmp/irc.sock'}, 'filled in')
@@ -1092,20 +1108,23 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     local edit = edit_on(idle_network_toml)
     local function preview() return edit.view().preview.networks[1] end
     edit.unset('networks.test.socket')
+    T.raises('networks.test.socket is not given, and host is in several of its forms, tcp, sctp, unix: '
+        .. 'give its type first', edit.set, 'networks.test.socket.host', 'h')
+    edit.set('networks.test.socket.type', 'sctp')
+    T.eq(preview().socket, {type = 'sctp'}, 'its type says which form it is')
     edit.set('networks.test.socket.host', 'h')
-    T.eq(preview().socket, {type = 'tcp', host = 'h'}, 'host makes it tcp, its port to come')
     edit.set('networks.test.socket.port', 6697)
-    T.eq(preview().socket, {type = 'tcp', host = 'h', port = 6697}, 'and then its port')
-    T.raises('networks.test.socket is tcp, which has no path: remove it first to make it unix',
+    T.eq(preview().socket, {type = 'sctp', host = 'h', port = 6697}, 'and then its host and port')
+    T.raises('networks.test.socket is sctp, which has no path: remove it first to make it unix',
         edit.set, 'networks.test.socket.path', '/run/irc')
     edit.unset('networks.test.socket')
-    T.raises('networks.test.socket has several forms, tcp, unix, and no one of them has nope',
-        edit.set, 'networks.test.socket.nope', 1)
-    T.raises('networks.test.socket is not given: its type is one of tcp, unix',
-        edit.set, 'networks.test.socket.type', 'udp')
-    edit.set('networks.test.socket.type', 'unix')
-    T.eq(preview().socket, {type = 'unix'}, 'or its type says which form it is')
+    edit.set('networks.test.socket.path', '/run/irc')
+    T.eq(preview().socket, {type = 'unix', path = '/run/irc'}, 'a key only one form has makes it that form')
     edit.unset('networks.test.socket')
+    T.raises('networks.test.socket has several forms, tcp, sctp, unix, and no one of them has nope',
+        edit.set, 'networks.test.socket.nope', 1)
+    T.raises('networks.test.socket is not given: its type is one of tcp, sctp, unix',
+        edit.set, 'networks.test.socket.type', 'udp')
     T.eq(T.complete_args('set ', 'networks.test.soc'),
         {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port ',
          'networks.test.socket.type '},
@@ -1135,7 +1154,7 @@ T.case('a setting of several forms keeps its form when what shows it is removed'
     -- what says the form stays with it: a socket's type. given and other
     -- are what the form and the other one hold once key or other is set.
     for _, case in ipairs {
-        {path = 'networks.test.socket', key = 'path', label = 'unix', other = 'host',
+        {path = 'networks.test.socket', key = 'path', label = 'unix', other = 'host', other_type = 'tcp',
          given = {type = 'unix', path = 'again'}, other_given = {type = 'tcp', host = 'x'}},
         {path = 'networks.test.registration.password', key = 'file', label = 'file', other = 'command',
          given = {file = 'again'}, other_given = {command = 'x'}},
@@ -1146,8 +1165,10 @@ T.case('a setting of several forms keeps its form when what shows it is removed'
         T.raises('remove it first', edit.set, path .. '.' .. other, 'x')
         edit.set(path .. '.' .. key, 'again')
         T.eq(select(2, edit.target(edit.view().preview, path)), case.given, 'given again')
-        -- removed whole, it can be another
+        -- removed whole, it can be another, its type first where other
+        -- is in several forms
         edit.unset(path)
+        if case.other_type then edit.set(path .. '.type', case.other_type) end
         edit.set(path .. '.' .. other, 'x')
         T.eq(select(2, edit.target(edit.view().preview, path)), case.other_given, 'another form')
     end

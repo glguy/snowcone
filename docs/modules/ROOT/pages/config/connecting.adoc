@@ -4,7 +4,7 @@ A connection is a `socket`, then any `layers` in order, then IRC, carried over a
 
 == The socket
 
-`[networks.socket]` is where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server. Its `type` says which it is: `'tcp'` or `'unix'`.
+`[networks.socket]` is where the socket connects: a host and port over TCP or SCTP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server. Its `type` says which it is: `'tcp'`, `'sctp'` or `'unix'`.
 
 [source,toml]
 ----

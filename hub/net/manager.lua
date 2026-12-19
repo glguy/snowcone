@@ -627,6 +627,7 @@ end
 
 local transport_text <const> = {
     tcp = function(info) return 'tcp=' .. info.endpoint end,
+    sctp = function(info) return 'sctp=' .. info.endpoint end,
     ['local'] = function() return 'local' end,
     tls = function() return 'tls' end,
     socks4 = function(info) return 'socks4=' .. info.endpoint end,

@@ -126,10 +126,11 @@ local identity_fields <const> = {
     bot      = {type = 'boolean', default = false, doc = 'Mark the connection as a bot'},
 }
 
--- The socket a connection starts with: TCP to a host and port, or a local
--- (UNIX domain) socket at a path, told by its type
+-- The socket a connection starts with: TCP or SCTP to a host and port, or
+-- a local (UNIX domain) socket at a path, told by its type. SCTP only
+-- where snowcone.sctp says it is built (config.lua checks).
 
-local socket_type_doc <const> = "The socket's `type` says what it is: `'tcp'` or `'unix'`."
+local socket_type_doc <const> = "The socket's `type` says what it is: `'tcp'`, `'sctp'` or `'unix'`."
 
 local tcp_socket <const> = table_ {
     type = {type = 'string', pattern = '^tcp$', required = true, doc = socket_type_doc},
@@ -138,6 +139,14 @@ local tcp_socket <const> = table_ {
     port = required_port 'The TCP port.',
 }
 tcp_socket.label = 'tcp'
+
+local sctp_socket <const> = table_ {
+    type = {type = 'string', pattern = '^sctp$', required = true, doc = socket_type_doc},
+    host = {type = 'string', pattern = '.', expected = 'a host name', required = true,
+            doc = 'The hostname or address to connect to.'},
+    port = required_port 'The SCTP port.',
+}
+sctp_socket.label = 'sctp'
 
 local unix_socket <const> = table_ {
     type = {type = 'string', pattern = '^unix$', required = true, doc = socket_type_doc},
@@ -148,8 +157,8 @@ unix_socket.label = 'unix'
 
 local socket_schema <const> = {
     required = true,
-    doc = 'Where the socket connects: a host and port over TCP, or a UNIX domain socket.',
-    oneOf = {tcp_socket, unix_socket},
+    doc = 'Where the socket connects: a host and port over TCP or SCTP, or a UNIX domain socket.',
+    oneOf = {tcp_socket, sctp_socket, unix_socket},
 }
 
 -- What is sent before registering: PASS and the capabilities to request

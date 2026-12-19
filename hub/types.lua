@@ -70,10 +70,11 @@ function Listener:close() end
 
 ---@alias snowcone.Layer snowcone.TlsLayer|snowcone.ProxyLayer|snowcone.WebSocketLayer
 
---- Where a connection's socket connects: host and port over TCP, or path
---- for a local (UNIX domain) socket, which takes no host or port.
+--- Where a connection's socket connects: host and port over TCP or SCTP,
+--- or path for a local (UNIX domain) socket, which takes no host or port.
+--- SCTP connects only where snowcone.sctp is true.
 ---@class snowcone.Socket
----@field type 'tcp'|'unix'
+---@field type 'tcp'|'sctp'|'unix'
 ---@field host string|nil non-empty, without NUL bytes
 ---@field port integer|nil 1 to 65535
 ---@field path string|nil non-empty, without NUL bytes
@@ -85,14 +86,15 @@ function Listener:close() end
 
 ---@class snowcone.lib
 ---@field SIGINT integer
+---@field sctp boolean whether connect takes an SCTP socket: Linux builds
 ---@field SIGTSTP integer
 snowcone = {}
 
 --- What establishing a layer found out.
 ---@class snowcone.LayerInfo
 ---@field layer integer 0 for the base connection, then the index in layers
----@field type 'tcp'|'local'|'tls'|'socks4'|'socks5'|'http'|'websocket'
----@field endpoint string|nil tcp: address connected to; socks4, socks5: as the proxy reported
+---@field type 'tcp'|'sctp'|'local'|'tls'|'socks4'|'socks5'|'http'|'websocket'
+---@field endpoint string|nil tcp, sctp: address connected to; socks4, socks5: as the proxy reported
 ---@field target string|nil socks4, socks5, http: the address sent, when resolve = 'client' resolved a name
 ---@field server_cert string|nil tls: the server's certificate, DER encoded
 ---@field client_cert string|nil tls: the layer's client certificate, DER encoded

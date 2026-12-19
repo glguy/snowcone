@@ -302,17 +302,18 @@ auto session_thread(
 /**
  * @brief Start a new IRC session
  *
- * param:       table       Socket to connect: {type = "tcp", host = string,
- *                          port = integer}, or {type = "unix", path = string}
- *                          for a local socket
+ * param:       table       Socket to connect: {type = "tcp" or "sctp",
+ *                          host = string, port = integer}, or {type = "unix",
+ *                          path = string} for a local socket
  * param:       table       Array of layers; each has a `type` of "tls", "socks4",
  *                          "socks5", "http" or "websocket"
  * param:       function    Callback function for events on IRC session
  *
  * A missing or unknown socket `type` raises a Lua error. The socket's `host`
  * and `path` must be non-empty and free of NUL bytes, and `port` an integer
- * from 1 to 65535. A tcp socket takes no `path`, and a unix socket no `host`
- * or `port`.
+ * from 1 to 65535. A tcp or sctp socket takes no `path`, and a unix socket
+ * no `host` or `port`. "sctp" connects only where snowcone.sctp is true:
+ * elsewhere the session ends with an error saying so.
  *
  * Layers are applied in order on top of the base connection:
  * - { type = "tls", client_cert = X509?, client_key = PKey?,
@@ -354,8 +355,8 @@ auto session_thread(
  * - cb("PROGRESS", "start", text), then cb("PROGRESS", "done", text, info),
  *   for the TCP or local connection and then each layer in turn. `text` is
  *   for the user. `info` has `layer`, 0 for the first and then the index in
- *   `layers`; `type`, "tcp", "local" or the layer's type; and
- *   - tcp, socks4, socks5: `endpoint`, the address connected to, or that
+ *   `layers`; `type`, "tcp", "sctp", "local" or the layer's type; and
+ *   - tcp, sctp, socks4, socks5: `endpoint`, the address connected to, or that
  *     the proxy reported
  *   - socks4, socks5, http: `target`, the address and port sent to the proxy,
  *     only when `resolve` is "client" and `host` was a name resolved here

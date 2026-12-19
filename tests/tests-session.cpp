@@ -12,6 +12,7 @@
 //   completion already queued, and collected or finalized timers
 
 #include "irc/session.hpp"
+#include "net/sctp.hpp"
 #include "process.hpp"
 #include "runtime.hpp"
 #include "safecall.hpp"
@@ -35,6 +36,7 @@ extern "C" {
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -338,6 +340,67 @@ auto check_arguments(char const* const args, char const* const expected_error, c
     std::cout << (ok ? "PASS " : "FAIL ") << "arguments " << args << "  -> " << message << "\n";
     return ok;
 }
+
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+// connect({type = 'sctp'}) runs a session over SCTP, its base reported as
+// sctp. Passes, saying so, where the kernel has no SCTP.
+auto check_sctp_session() -> bool
+{
+    Harness h;
+    auto& io = h.io;
+    auto const L = h.L;
+
+    net::sctp::acceptor acceptor{io};
+    boost::system::error_code ec;
+    acceptor.open(net::sctp::v4(), ec);
+    if (ec)
+    {
+        std::cout << "SKIP sctp session: " << ec.message() << "\n";
+        return true;
+    }
+    acceptor.bind({asio::ip::make_address("127.0.0.1"), 0});
+    acceptor.listen();
+
+    net::sctp::socket server{io};
+    acceptor.async_accept(server, [&](boost::system::error_code const accept_error) {
+        if (accept_error) return;
+        asio::async_write(server, asio::buffer(std::string_view{":srv PING :x\r\n"}),
+            [&](boost::system::error_code, std::size_t) { server.close(); });
+    });
+
+    lua_pushinteger(L, acceptor.local_endpoint().port());
+    lua_setglobal(L, "port");
+    auto const script = std::string{prelude} + R"lua(
+conn = connect({type = 'sctp', host = '127.0.0.1', port = port}, {}, function(ev, a, b, info)
+  if ev == 'PROGRESS' then
+    if a == 'done' then log('done:' .. info.type) end
+  elseif ev == 'MSG' then log('MSG:' .. a.command)
+  elseif ev == 'END' then log('END:' .. tostring(a))
+  else log(ev) end
+end)
+)lua";
+    if (luaL_dostring(L, script.c_str()) != LUA_OK)
+    {
+        std::cout << "FAIL sctp session: script error: " << lua_tostring(L, -1) << "\n";
+        return false;
+    }
+    io.run_for(std::chrono::seconds(15));
+
+    lua_getglobal(L, "events");
+    std::string events;
+    for (lua_Integer i = 1; lua_geti(L, -1, i) != LUA_TNIL; ++i)
+    {
+        if (i > 1) events += ',';
+        events += lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 2);
+    auto const expected = "done:sctp,CON,MSG:PING,END:connection closed";
+    bool const ok = events == expected && not h.callback_failed();
+    std::cout << (ok ? "PASS " : "FAIL ") << "sctp session  events=[" << events << "]\n";
+    return ok;
+}
+#endif
 
 // Arguments that must not raise. The connection is never run.
 auto check_accepted(char const* const args) -> bool
@@ -714,24 +777,30 @@ end)
     ok &= check_arguments(args("{ 'tls' }").c_str(), "must be a table");
     ok &= check_arguments(args("nil").c_str(), "table expected");
     ok &= check_arguments(args("{}", "'host:6667'").c_str(), "table expected");
-    ok &= check_arguments(args("{}", "{}").c_str(), "'type' must be \"tcp\" or \"unix\"");
-    ok &= check_arguments(args("{}", "{host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\" or \"unix\"");
-    ok &= check_arguments(args("{}", "{type = 'udp', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\" or \"unix\"");
-    ok &= check_arguments(args("{}", "{type = 'TCP', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\" or \"unix\"");
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+    ok &= check_sctp_session();
+#endif
+    ok &= check_arguments(args("{}", "{}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'udp', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'TCP', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host'}").c_str(), "'port' must be an integer from 1 to 65535");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 0}").c_str(), "'port' must be an integer from 1 to 65535");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 70000}").c_str(), "'port' must be an integer from 1 to 65535");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667.5}").c_str(), "'port' must be an integer from 1 to 65535");
     ok &= check_arguments(args("{}", "{type = 'tcp', port = 6667}").c_str(), "'host' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = '', port = 6667}").c_str(), "'host' must be a non-empty string");
-    ok &= check_arguments(args("{}", "{type = 'tcp', path = '/run/irc.sock'}").c_str(), "a tcp socket takes no 'path'");
-    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a tcp socket takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'tcp', path = '/run/irc.sock'}").c_str(), "a socket of type tcp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a socket of type tcp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a socket of type sctp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host'}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_accepted(args("{}", "{type = 'sctp', host = 'host', port = 6667}").c_str());
     ok &= check_arguments(args("{}", "{type = 'unix'}").c_str(), "'path' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'unix', path = ''}").c_str(), "'path' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'unix', path = 7}").c_str(), "'path' must be a non-empty string");
-    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', host = 'h'}").c_str(), "a unix socket takes no 'host' or 'port'");
-    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', port = 6667}").c_str(), "a unix socket takes no 'host' or 'port'");
-    ok &= check_arguments(args("{}", "setmetatable({}, {__index = {type = 'tcp', host = 'h', port = 6667}})").c_str(), "'type' must be \"tcp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', host = 'h'}").c_str(), "a socket of type unix takes no 'host' or 'port'");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', port = 6667}").c_str(), "a socket of type unix takes no 'host' or 'port'");
+    ok &= check_arguments(args("{}", "setmetatable({}, {__index = {type = 'tcp', host = 'h', port = 6667}})").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h'} }").c_str(), "'port' must be an integer");
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 0} }").c_str(), "'port' must be an integer");
     ok &= check_arguments(args("{ {type = 'http', host = 'h', port = 65536} }").c_str(), "'port' must be an integer");

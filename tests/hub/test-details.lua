@@ -3026,7 +3026,7 @@ T.case('a required table not set reads so, and a socket is added as one of its k
     edit.unset 'networks.test.socket'
     local text = detail_text()
     T.ok(text:find('identity required [add]', 1, true), 'identity: ' .. text)
-    T.ok(text:find('socket required [+tcp] [+unix]\n', 1, true), 'socket: ' .. text)
+    T.ok(text:find('socket required [+tcp] [+sctp] [+unix]\n', 1, true), 'socket: ' .. text)
     click_detail '[+unix]'
     T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'added, its type set')
     text = detail_text()
