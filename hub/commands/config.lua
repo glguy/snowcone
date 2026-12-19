@@ -148,7 +148,8 @@ local function complete_path(raw, seed, assign)
     if adds then names[#names + 1] = '+' end
     for _, name in ipairs(names) do
         if name:sub(1, #part):lower() == part then
-            keys[#keys + 1] = math.tointeger(tonumber(name)) or name
+            -- as config.path_keys reads it
+            keys[#keys + 1] = name:find '^%d+$' and math.tointeger(tonumber(name)) or name
             -- by position, as at finds them: located, so they resolve
             local child_s, child_v = config_edit.at(raw, config.resolve(raw, keys, seed))
             keys[#keys] = nil

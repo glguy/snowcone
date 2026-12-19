@@ -309,7 +309,7 @@ end
 function M.set(path, value)
     local keys = path_keys(path)
     local new = tablex.find(keys, '+')
-    if new and new < #keys - 1 then
+    if new and (new < #keys - 1 or tablex.find(keys, '+', new + 1)) then
         fail.raise(path .. ': + adds an entry by setting it, or one key of it')
     end
     local v = M.view()
@@ -323,6 +323,11 @@ function M.set(path, value)
         make(label)
         if not is_kind then M.set(set_path, value) end
         return set_path
+    end
+    if new and new < #keys then
+        -- no table its key makes, as one of any keys
+        fail.raise(string.format('%s: set the new entry whole, as %s', path,
+            table.concat(table.move(keys, 1, new, 1, {}), '.')))
     end
     local s = schema_at(path, true)
     check_value(s, path, value)

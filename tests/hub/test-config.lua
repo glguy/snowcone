@@ -930,6 +930,7 @@ socket = {type = 'tcp', host = 'other.example', port = 6667}
 identity = {nick = 'me'}
 [plugins.custom.mine]
 level = 3
+0x10 = 1
 ]==])
     local function tab(command, seed) return T.complete_args(command .. ' ', seed) end
     local function value(path, seed) return T.complete_args('set ' .. path .. ' ', seed) end
@@ -952,7 +953,8 @@ level = 3
     T.eq(tab('set', 'networks.+.so'), {'networks.+.socket '}, 'a key of a new entry is the last')
     T.eq(tab('set', 'networks.+.socket.'), {}, 'nothing deeper, which /set refuses')
     T.eq(tab('unset', 'networks.test.hide.+.'), {}, 'nor + in /unset')
-    T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level '}, 'any keys, as the file has them')
+    T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.0x10 ', 'plugins.custom.mine.level '},
+        'any keys, as the file has them, digits that a path reads as a name too')
     T.eq(tab('set', 'networks.test.nope.'), {}, 'nothing under what is not there')
     T.eq(tab('set', 'networks.nope.'), {}, 'nor under a network')
     T.eq(tab('set', 'networks.3.'), {}, 'or an entry')
@@ -968,7 +970,7 @@ level = 3
     T.eq(value('networks.test.socket', ''), {'{host = "test.example", port = 6667, type = "tcp"}'}, 'a table inline')
     T.eq(value('networks.test.hide.1.nick', ''), {'bot'}, 'by its number')
     T.eq(value('networks.test.registration', ''), {'{password = "hunter2"}'}, 'and one holding a secret')
-    T.eq(value('plugins.custom', ''), {'{mine = {level = 3}}'}, "or a plugin's settings")
+    T.eq(value('plugins.custom', ''), {'{mine = {0x10 = 1, level = 3}}'}, "or a plugin's settings")
     T.eq(value('networks.test.identity.nick', 'M'), {'me'}, 'after spaces between')
     T.eq(T.complete_args('set networks.test.identity.nick me ', ''), {}, 'nothing past the first word')
     T.eq(T.complete_args('set  ', 'u'), {'ui.profile ', 'ui.separators ', 'ui.theme '}, 'the path after spaces')
@@ -1119,6 +1121,10 @@ password = 'hunter2'
     T.eq(#edit.changes(), 1, '+ is a new entry')
     T.eq(edit.changes()[1].op, 'append', 'added at the end when replayed')
     T.raises('+ adds an entry by setting it, or one key of it', edit.set, 'networks.+.socket.type', 'tcp')
+    T.raises('+ adds an entry by setting it, or one key of it', edit.set, 'networks.test.hide.+.+', 'x')
+    T.raises('plugins.custom.mine.+.foo: set the new entry whole, as plugins.custom.mine.+', edit.set,
+        'plugins.custom.mine.+.foo', 1)
+    T.eq(#edit.changes(), 1, 'nothing more staged')
     T.raises('+ names an entry to add, as /set does', edit.unset, 'networks.test.buffers.+')
     T.eq(edit.unset('networks.test.buffers.$'), 'networks.test.buffers.1', '$ is the last')
     T.eq(edit.changes(), {}, 'and unsetting it leaves nothing to save')
