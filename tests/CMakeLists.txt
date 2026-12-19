@@ -25,6 +25,13 @@ add_executable(tests-connection tests-connection.cpp)
 target_link_libraries(tests-connection PRIVATE snowcone_net GTest::gtest_main)
 gtest_discover_tests(tests-connection)
 
+# SCTP over the Linux kernel; a kernel without it skips what needs it
+if(SNOWCONE_HAVE_KERNEL_SCTP)
+add_executable(tests-sctp tests-sctp.cpp)
+target_link_libraries(tests-sctp PRIVATE snowcone_net GTest::gtest_main)
+gtest_discover_tests(tests-sctp)
+endif()
+
 add_executable(tests-http-server tests-http-server.cpp)
 target_link_libraries(tests-http-server PRIVATE snowcone_net GTest::gtest_main)
 gtest_discover_tests(tests-http-server)
