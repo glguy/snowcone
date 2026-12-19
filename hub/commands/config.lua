@@ -32,10 +32,11 @@ end
 --
 -- A KEY.PATH completes a key at a time: the schema's fields, and from the
 -- file with the staged changes on it, a list's entries (a network by its
--- id), + for one more in /set, and the keys of a table of any keys. After KEY.PATH, the value set
--- now, a table or list written inline, its default, and the values the
--- schema lists: true and false, or the words it takes. The value set now
--- is offered even when it is or holds a secret: Tab is asking for it.
+-- id), + for one more in /set, and the keys of a table of any keys. After
+-- KEY.PATH, the value set now, a table or list written inline, its
+-- default, and the values the schema lists: true and false, or the words
+-- it takes. The value set now is offered even when it is or holds a
+-- secret: Tab is asking for it.
 
 local ANY <const> = nav.ANY
 
@@ -127,9 +128,8 @@ end
 -- Tab's candidates for a KEY.PATH in raw. For /set (assign), a table is
 -- followed by its dot and a setting by a space, a list's entries by +,
 -- one more, and the one table that fits on its own is gone into; the key
--- after a + is the last, as /set takes it; /unset
--- leaves out what it refuses, a field that says what kind of entry it is
--- in.
+-- after a + is the last, as /set takes it. /unset leaves out what it
+-- refuses: +, and a field that says what kind of entry it is in.
 local function complete_path(raw, seed, assign)
     local head, part = seed:match '^(.*)%.([^.]*)$'
     local keys = {}
@@ -140,8 +140,6 @@ local function complete_path(raw, seed, assign)
     local new = tablex.find(keys, '+')
     -- only /set names a new entry, and by one key of it
     if new and (not assign or new < #keys) then return {} end
-    -- by position, as at finds them: located, so they resolve
-    keys = config.resolve(raw, keys, seed)
     local before = head and head .. '.' or ''
     local t = {}
     part = (part or seed):lower()
@@ -150,8 +148,9 @@ local function complete_path(raw, seed, assign)
     if adds then names[#names + 1] = '+' end
     for _, name in ipairs(names) do
         if name:sub(1, #part):lower() == part then
-            keys[#keys + 1] = name == '+' and (v and #v or 0) + 1 or math.tointeger(tonumber(name)) or name
-            local child_s, child_v = config_edit.at(raw, keys)
+            keys[#keys + 1] = math.tointeger(tonumber(name)) or name
+            -- by position, as at finds them: located, so they resolve
+            local child_s, child_v = config_edit.at(raw, config.resolve(raw, keys, seed))
             keys[#keys] = nil
             local text = before .. name
             if assign then

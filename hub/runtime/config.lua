@@ -35,8 +35,7 @@ end
 
 --- The keys of a KEY.PATH: split at dots, a key of decimal digits
 --- indexing a list, $ its last entry, and + a new one at its end
---- (M.resolve).
---- `src` names the setting in errors.
+--- (M.resolve). `src` names the setting in errors.
 ---@param keypath string
 ---@param src string
 ---@return (string|integer)[]
@@ -191,8 +190,8 @@ end
 
 --- Apply a command-line override, KEY.PATH=value, to raw configuration.
 --- The path is split at dots; a number indexes a list, $ is its last
---- entry, + adds one at its end, and a name is an entry of a list that names them
---- (M.resolve), as a network by its id.
+--- entry, + adds one at its end, and a name is an entry of a list that
+--- names them (M.resolve), as a network by its id.
 --- The value is read as a TOML value (true, 3, 'text', [1, 2]), or else
 --- taken as text.
 function M.apply_override(tab, src)

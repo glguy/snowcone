@@ -6,9 +6,9 @@
 -- does (config.path_keys, config.resolve): an entry of a list by its
 -- number, or by the field its schema names entries by, as a network by
 -- its id, $ for its last, and + for one to add at its end, which only
--- /set does; a change keeps the number $ is when it is staged. Each is
--- checked against the schema as it is staged, and the whole only when
--- saved: one setting may need another before it loads,
+-- /set does. A change names them by number, as they are when it is
+-- staged. Each is checked against the schema as it is staged, and the
+-- whole only when saved: one setting may need another before it loads,
 -- as a server's host needs its port. Saving replays the changes, in
 -- order, on the file (config.save).
 --
@@ -74,24 +74,21 @@ local function changed()
     if #st.changes == 0 then st.file, st.text = nil, nil end
 end
 
--- path with each key in `marks` (as $) the number of the entry it is
--- in the file with the changes applied
-local function numbered(path, marks)
-    local keys = config.path_keys(path, path)
-    local at
+-- path with its $ and + as the numbers of the entries they are in the
+-- file with the changes applied
+local function numbered(path)
+    local keys = fail.call(config.path_keys, path, path)
+    local at = fail.call(config.resolve, M.view().preview, keys, path)
     for i, key in ipairs(keys) do
-        if marks[key] then
-            at = at or config.resolve(M.view().preview, keys, path)
-            keys[i] = at[i]
-        end
+        if key == '$' or key == '+' then keys[i] = at[i] end
     end
     return table.concat(keys, '.')
 end
 
 -- Add a change, the first one marking the file and text it is staged on,
--- its $ as the number of the entry it is now
+-- its entries by number
 local function add(change)
-    change.path = numbered(change.path, {['$'] = true})
+    change.path = numbered(change.path)
     local st = state()
     if #st.changes == 0 then
         local v = M.view()
@@ -262,10 +259,9 @@ end
 -- When path is TABLE.KEY with TABLE a table not there yet, which setting
 -- KEY makes: a new entry, +, or a setting of several table forms that
 -- isn't given. Gives how to make it, as append or add_form, the form
--- setting KEY to value makes it (form_for), the schema of KEY, whether
--- value is all KEY says, and the path to KEY once TABLE is made, by
--- numbers for $ and +. Nil for
--- any other path, as one into an entry of a list of text.
+-- setting KEY to value makes it (form_for), the schema of KEY, and
+-- whether value is all KEY says. Nil for any other path, as one into an
+-- entry of a list of text.
 local function new_table_for(path, value)
     local keys = path_keys(path)
     if #keys < 2 then return nil end
@@ -275,21 +271,17 @@ local function new_table_for(path, value)
     local ok, s, current = pcall(M.target, v.preview, table_path)
     -- only a table can be made by its key: a list of text has none
     if not ok or s == ANY or current ~= nil or not (s.fields or s.oneOf) then return nil end
-    local make, what, made_path
+    local make, what
     if keys[#keys - 1] == '+' then
         local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
-        local list = select(2, M.target(v.preview, list_path))
-        made_path = string.format('%s.%d.%s', numbered(list_path, {['$'] = true}), (list and #list or 0) + 1,
-            keys[#keys])
         make, what = function(label) M.append(list_path, label) end, 'a new entry in ' .. list_path
     elseif s.oneOf then
-        made_path = numbered(path, {['$'] = true})
         make, what = function(label) M.add_form(table_path, label) end, table_path .. ' is not given'
     else
         return nil
     end
     local label, key_s, is_kind = form_for(s, keys[#keys], value, what, path)
-    return make, label, key_s, is_kind, made_path
+    return make, label, key_s, is_kind
 end
 
 -- Check value against s, leaving out what it holds that is required: a
@@ -309,8 +301,8 @@ end
 --- new entry (+) or a setting of several table forms not given, makes it,
 --- as append and add_form do, in the form the key says: by its value for
 --- the field that says the form, as a socket's or a layer's type, else
---- the one form that has the key. Returns the path set, with the number
---- of the entry each $ and + is.
+--- the one form that has the key. Returns the path set, its entries by
+--- number.
 ---@param path string
 ---@param value any
 ---@return string
@@ -320,22 +312,26 @@ function M.set(path, value)
     if new and new < #keys - 1 then
         fail.raise(path .. ': + adds an entry by setting it, or one key of it')
     end
-    local make, label, key_s, is_kind, made_path = new_table_for(path, value)
+    local v = M.view()
+    if not v.preview then refuse(v) end
+    -- before anything is staged, when + is the entry to add
+    local set_path = numbered(path)
+    local make, label, key_s, is_kind = new_table_for(path, value)
     if make then
         ---@cast label string given with make
-        ---@cast made_path string given with make
-        -- checked before anything is staged
         check_value(key_s, path, value)
         make(label)
-        if not is_kind then M.set(made_path, value) end
-        return made_path
+        if not is_kind then M.set(set_path, value) end
+        return set_path
     end
     local s = schema_at(path, true)
     check_value(s, path, value)
-    local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
-    -- the + of the change stays, as it adds when replayed
-    local set_path = numbered(path, {['$'] = true, ['+'] = true})
-    add {op = 'set', path = path, value = value, record = record}
+    if new then
+        add {op = 'append', path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.'), value = value}
+    else
+        local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
+        add {op = 'set', path = path, value = value, record = record}
+    end
     return set_path
 end
 
@@ -350,7 +346,7 @@ end
 
 --- Stage removing the setting at path, as removable says it can be; an
 --- entry of a list is taken out, and the ones after it move up. Returns
---- the path, with the number of the entry each $ is.
+--- the path, its entries by number.
 ---@param path string
 ---@return string
 function M.unset(path)
@@ -605,7 +601,9 @@ function M.replay(raw)
                 parent[key] = {}
                 made[parent[key]] = true
             end
-            table.insert(parent[key], toml_layout.table(tablex.deepcopy(change.value), change.order))
+            local value = tablex.deepcopy(change.value)
+            if type(value) == 'table' then value = toml_layout.table(value, change.order or {}) end
+            table.insert(parent[key], value)
         end
     end
 end

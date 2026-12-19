@@ -1117,7 +1117,7 @@ password = 'hunter2'
     T.raises('no entry 1 in', edit.set, 'networks.test.buffers.1', {name = '#x'})
     T.eq(edit.set('networks.test.buffers.+', {name = '#x'}), 'networks.test.buffers.1', 'named by its number')
     T.eq(#edit.changes(), 1, '+ is a new entry')
-    T.eq(edit.changes()[1].path, 'networks.test.buffers.+', 'and stays +, as it replays')
+    T.eq(edit.changes()[1].op, 'append', 'added at the end when replayed')
     T.raises('+ adds an entry by setting it, or one key of it', edit.set, 'networks.+.socket.type', 'tcp')
     T.raises('+ names an entry to add, as /set does', edit.unset, 'networks.test.buffers.+')
     T.eq(edit.unset('networks.test.buffers.$'), 'networks.test.buffers.1', '$ is the last')
