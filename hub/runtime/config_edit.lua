@@ -48,13 +48,13 @@ local M = {}
 ---@class hub.ConfigChange
 ---@field op 'set'|'unset'|'append'|'move'
 ---@field path string KEY.PATH
----@field value any for set, the value; for append, the new entry
+---@field value any for set, the value; for append, the new entry or value
 ---@field order string[]|nil for append, and set of a form added, the keys
 --- the new table writes first
 ---@field from integer|nil for move, the entry's number in the list at path
 ---@field to integer|nil for move, its number after
----@field record boolean|nil for set, the value is a new TOML table, which
---- written empty would read as a list
+---@field record boolean|nil for set and append, the value is a new TOML
+--- table, which written empty would read as a list
 ---@field form string|nil the label of the form a table is, which it may
 --- not show: for set, the new table; for unset, the one holding the setting
 
@@ -331,10 +331,11 @@ function M.set(path, value)
     end
     local s = schema_at(path, true)
     check_value(s, path, value)
+    local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
     if new then
-        add {op = 'append', path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.'), value = value}
+        local list_path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.')
+        add {op = 'append', path = list_path, value = value, record = record}
     else
-        local record = type(value) == 'table' and next(value) == nil and s.fields ~= nil or nil
         add {op = 'set', path = path, value = value, record = record}
     end
     return set_path
@@ -470,7 +471,7 @@ function M.append(path, label)
             #labels == 0 and 'no new entries' or 'new entries of ' .. table.concat(labels, ', ')))
     end
     local entry, order = new_entry(s.elements, label)
-    add {op = 'append', path = path, value = entry, order = order}
+    add {op = 'append', path = path, value = entry, record = true, order = order}
 end
 
 --- Stage moving entry `from` of the list at path to be entry `to`, the
@@ -608,8 +609,7 @@ function M.replay(raw)
                 made[parent[key]] = true
             end
             local value = tablex.deepcopy(change.value)
-            if type(value) == 'table' then value = toml_layout.table(value, change.order or {}) end
-            table.insert(parent[key], value)
+            table.insert(parent[key], change.record and toml_layout.table(value, change.order or {}) or value)
         end
     end
 end

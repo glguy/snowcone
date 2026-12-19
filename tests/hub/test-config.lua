@@ -1308,6 +1308,14 @@ T.case('/set adds an entry with +, of the kind the field it sets says, and $ is 
         'and what it holds')
 end)
 
+T.case('an empty list added to a list with + is saved as a list', function()
+    local edit = edit_on(idle_network_toml)
+    edit.set('plugins.custom.mine.+', {})
+    edit.save()
+    local saved = require 'pl.file'.read(HUB.state.config.file)
+    T.ok(saved:find 'mine = %[%s*%[%]', 'as [], not {}: ' .. saved)
+end)
+
 T.case('an entry is named by its field only when that reads back, and no other has it', function()
     local config = config_module()
     local list = {{id = 'one'}, {id = 'libera'}, {id = '1'}, {id = 'a.b'}, {id = '0x1'}, {id = 'two'}, {id = 'two'},
