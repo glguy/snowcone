@@ -19,13 +19,53 @@ include::partial$generated/config/networks.socket.tcp.adoc[]
 [source,toml]
 ----
 [networks.socket]
+type = 'sctp'
+host = 'irc.example.net'
+port = 6697
+----
+
+include::partial$generated/config/networks.socket.sctp.adoc[]
+
+See <<sctp>> for what SCTP needs on each side.
+
+[source,toml]
+----
+[networks.socket]
 type = 'unix'
 path = '/var/run/ircd.sock'
 ----
 
 include::partial$generated/config/networks.socket.unix.adoc[]
 
-`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls`. Each TLS layer adds `tls`, and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see <<resolving-a-proxy-layers-host>>).
+`/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls` or `sctp=[2001:db8::7]:6697 tls`. Each TLS layer adds `tls`, and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see <<resolving-a-proxy-layers-host>>).
+
+[#sctp]
+=== SCTP
+
+An SCTP socket carries IRC as TCP does: one ordered stream each way, with any layers over it. As with TCP, each of the host's addresses is tried in turn, IPv6 and IPv4 interleaved. Snowcone sets up its end of the association with the same timers as solanum's: a heartbeat every 5 seconds, and a retransmission timeout from 1 to 10 seconds.
+
+SCTP is supported only on Linux. Elsewhere, a network with `type = 'sctp'` fails to load, as `networks.NAME.socket.type: SCTP is supported only on Linux`.
+
+The kernel must have SCTP. When it doesn't, the connection fails with `this system's kernel has no SCTP (is the sctp module loaded?)`. Load it with `modprobe sctp`. Some distributions keep the module from loading on its own, with a `blacklist sctp` line under `/etc/modprobe.d`. Some Ubuntu kernels ship it in a separate `linux-modules-extra` package.
+
+The server must take IRC over SCTP. For solanum:
+
+* A `listen` block with `sctp_port`, or `sctp_sslport` for TLS. An SCTP listener needs its addresses given as `host`, and binds the last two before its port:
++
+[source]
+----
+listen {
+	host = "192.0.2.7";
+	host = "2001:db8::7";
+	sctp_port = 6667;
+	sctp_sslport = 6697;
+};
+----
+* The `auth` block you match must have `flags = allow_sctp`. Without it, solanum accepts the connection and then closes it with its `sctp_forbidden_client_message`, which the disconnect reason shows.
+
+For `sctp_sslport`, add a TLS layer, as for a TLS port over TCP.
+
+Many home routers and firewalls pass only TCP, UDP and ICMP, so SCTP is most dependable over IPv6 or between hosts with public addresses. When an SCTP connection to a server that has SCTP listeners times out, but TCP to the same server works, something on the path doesn't pass SCTP.
 
 == Layers
 
