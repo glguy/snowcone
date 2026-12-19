@@ -413,7 +413,7 @@ end)
 T.case('watches from configuration', function()
     local function config(watches)
         return {networks = {{
-            id = 'test', socket = {host = 'test.example', port = 6667},
+            id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
             identity = {nick = 'me'}, features = {oper = false, admin = false, topology = false, chat = false}, watches = watches,
         }}}
     end
@@ -577,7 +577,7 @@ T.case('/savewatches writes the watches into the configuration file', function()
     local text = [==[
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
@@ -605,7 +605,7 @@ pattern = 'gone'
     T.eq(require 'pl.file'.read(file), [==[
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
@@ -639,7 +639,7 @@ T.case('/savewatches keeps a list written inline as it is', function()
     assert(require 'pl.file'.write(file, [==[
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
@@ -665,7 +665,7 @@ T.case('/savewatches refuses when the file changed since it was loaded', functio
     local network = [==[
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 features = {oper = false, admin = false, topology = false, chat = false}
 autoconnect = false
@@ -761,7 +761,7 @@ local function boot_hybrid(features)
     T.boot {transport = fake, config = {networks = {{
         id = 'test',
         ircd = 'oftc-hybrid',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = T.features(features or {'snotice'}),
     }}}}
@@ -926,7 +926,7 @@ end)
 T.case('an unknown ircd is refused', function()
     local ok, err = pcall(T.boot, {transport = FakeTransport.new(), config = {networks = {{
         id = 'test', ircd = 'unreal',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}})
     T.eq(ok, false, 'refused')

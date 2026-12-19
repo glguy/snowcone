@@ -4,11 +4,12 @@ A connection is a `socket`, then any `layers` in order, then IRC, carried over a
 
 == The socket
 
-`[networks.socket]` is where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server. Its fields say which it is.
+`[networks.socket]` is where the socket connects: a host and port over TCP, or a UNIX domain socket. With a proxy, this is the proxy, not the IRC server. Its `type` says which it is: `'tcp'` or `'unix'`.
 
 [source,toml]
 ----
 [networks.socket]
+type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 ----
@@ -18,6 +19,7 @@ include::partial$generated/config/networks.socket.tcp.adoc[]
 [source,toml]
 ----
 [networks.socket]
+type = 'unix'
 path = '/var/run/ircd.sock'
 ----
 
@@ -34,6 +36,7 @@ To use a proxy, `socket` connects to the proxy, and a proxy layer names the host
 [source,toml]
 ----
 [networks.socket]     # connect to the proxy
+type = 'tcp'
 host = '127.0.0.1'
 port = 9050
 
@@ -138,6 +141,7 @@ With a `[networks.websocket]` table, IRC is carried over a WebSocket, as the IRC
 [source,toml]
 ----
 [networks.socket]
+type = 'tcp'
 host = 'irc.example.net'
 port = 443
 

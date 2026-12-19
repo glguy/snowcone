@@ -166,7 +166,7 @@ T.case('the message detail reads OFTC hybrid replies and notices', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -1783,7 +1783,7 @@ T.case("/certs shows each TLS layer's certificates, with the key a pin names", f
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        socket = {host = 'proxy.example', port = 443},
+        socket = {type = 'tcp', host = 'proxy.example', port = 443},
         layers = {
             {type = 'tls', pin = proxy_sha512},
             {type = 'http', host = 'irc.example', port = 6697},
@@ -1844,7 +1844,7 @@ T.case("/certs shows each TLS layer's certificates, with the key a pin names", f
     fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        socket = {host = 'irc.example', port = 6697},
+        socket = {type = 'tcp', host = 'irc.example', port = 6697},
         layers = {{type = 'tls', pin = server_pin}},
         identity = {nick = 'me'},
     }}}}
@@ -1864,7 +1864,7 @@ local function boot_labeled()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -2799,7 +2799,7 @@ profile = 'chat'
 
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 autoconnect = false
 registration.password = 'hunter2'
@@ -3028,7 +3028,7 @@ T.case('a required table not set reads so, and a socket is added as one of its k
     T.ok(text:find('identity required [add]', 1, true), 'identity: ' .. text)
     T.ok(text:find('socket required [+tcp] [+unix]\n', 1, true), 'socket: ' .. text)
     click_detail '[+unix]'
-    T.eq(edit.view().preview.networks[1].socket, {}, 'added')
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'added, its type set')
     text = detail_text()
     T.ok(text:find('socket unix [×]', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
 end)
@@ -3262,7 +3262,7 @@ T.case('the ban pane shows a kill, and has nothing to stage without oper', funct
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', features = {oper = false, admin = false, topology = false},
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()

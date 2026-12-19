@@ -18,7 +18,7 @@ T.case('registration with CAP and SASL PLAIN', function()
     local registered = record 'net.registered'
 
     local c = T.ok(fake.last(), 'connection attempt')
-    T.eq({c.host, c.port}, {'test.test', 6667}, 'address')
+    T.eq(c.socket, {type = 'tcp', host = 'test.test', port = 6667}, 'address')
     T.eq(rec().phase, 'connecting', 'phase before CON')
 
     c:con()

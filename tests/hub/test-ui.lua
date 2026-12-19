@@ -265,7 +265,7 @@ end)
 
 T.case('a prompt takes over input and keeps the typed command', function()
     local fake, control, cmdline = boot {network('a', {
-        socket = {host = 'a.test', port = 6667},
+        socket = {type = 'tcp', host = 'a.test', port = 6667},
         registration = {password = {prompt = 'server password'}},
     })}
     local editor = T.require 'hub.ui.editor'
@@ -303,7 +303,7 @@ end)
 
 T.case('aborting a prompt fails only that secret', function()
     local fake, control = boot {network('a', {
-        socket = {host = 'a.test', port = 6667},
+        socket = {type = 'tcp', host = 'a.test', port = 6667},
         registration = {password = {prompt = 'server password'}},
     })}
     T.eq(HUB.state.ui.input.mode, 'password', 'prompting')
@@ -317,7 +317,7 @@ end)
 
 T.case('a prompt whose task ended is skipped', function()
     local fake, control = boot {network('a', {
-        socket = {host = 'a.test', port = 6667},
+        socket = {type = 'tcp', host = 'a.test', port = 6667},
         registration = {password = {prompt = 'server password'}},
     })}
     T.eq(fake.last(), nil, 'not connected yet')
@@ -331,8 +331,8 @@ end)
 T.case('text typed for a prompt whose task ended is not the next one\'s', function()
     local secret = {prompt = 'server password'}
     local fake, control = boot {
-        network('a', {socket = {host = 'a.test', port = 6667}, registration = {password = secret}}),
-        network('b', {socket = {host = 'b.test', port = 6667}, registration = {password = secret}}),
+        network('a', {socket = {type = 'tcp', host = 'a.test', port = 6667}, registration = {password = secret}}),
+        network('b', {socket = {type = 'tcp', host = 'b.test', port = 6667}, registration = {password = secret}}),
     }
     local editor = T.require 'hub.ui.editor'
     T.eq(fake.last(), nil, 'asked before connecting')

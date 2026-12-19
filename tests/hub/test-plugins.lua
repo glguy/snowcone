@@ -79,7 +79,7 @@ local order = {'boom', 'good', 'broken', 'tabular', 'clash', 'missing'}
 local function config()
     return {
         plugins = {directory = dir, modules = order},
-        networks = {{id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
+        networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}},
     }
 end
 
@@ -441,7 +441,7 @@ return function(api) HUB.test_open = api.open_detail end
     local ok, err = pcall(function()
         T.boot {strict = false, ui = true, transport = FakeTransport.new(), config = {
             plugins = plugins,
-            networks = {{id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
+            networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}},
         }}
         local open, control = HUB.test_open, T.require 'hub.ui.control'
         local draw = HUB.current.routes['ui.draw']
@@ -973,7 +973,7 @@ return function(api)
     HUB.test_events = events
     local conn
     api.command{name = 'dial', fn = function()
-        conn = api.connect('server.test', 6697, {{type = 'tls'}}, function(event, a)
+        conn = api.connect({type = 'tcp', host = 'server.test', port = 6697}, {{type = 'tls'}}, function(event, a)
             table.insert(events, event .. (type(a) == 'string' and ' ' .. a or ''))
             if event == 'CON' then
                 conn:send('NICK', 'checker')
@@ -1007,7 +1007,7 @@ end
 
         T.command 'dial'
         local c = fake.last()
-        T.eq({c.host, c.port, c.layers[1].type}, {'server.test', 6697, 'tls'}, 'connected as asked')
+        T.eq({c.socket, c.layers[1].type}, {{type = 'tcp', host = 'server.test', port = 6697}, 'tls'}, 'connected as asked')
         T.eq(connections(), 1, 'held as the plugin\'s')
         T.require 'hub.ui.control'.set_view 'plugins'
         HUB.current.routes['ui.draw']()
@@ -1111,7 +1111,7 @@ end
                 nested = {list = {'first', {command = 'false'}}},
             }}},
             networks = {{id = 'test', servers_file = servers_path, autoconnect = false,
-                         socket = {host = 'h', port = 1}, identity = {nick = 'me'}}},
+                         socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}},
         }
         T.boot {config = cfg}
         local events = HUB.test_events
@@ -1333,7 +1333,7 @@ return function(api)
     HUB.test_events = HUB.test_events or {}
     api.on('net.configured', function(ev) table.insert(HUB.test_events, 'configured ' .. ev.net) end)
     local function entry(id, extra)
-        local network = {id = id, socket = {host = id .. '.test', port = 6667}, identity = {nick = 'me'},
+        local network = {id = id, socket = {type = 'tcp', host = id .. '.test', port = 6667}, identity = {nick = 'me'},
                          features = {snotice = false, oper = false, admin = false, topology = false, chat = false}}
         for k, v in pairs(extra or {}) do network[k] = v end
         return network
@@ -1352,8 +1352,8 @@ return function(api)
         api.add_network(entry(id, {autoconnect = false, watches = {{pattern = pattern}},
             features = {snotice = true, oper = false, admin = false, topology = false, chat = false}}))
     end}
-    api.command{name = 'supplybad', fn = function() api.add_network {id = 'bad', socket = {host = 'h', port = 1}} end}
-    api.command{name = 'supplyport', fn = function() api.add_network(entry('badport', {socket = {host = 'h', port = 0}})) end}
+    api.command{name = 'supplybad', fn = function() api.add_network {id = 'bad', socket = {type = 'tcp', host = 'h', port = 1}} end}
+    api.command{name = 'supplyport', fn = function() api.add_network(entry('badport', {socket = {type = 'tcp', host = 'h', port = 0}})) end}
     api.command{name = 'supplyfrom', spec = '$g $g', fn = function(_, id, from)
         local network = api.network_entry(from)
         network.id, network.sasl, network.autoconnect = id, nil, false
@@ -1374,7 +1374,7 @@ T.case('api.add_network: a network a plugin supplies, kept connected across relo
         local fake = FakeTransport.new()
         local function cfg(modules, networks)
             return {plugins = {directory = dir, modules = modules}, networks = networks or {
-                {id = 'conf', autoconnect = false, socket = {host = 'conf.test', port = 6667}, identity = {nick = 'me'}},
+                {id = 'conf', autoconnect = false, socket = {type = 'tcp', host = 'conf.test', port = 6667}, identity = {nick = 'me'}},
             }}
         end
         T.boot {strict = false, transport = fake, config = cfg {'supplier'}}
@@ -1382,7 +1382,7 @@ T.case('api.add_network: a network a plugin supplies, kept connected across relo
 
         T.command 'supply d1'
         local c = fake.last()
-        T.eq({c.host, c.port}, {'d1.test', 6667}, 'connects as its entry says')
+        T.eq(c.socket, {type = 'tcp', host = 'd1.test', port = 6667}, 'connects as its entry says')
         T.register(c)
         local api = HUB.test_api
         local info = api.net 'd1'
@@ -1405,8 +1405,8 @@ T.case('api.add_network: a network a plugin supplies, kept connected across relo
 
         T.command 'supply conf2'
         local c2 = fake.last()
-        T.eq(c2.host, 'conf2.test', 'a second one')
-        T.ok(T.reload {config = cfg({'supplier'}, {{id = 'conf2', socket = {host = 'other.test', port = 1},
+        T.eq(c2.socket.host, 'conf2.test', 'a second one')
+        T.ok(T.reload {config = cfg({'supplier'}, {{id = 'conf2', socket = {type = 'tcp', host = 'other.test', port = 1},
             identity = {nick = 'me'}}})}, 'the configuration lists one of its ids')
         T.eq(HUB.test_api.net 'conf2'.plugin, nil, 'the configuration takes it')
         local plugins = T.require 'hub.features.plugins'
@@ -1429,7 +1429,7 @@ T.case('api.add_network: entries checked as the configuration is; only its own r
         local fake = FakeTransport.new()
         HUB = nil
         T.boot {strict = false, transport = fake, config = {plugins = {directory = dir, modules = {'supplier'}},
-            networks = {{id = 'conf', autoconnect = false, socket = {host = 'conf.test', port = 6667}, identity = {nick = 'me'}}}}}
+            networks = {{id = 'conf', autoconnect = false, socket = {type = 'tcp', host = 'conf.test', port = 6667}, identity = {nick = 'me'}}}}}
         local log = T.require 'hub.runtime.log'
 
         T.command 'supplybad'
@@ -1476,7 +1476,7 @@ T.case('api.network_entry: a copy of an entry, as api.add_network takes one', fu
         T.boot {strict = false, transport = FakeTransport.new(), config = {
             plugins = {directory = dir, modules = {'supplier'}},
             networks = {{id = 'conf', autoconnect = false, servers_file = servers,
-                socket = {host = 'conf.test', port = 6697}, layers = {{type = 'tls', verify_host = 'irc.test'}},
+                socket = {type = 'tcp', host = 'conf.test', port = 6697}, layers = {{type = 'tls', verify_host = 'irc.test'}},
                 identity = {nick = 'me', user = 'u'},
                 registration = {username = 'u', password = {command = 'echo', arguments = {'pw'}}},
                 sasl = {automatic = {'PLAIN'}, credentials = {{mechanism = 'PLAIN', username = 'u', password = 'x'}}},
@@ -1495,7 +1495,7 @@ T.case('api.network_entry: a copy of an entry, as api.add_network takes one', fu
         T.eq(T.log_lines 'error', {}, 'taken as it is')
         local copy = HUB.state.nets.copy.cfg
         T.eq({copy.sasl, copy.socket, copy.oper, copy.layers, copy.features},
-            {nil, {host = 'conf.test', port = 6697}, HUB.state.nets.conf.cfg.oper,
+            {nil, {type = 'tcp', host = 'conf.test', port = 6697}, HUB.state.nets.conf.cfg.oper,
              HUB.state.nets.conf.cfg.layers, HUB.state.nets.conf.cfg.features},
             'the same, less what was changed')
         T.eq(api.servers 'copy'.servers, {['a.test'] = {ipv4 = '192.0.2.1'}}, 'its servers file read again')

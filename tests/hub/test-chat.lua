@@ -218,7 +218,7 @@ T.case("a buffer's own mention patterns and activity = false change how its mess
 
     -- a reload applies to later messages
     buffers[4] = {name = '#silent', mention = {patterns = {''}}}
-    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'test.example', port = 6667},
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'}, buffers = buffers}}}}, 'reloaded')
     c:recv ':alice!a@h PRIVMSG #silent :now'
     T.eq(counts '#silent', {1, true}, 'the new settings')
@@ -274,7 +274,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
         table.insert(hide, 1, {nick = 'ci', regex = '(?i)^build \\d+ passed$'})
     end
     T.boot {transport = fake, config = {mention = {patterns = {'me'}}, networks = {
-        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}, hide = hide}}}}
+        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}, hide = hide}}}}
     local chat = T.require 'hub.features.chat'
     local c = fake.last()
     T.register(c, {caps = 'batch draft/chathistory message-tags', isupport = 'CHANTYPES=# CHATHISTORY=50'})
@@ -345,7 +345,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
     T.eq(#hidden '#audit', 2, 'from history too')
 
     -- a reload applies to later messages only
-    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},
         identity = {nick = 'me'}}}}}, 'reloaded without rules')
     c:recv ':OperServ!s@services PRIVMSG #audit :KLINE:EXPIRE: *@192.0.2.10'
     T.eq(#hidden '#audit', 2, 'kept, and the new one shown')
@@ -362,7 +362,7 @@ end)
 
 T.case('discard rules keep messages out of buffers, history and replies', function()
     local fake = FakeTransport.new()
-    T.boot {transport = fake, config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
+    T.boot {transport = fake, config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},
         identity = {nick = 'me'}, hide = {
             {nick = 'spambot', action = 'discard'},
             {buffer = '#c', pattern = '^!', action = 'discard'},
@@ -713,7 +713,7 @@ end)
 local function boot_echo()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {
-        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}}}}
+        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}}}}
     local c = fake.last()
     T.register(c, {caps = 'batch echo-message labeled-response message-tags', isupport = 'CHANTYPES=# STATUSMSG=@+'})
     c:recv ':me!u@h JOIN #a'
@@ -916,7 +916,7 @@ T.case("an INVITE's labeled reply is dropped once chat is off for the network", 
     local c, chat = boot_echo()
     T.command('invite ghost', nil, '#a')
     c:take()
-    T.ok(T.reload {config = {networks = {{id = 'test', socket = {host = 'h', port = 1},
+    T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},
         identity = {nick = 'me'}, features = {chat = false}}}}}, 'chat turned off')
     c:recv '@label=sc1 :srv 401 me ghost :No such nick/channel'
     T.eq(texts(chat.buffer('test', '#a')), {'JOIN #a'}, 'not placed in the buffer chat kept')
@@ -1290,7 +1290,7 @@ end)
 T.case('history and MONITOR after registration', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {
-        {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}}}}
+        {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}}}}
     local chat = T.require 'hub.features.chat'
     chat.open('test', '#c')
     chat.open('test', 'Bob')

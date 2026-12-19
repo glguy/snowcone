@@ -99,7 +99,7 @@ end)
 T.case('the first view is one the network has the features for', function()
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {{
         id = 'chatty',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {snotice = false, oper = false, admin = false, topology = false},
     }}}}
@@ -111,7 +111,7 @@ T.case('the first view is one the network has the features for', function()
 
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {{
         id = 'plain',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
         features = {snotice = false, oper = false, admin = false, topology = false, chat = false},
     }}}}
@@ -121,8 +121,8 @@ end)
 T.case('a view the network lacks the feature for gives way to its first view', function()
     local function config(chatty_features)
         return {networks = {
-            {id = 'full', socket = {host = 'a.example', port = 6667}, identity = {nick = 'me'}},
-            {id = 'chatty', socket = {host = 'b.example', port = 6667}, identity = {nick = 'me'},
+            {id = 'full', socket = {type = 'tcp', host = 'a.example', port = 6667}, identity = {nick = 'me'}},
+            {id = 'chatty', socket = {type = 'tcp', host = 'b.example', port = 6667}, identity = {nick = 'me'},
              features = T.features(chatty_features)},
         }}
     end
@@ -172,7 +172,7 @@ T.case('without the oper feature, masks stage nothing when clicked', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', features = {oper = false, admin = false, topology = false},
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()
@@ -840,7 +840,7 @@ T.case('a reload moves labels to newly configured buffers, and others take free 
     local function reload(buffers)
         T.ok(T.reload {config = {networks = {{
             id = 'test',
-            socket = {host = 'test.example', port = 6667},
+            socket = {type = 'tcp', host = 'test.example', port = 6667},
             identity = {nick = 'me'},
             servers_file = path.abspath(here .. '/fixtures/servers.toml'),
             buffers = buffers,
@@ -1230,8 +1230,8 @@ end)
 
 T.case('/networks: the filter matches a network\'s name, phase or nick', function()
     T.boot {ui = true, transport = FakeTransport.new(), config = {networks = {
-        {id = 'alpha', socket = {host = 'a.example', port = 6667}, identity = {nick = 'me'}},
-        {id = 'beta', socket = {host = 'b.example', port = 6667}, identity = {nick = 'me'}, autoconnect = false},
+        {id = 'alpha', socket = {type = 'tcp', host = 'a.example', port = 6667}, identity = {nick = 'me'}},
+        {id = 'beta', socket = {type = 'tcp', host = 'b.example', port = 6667}, identity = {nick = 'me'}, autoconnect = false},
     }}}
     local control = T.require 'hub.ui.control'
     -- after a wide document, whose pad is as wide as the main pad
@@ -2328,7 +2328,7 @@ T.case('the console hides OFTC hybrid server notices until M-h', function()
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {{
         id = 'test', ircd = 'oftc-hybrid',
-        socket = {host = 'test.example', port = 6667},
+        socket = {type = 'tcp', host = 'test.example', port = 6667},
         identity = {nick = 'me'},
     }}}}
     local c = fake.last()

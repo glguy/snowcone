@@ -20,7 +20,6 @@ extern "C" {
 #include <lua.h>
 }
 
-#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -303,11 +302,17 @@ auto session_thread(
 /**
  * @brief Start a new IRC session
  *
- * param:       string      Host to connect to (socket path when port is 0)
- * param:       integer     Port to connect to, 0..65535; 0 means a local socket
+ * param:       table       Socket to connect: {type = "tcp", host = string,
+ *                          port = integer}, or {type = "unix", path = string}
+ *                          for a local socket
  * param:       table       Array of layers; each has a `type` of "tls", "socks4",
  *                          "socks5", "http" or "websocket"
  * param:       function    Callback function for events on IRC session
+ *
+ * A missing or unknown socket `type` raises a Lua error. The socket's `host`
+ * and `path` must be non-empty and free of NUL bytes, and `port` an integer
+ * from 1 to 65535. A tcp socket takes no `path`, and a unix socket no `host`
+ * or `port`.
  *
  * Layers are applied in order on top of the base connection:
  * - { type = "tls", client_cert = X509?, client_key = PKey?,
@@ -387,14 +392,12 @@ auto session_thread(
  */
 auto l_start_irc(lua_State* const L) -> int
 {
-    auto const host = check_c_string(L, 1);
-    auto const port = luaL_checkinteger(L, 2);
-    luaL_argcheck(L, 0 <= port && port <= 65535, 2, "port out of range");
-    luaL_checktype(L, 3, LUA_TTABLE); // layers
-    luaL_checkany(L, 4); // callback
-    lua_settop(L, 4);
+    luaL_checktype(L, 1, LUA_TTABLE); // socket
+    luaL_checktype(L, 2, LUA_TTABLE); // layers
+    luaL_checkany(L, 3); // callback
+    lua_settop(L, 3);
 
-    auto settings = check_settings(L, host, static_cast<std::uint16_t>(port), 3);
+    auto settings = check_settings(L, 1, 2);
 
     auto& io_context = get_io_context(L);
     auto const LMain = main_thread(L);
@@ -402,7 +405,7 @@ auto l_start_irc(lua_State* const L) -> int
     auto const irc = connection::create(io_context);
     push_weak_handle<connection>(L, irc, Methods);
     auto const cb = std::make_shared<Callback>();
-    cb->arm(L, 4);
+    cb->arm(L, 3);
     boost::asio::co_spawn(
         io_context, session_thread(LMain, cb, irc, std::move(settings)),
         [L = LMain, cb](std::exception_ptr const e) {

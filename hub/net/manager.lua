@@ -475,13 +475,13 @@ local function connect_body(t, attempt)
     end
     secrets.prepare(t, needed)
 
-    -- the native connect takes a local socket as its path and port 0
-    local socket = cfg.socket
-    local host, port = socket.host, socket.port
-    if socket.path then host, port = socket.path, 0 end
+    -- a plain copy: the native connect reads the table raw
+    local configured = cfg.socket
+    local socket = {type = configured.type, host = configured.host, port = configured.port,
+                    path = configured.path}
 
     local cb = dispatch.trampoline('net.on_event', id, attempt)
-    local called, conn = pcall(transport_connect, host, port, layers, cb)
+    local called, conn = pcall(transport_connect, socket, layers, cb)
     if not called then
         -- bad arguments raise; treat that like any other configuration error.
         -- Other failures come later, as an END event.
@@ -492,7 +492,7 @@ local function connect_body(t, attempt)
     rec.irc = irc_model.new()
     rec.liveness = clock.now()
     M.set_phase(id, 'connecting')
-    log.add_net(id, 'irc', 'connecting to %s', port == 0 and host or host .. ':' .. port)
+    log.add_net(id, 'irc', 'connecting to %s', socket.path or socket.host .. ':' .. socket.port)
 
     -- this task registers, with the secrets it holds; it ends with the attempt
     t:wait_event('net.connected', function(ev) return ev.net == id end)

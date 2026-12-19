@@ -24,6 +24,7 @@ How a taken nick is taken back is `reclaim_nick`{apos}s; see xref:config/network
 [source,toml]
 ----
 [networks.socket]
+type = 'tcp'
 host = 'bouncer.example.net'
 port = 6697
 

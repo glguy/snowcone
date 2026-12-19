@@ -131,7 +131,7 @@ T.case('two networks are independent', function()
     local fake = boot {network('a'), network('b')}
     T.eq(#fake.conns, 2, 'both connect')
     local ca, cb = fake.conns[1], fake.conns[2]
-    T.eq({ca.host, cb.host}, {'a.test', 'b.test'}, 'hosts')
+    T.eq({ca.socket.host, cb.socket.host}, {'a.test', 'b.test'}, 'hosts')
     T.register(ca)
     T.register(cb, {isupport = 'CASEMAPPING=ascii'})
 
@@ -322,9 +322,9 @@ T.case('a pin names its digest', function()
 end)
 
 T.case('server.path connects to a local socket', function()
-    local fake = boot {network('test', {socket = {path = '/run/ircd.sock'}})}
+    local fake = boot {network('test', {socket = {type = 'unix', path = '/run/ircd.sock'}})}
     local c = fake.last()
-    T.eq({c.host, c.port}, {'/run/ircd.sock', 0}, 'the native call takes the path with port 0')
+    T.eq(c.socket, {type = 'unix', path = '/run/ircd.sock'}, 'the native call takes just the path')
 end)
 
 T.case('liveness: PING once when quiet, close when silent', function()
@@ -549,7 +549,7 @@ T.case('reload applies configuration changes per network', function()
     local before = #fake.conns
 
     local changed = network('a', {
-        socket = {host = 'a.test', port = 7000},
+        socket = {type = 'tcp', host = 'a.test', port = 7000},
         reconnect = {min_delay = 2, max_delay = 3},
         features = {snotice = false, oper = false, admin = false, topology = false},
     })
@@ -573,11 +573,11 @@ T.case('reload applies configuration changes per network', function()
 
     -- c: new and autoconnected
     T.eq(#fake.conns, before + 1, 'one new connection')
-    T.eq(fake.last().host, 'c.test', 'c connecting')
+    T.eq(fake.last().socket.host, 'c.test', 'c connecting')
 
     -- /reconnect applies the new server settings
     manager().reconnect 'a'
-    T.eq(fake.last().port, 7000, 'new port used')
+    T.eq(fake.last().socket.port, 7000, 'new port used')
     T.eq(rec('a').restart_pending, false, 'nothing pending')
 end)
 

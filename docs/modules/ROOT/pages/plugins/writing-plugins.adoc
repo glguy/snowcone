@@ -387,7 +387,7 @@ api.command{
     fn = function(_, server)
         local entry = {
             id = 'direct-' .. server,
-            socket = {host = server, port = 6697},
+            socket = {type = 'tcp', host = server, port = 6697},
             layers = {{type = 'tls'}},
             identity = {nick = 'checker'},
             features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
@@ -682,7 +682,7 @@ Handlers run on the client's main loop and must not block. Anything that can rea
 [source,lua]
 ----
 local conn
-conn = api.connect('irc.example.net', 6697, {{type = 'tls', verify = 'irc.example.net'}}, function(event, a)
+conn = api.connect({type = 'tcp', host = 'irc.example.net', port = 6697}, {{type = 'tls', verify = 'irc.example.net'}}, function(event, a)
     if event == 'CON' then
         conn:send('NICK', 'checker')
         conn:send('USER', 'checker', '0', '*', 'a check')
@@ -694,7 +694,8 @@ conn = api.connect('irc.example.net', 6697, {{type = 'tls', verify = 'irc.exampl
 end)
 ----
 
-* *Layers* go over the TCP connection in order; `{}` is plain TCP. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
+* *Socket:* `+{type = 'tcp', host = h, port = p}+` connects over TCP, and `+{type = 'unix', path = p}+` to a UNIX domain socket.
+* *Layers* go over the socket in order; `{}` is none. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
 * *Events:* `'PROGRESS'` as each layer connects, `'CON'` once all have, `'MSG'` with each message, parsed as for `irc.message` (`a.command`, `+a[1]+` and the rest), and `'END'` with the reason, or nil when it was closed here. Nothing comes after `'END'`.
 * *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.
 * *Closing:* `conn:close()` closes it, and the handler gets `'END'` with no reason; closing it again does nothing. A reload closes every connection the plugin opened *without* calling the handler, since the code that opened it is gone. Keep what the handler records in `api.state`, so the next load can see what was under way.

@@ -188,7 +188,7 @@ patterns = ['snowcone']
 
 [[networks]]
 id = 'libera'
-socket = {host = 'irc.libera.chat', port = 6697}
+socket = {type = 'tcp', host = 'irc.libera.chat', port = 6697}
 identity = {nick = 'me', user = 'me', realname = 'Me Example'}
 quit_message = 'bye'
 ]==],

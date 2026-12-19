@@ -1,21 +1,18 @@
 #pragma once
 /**
  * @file layers.hpp
- * @brief Reading snowcone.connect's host, port and layers into Settings
+ * @brief Reading snowcone.connect's socket and layers tables into Settings
  *
- * The layers table is described with l_start_irc (session.cpp).
+ * Both tables are described with l_start_irc (session.cpp).
  */
 
 #include "net/settings.hpp"
 
-#include <cstdint>
-#include <string_view>
-
 struct lua_State;
 
 /**
- * @brief The Settings to connect to host:port through the layers table at
- * the absolute stack index layers_arg; port 0 makes host a socket path.
+ * @brief The Settings to connect to the socket table at the absolute stack
+ * index socket_arg through the layers table at layers_arg.
  *
  * Every check that can fail runs before any C++ object is built, so a bad
  * table raises a Lua error while only the caller's trivially destructible
@@ -24,4 +21,4 @@ struct lua_State;
  * connect without the protection asked for. Fields are read raw, so no Lua
  * code runs between validating the table and reading it.
  */
-auto check_settings(lua_State* L, std::string_view host, std::uint16_t port, int layers_arg) -> Settings;
+auto check_settings(lua_State* L, int socket_arg, int layers_arg) -> Settings;

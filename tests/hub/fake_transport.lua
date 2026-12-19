@@ -39,8 +39,8 @@ end
 function M.new()
     local fake = {conns = {}}
 
-    function fake.connect(host, port, layers, cb)
-        local c = {host = host, port = port, layers = layers, cb = cb, sent = {}, closed = false}
+    function fake.connect(socket, layers, cb)
+        local c = {socket = socket, layers = layers, cb = cb, sent = {}, closed = false}
         local handle = {}
         function handle:send(raw)
             assert(raw:sub(-2) == '\r\n', 'line without CRLF')

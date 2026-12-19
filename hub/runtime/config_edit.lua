@@ -255,6 +255,38 @@ local function entry_by_field(path, value)
         table.concat(labels, ', '), tostring(field)))
 end
 
+-- When path is SETTING.FIELD with SETTING a setting of several table
+-- forms that isn't given, the form setting FIELD to value adds, as
+-- add_form does: SETTING's path, the form's label, the schema of FIELD,
+-- and whether value is all FIELD says, being the field that says the
+-- form, as a socket's type. That field goes by its value, any other by
+-- the one form with it. Nil for any other path, and for a FIELD that no
+-- one form has, which target explains.
+local function form_by_field(path, value)
+    local keys = path_keys(path)
+    if #keys < 2 then return nil end
+    local setting_path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.')
+    local v = M.view()
+    if not v.preview then return nil end
+    local ok, s, current = pcall(M.target, v.preview, setting_path)
+    if not ok or s == ANY or current ~= nil or not s.oneOf then return nil end
+    local field = keys[#keys]
+    local by_kind = kind_field(s)
+    if field == by_kind then
+        local kinds = {}
+        for _, alternative in ipairs(s.oneOf) do
+            local f = alternative.fields and alternative.fields[field]
+            local only = f and only_value(f)
+            if only == value then return setting_path, alternative.label, f, true end
+            kinds[#kinds + 1] = only or nil
+        end
+        fail.raise(string.format('%s is not given: its %s is one of %s', setting_path, field,
+            table.concat(kinds, ', ')))
+    end
+    local form = nav.form_with(s, field)
+    if form and form.fields then return setting_path, form.label, form.fields[field], false end
+end
+
 -- Check value against s, leaving out what it holds that is required: a
 -- table is filled in a setting at a time, and the save checks the whole
 local function check_value(s, path, value)
@@ -268,9 +300,11 @@ end
 
 --- Stage setting path to value, which must fit its schema, but for what
 --- it holds that is required, which the save checks. A key of a setting
---- of several table forms, not given yet, gives it the form that has
---- the key (target); a field of the entry after a list's last adds that
---- entry, of the kind the field says, as append does.
+--- of several table forms, not given yet, adds the form the key says, as
+--- add_form does: by its value for the field that says the form, as a
+--- socket's type, else the one form that has the key. A field of the
+--- entry after a list's last adds that entry, of the kind the field
+--- says, as append does.
 ---@param path string
 ---@param value any
 function M.set(path, value)
@@ -281,6 +315,14 @@ function M.set(path, value)
         check_value(field_s, path, value)
         M.append(list_path, label)
         if not is_kind then M.set(path, value) end
+        return
+    end
+    local setting_path, form_label, form_field_s, form_kind = form_by_field(path, value)
+    if setting_path then
+        ---@cast form_label string given with setting_path
+        check_value(form_field_s, path, value)
+        M.add_form(setting_path, form_label)
+        if not form_kind then M.set(path, value) end
         return
     end
     local s = schema_at(path, true)

@@ -70,6 +70,14 @@ function Listener:close() end
 
 ---@alias snowcone.Layer snowcone.TlsLayer|snowcone.ProxyLayer|snowcone.WebSocketLayer
 
+--- Where a connection's socket connects: host and port over TCP, or path
+--- for a local (UNIX domain) socket, which takes no host or port.
+---@class snowcone.Socket
+---@field type 'tcp'|'unix'
+---@field host string|nil non-empty, without NUL bytes
+---@field port integer|nil 1 to 65535
+---@field path string|nil non-empty, without NUL bytes
+
 ---@class snowcone.ExecuteOptions
 ---@field input string|nil written to stdin; without it the child gets the terminal
 ---@field group boolean|nil own process group, so cancel kills descendants (needs input)
@@ -98,12 +106,11 @@ snowcone = {}
 --- Callback events: ('PROGRESS', 'start', text) and ('PROGRESS', 'done',
 --- text, info) as each layer connects, ('CON'), ('MSG', message, redraw) and
 --- ('END', error), where error is nil after a local close.
----@param host string socket path when port is 0
----@param port integer
+---@param socket snowcone.Socket
 ---@param layers snowcone.Layer[]
 ---@param callback fun(event: 'PROGRESS'|'CON'|'MSG'|'END', ...)
 ---@return snowcone.Connection
-function snowcone.connect(host, port, layers, callback) end
+function snowcone.connect(socket, layers, callback) end
 
 --- The callback runs once: callback(nil, address...) or callback(error).
 ---@param hostname string

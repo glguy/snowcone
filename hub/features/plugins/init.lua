@@ -56,7 +56,7 @@
 --             target, body, headers) returns status, body, headers (no
 --             status is a 500); on a failure it is called (nil, what,
 --             message)
---   api.connect(host, port, layers, handler) -> conn: a connection as
+--   api.connect(socket, layers, handler) -> conn: a connection as
 --             snowcone.connect makes one, handler(event, ...) getting its
 --             events; conn:send(cmd, ...) as api.send, conn:close(). A
 --             reload closes it without calling the handler.
@@ -679,7 +679,7 @@ local function make_api(name, entry, current)
     -- A connection's handler is reached through its callback id, so one
     -- from an earlier generation never calls newer code; the reload that
     -- ends the generation closes the connection without calling it.
-    function api.connect(host, port, layers, handler)
+    function api.connect(socket, layers, handler)
         local run = guarded(name, 'connection', handler)
         local closed = false
         local id, rid
@@ -691,7 +691,7 @@ local function make_api(name, entry, current)
             end
             return run(event, ...)
         end)
-        local ok, handle = pcall(manager.transport_connect, host, port, layers,
+        local ok, handle = pcall(manager.transport_connect, socket, layers,
             dispatch.trampoline('plugins.callback', HUB.current.id, id))
         if not ok then
             callbacks[id] = nil
