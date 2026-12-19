@@ -361,9 +361,10 @@ function M.unset(path)
     end
     -- a table of several forms stays the one it is, as a UNIX socket does
     -- without its path
-    local keys = path_keys(path)
+    local preview = M.view().preview
+    local keys = fail.call(config.resolve, preview, path_keys(path), path)
     keys[#keys] = nil
-    local holder, value = M.at(M.view().preview, keys)
+    local holder, value = M.at(preview, keys)
     local form
     if holder and holder ~= ANY and holder.oneOf then
         local chosen = nav.choose(holder, value)

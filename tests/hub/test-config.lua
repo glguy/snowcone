@@ -620,6 +620,8 @@ T.case('overrides reach any setting, with TOML values', function()
     T.eq(raw.networks[3], {id = 'x', quit_message = 'bye'}, '$ is the last')
     T.raises('ui is not a list, for $ to name an entry of: ui.$.x=1', config.apply_override, raw, 'ui.$.x=1')
     T.raises('no entry in plugins.x for $ to name', config.apply_override, raw, 'plugins.x.$=1')
+    config.apply_override(raw, 'plugins.x.level=3')
+    T.raises('plugins.x is not a list, for + to name an entry of', config.apply_override, raw, 'plugins.x.+=1')
     T.raises('no entry 0x1 in networks', config.apply_override, raw, 'networks.0x1.id=y')
 end)
 
@@ -1201,6 +1203,9 @@ T.case('a setting of several forms keeps its form when what shows it is removed'
         edit.set(path .. '.' .. other, 'x')
         T.eq(select(2, edit.target(edit.view().preview, path)), case.other_given, 'another form')
     end
+    edit.discard()
+    edit.unset('networks.$.registration.password.file')
+    T.eq(edit.changes()[1].form, 'file', 'its entry by $ too')
 end)
 
 T.case('the way down the schema: what is under each kind of setting', function()
@@ -1384,6 +1389,9 @@ T.case('the command-line overrides that cover a setting are found as a load appl
         'and /unset, of part of it')
     T.command 'set ui.profile chat'
     T.eq(said(), 'set ui.profile; 1 change staged, /config shows them', 'and nothing when none covers it')
+    T.command 'unset networks.$'
+    T.eq(said(), 'the command-line override networks.test.id=renamed, networks.renamed.quit_message=bye loads in '
+        .. 'place of part of networks.1 while snowcone runs with it', 'an entry taken out, as it was')
 end)
 
 T.case('a save the command-line overrides would not load on names them', function()

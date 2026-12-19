@@ -71,7 +71,9 @@ function M.resolve(raw, keys, src)
         local n = type(value) == 'table' and #value or 0
         if key == '+' or key == '$' then
             local where = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
-            if list and not list.elements then
+            -- a table of any keys is a list when it has no names
+            local named = type(value) == 'table' and n == 0 and next(value) ~= nil
+            if list and not list.elements or named then
                 error(string.format('%s is not a list, for %s to name an entry of: %s', where, key, src), 0)
             elseif key == '$' and n == 0 then
                 error(string.format('no entry in %s for $ to name: %s', where, src), 0)

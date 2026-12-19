@@ -13,12 +13,11 @@ local log         <const> = require 'hub.runtime.log'
 
 local M = {}
 
--- Say what was staged at path, and the command-line overrides that will
--- load in place of it, or of part of it
-local function staged(what, path)
+-- Say what was staged at path, and o, the command-line overrides that
+-- will load in place of it, or of part of it (config_edit.overrides)
+local function staged(what, path, o)
     local n = #config_edit.changes()
     log.add('config', '%s; %d %s staged, /config shows them', what, n, n == 1 and 'change' or 'changes')
-    local o = config_edit.overrides(path)
     if o.over[1] then
         log.add('config', 'the command-line override %s loads in place of %s while snowcone runs with it',
             table.concat(o.over, ', '), path)
@@ -255,8 +254,9 @@ M.commands = {
         help = 'Stage a change to the configuration file, its value read as in a command-line override',
         fn = function(_, path, value)
             -- the value as typed, which runtime/config reads
+            -- found once set: a new entry has its number then
             path = config_edit.set(path, fail.call(config.parse_value, value))
-            staged('set ' .. path, path)
+            staged('set ' .. path, path, config_edit.overrides(path))
         end,
         complete = complete_set,
     },
@@ -264,8 +264,10 @@ M.commands = {
         name = 'unset', spec = '$g', usage = 'KEY.PATH', group = 'client',
         help = 'Stage removing a setting from the configuration file',
         fn = function(_, path)
+            -- found before: an entry taken out is gone after
+            local o = config_edit.overrides(path)
             path = config_edit.unset(path)
-            staged('unset ' .. path, path)
+            staged('unset ' .. path, path, o)
         end,
         complete = complete_unset,
     },
