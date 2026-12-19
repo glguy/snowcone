@@ -46,7 +46,13 @@ auto set_irc_options(sctp::socket& socket, boost::system::error_code& ec) -> voi
         off.se_on = 0;
         socket.set_option(sctp::event{off}, ec);
         // A kernel older than these headers refuses a type it doesn't
-        // have, and so can't deliver
+        // have, and so can't deliver. One older than Linux 5.0 has no
+        // SCTP_EVENT, and delivers no notification it isn't asked for.
+        if (ec == boost::system::errc::no_protocol_option)
+        {
+            ec.clear();
+            return;
+        }
         if (ec == boost::system::errc::invalid_argument)
         {
             ec.clear();
