@@ -7,6 +7,7 @@ local config_edit <const> = require 'hub.runtime.config_edit'
 local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
 local schema      <const> = require 'hub.lib.schema'
+local tablex      <const> = require 'pl.tablex'
 local dispatch    <const> = require 'hub.runtime.dispatch'
 local log         <const> = require 'hub.runtime.log'
 
@@ -125,7 +126,8 @@ end
 
 -- Tab's candidates for a KEY.PATH in raw. For /set (assign), a table is
 -- followed by its dot and a setting by a space, a list's entries by +,
--- one more, and the one table that fits on its own is gone into; /unset
+-- one more, and the one table that fits on its own is gone into; the key
+-- after a + is the last, as /set takes it; /unset
 -- leaves out what it refuses, a field that says what kind of entry it is
 -- in.
 local function complete_path(raw, seed, assign)
@@ -135,11 +137,16 @@ local function complete_path(raw, seed, assign)
     if not keys then return {} end
     local s, v = locate(raw, head)
     if s == nil then return {} end
+    local new = tablex.find(keys, '+')
+    -- only /set names a new entry, and by one key of it
+    if new and (not assign or new < #keys) then return {} end
+    -- by position, as at finds them: located, so they resolve
+    keys = config.resolve(raw, keys, seed)
     local before = head and head .. '.' or ''
     local t = {}
     part = (part or seed):lower()
     local names = key_names(s, v)
-    local adds = assign and s ~= ANY and not in_the_way(v) and nav.choose(s, v).elements
+    local adds = assign and not new and s ~= ANY and not in_the_way(v) and nav.choose(s, v).elements
     if adds then names[#names + 1] = '+' end
     for _, name in ipairs(names) do
         if name:sub(1, #part):lower() == part then
@@ -148,7 +155,8 @@ local function complete_path(raw, seed, assign)
             keys[#keys] = nil
             local text = before .. name
             if assign then
-                t[#t + 1] = text .. (child_s and holds_settings(child_s, child_v) and '.' or ' ')
+                local holds = not new and child_s and holds_settings(child_s, child_v)
+                t[#t + 1] = text .. (holds and '.' or ' ')
             elseif not child_s or config_edit.removable(child_s) then
                 t[#t + 1] = text
             end

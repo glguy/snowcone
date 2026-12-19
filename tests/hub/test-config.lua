@@ -949,6 +949,9 @@ level = 3
         'networks.test.layers.+.port '}, 'the keys of each of its forms')
     T.eq(value('networks.test.layers.+.type', ''), {'socks4', 'socks5', 'http', 'tls'}, 'and the types it takes')
     T.eq(tab('set', 'networks.test.identity.nick.'), {}, 'no + where there is no list')
+    T.eq(tab('set', 'networks.+.so'), {'networks.+.socket '}, 'a key of a new entry is the last')
+    T.eq(tab('set', 'networks.+.socket.'), {}, 'nothing deeper, which /set refuses')
+    T.eq(tab('unset', 'networks.test.hide.+.'), {}, 'nor + in /unset')
     T.eq(tab('set', 'plugins.custom.'), {'plugins.custom.mine.level '}, 'any keys, as the file has them')
     T.eq(tab('set', 'networks.test.nope.'), {}, 'nothing under what is not there')
     T.eq(tab('set', 'networks.nope.'), {}, 'nor under a network')
@@ -1276,6 +1279,16 @@ T.case('/set adds an entry with +, of the kind the field it sets says, and $ is 
     T.raises('no setting networks.test.buffers.+.nope', edit.set, 'networks.test.buffers.+.nope', 1)
     T.eq(edit.set('mention.patterns.+', 'x'), 'mention.patterns.1', 'a value added to a list')
     T.eq(edit.view().preview.mention.patterns, {'x'}, 'there')
+    edit.discard()
+
+    edit.set('networks.test.oper.credentials.+.mechanism', 'challenge')
+    T.eq(edit.set('networks.test.oper.credentials.$.key.file', 'k.pem'), 'networks.test.oper.credentials.1.key.file',
+        '$ before a setting not given')
+    T.eq(edit.set('networks.$.buffers.+.name', '#x'), 'networks.1.buffers.1.name', '$ before +')
+    edit.set('networks.test.layers.+.type', 'socks5')
+    T.eq(T.complete_args('unset ', 'networks.test.layers.$.t'), {}, 'Tab after $ knows the entry, as /unset does')
+    T.eq(T.complete_args('set ', 'networks.test.oper.credentials.$.k'), {'networks.test.oper.credentials.$.key.file '},
+        'and what it holds')
 end)
 
 T.case('an entry is named by its field only when that reads back, and no other has it', function()

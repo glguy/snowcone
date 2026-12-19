@@ -263,7 +263,8 @@ end
 -- KEY makes: a new entry, +, or a setting of several table forms that
 -- isn't given. Gives how to make it, as append or add_form, the form
 -- setting KEY to value makes it (form_for), the schema of KEY, whether
--- value is all KEY says, and the path to KEY once TABLE is made. Nil for
+-- value is all KEY says, and the path to KEY once TABLE is made, by
+-- numbers for $ and +. Nil for
 -- any other path, as one into an entry of a list of text.
 local function new_table_for(path, value)
     local keys = path_keys(path)
@@ -278,10 +279,11 @@ local function new_table_for(path, value)
     if keys[#keys - 1] == '+' then
         local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
         local list = select(2, M.target(v.preview, list_path))
-        made_path = string.format('%s.%d.%s', list_path, (list and #list or 0) + 1, keys[#keys])
+        made_path = string.format('%s.%d.%s', numbered(list_path, {['$'] = true}), (list and #list or 0) + 1,
+            keys[#keys])
         make, what = function(label) M.append(list_path, label) end, 'a new entry in ' .. list_path
     elseif s.oneOf then
-        made_path = path
+        made_path = numbered(path, {['$'] = true})
         make, what = function(label) M.add_form(table_path, label) end, table_path .. ' is not given'
     else
         return nil
@@ -324,10 +326,9 @@ function M.set(path, value)
         ---@cast made_path string given with make
         -- checked before anything is staged
         check_value(key_s, path, value)
-        local set_path = numbered(made_path, {['$'] = true})
         make(label)
-        if not is_kind then M.set(set_path, value) end
-        return set_path
+        if not is_kind then M.set(made_path, value) end
+        return made_path
     end
     local s = schema_at(path, true)
     check_value(s, path, value)
