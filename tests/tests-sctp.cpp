@@ -3,6 +3,7 @@
 // skip where it has none.
 
 #include "net/cloexec.hpp"
+#include "net/happy_eyeballs.hpp"
 #include "net/sctp.hpp"
 
 #include <gtest/gtest.h>
@@ -143,6 +144,39 @@ TEST(Sctp, LoopbackCarriesBytesBothWays)
     io.run_for(std::chrono::seconds{5});
     EXPECT_EQ(received_by_server, "PING :x\r\n");
     EXPECT_EQ(received_by_client, ":srv PONG :x\r\n");
+}
+
+// Happy eyeballs connects over SCTP as over TCP, and its setup gives every
+// attempt the IRC options
+TEST(Sctp, HappyEyeballsConnectsWithIrcOptions)
+{
+    asio::io_context io;
+    {
+        sctp::socket probe{io};
+        OPEN_OR_SKIP(probe);
+    }
+
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    sctp::socket server{io};
+    acceptor.async_accept(server, asio::detached);
+
+    sctp::socket socket{io};
+    auto result = asio::co_spawn(
+        io,
+        happy_eyeballs::async_connect(socket, "localhost", std::to_string(acceptor.local_endpoint().port()),
+            net::set_irc_options),
+        asio::use_future
+    );
+    io.run_for(std::chrono::seconds{5});
+
+    auto const endpoint = result.get();
+    EXPECT_EQ(endpoint, acceptor.local_endpoint());
+    EXPECT_EQ(endpoint.protocol(), sctp::v4());
+    ASSERT_TRUE(socket.is_open());
+
+    sctp::initmsg init;
+    socket.get_option(init);
+    EXPECT_EQ(init.value().sinit_num_ostreams, 1);
 }
 
 } // namespace
