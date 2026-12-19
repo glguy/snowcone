@@ -1108,7 +1108,7 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     local edit = edit_on(idle_network_toml)
     local function preview() return edit.view().preview.networks[1] end
     edit.unset('networks.test.socket')
-    T.raises('networks.test.socket is not given, and host is in several of its forms, tcp, sctp, unix: '
+    T.raises('networks.test.socket is not given, and host is in several of its forms, tcp, sctp: '
         .. 'give its type first', edit.set, 'networks.test.socket.host', 'h')
     edit.set('networks.test.socket.type', 'sctp')
     T.eq(preview().socket, {type = 'sctp'}, 'its type says which form it is')
@@ -1121,7 +1121,7 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     edit.set('networks.test.socket.path', '/run/irc')
     T.eq(preview().socket, {type = 'unix', path = '/run/irc'}, 'a key only one form has makes it that form')
     edit.unset('networks.test.socket')
-    T.raises('networks.test.socket has several forms, tcp, sctp, unix, and no one of them has nope',
+    T.raises('networks.test.socket is not given, and no one of its forms, tcp, sctp, unix, has nope',
         edit.set, 'networks.test.socket.nope', 1)
     T.raises('networks.test.socket is not given: its type is one of tcp, sctp, unix',
         edit.set, 'networks.test.socket.type', 'udp')
@@ -1208,8 +1208,9 @@ T.case('the way down the schema: what is under each kind of setting', function()
     T.ok(nav.choose(forms, value) == a, 'the first it could be')
     nav.set_form(value, 'b')
     T.ok(nav.choose(forms, value) == b, 'the form it was given')
-    T.ok(nav.form_with(forms, 'y') == b, 'the one form with a key')
-    T.eq({nav.form_with(forms, 'both')}, {nil, {'a', 'b'}}, 'more than one')
+    T.ok(#nav.forms_with(forms, 'y') == 1 and nav.forms_with(forms, 'y')[1] == b, 'the one form with a key')
+    T.eq(#nav.forms_with(forms, 'both'), 2, 'more than one')
+    T.eq(#nav.forms_with(forms, 'nope'), 0, 'none')
 
     local function only(pattern) return nav.only_value {type = 'string', pattern = pattern} end
     T.eq(only '^tls$', 'tls', 'one word')
@@ -1227,10 +1228,13 @@ T.case('/set adds an entry after the last, of the kind the field it sets says', 
     edit.set('networks.test.layers.1.host', 'proxy')
     edit.set('networks.test.layers.1.port', 1080)
     T.eq(preview().layers, {{type = 'socks5', host = 'proxy', port = 1080}}, 'filled in')
-    T.raises('networks.test.layers.2 would be a new entry, of socks4, socks5, http, tls: give its type first',
+    T.raises('networks.test.layers.2 would be a new entry, and host is in several of its forms, '
+        .. 'socks4, socks5, http: give its type first',
         edit.set, 'networks.test.layers.2.host', 'h')
     T.raises('networks.test.layers.2 would be a new entry: its type is one of socks4, socks5, http, tls',
         edit.set, 'networks.test.layers.2.type', 'nope')
+    T.raises('networks.test.layers.2 would be a new entry, and no one of its forms, socks4, socks5, http, tls, '
+        .. 'has nope', edit.set, 'networks.test.layers.2.nope', 1)
     T.raises('networks.test.layers.1.type says what kind of entry it is',
         edit.set, 'networks.test.layers.1.type', 'tls')
     T.raises('no entry 3 in', edit.set, 'networks.test.layers.3.type', 'tls')

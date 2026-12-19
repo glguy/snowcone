@@ -102,6 +102,56 @@ local function refuse(v)
     fail.raise(v.error or 'the changes cannot be applied')
 end
 
+-- The field of a table's forms that says which form it is, as a socket's
+-- or a layer's type: one that only one value fits in each
+local function kind_field(s)
+    for _, alternative in ipairs(s.oneOf or {}) do
+        for name, field in pairs(alternative.fields or {}) do
+            if field.required and only_value(field) then return name end
+        end
+    end
+end
+
+-- The labels of forms
+local function labels_of(forms)
+    local labels = {}
+    for _, form in ipairs(forms) do labels[#labels + 1] = form.label or '?' end
+    return labels
+end
+
+-- The form of s, for a table not there yet (`what`, as "x is not given"),
+-- that setting key to value makes: its label ('' for s's only form), the
+-- schema of key, and whether value is all key says, being the field that
+-- says the form. That field goes by its value, any other key by the one
+-- form that has it. Raises, saying why, when key can't tell the form.
+local function form_for(s, key, value, what, path)
+    if s.fields then
+        local f = s.fields[key]
+        if not f then fail.raise('no setting ' .. path) end
+        return '', f, false
+    end
+    local kind = kind_field(s)
+    if key == kind then
+        local kinds = {}
+        for _, alternative in ipairs(s.oneOf) do
+            local f = alternative.fields and alternative.fields[key]
+            local only = f and only_value(f)
+            if only ~= nil and only == value then return alternative.label, f, true end
+            kinds[#kinds + 1] = only or nil
+        end
+        fail.raise(string.format('%s: its %s is one of %s', what, key, table.concat(kinds, ', ')))
+    end
+    local having = nav.forms_with(s, key)
+    if #having == 1 then return having[1].label, having[1].fields[key], false end
+    if #having == 0 then
+        fail.raise(string.format('%s, and no one of its forms, %s, has %s', what,
+            table.concat(labels_of(s.oneOf), ', '), tostring(key)))
+    end
+    -- several forms have it, so it can't say which: no guess
+    fail.raise(string.format('%s, and %s is in several of its forms, %s: %s', what, tostring(key),
+        table.concat(labels_of(having), ', '), kind and 'give its ' .. kind .. ' first' or 'set it whole'))
+end
+
 --- The schema of the setting at keys, and its value in raw, which may
 --- be nil: nil for a setting the schema doesn't have, and then, when it
 --- is because a value on the way fits none of its kinds, the number of
@@ -124,7 +174,7 @@ end
 --- Where a change to the setting at path goes in raw, the file with the
 --- changes applied: its schema and value. Under a setting of several
 --- table forms that isn't given yet, a key goes by the one form that has
---- it (nav.form_with), as host makes a socket tcp. Raises, saying why, for a setting the schema doesn't have,
+--- it, as path makes a socket unix. Raises, saying why, for a setting the schema doesn't have,
 --- one under a value that fits none of its kinds or isn't a table, and an
 --- entry of a list that isn't there; with `extend`, the last key may be
 --- one more entry at the end, to add. Tab offers what this takes.
@@ -162,26 +212,20 @@ function M.target(raw, path, extend)
             fail.raise(string.format('%s fits none of its kinds: set it whole, or remove it', where))
         elseif s == nil and up ~= ANY and up.oneOf then
             local chosen = nav.choose(up, up_value)
-            local form, labels = nav.form_with(up, key)
-            -- the forms that have this setting, by label
-            local having = {}
-            for _, alternative in ipairs(up.oneOf) do
-                if alternative.fields and alternative.fields[key] then
-                    table.insert(having, alternative.label or '?')
-                end
-            end
-            if chosen.oneOf and form then
+            if chosen.oneOf then
                 -- not given yet: the form that has this setting
-                ---@diagnostic disable-next-line: cast-local-type form_with's form has key
-                s, value = nav.descend(form, up_value, key)
-            elseif chosen.oneOf then
-                fail.raise(string.format('%s has several forms, %s, and %s of them has %s', where,
-                    table.concat(labels, ', '), #having == 0 and 'no one' or 'more than one', tostring(key)))
-            elseif #having > 0 then
-                fail.raise(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
-                    chosen.label or '?', tostring(key), table.concat(having, ' or ')))
+                local label = form_for(up, key, nil, where .. ' is not given', path)
+                for _, alternative in ipairs(up.oneOf) do
+                    if alternative.label == label then
+                        ---@diagnostic disable-next-line: cast-local-type form_for's form has key
+                        s, value = nav.descend(alternative, up_value, key)
+                    end
+                end
             else
-                fail.raise('no setting ' .. path)
+                local having = nav.forms_with(up, key)
+                if #having == 0 then fail.raise('no setting ' .. path) end
+                fail.raise(string.format('%s is %s, which has no %s: remove it first to make it %s', where,
+                    chosen.label or '?', tostring(key), table.concat(labels_of(having), ' or ')))
             end
         elseif s == nil then
             fail.raise('no setting ' .. path)
@@ -201,107 +245,31 @@ end
 
 -- Staging ============================================================
 
--- The field of a list's kinds of entry that says which kind each is, as
--- a layer's type: one that only one value fits in each
-local function kind_field(elements)
-    for _, alternative in ipairs(elements.oneOf or {}) do
-        for name, field in pairs(alternative.fields or {}) do
-            if field.required and only_value(field) then return name end
-        end
-    end
-end
-
--- When path is LIST.N.FIELD with N one past the list's last entry, the
--- new entry setting FIELD to value adds: the list's path, the label of
--- its kind for append ('' for a list of one kind), the schema of FIELD,
--- and whether value is all FIELD says, being the field that says the
--- kind. A list of several kinds goes by that field, or else by the one
--- kind with FIELD. Nil for any other path.
-local function entry_by_field(path, value)
-    local keys = path_keys(path)
-    local n = keys[#keys - 1]
-    if #keys < 3 or math.type(n) ~= 'integer' then return nil end
-    local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
-    local v = M.view()
-    if not v.preview then return nil end
-    local ok, s, list = pcall(M.target, v.preview, list_path)
-    if not ok or s == ANY then return nil end
-    s = nav.choose(s, list)
-    local elements = s.elements
-    if not (elements and n == (type(list) == 'table' and #list or 0) + 1) then return nil end
-    local field = keys[#keys]
-    if elements.fields then
-        local f = elements.fields[field]
-        if not f then fail.raise('no setting ' .. path) end
-        return list_path, '', f, false
-    end
-    if not elements.oneOf then return nil end
-    local by_kind = kind_field(elements)
-    for _, alternative in ipairs(elements.oneOf) do
-        local f = alternative.fields and alternative.fields[field]
-        if field == by_kind and f and only_value(f) == value then
-            return list_path, alternative.label, f, true
-        end
-    end
-    local form, labels = nav.form_with(elements, field)
-    if form and field ~= by_kind then return list_path, form.label, form.fields[field], false end
-    local where = string.format('%s.%d', list_path, n)
-    if by_kind == field then
-        local kinds = {}
-        for _, alternative in ipairs(elements.oneOf) do
-            local f = alternative.fields and alternative.fields[field]
-            kinds[#kinds + 1] = f and only_value(f) or nil
-        end
-        fail.raise(string.format("%s would be a new entry: its %s is one of %s", where, field,
-            table.concat(kinds, ', ')))
-    elseif by_kind then
-        fail.raise(string.format('%s would be a new entry, of %s: give its %s first', where,
-            table.concat(labels, ', '), by_kind))
-    end
-    fail.raise(string.format('%s would be a new entry, of %s, and no one of them has %s', where,
-        table.concat(labels, ', '), tostring(field)))
-end
-
--- When path is SETTING.FIELD with SETTING a setting of several table
--- forms that isn't given, the form setting FIELD to value adds, as
--- add_form does: SETTING's path, the form's label, the schema of FIELD,
--- and whether value is all FIELD says, being the field that says the
--- form, as a socket's type. That field goes by its value, any other by
--- the one form with it; a field several forms have raises, asking for
--- the one that says the form. Nil for any other path, and for a FIELD
--- that no form has, which target explains.
-local function form_by_field(path, value)
+-- When path is TABLE.KEY with TABLE a table not there yet, which setting
+-- KEY makes: one past a list's last entry, or a setting of several table
+-- forms that isn't given. Gives how to make it, as append or add_form,
+-- the form setting KEY to value makes it (form_for), the schema of KEY,
+-- and whether value is all KEY says. Nil for any other path.
+local function new_table_for(path, value)
     local keys = path_keys(path)
     if #keys < 2 then return nil end
-    local setting_path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.')
+    local table_path = table.concat(table.move(keys, 1, #keys - 1, 1, {}), '.')
     local v = M.view()
     if not v.preview then return nil end
-    local ok, s, current = pcall(M.target, v.preview, setting_path)
-    if not ok or s == ANY or current ~= nil or not s.oneOf then return nil end
-    local field = keys[#keys]
-    local by_kind = kind_field(s)
-    if field == by_kind then
-        local kinds = {}
-        for _, alternative in ipairs(s.oneOf) do
-            local f = alternative.fields and alternative.fields[field]
-            local only = f and only_value(f)
-            if only == value then return setting_path, alternative.label, f, true end
-            kinds[#kinds + 1] = only or nil
-        end
-        fail.raise(string.format('%s is not given: its %s is one of %s', setting_path, field,
-            table.concat(kinds, ', ')))
+    local ok, s, current = pcall(M.target, v.preview, table_path, true)
+    if not ok or s == ANY or current ~= nil then return nil end
+    local make, what
+    if math.type(keys[#keys - 1]) == 'integer' then
+        -- target gives no entry past the one after the last
+        local list_path = table.concat(table.move(keys, 1, #keys - 2, 1, {}), '.')
+        make, what = function(label) M.append(list_path, label) end, table_path .. ' would be a new entry'
+    elseif s.oneOf then
+        make, what = function(label) M.add_form(table_path, label) end, table_path .. ' is not given'
+    else
+        return nil
     end
-    local form, labels = nav.form_with(s, field)
-    if form and form.fields then return setting_path, form.label, form.fields[field], false end
-    if by_kind then
-        for _, alternative in ipairs(s.oneOf) do
-            if alternative.fields and alternative.fields[field] then
-                -- several forms have it, so it can't say which: no guess
-                fail.raise(string.format('%s is not given, and %s is in several of its forms, %s: give its %s first',
-                    setting_path, field, table.concat(labels, ', '), by_kind))
-            end
-        end
-    end
+    local label, key_s, is_kind = form_for(s, keys[#keys], value, what, path)
+    return make, label, key_s, is_kind
 end
 
 -- Check value against s, leaving out what it holds that is required: a
@@ -316,31 +284,21 @@ local function check_value(s, path, value)
 end
 
 --- Stage setting path to value, which must fit its schema, but for what
---- it holds that is required, which the save checks. A key of a setting
---- of several table forms, not given yet, adds the form the key says, as
---- add_form does: by its value for the field that says the form, as a
---- socket's type, else the one form that has the key (several having it
---- raises: the field that says the form goes first). A field of the
---- entry after a list's last adds that entry, of the kind the field
---- says, as append does.
+--- it holds that is required, which the save checks. A key of a table
+--- not there yet, the entry after a list's last or a setting of several
+--- table forms not given, makes it, as append and add_form do, in the
+--- form the key says: by its value for the field that says the form, as
+--- a socket's or a layer's type, else the one form that has the key.
 ---@param path string
 ---@param value any
 function M.set(path, value)
-    local list_path, label, field_s, is_kind = entry_by_field(path, value)
-    if list_path then
-        ---@cast label string given with list_path
+    local make, label, key_s, is_kind = new_table_for(path, value)
+    if make then
+        ---@cast label string given with make
         -- checked before anything is staged
-        check_value(field_s, path, value)
-        M.append(list_path, label)
+        check_value(key_s, path, value)
+        make(label)
         if not is_kind then M.set(path, value) end
-        return
-    end
-    local setting_path, form_label, form_field_s, form_kind = form_by_field(path, value)
-    if setting_path then
-        ---@cast form_label string given with setting_path
-        check_value(form_field_s, path, value)
-        M.add_form(setting_path, form_label)
-        if not form_kind then M.set(path, value) end
         return
     end
     local s = schema_at(path, true)

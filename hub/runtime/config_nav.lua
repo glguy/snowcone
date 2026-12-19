@@ -78,22 +78,19 @@ function M.choose(s, value)
     return s
 end
 
---- Of the table forms of a oneOf, the one with a setting named key, to be
---- filled in a setting at a time: nil when none has it, or more than one
---- does. Second, the labels of the forms, for saying which there are.
+--- Of the table forms of a oneOf, those with a setting named key: what a
+--- key can say of a table not there yet, which form to fill in.
 ---@param s table
 ---@param key string|integer
----@return table|nil
----@return string[]
-function M.form_with(s, key)
-    local found, count, labels = nil, 0, {}
+---@return table[]
+function M.forms_with(s, key)
+    local having = {}
     for _, alternative in ipairs(s.oneOf or {}) do
-        labels[#labels + 1] = alternative.label or '?'
         if alternative.fields and alternative.fields[key] then
-            found, count = alternative, count + 1
+            having[#having + 1] = alternative
         end
     end
-    return count == 1 and found or nil, labels
+    return having
 end
 
 --- The schema and value of value[key], where s is value's schema; value
