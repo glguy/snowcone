@@ -11,7 +11,12 @@
 #include <gtest/gtest.h>
 
 #include <boost/asio.hpp>
+#include <boost/asio/ssl.hpp>
 
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+
+#include <array>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -272,6 +277,101 @@ TEST(Sctp, StreamWritesAtMostMaxWrite)
     io.run_for(std::chrono::seconds{5});
     EXPECT_FALSE(write_error) << write_error.message();
     EXPECT_EQ(written, sctp::max_write);
+}
+
+/// A TLS server context with a fresh self-signed Ed25519 certificate
+auto self_signed_server() -> asio::ssl::context
+{
+    asio::ssl::context ctx{asio::ssl::context::tls_server};
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key{EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519"), EVP_PKEY_free};
+    std::unique_ptr<X509, decltype(&X509_free)> cert{X509_new(), X509_free};
+    X509_set_version(cert.get(), X509_VERSION_3);
+    ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1);
+    X509_gmtime_adj(X509_getm_notBefore(cert.get()), 0);
+    X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600);
+    X509_NAME_add_entry_by_txt(X509_get_subject_name(cert.get()), "CN", MBSTRING_ASC,
+        reinterpret_cast<unsigned char const*>("irc.example"), -1, -1, 0);
+    X509_set_issuer_name(cert.get(), X509_get_subject_name(cert.get()));
+    X509_set_pubkey(cert.get(), key.get());
+    X509_sign(cert.get(), key.get(), nullptr);
+    SSL_CTX_use_certificate(ctx.native_handle(), cert.get());
+    SSL_CTX_use_PrivateKey(ctx.native_handle(), key.get());
+    return ctx;
+}
+
+// TLS runs over an SCTP base as over TCP: a byte stream either way
+TEST(Sctp, TlsOverSctp)
+{
+    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+
+    asio::io_context io;
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    auto server_ctx = self_signed_server();
+    std::string received;
+    auto server = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        asio::ssl::stream<sctp::socket> tls{co_await acceptor.async_accept(asio::use_awaitable), server_ctx};
+        co_await tls.async_handshake(asio::ssl::stream_base::server, asio::use_awaitable);
+        co_await asio::async_read_until(tls, asio::dynamic_buffer(received), "\r\n", asio::use_awaitable);
+        co_await asio::async_write(tls, asio::buffer(std::string_view{"PONG :x\r\n"}), asio::use_awaitable);
+    }, asio::use_future);
+
+    std::vector<std::string> types;
+    std::string line;
+    auto conn = connection::create(io);
+    auto client = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        Settings settings{.base = SctpLayer{"127.0.0.1", acceptor.local_endpoint().port()}, .layers = {}};
+        settings.layers.emplace_back(TlsLayer{.verify = ""});
+        co_await conn->connect(std::move(settings),
+            [&](std::string const&, LayerInfo const* const established) {
+                if (established) types.emplace_back(established->type);
+            });
+        conn->write("PING :x\r\n");
+        co_await asio::async_read_until(conn->get_stream(), asio::dynamic_buffer(line), "\r\n", asio::use_awaitable);
+        conn->close();
+    }, asio::use_future);
+
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+    client.get();
+    server.get();
+    EXPECT_EQ(types, (std::vector<std::string>{"sctp", "tls"}));
+    EXPECT_EQ(received, "PING :x\r\n");
+    EXPECT_EQ(line, "PONG :x\r\n");
+}
+
+// A peer that aborts the association (SO_LINGER of 0, then close) reads as
+// a reset, as a TCP RST does
+TEST(Sctp, AbortReadsAsReset)
+{
+    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+
+    asio::io_context io;
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    // aborts once the client is connected and has sent a line
+    auto server = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        auto socket = co_await acceptor.async_accept(asio::use_awaitable);
+        std::string line;
+        co_await asio::async_read_until(socket, asio::dynamic_buffer(line), "\r\n", asio::use_awaitable);
+        socket.set_option(asio::socket_base::linger{true, 0});
+        socket.close();
+    }, asio::use_future);
+
+    boost::system::error_code read_error;
+    auto conn = connection::create(io);
+    auto client = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        co_await conn->connect({.base = SctpLayer{"127.0.0.1", acceptor.local_endpoint().port()}, .layers = {}});
+        conn->write("PING :x\r\n");
+        std::array<char, 64> buffer;
+        auto [ec, n] = co_await conn->get_stream().async_read_some(asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+        read_error = ec;
+        conn->close();
+    }, asio::use_future);
+
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+    client.get();
+    server.get();
+    EXPECT_EQ(read_error, asio::error::connection_reset) << read_error.message();
 }
 
 // Where the kernel has no SCTP, the connection says so, naming the layer
