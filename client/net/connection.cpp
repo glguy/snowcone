@@ -4,6 +4,7 @@
 #include "net/describe.hpp"
 #include "net/errors.hpp"
 #include "net/happy_eyeballs.hpp"
+#include "net/sctp.hpp"
 #include "net/httpconnect.hpp"
 #include "net/socks.hpp"
 #include "net/tls.hpp"
@@ -15,6 +16,7 @@
 #include <boost/beast/websocket/stream_base.hpp>
 
 #include <algorithm>
+#include <cerrno>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -129,6 +131,46 @@ auto connect_layer(ConnectContext& ctx, IpLayer& layer) -> boost::asio::awaitabl
     set_buffer_size(socket, connection::irc_buffer_size);
     ctx.hop_protocol = endpoint.protocol();
     co_return LayerInfo{.type = "tcp", .endpoint = endpoint_text(endpoint)};
+}
+
+/// Reset the stream to SCTP and connect to the host with happy eyeballs,
+/// each attempt with the IRC options (net/sctp.hpp), then set the buffer
+/// sizes. Where SCTP isn't built, fails.
+auto connect_layer(ConnectContext& ctx, SctpLayer& layer) -> boost::asio::awaitable<LayerInfo>
+{
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+    auto& socket = ctx.stream.reset_sctp();
+    net::sctp::endpoint endpoint;
+    try
+    {
+        endpoint = co_await happy_eyeballs::async_connect(
+            socket,
+            layer.host,
+            std::to_string(layer.port),
+            net::set_irc_options
+        );
+    }
+    catch (boost::system::system_error const& e)
+    {
+        // what opening a socket says when the kernel has no SCTP
+        if (e.code() == boost::system::errc::protocol_not_supported
+            || e.code() == boost::system::error_code{ESOCKTNOSUPPORT, boost::system::system_category()})
+        {
+            throw connection_error{e.code(), "this system's kernel has no SCTP (is the sctp module loaded?)"};
+        }
+        throw;
+    }
+
+    set_buffer_size(socket, connection::irc_buffer_size);
+    auto const address = endpoint.address();
+    ctx.hop_protocol = address.is_v4() ? boost::asio::ip::tcp::v4() : boost::asio::ip::tcp::v6();
+    co_return LayerInfo{.type = "sctp", .endpoint = endpoint_text({address, endpoint.port()})};
+#else
+    static_cast<void>(ctx);
+    static_cast<void>(layer);
+    throw std::runtime_error{"SCTP is supported only on Linux"};
+    co_return LayerInfo{}; // a coroutine needs a co_return
+#endif
 }
 
 /// Reset the stream to a Unix domain socket and connect to the path

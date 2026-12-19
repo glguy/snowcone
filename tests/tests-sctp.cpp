@@ -3,7 +3,9 @@
 // skip where it has none.
 
 #include "net/cloexec.hpp"
+#include "net/connection.hpp"
 #include "net/happy_eyeballs.hpp"
+#include "net/stream.hpp"
 #include "net/sctp.hpp"
 
 #include <gtest/gtest.h>
@@ -11,7 +13,9 @@
 #include <boost/asio.hpp>
 
 #include <chrono>
+#include <memory>
 #include <string>
+#include <vector>
 #include <string_view>
 
 namespace {
@@ -177,6 +181,122 @@ TEST(Sctp, HappyEyeballsConnectsWithIrcOptions)
     sctp::initmsg init;
     socket.get_option(init);
     EXPECT_EQ(init.value().sinit_num_ostreams, 1);
+}
+
+/// Whether this kernel opens SCTP sockets
+auto kernel_has_sctp() -> bool
+{
+    asio::io_context io;
+    sctp::socket socket{io};
+    boost::system::error_code ec;
+    socket.open(sctp::v4(), ec);
+    return not no_kernel_sctp(ec);
+}
+
+// A connection over SCTP reports its progress, and a write far larger than
+// the send buffer arrives whole: the stream hands SCTP one bounded message
+// at a time
+TEST(Sctp, ConnectionCarriesLargeWritesWhole)
+{
+    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+
+    asio::io_context io;
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    auto const port = acceptor.local_endpoint().port();
+    auto const big = std::string(1'000'000, 'x') + "\r\n";
+
+    std::string received;
+    auto server = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        auto socket = co_await acceptor.async_accept(asio::use_awaitable);
+        std::vector<char> chunk(65536);
+        while (received.size() < big.size())
+        {
+            auto const n = co_await socket.async_read_some(asio::buffer(chunk), asio::use_awaitable);
+            received.append(chunk.data(), n);
+        }
+        co_await asio::async_write(socket, asio::buffer(std::string_view{"PING :x\r\n"}), asio::use_awaitable);
+    }, asio::use_future);
+
+    std::vector<std::string> progress;
+    LayerInfo base_info;
+    std::string line;
+    auto conn = connection::create(io);
+    auto client = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        co_await conn->connect({.base = SctpLayer{"127.0.0.1", port}, .layers = {}},
+            [&](std::string const& text, LayerInfo const* const established) {
+                progress.push_back(text);
+                if (established) base_info = *established;
+            });
+        conn->write(big);
+        co_await asio::async_read_until(conn->get_stream(), asio::dynamic_buffer(line), "\r\n", asio::use_awaitable);
+        conn->close();
+    }, asio::use_future);
+
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+    client.get();
+    server.get();
+
+    auto const where = "127.0.0.1:" + std::to_string(port);
+    EXPECT_EQ(progress, (std::vector<std::string>{"connecting to " + where + " over SCTP", "SCTP connected to " + where}));
+    EXPECT_EQ(base_info.type, "sctp");
+    EXPECT_EQ(base_info.endpoint, where);
+    EXPECT_EQ(received.size(), big.size());
+    EXPECT_EQ(received, big);
+    EXPECT_EQ(line, "PING :x\r\n");
+}
+
+// One write_some through the stream takes at most max_write bytes: handed
+// to the socket whole, a buffer larger than its send buffer is refused
+// (EMSGSIZE), and one of Asio's 64 KiB chunks stalls on acknowledgements
+TEST(Sctp, StreamWritesAtMostMaxWrite)
+{
+    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+
+    asio::io_context io;
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    sctp::socket server{io};
+    acceptor.async_accept(server, asio::detached);
+
+    Stream stream{io};
+    auto& socket = stream.reset_sctp();
+    socket.connect(acceptor.local_endpoint());
+
+    std::vector<char> const big(1 << 20, 'x');
+    boost::system::error_code write_error;
+    std::size_t written = 0;
+    stream.async_write_some(asio::buffer(big), [&](boost::system::error_code const ec, std::size_t const n) {
+        write_error = ec;
+        written = n;
+    });
+    io.run_for(std::chrono::seconds{5});
+    EXPECT_FALSE(write_error) << write_error.message();
+    EXPECT_EQ(written, sctp::max_write);
+}
+
+// Where the kernel has no SCTP, the connection says so, naming the layer
+TEST(Sctp, KernelWithoutSctpIsNamed)
+{
+    if (kernel_has_sctp()) GTEST_SKIP() << "this kernel has SCTP";
+
+    asio::io_context io;
+    auto conn = connection::create(io);
+    std::string message;
+    auto result = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
+        try
+        {
+            co_await conn->connect({.base = SctpLayer{"127.0.0.1", 6667}, .layers = {}});
+        }
+        catch (std::exception const& e)
+        {
+            message = e.what();
+        }
+        conn->close();
+    }, asio::use_future);
+    io.run();
+    result.get();
+    EXPECT_EQ(message,
+        "connecting to 127.0.0.1:6667 over SCTP: this system's kernel has no SCTP (is the sctp module loaded?)");
 }
 
 } // namespace

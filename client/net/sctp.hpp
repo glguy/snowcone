@@ -47,6 +47,13 @@ public:
 
     friend auto operator==(sctp, sctp) -> bool = default;
 
+    /// The most bytes to hand one write. Each write is one SCTP message:
+    /// Linux refuses a message larger than the send buffer whole (EMSGSIZE),
+    /// where TCP would take part of it, and a large one stalls a bulk send
+    /// on acknowledgements (1 MB over loopback in 64 KiB messages takes
+    /// seconds, in 16 KiB ones milliseconds).
+    static std::size_t constexpr max_write = 16384;
+
     /// An SCTP endpoint at a TCP endpoint's address and port: the two
     /// protocols share port numbers, so a name resolved for TCP serves
     static auto to_endpoint(boost::asio::ip::tcp::endpoint const& e) -> endpoint

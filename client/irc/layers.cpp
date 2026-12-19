@@ -441,7 +441,7 @@ auto check_settings(lua_State* const L, int const socket_arg, int const layers_a
     auto const layers_n = static_cast<lua_Integer>(lua_rawlen(L, layers_arg));
     validate_layers(L, layers_arg, layers_n, local);
 
-    std::variant<IpLayer, LocalLayer> base;
+    decltype(Settings::base) base;
 
     if (local)
     {
