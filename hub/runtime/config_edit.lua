@@ -249,7 +249,8 @@ end
 -- KEY makes: one past a list's last entry, or a setting of several table
 -- forms that isn't given. Gives how to make it, as append or add_form,
 -- the form setting KEY to value makes it (form_for), the schema of KEY,
--- and whether value is all KEY says. Nil for any other path.
+-- and whether value is all KEY says. Nil for any other path, as one
+-- into an entry of a list of text.
 local function new_table_for(path, value)
     local keys = path_keys(path)
     if #keys < 2 then return nil end
@@ -257,7 +258,8 @@ local function new_table_for(path, value)
     local v = M.view()
     if not v.preview then return nil end
     local ok, s, current = pcall(M.target, v.preview, table_path, true)
-    if not ok or s == ANY or current ~= nil then return nil end
+    -- only a table can be made by its key: a list of text has none
+    if not ok or s == ANY or current ~= nil or not (s.fields or s.oneOf) then return nil end
     local make, what
     if math.type(keys[#keys - 1]) == 'integer' then
         -- target gives no entry past the one after the last

@@ -1098,6 +1098,7 @@ password = 'hunter2'
     T.raises('is not a table of settings', edit.add_table, 'networks.test.quit_message')
     edit.discard()
     T.raises('no entry 3 in', edit.set, 'networks.test.buffers.3.name', '#x')
+    T.raises('no entry 1 in networks.test.oper.automatic.1.foo', edit.set, 'networks.test.oper.automatic.1.foo', 'x')
     T.raises('no entry 2 in', edit.unset, 'networks.test.oper.credentials.2')
     T.raises('a path', edit.set, 'networks.test.registration.password', {file = ''})
     edit.set('networks.test.buffers.1', {name = '#x'})
