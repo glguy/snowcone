@@ -1,6 +1,7 @@
 // net::sctp (client/net/sctp.hpp): the protocol class with Asio's sockets,
 // and the options an IRC connection sets. Tests that need the kernel's SCTP
-// skip where it has none.
+// skip where it has none, and fail instead with SNOWCONE_REQUIRE_SCTP set,
+// as in CI, where a skip would go unnoticed.
 
 #include "net/cloexec.hpp"
 #include "net/connection.hpp"
@@ -17,6 +18,7 @@
 #include <openssl/x509.h>
 
 #include <array>
+#include <cstdlib>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -36,6 +38,19 @@ auto no_kernel_sctp(boost::system::error_code const& ec) -> bool
         || ec == boost::system::error_code{ESOCKTNOSUPPORT, boost::system::system_category()};
 }
 
+/// Whether a kernel without SCTP fails the tests, not skips them
+auto sctp_required() -> bool
+{
+    return std::getenv("SNOWCONE_REQUIRE_SCTP") != nullptr;
+}
+
+/// Skip the test, or fail it where SCTP is required
+#define SKIP_WITHOUT_SCTP(why)                                                 \
+    do {                                                                       \
+        if (sctp_required()) FAIL() << "SNOWCONE_REQUIRE_SCTP: " << why;       \
+        GTEST_SKIP() << why;                                                   \
+    } while (false)
+
 /// Open socket as close-on-exec SCTP over IPv4, or skip the test where the
 /// kernel has none
 #define OPEN_OR_SKIP(socket)                                                   \
@@ -43,7 +58,7 @@ auto no_kernel_sctp(boost::system::error_code const& ec) -> bool
         boost::system::error_code open_error_;                                 \
         open_cloexec((socket), sctp::v4(), open_error_);                       \
         if (no_kernel_sctp(open_error_))                                       \
-            GTEST_SKIP() << "no SCTP in this kernel: " << open_error_.message(); \
+            SKIP_WITHOUT_SCTP("no SCTP in this kernel: " << open_error_.message()); \
         ASSERT_FALSE(open_error_) << open_error_.message();                    \
     } while (false)
 
@@ -203,7 +218,7 @@ auto kernel_has_sctp() -> bool
 // at a time
 TEST(Sctp, ConnectionCarriesLargeWritesWhole)
 {
-    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+    if (not kernel_has_sctp()) SKIP_WITHOUT_SCTP("no SCTP in this kernel");
 
     asio::io_context io;
     sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
@@ -256,7 +271,7 @@ TEST(Sctp, ConnectionCarriesLargeWritesWhole)
 // (EMSGSIZE), and one of Asio's 64 KiB chunks stalls on acknowledgements
 TEST(Sctp, StreamWritesAtMostMaxWrite)
 {
-    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+    if (not kernel_has_sctp()) SKIP_WITHOUT_SCTP("no SCTP in this kernel");
 
     asio::io_context io;
     sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
@@ -302,7 +317,7 @@ auto self_signed_server() -> asio::ssl::context
 // TLS runs over an SCTP base as over TCP: a byte stream either way
 TEST(Sctp, TlsOverSctp)
 {
-    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+    if (not kernel_has_sctp()) SKIP_WITHOUT_SCTP("no SCTP in this kernel");
 
     asio::io_context io;
     sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
@@ -343,7 +358,7 @@ TEST(Sctp, TlsOverSctp)
 // a reset, as a TCP RST does
 TEST(Sctp, AbortReadsAsReset)
 {
-    if (not kernel_has_sctp()) GTEST_SKIP() << "no SCTP in this kernel";
+    if (not kernel_has_sctp()) SKIP_WITHOUT_SCTP("no SCTP in this kernel");
 
     asio::io_context io;
     sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};

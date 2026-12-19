@@ -31,6 +31,7 @@ extern "C" {
 #include <boost/beast/http.hpp>
 #include <boost/beast/websocket.hpp>
 
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -343,7 +344,8 @@ auto check_arguments(char const* const args, char const* const expected_error, c
 
 #ifdef SNOWCONE_HAVE_KERNEL_SCTP
 // connect({type = 'sctp'}) runs a session over SCTP, its base reported as
-// sctp. Passes, saying so, where the kernel has no SCTP.
+// sctp. Passes, saying so, where the kernel has no SCTP, unless
+// SNOWCONE_REQUIRE_SCTP is set, as in CI.
 auto check_sctp_session() -> bool
 {
     Harness h;
@@ -355,8 +357,9 @@ auto check_sctp_session() -> bool
     acceptor.open(net::sctp::v4(), ec);
     if (ec)
     {
-        std::cout << "SKIP sctp session: " << ec.message() << "\n";
-        return true;
+        auto const required = std::getenv("SNOWCONE_REQUIRE_SCTP") != nullptr;
+        std::cout << (required ? "FAIL" : "SKIP") << " sctp session: " << ec.message() << "\n";
+        return not required;
     }
     acceptor.bind({asio::ip::make_address("127.0.0.1"), 0});
     acceptor.listen();
