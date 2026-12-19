@@ -119,6 +119,12 @@ local function labels_of(forms)
     return labels
 end
 
+-- Raise that no one of s's forms, for a table not there yet (`what`), has key
+local function none_has(what, s, key)
+    fail.raise(string.format('%s, and no one of its forms, %s, has %s', what,
+        table.concat(labels_of(s.oneOf), ', '), tostring(key)))
+end
+
 -- The form of s, for a table not there yet (`what`, as "x is not given"),
 -- that setting key to value makes: its label ('' for s's only form), the
 -- schema of key, and whether value is all key says, being the field that
@@ -143,10 +149,7 @@ local function form_for(s, key, value, what, path)
     end
     local having = nav.forms_with(s, key)
     if #having == 1 then return having[1].label, having[1].fields[key], false end
-    if #having == 0 then
-        fail.raise(string.format('%s, and no one of its forms, %s, has %s', what,
-            table.concat(labels_of(s.oneOf), ', '), tostring(key)))
-    end
+    if #having == 0 then none_has(what, s, key) end
     -- several forms have it, so it can't say which: no guess
     fail.raise(string.format('%s, and %s is in several of its forms, %s: %s', what, tostring(key),
         table.concat(labels_of(having), ', '), kind and 'give its ' .. kind .. ' first' or 'set it whole'))
@@ -173,8 +176,8 @@ end
 
 --- Where a change to the setting at path goes in raw, the file with the
 --- changes applied: its schema and value. Under a setting of several
---- table forms that isn't given yet, a key goes by the one form that has
---- it, as path makes a socket unix. Raises, saying why, for a setting the schema doesn't have,
+--- table forms that isn't given yet, a key takes what the forms that
+--- have it take, as a socket's type is tcp, sctp or unix. Raises, saying why, for a setting the schema doesn't have,
 --- one under a value that fits none of its kinds or isn't a table, and an
 --- entry of a list that isn't there; with `extend`, the last key may be
 --- one more entry at the end, to add. Tab offers what this takes.
@@ -213,14 +216,13 @@ function M.target(raw, path, extend)
         elseif s == nil and up ~= ANY and up.oneOf then
             local chosen = nav.choose(up, up_value)
             if chosen.oneOf then
-                -- not given yet: the form that has this setting
-                local label = form_for(up, key, nil, where .. ' is not given', path)
-                for _, alternative in ipairs(up.oneOf) do
-                    if alternative.label == label then
-                        ---@diagnostic disable-next-line: cast-local-type form_for's form has key
-                        s, value = nav.descend(alternative, up_value, key)
-                    end
-                end
+                -- not given yet: what the forms that have this setting
+                -- take there, as a socket's type is tcp, sctp or unix
+                local having = nav.forms_with(up, key)
+                if #having == 0 then none_has(where .. ' is not given', up, key) end
+                local each = {}
+                for _, form in ipairs(having) do each[#each + 1] = form.fields[key] end
+                s, value = #each == 1 and each[1] or {oneOf = each}, nil
             else
                 local having = nav.forms_with(up, key)
                 if #having == 0 then fail.raise('no setting ' .. path) end

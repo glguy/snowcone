@@ -1126,6 +1126,8 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
         edit.set, 'networks.test.socket.nope', 1)
     T.raises('networks.test.socket is not given: its type is one of tcp, sctp, unix',
         edit.set, 'networks.test.socket.type', 'udp')
+    T.eq(T.complete_args('set networks.test.socket.type ', ''), {'tcp', 'sctp', 'unix'},
+        'Tab offers the types a socket not given can take')
     T.eq(T.complete_args('set ', 'networks.test.soc'),
         {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port ',
          'networks.test.socket.type '},
