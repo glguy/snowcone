@@ -19,6 +19,11 @@ auto describe_layer(IpLayer const& layer) -> std::string
     return "connecting to " + host_port(layer.host, layer.port);
 }
 
+auto describe_layer(SctpLayer const& layer) -> std::string
+{
+    return "connecting to " + host_port(layer.host, layer.port) + " over SCTP";
+}
+
 auto describe_layer(LocalLayer const& layer) -> std::string
 {
     return "connecting to " + layer.path;
@@ -53,6 +58,11 @@ auto describe_layer(WebSocketLayer const& layer) -> std::string
 auto describe_established(LayerInfo const& info, IpLayer const&) -> std::string
 {
     return "TCP connected to " + info.endpoint;
+}
+
+auto describe_established(LayerInfo const& info, SctpLayer const&) -> std::string
+{
+    return "SCTP connected to " + info.endpoint;
 }
 
 auto describe_established(LayerInfo const&, LocalLayer const& layer) -> std::string

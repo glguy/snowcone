@@ -534,6 +534,12 @@ auto prepare_globals(lua_State* const L, int const argc, char const* const* cons
     lua_setfield(L, -2, "SIGINT");
     lua_pushinteger(L, SIGTSTP);
     lua_setfield(L, -2, "SIGTSTP");
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+    lua_pushboolean(L, 1);
+#else
+    lua_pushboolean(L, 0);
+#endif
+    lua_setfield(L, -2, "sctp"); // whether connect takes {type = "sctp"}
     lua_setglobal(L, "snowcone");
 
     /* Overwrite the lualib print with the custom one */

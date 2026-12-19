@@ -323,6 +323,10 @@ local function normalize_network(net, where)
         end
     end
 
+    if net.socket.type == 'sctp' and not snowcone.sctp then
+        error(string.format('%s.socket.type: SCTP is supported only on Linux', where), 0)
+    end
+
     if net.ircd == nil then
         net.ircd = network_fields.ircd.default
     end

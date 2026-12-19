@@ -35,5 +35,12 @@ jobs:
     - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
 
+    # The runner's kernel has SCTP as a module. With SNOWCONE_REQUIRE_SCTP,
+    # the SCTP tests fail where they would skip, so losing it is noticed
+    - name: Load SCTP
+      run: sudo modprobe sctp
+
     - name: Test
+      env:
+        SNOWCONE_REQUIRE_SCTP: 1
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target test

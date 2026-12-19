@@ -4,6 +4,8 @@
 #include <boost/asio/ssl.hpp>
 #include <boost/container/small_vector.hpp>
 
+#include "net/sctp.hpp"
+
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -63,6 +65,14 @@ public:
     /// handle's previous stream
     /// @return Reference to internal socket object
     auto reset_ip() -> boost::asio::ip::tcp::socket&;
+
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+    /// @brief Reset stream to a new, unopened SCTP socket, dropping this
+    /// handle's previous stream. Each write takes at most
+    /// net::sctp::max_write bytes.
+    /// @return Reference to internal socket object
+    auto reset_sctp() -> net::sctp::socket&;
+#endif
 
     /// @brief Reset stream to a new, unopened local (Unix domain) socket,
     /// dropping this handle's previous stream

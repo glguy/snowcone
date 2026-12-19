@@ -1,6 +1,7 @@
 #include "net/happy_eyeballs.hpp"
 
 #include "net/cloexec.hpp"
+#include "net/sctp.hpp"
 
 #include <boost/asio/post.hpp>
 
@@ -40,11 +41,16 @@ auto is_local_unreachable(boost::system::error_code const& error) -> bool
 
 /// The state of one happy_eyeballs::async_connect (RFC 8305), owned by its
 /// pending operations. Everything runs on the socket's executor, on the one
-/// thread that runs the io_context.
-template <typename Handler>
-struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>>
+/// thread that runs the io_context. Names resolve as for TCP, whatever the
+/// protocol: the address and port of each answer are the same.
+template <typename Protocol, typename Handler>
+struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol, Handler>>
 {
-    tcp::socket& socket_;
+    using Socket = asio::basic_stream_socket<Protocol>;
+    using Endpoint = asio::ip::basic_endpoint<Protocol>;
+
+    Socket& socket_;
+    happy_eyeballs::Setup<Protocol> setup_;
     tcp::resolver ipv4_resolver_;
     tcp::resolver ipv6_resolver_;
     asio::steady_timer timer_;
@@ -53,9 +59,9 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
     asio::cancellation_slot associated_cancellation_;
     std::string host_;
     std::string service_;
-    std::deque<tcp::endpoint> ipv4_endpoints_;
-    std::deque<tcp::endpoint> ipv6_endpoints_;
-    std::vector<std::shared_ptr<tcp::socket>> attempts_;
+    std::deque<Endpoint> ipv4_endpoints_;
+    std::deque<Endpoint> ipv6_endpoints_;
+    std::vector<std::shared_ptr<Socket>> attempts_;
     boost::system::error_code ipv4_resolve_error_;
     boost::system::error_code ipv6_resolve_error_;
     boost::system::error_code ipv4_connect_error_;
@@ -74,13 +80,15 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
 
     /// Nothing starts until start()
     ConnectOperation(
-        tcp::socket& socket,
+        Socket& socket,
+        happy_eyeballs::Setup<Protocol> setup,
         Handler handler,
         asio::cancellation_slot associated_cancellation,
         std::string host,
         std::string service
     )
         : socket_{socket}
+        , setup_{std::move(setup)}
         , ipv4_resolver_{socket.get_executor()}
         , ipv6_resolver_{socket.get_executor()}
         , timer_{socket.get_executor()}
@@ -163,7 +171,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
                 {
                     continue;
                 }
-                endpoints.push_back(result.endpoint());
+                endpoints.push_back(Endpoint{address, result.endpoint().port()});
             }
         }
 
@@ -189,7 +197,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
 
     /// Take the next address, alternating families and falling back to the
     /// other family when the preferred one has none left
-    auto take_endpoint() -> std::optional<tcp::endpoint>
+    auto take_endpoint() -> std::optional<Endpoint>
     {
         auto& preferred = prefer_ipv6_ ? ipv6_endpoints_ : ipv4_endpoints_;
         auto& alternate = prefer_ipv6_ ? ipv4_endpoints_ : ipv6_endpoints_;
@@ -255,16 +263,21 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
         }
 
         stagger_elapsed_ = false;
-        auto attempt = std::make_shared<tcp::socket>(socket_.get_executor());
+        auto attempt = std::make_shared<Socket>(socket_.get_executor());
         attempts_.push_back(attempt);
         ++active_attempts_;
 
         auto self = this->shared_from_this();
 
         // Open the socket close-on-exec so that neither the winner nor any
-        // in-flight or losing attempt can leak into a spawned process.
+        // in-flight or losing attempt can leak into a spawned process. Setup
+        // failing fails the attempt as an open would.
         boost::system::error_code open_error;
         open_cloexec(*attempt, endpoint->protocol(), open_error);
+        if (not open_error && setup_)
+        {
+            setup_(*attempt, open_error);
+        }
         if (open_error)
         {
             // Report through the normal completion path, but not re-entrantly.
@@ -331,8 +344,8 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
     /// Finish with the winner on success; otherwise record the family's
     /// first error, drop the attempt and move on
     auto attempt_finished(
-        std::shared_ptr<tcp::socket> const& attempt,
-        tcp::endpoint const& endpoint,
+        std::shared_ptr<Socket> const& attempt,
+        Endpoint const& endpoint,
         boost::system::error_code const error
     ) -> void
     {
@@ -421,8 +434,8 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
     /// before it runs. Later calls do nothing.
     auto finish(
         boost::system::error_code const error,
-        std::shared_ptr<tcp::socket> const& winner = {},
-        tcp::endpoint const& endpoint = {}
+        std::shared_ptr<Socket> const& winner = {},
+        Endpoint const& endpoint = {}
     ) -> void
     {
         if (done_)
@@ -474,13 +487,15 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Handler>
 
 } // namespace
 
+template <typename Protocol>
 auto happy_eyeballs::async_connect(
-    boost::asio::ip::tcp::socket& socket,
+    boost::asio::basic_stream_socket<Protocol>& socket,
     std::string host,
-    std::string service
-) -> boost::asio::awaitable<boost::asio::ip::tcp::endpoint>
+    std::string service,
+    std::type_identity_t<Setup<Protocol>> setup
+) -> boost::asio::awaitable<boost::asio::ip::basic_endpoint<Protocol>>
 {
-    using Signature = void(boost::system::error_code, boost::asio::ip::tcp::endpoint);
+    using Signature = void(boost::system::error_code, boost::asio::ip::basic_endpoint<Protocol>);
     auto token = boost::asio::use_awaitable;
 
     if (socket.is_open())
@@ -501,14 +516,15 @@ auto happy_eyeballs::async_connect(
         decltype(token),
         Signature
     >(
-        // host and service are captured by reference: the initiation runs
-        // synchronously inside co_await, while this coroutine frame is alive.
-        // (Moving them via init-captures miscompiles on GCC 11.)
-        [&socket, &host, &service](auto handler) mutable {
+        // host, service and setup are captured by reference: the initiation
+        // runs synchronously inside co_await, while this coroutine frame is
+        // alive. (Moving them via init-captures miscompiles on GCC 11.)
+        [&socket, &host, &service, &setup](auto handler) mutable {
             using Handler = decltype(handler);
             auto const associated_cancellation = boost::asio::get_associated_cancellation_slot(handler);
-            auto operation = std::make_shared<ConnectOperation<Handler>>(
+            auto operation = std::make_shared<ConnectOperation<Protocol, Handler>>(
                 socket,
+                std::move(setup),
                 std::move(handler),
                 associated_cancellation,
                 host,
@@ -519,3 +535,13 @@ auto happy_eyeballs::async_connect(
         token
     );
 }
+
+template auto happy_eyeballs::async_connect<boost::asio::ip::tcp>(
+    boost::asio::ip::tcp::socket&, std::string, std::string, Setup<boost::asio::ip::tcp>
+) -> boost::asio::awaitable<boost::asio::ip::tcp::endpoint>;
+
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+template auto happy_eyeballs::async_connect<net::sctp>(
+    net::sctp::socket&, std::string, std::string, Setup<net::sctp>
+) -> boost::asio::awaitable<net::sctp::endpoint>;
+#endif

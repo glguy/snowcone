@@ -3,10 +3,22 @@
 # WebSocket; and a small HTTP server
 add_library(snowcone_net STATIC
     net/connection.cpp net/describe.cpp net/errors.cpp net/happy_eyeballs.cpp
-    net/http_server.cpp net/httpconnect.cpp net/linebuffer.cpp net/socks.cpp net/stream.cpp net/tls.cpp
-    net/websocket.cpp)
+    net/http_server.cpp net/httpconnect.cpp net/linebuffer.cpp net/sctp.cpp net/socks.cpp net/stream.cpp
+    net/tls.cpp net/websocket.cpp)
 target_include_directories(snowcone_net PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(snowcone_net PUBLIC ${BOOST_TARGETS} OpenSSL::SSL base64 utf8)
+
+# SCTP over the Linux kernel's sockets (net/sctp.hpp), from its own header:
+# no libsctp is needed. Whether the running kernel has SCTP is found out
+# when a socket is opened.
+# The headers must be Linux 5.0's or later, which have SCTP_EVENT and
+# SCTP_FUTURE_ASSOC.
+include(CheckSymbolExists)
+check_symbol_exists(SCTP_FUTURE_ASSOC "sys/socket.h;netinet/in.h;linux/sctp.h" HAVE_LINUX_SCTP_5_0)
+if(HAVE_LINUX_SCTP_5_0)
+    target_compile_definitions(snowcone_net PUBLIC SNOWCONE_HAVE_KERNEL_SCTP)
+endif()
+set(SNOWCONE_HAVE_KERNEL_SCTP ${HAVE_LINUX_SCTP_5_0} PARENT_SCOPE)
 
 # The snowcone table's asynchronous bindings: IRC sessions, processes,
 # timers, DNS lookups and the HTTP server; and the module every event goes

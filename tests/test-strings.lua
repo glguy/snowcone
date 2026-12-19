@@ -22,7 +22,8 @@ rejects('start_httpd host', snowcone.start_httpd, '127.0.0.1\0x', '0', noop)
 rejects('start_httpd service', snowcone.start_httpd, '127.0.0.1', '0\0x', noop)
 rejects('execute file', snowcone.execute, 'true\0x', {}, noop)
 rejects('execute argument', snowcone.execute, 'echo', {'a\0b'}, noop)
-rejects('connect host', snowcone.connect, 'irc.example\0x', 6667, {}, noop)
+rejects('connect host', snowcone.connect, {type = 'tcp', host = 'irc.example\0x', port = 6667}, {}, noop)
+rejects('connect path', snowcone.connect, {type = 'unix', path = '/run/irc\0x'}, {}, noop)
 
 -- stdin is binary-safe: cat returns every byte
 snowcone.execute('cat', {}, function(code, out)

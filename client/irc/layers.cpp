@@ -16,6 +16,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -374,27 +375,99 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
     }
 }
 
+/// A socket table, checked but not yet copied. The views point into strings
+/// the table holds, so they last while it stays unchanged on the stack.
+struct SocketArg
+{
+    /// The local socket's path; empty for a host and port
+    std::string_view path;
+    std::string_view host;
+    std::uint16_t port = 0;
+    /// SCTP to host and port, not TCP
+    bool sctp = false;
+};
+
+/// Raise a Lua argument error unless the value at the absolute stack index
+/// arg is a socket table: {type = "tcp" or "sctp", host = string, port =
+/// integer}, or {type = "unix", path = string} for a local socket.
+/// "sctp" is accepted where SCTP isn't built: connecting then fails. A missing or unknown
+/// type is an error, as it is for a layer. Strings must be non-empty and free
+/// of NUL bytes, since the resolver and the socket API stop at one. Raw
+/// access only.
+auto check_socket(lua_State* const L, int const arg) -> SocketArg
+{
+    luaL_checktype(L, arg, LUA_TTABLE);
+
+    raw_field(L, arg, "type");
+    auto const type = to_string_view(L, -1);
+    lua_pop(L, 1);
+    auto const is_unix = type == "unix"sv;
+    auto const is_sctp = type == "sctp"sv;
+    luaL_argcheck(L, is_unix || is_sctp || type == "tcp"sv, arg, "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+
+    raw_field(L, arg, "path");
+    raw_field(L, arg, "host");
+    raw_field(L, arg, "port");
+    auto const path_given = lua_type(L, -3) > LUA_TNIL;
+    auto const path = to_string_view(L, -3);
+    auto const host_given = lua_type(L, -2) > LUA_TNIL;
+    auto const host = to_string_view(L, -2);
+    auto const port_given = lua_type(L, -1) > LUA_TNIL;
+    int isinteger;
+    auto const port = lua_tointegerx(L, -1, &isinteger);
+    lua_pop(L, 3);
+
+    auto const good = [](std::optional<std::string_view> const str) {
+        return str && not str->empty() && not has_nul(*str);
+    };
+
+    if (is_unix)
+    {
+        luaL_argcheck(L, good(path), arg, "'path' must be a non-empty string without NUL bytes");
+        luaL_argcheck(L, not host_given && not port_given, arg, "a socket of type unix takes no 'host' or 'port'");
+        return SocketArg{.path = *path};
+    }
+
+    if (path_given)
+    {
+        luaL_argerror(L, arg, lua_pushfstring(L, "a socket of type %s takes no 'path'", is_sctp ? "sctp" : "tcp"));
+    }
+    luaL_argcheck(L, good(host), arg, "'host' must be a non-empty string without NUL bytes");
+    luaL_argcheck(L, isinteger && 1 <= port && port <= 65535, arg, "'port' must be an integer from 1 to 65535");
+    return SocketArg{.host = *host, .port = static_cast<std::uint16_t>(port), .sctp = is_sctp};
+}
+
 } // namespace
 
-auto check_settings(lua_State* const L, std::string_view const host, std::uint16_t const port, int const layers_arg) -> Settings
+auto check_settings(lua_State* const L, int const socket_arg, int const layers_arg) -> Settings
 {
+    auto const socket = check_socket(L, socket_arg);
+    auto const local = not socket.path.empty();
+
     // Raw length: a __len metamethod could change its answer between passes
     auto const layers_n = static_cast<lua_Integer>(lua_rawlen(L, layers_arg));
-    validate_layers(L, layers_arg, layers_n, port == 0);
+    validate_layers(L, layers_arg, layers_n, local);
 
-    std::variant<IpLayer, LocalLayer> base;
+    decltype(Settings::base) base;
 
-    if (port == 0)
+    if (local)
     {
         base = LocalLayer{
-            .path = std::string{host}
+            .path = std::string{socket.path}
+        };
+    }
+    else if (socket.sctp)
+    {
+        base = SctpLayer{
+            .host = std::string{socket.host},
+            .port = socket.port,
         };
     }
     else
     {
         base = IpLayer{
-            .host = std::string{host},
-            .port = port,
+            .host = std::string{socket.host},
+            .port = socket.port,
         };
     }
 
@@ -402,8 +475,8 @@ auto check_settings(lua_State* const L, std::string_view const host, std::uint16
     layers.reserve(layers_n);
 
     // The host and port the next layer runs over; empty over a local socket
-    std::string hop_host = port == 0 ? "" : std::string{host};
-    auto hop_port = port;
+    std::string hop_host = local ? "" : std::string{socket.host};
+    auto hop_port = socket.port;
 
     // Read the proxy layer table at index t, already validated: host, port
     // and resolve, and the credentials of a layer that takes them

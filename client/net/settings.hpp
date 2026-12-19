@@ -110,6 +110,13 @@ struct IpLayer {
     std::uint16_t port;
 };
 
+/// The base connection: SCTP to host:port, resolved with happy eyeballs.
+/// Only where SCTP is built (net/sctp.hpp); elsewhere connecting fails.
+struct SctpLayer {
+    std::string host;
+    std::uint16_t port;
+};
+
 /// The base connection: a Unix domain socket at path
 struct LocalLayer {
     std::string path;
@@ -119,7 +126,7 @@ using AnyLayer = std::variant<TlsLayer, Socks4Layer, Socks5Layer, HttpLayer, Web
 
 struct Settings
 {
-    std::variant<IpLayer, LocalLayer> base;
+    std::variant<IpLayer, SctpLayer, LocalLayer> base;
     std::vector<AnyLayer> layers;
 };
 
@@ -128,10 +135,10 @@ struct LayerInfo
 {
     /// 0 for the base, then the layers from 1
     std::size_t layer = 0;
-    /// tcp, local, tls, socks4, socks5, http or websocket
+    /// tcp, sctp, local, tls, socks4, socks5, http or websocket
     std::string_view type{};
-    /// tcp: the address connected to; socks4, socks5: the address the proxy
-    /// reported
+    /// tcp, sctp: the address connected to; socks4, socks5: the address the
+    /// proxy reported
     std::string endpoint{};
     /// socks4, socks5, http: the address and port sent to the proxy, when
     /// the host's name was resolved here (Resolve::Client); else empty

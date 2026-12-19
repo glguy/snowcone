@@ -15,6 +15,7 @@ profile = 'chat'
 id = 'libera'
 
 [networks.socket]
+type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 
@@ -104,6 +105,7 @@ ircd = 'oftc-hybrid'
 features = {snotice = false, oper = false, admin = false, topology = false}
 
 [networks.socket]
+type = 'tcp'
 host = 'irc.oftc.net'
 port = 6697
 

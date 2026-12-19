@@ -120,7 +120,7 @@ local function boot(scene)
     for _, id in ipairs(scene.networks) do
         networks[#networks + 1] = {
             id = id,
-            socket = {host = id .. '.example', port = 6697},
+            socket = {type = 'tcp', host = id .. '.example', port = 6697},
             identity = {nick = 'me'},
         }
     end

@@ -1481,6 +1481,7 @@ TEST(Errors, StartTextNamesTheLayer)
 {
     EXPECT_EQ(last_start_text({.base = IpLayer{"::1", 6667}, .layers = {}}), "connecting to [::1]:6667");
     EXPECT_EQ(last_start_text({.base = LocalLayer{"/tmp/irc"}, .layers = {}}), "connecting to /tmp/irc");
+    EXPECT_EQ(last_start_text({.base = SctpLayer{"::1", 6667}, .layers = {}}), "connecting to [::1]:6667 over SCTP");
 
     asio::io_context io;
     auto acceptor = loopback_acceptor(io); // the backlog is enough
@@ -1781,6 +1782,22 @@ auto connect_expecting_failure(
     conn->close();
     co_return message;
 }
+
+#ifndef SNOWCONE_HAVE_KERNEL_SCTP
+// Where SCTP isn't built, asking for it fails, saying so
+TEST(Errors, SctpWithoutSupportSaysWhere)
+{
+    asio::io_context io;
+    auto conn = connection::create(io);
+    auto result = asio::co_spawn(
+        io,
+        connect_expecting_failure(conn, {.base = SctpLayer{"127.0.0.1", 6667}, .layers = {}}),
+        asio::use_future
+    );
+    io.run();
+    EXPECT_EQ(result.get(), "connecting to 127.0.0.1:6667 over SCTP: SCTP is supported only on Linux");
+}
+#endif
 
 TEST(WebSocket, TextModeSendsInvalidUtf8AsReplacementCharacters)
 {
@@ -2587,6 +2604,52 @@ TEST(HappyEyeballs, MovesWinningSocketIntoCallersSocket)
     EXPECT_EQ(endpoint, acceptor.local_endpoint());
     ASSERT_TRUE(socket.is_open());
     EXPECT_EQ(socket.remote_endpoint(), endpoint);
+}
+
+// setup sees each attempt's socket open, before it connects; an error from
+// it fails the attempt, and with no other address, the connect
+TEST(HappyEyeballs, SetupPreparesEachAttemptAndItsErrorFailsIt)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto const service = std::to_string(acceptor.local_endpoint().port());
+
+    int calls = 0;
+    bool open_before_connect = false;
+    tcp::socket socket{io};
+    auto result = asio::co_spawn(
+        io,
+        happy_eyeballs::async_connect(socket, "127.0.0.1", service,
+            [&](tcp::socket& attempt, boost::system::error_code&) {
+                ++calls;
+                boost::system::error_code ec;
+                attempt.remote_endpoint(ec);
+                open_before_connect = attempt.is_open() && ec;
+                attempt.set_option(tcp::no_delay{true});
+            }),
+        asio::use_future
+    );
+    io.run();
+    EXPECT_EQ(result.get(), acceptor.local_endpoint());
+    EXPECT_EQ(calls, 1);
+    EXPECT_TRUE(open_before_connect);
+    tcp::no_delay nodelay;
+    socket.get_option(nodelay);
+    EXPECT_TRUE(nodelay.value()) << "the option setup set stays on the winner";
+
+    io.restart();
+    tcp::socket refused{io};
+    auto failed = asio::co_spawn(
+        io,
+        happy_eyeballs::async_connect(refused, "127.0.0.1", service,
+            [](tcp::socket&, boost::system::error_code& ec) {
+                ec = make_error_code(boost::system::errc::permission_denied);
+            }),
+        asio::use_future
+    );
+    io.run();
+    EXPECT_EQ(result_code(failed), boost::system::errc::permission_denied);
+    EXPECT_FALSE(refused.is_open());
 }
 
 TEST(HappyEyeballs, ConnectsToIpv6LiteralDespiteIpv4ResolveFailure)

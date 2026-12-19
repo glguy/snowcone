@@ -12,6 +12,7 @@
 //   completion already queued, and collected or finalized timers
 
 #include "irc/session.hpp"
+#include "net/sctp.hpp"
 #include "process.hpp"
 #include "runtime.hpp"
 #include "safecall.hpp"
@@ -30,10 +31,13 @@ extern "C" {
 #include <boost/beast/http.hpp>
 #include <boost/beast/websocket.hpp>
 
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -142,9 +146,9 @@ local function log(s) events[#events + 1] = s end
 )lua";
 
 auto const quiet_connect = R"lua(
-function connect(host, port, layers, cb)
+function connect(socket, layers, cb)
   local connected
-  return connect_raw(host, port, layers, function(ev, ...)
+  return connect_raw(socket, layers, function(ev, ...)
     if ev ~= 'PROGRESS' then connected = true; return cb(ev, ...) end
     if connected then log('late PROGRESS') end
   end)
@@ -268,8 +272,8 @@ local function handler(ev, a)
   elseif ev == 'END' then log('END:' .. tostring(a))
   end
 end
-conns[1] = connect('127.0.0.1', port, {}, handler)
-conns[2] = connect('127.0.0.1', port, {}, handler)
+conns[1] = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, handler)
+conns[2] = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, handler)
 )lua";
     if (luaL_dostring(L, script.c_str()) != LUA_OK)
     {
@@ -338,6 +342,69 @@ auto check_arguments(char const* const args, char const* const expected_error, c
     return ok;
 }
 
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+// connect({type = 'sctp'}) runs a session over SCTP, its base reported as
+// sctp. Passes, saying so, where the kernel has no SCTP, unless
+// SNOWCONE_REQUIRE_SCTP is set, as in CI.
+auto check_sctp_session() -> bool
+{
+    Harness h;
+    auto& io = h.io;
+    auto const L = h.L;
+
+    net::sctp::acceptor acceptor{io};
+    boost::system::error_code ec;
+    acceptor.open(net::sctp::v4(), ec);
+    if (ec)
+    {
+        auto const required = std::getenv("SNOWCONE_REQUIRE_SCTP") != nullptr;
+        std::cout << (required ? "FAIL" : "SKIP") << " sctp session: " << ec.message() << "\n";
+        return not required;
+    }
+    acceptor.bind({asio::ip::make_address("127.0.0.1"), 0});
+    acceptor.listen();
+
+    net::sctp::socket server{io};
+    acceptor.async_accept(server, [&](boost::system::error_code const accept_error) {
+        if (accept_error) return;
+        asio::async_write(server, asio::buffer(std::string_view{":srv PING :x\r\n"}),
+            [&](boost::system::error_code, std::size_t) { server.close(); });
+    });
+
+    lua_pushinteger(L, acceptor.local_endpoint().port());
+    lua_setglobal(L, "port");
+    auto const script = std::string{prelude} + R"lua(
+conn = connect({type = 'sctp', host = '127.0.0.1', port = port}, {}, function(ev, a, b, info)
+  if ev == 'PROGRESS' then
+    if a == 'done' then log('done:' .. info.type) end
+  elseif ev == 'MSG' then log('MSG:' .. a.command)
+  elseif ev == 'END' then log('END:' .. tostring(a))
+  else log(ev) end
+end)
+)lua";
+    if (luaL_dostring(L, script.c_str()) != LUA_OK)
+    {
+        std::cout << "FAIL sctp session: script error: " << lua_tostring(L, -1) << "\n";
+        return false;
+    }
+    io.run_for(std::chrono::seconds(15));
+
+    lua_getglobal(L, "events");
+    std::string events;
+    for (lua_Integer i = 1; lua_geti(L, -1, i) != LUA_TNIL; ++i)
+    {
+        if (i > 1) events += ',';
+        events += lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 2);
+    auto const expected = "done:sctp,CON,MSG:PING,END:connection closed";
+    bool const ok = events == expected && not h.callback_failed();
+    std::cout << (ok ? "PASS " : "FAIL ") << "sctp session  events=[" << events << "]\n";
+    return ok;
+}
+#endif
+
 // Arguments that must not raise. The connection is never run.
 auto check_accepted(char const* const args) -> bool
 {
@@ -366,7 +433,7 @@ int main()
     ok &= run({
         "messages then peer closes",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a, b)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a, b)
   if ev == 'MSG' then log('MSG:' .. a.command) else log(ev .. (ev == 'END' and (':' .. tostring(a)) or '')) end
 end)
 )lua",
@@ -380,7 +447,7 @@ end)
     ok &= run({
         "close inside CON gets a clean end",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'CON' then log('CON'); conn:close()
   elseif ev == 'END' then log('END:' .. tostring(a))
   else log(ev) end
@@ -394,7 +461,7 @@ end)
     ok &= run({
         "close inside MSG drops the rest of the batch",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'MSG' then log('MSG'); conn:close()
   elseif ev == 'END' then log('END:' .. tostring(a))
   else log(ev) end
@@ -410,7 +477,7 @@ end)
     ok &= run({
         "connection is closed when a session ends with a write in flight",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'CON' then
     log('CON')
     conn:send(string.rep('A', 4 * 1024 * 1024)) -- more than the socket buffers hold
@@ -433,7 +500,7 @@ end)
     ok &= run({
         "a full send queue ends the session with why",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'CON' then
     log('CON')
     -- queued faster than any server reads: past the limit within this callback
@@ -456,7 +523,7 @@ end)
     ok &= run({
         "a NUL in a line ends the session",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
 end)
 )lua",
@@ -470,7 +537,7 @@ end)
     ok &= run({
         "a line starting with NUL ends the session",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
 end)
 )lua",
@@ -488,7 +555,7 @@ local function try(name, ...)
   local ok, err = ...
   log(name .. ':' .. tostring(ok) .. (err and (':' .. err) or ''))
 end
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'CON' then
     try('send', conn:send('x\r\n'))
     try('close', conn:close())
@@ -506,7 +573,7 @@ end)
     ok &= run({
         "send after the server ends the session reports it closed",
         R"lua(
-conn = connect('127.0.0.1', port, {}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   if ev == 'END' then
     local ok, err = conn:send('LATE\r\n')
     log('END,send:' .. tostring(ok) .. ':' .. tostring(err))
@@ -521,7 +588,7 @@ end)
     ok &= run({
         "progress names each layer, after connect returns",
         R"lua(
-conn = connect_raw('127.0.0.1', port, {{type = 'socks5', host = 'irc.example', port = 6667}}, function(ev, a, b)
+conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port}, {{type = 'socks5', host = 'irc.example', port = 6667}}, function(ev, a, b)
   assert(conn, 'called back before connect returned')
   if ev == 'PROGRESS' then log(a .. ':' .. (b:gsub(':' .. port .. '$', ':PORT')))
   else log(ev .. ':' .. tostring(a)) end
@@ -539,7 +606,7 @@ end)
     ok &= run({
         "resolve = 'client' sends the proxy an address and reports it",
         R"lua(
-conn = connect_raw('127.0.0.1', port,
+conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port},
   {{type = 'socks5', host = 'localhost', port = 6667, resolve = 'client'}},
   function(ev, a, b, info)
     if ev == 'PROGRESS' then
@@ -572,7 +639,7 @@ conn = connect_raw('127.0.0.1', port,
 local timer = newtimer()
 timer:start(0, function()
   local conn
-  conn = connect_raw('127.0.0.1', port, {}, function(ev)
+  conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev)
     if ev == 'PROGRESS' then log(conn and 'handle' or 'no handle'); conn:close() else log(ev) end
   end)
 end)
@@ -587,7 +654,7 @@ end)
         "close from outside while a layer connects",
         R"lua(
 local timer = newtimer()
-conn = connect_raw('127.0.0.1', port, {{type = 'socks5', host = 'h', port = 1}}, function(ev, a, b)
+conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port}, {{type = 'socks5', host = 'h', port = 1}}, function(ev, a, b)
   log(ev .. ':' .. tostring(a))
   if a == 'start' and b:find 'SOCKS' then timer:start(50, function() conn:close() end) end
 end)
@@ -603,7 +670,7 @@ end)
         // Closed at the start, nothing connects and there is no server side
         auto server = [](Sock sock, auto seen) { read_until_end(sock, seen); };
         auto const lua = std::string{"local last = '"} + step + R"lua('
-conn = connect_raw('127.0.0.1', port, {}, function(ev, a)
+conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
   log(ev == 'CON' and ev or ev .. ':' .. tostring(a))
   if a == last then conn:close() end
 end)
@@ -622,7 +689,7 @@ end)
     ok &= run({
         "valid layer table is accepted",
         R"lua(
-conn = connect('127.0.0.1', port, {{type = 'socks5', host = 'proxy.invalid', port = 1080}}, function(ev)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {{type = 'socks5', host = 'proxy.invalid', port = 1080}}, function(ev)
   log(ev)
 end)
 )lua",
@@ -636,7 +703,7 @@ end)
     ok &= run({
         "websocket carries lines as messages",
         R"lua(
-conn = connect('127.0.0.1', port, {{type = 'websocket', path = '/irc'}}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {{type = 'websocket', path = '/irc'}}, function(ev, a)
   if ev == 'CON' then log('CON')
   elseif ev == 'MSG' then log('MSG:' .. a.command .. ':' .. a[1]); conn:send('PONG :' .. a[1] .. '\r\n')
   else log('END:' .. a:match('code %d+')) end
@@ -674,7 +741,7 @@ end)
     ok &= run({
         "a websocket message holding a line break ends the session",
         R"lua(
-conn = connect('127.0.0.1', port, {{type = 'websocket', path = '/irc'}}, function(ev, a)
+conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {{type = 'websocket', path = '/irc'}}, function(ev, a)
   if ev == 'END' then log('END:' .. tostring(a)) else log(ev) end
 end)
 )lua",
@@ -702,16 +769,41 @@ end)
     });
 
     auto const cb = "function() end";
-    auto const args = [&](std::string layers, std::string port = "6667") {
-        return "'host', " + port + ", " + layers + ", " + cb;
+    std::string const tcp = "{type = 'tcp', host = 'host', port = 6667}";
+    std::string const local = "{type = 'unix', path = '/run/irc.sock'}";
+    auto const args = [&](std::string layers, std::optional<std::string> socket = {}) {
+        return socket.value_or(tcp) + ", " + layers + ", " + cb;
     };
     ok &= check_arguments(args("{ {} }").c_str(), "missing or non-string 'type'");
     ok &= check_arguments(args("{ {type = 7} }").c_str(), "missing or non-string 'type'");
     ok &= check_arguments(args("{ {type = 'tsl'} }").c_str(), "unknown type 'tsl'");
     ok &= check_arguments(args("{ 'tls' }").c_str(), "must be a table");
     ok &= check_arguments(args("nil").c_str(), "table expected");
-    ok &= check_arguments(args("{}", "70000").c_str(), "port out of range");
-    ok &= check_arguments(args("{}", "-1").c_str(), "port out of range");
+    ok &= check_arguments(args("{}", "'host:6667'").c_str(), "table expected");
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+    ok &= check_sctp_session();
+#endif
+    ok &= check_arguments(args("{}", "{}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'udp', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'TCP', host = 'host', port = 6667}").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host'}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 0}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 70000}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667.5}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_arguments(args("{}", "{type = 'tcp', port = 6667}").c_str(), "'host' must be a non-empty string");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = '', port = 6667}").c_str(), "'host' must be a non-empty string");
+    ok &= check_arguments(args("{}", "{type = 'tcp', path = '/run/irc.sock'}").c_str(), "a socket of type tcp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a socket of type tcp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a socket of type sctp takes no 'path'");
+    ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host'}").c_str(), "'port' must be an integer from 1 to 65535");
+    ok &= check_accepted(args("{}", "{type = 'sctp', host = 'host', port = 6667}").c_str());
+    ok &= check_arguments(args("{}", "{type = 'unix'}").c_str(), "'path' must be a non-empty string");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = ''}").c_str(), "'path' must be a non-empty string");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = 7}").c_str(), "'path' must be a non-empty string");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', host = 'h'}").c_str(), "a socket of type unix takes no 'host' or 'port'");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', port = 6667}").c_str(), "a socket of type unix takes no 'host' or 'port'");
+    ok &= check_arguments(args("{}", "setmetatable({}, {__index = {type = 'tcp', host = 'h', port = 6667}})").c_str(), "'type' must be \"tcp\", \"sctp\" or \"unix\"");
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h'} }").c_str(), "'port' must be an integer");
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 0} }").c_str(), "'port' must be an integer");
     ok &= check_arguments(args("{ {type = 'http', host = 'h', port = 65536} }").c_str(), "'port' must be an integer");
@@ -722,7 +814,8 @@ end)
     // Hosts and types reach C APIs, so a NUL is refused instead of truncating
     ok &= check_arguments(args("{ {type = 'tls\\0junk'} }").c_str(), "missing or non-string 'type'");
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h\\0x', port = 1080} }").c_str(), "'host' must be a string without NUL bytes");
-    ok &= check_arguments("'irc.example\\0x', 6667, {}, function() end", "contains a NUL byte");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'irc.example\\0x', port = 6667}").c_str(), "'host' must be a non-empty string without NUL bytes");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc\\0x'}").c_str(), "'path' must be a non-empty string without NUL bytes");
     // Credentials are sent with their lengths, so they may hold any bytes
     ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, username = 'u\\0v', password = 'p\\0q'} }").c_str());
     ok &= check_arguments(args("{ {type = 'tls', sni = 5} }").c_str(), "'sni' must be a string");
@@ -744,19 +837,19 @@ end)
     ok &= check_arguments(tls_with("client_cert = {}, client_key = key()").c_str(), "'client_cert' must be an open x509");
     ok &= check_arguments(tls_with("client_cert = cert(), client_key = 'pem'").c_str(), "'client_key' must be an open pkey");
     ok &= check_arguments(
-        "'host', 6667, (function() local c = cert(); getmetatable(c).__close(c); return { {type = 'tls', client_cert = c, client_key = key()} } end)(), function() end",
+        "{type = 'tcp', host = 'host', port = 6667}, (function() local c = cert(); getmetatable(c).__close(c); return { {type = 'tls', client_cert = c, client_key = key()} } end)(), function() end",
         "'client_cert' must be an open x509");
     ok &= check_accepted(tls_with("client_cert = cert(), client_key = key()").c_str());
     ok &= check_arguments(args("{ {type = 'tls', verify = 'a\\0b'} }").c_str(), "without NUL bytes");
     ok &= check_arguments(args("{ {type = 'tls', sni = 'a\\0b'} }").c_str(), "without NUL bytes");
-    ok &= check_arguments(args("{ {type = 'tls'} }", "0").c_str(), "requires 'verify'");
-    ok &= check_arguments(args("{ {type = 'tls', sni = 'irc.example'} }", "0").c_str(), "requires 'verify'");
-    ok &= check_accepted(args("{ {type = 'tls', verify = ''} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'tls', verify = 'irc.example'} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
+    ok &= check_arguments(args("{ {type = 'tls'} }", local).c_str(), "requires 'verify'");
+    ok &= check_arguments(args("{ {type = 'tls', sni = 'irc.example'} }", local).c_str(), "requires 'verify'");
+    ok &= check_accepted(args("{ {type = 'tls', verify = ''} }", local).c_str());
+    ok &= check_accepted(args("{ {type = 'tls', verify = 'irc.example'} }", local).c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'tls'} }", local).c_str());
     ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1, username = 'u', password = 'p'} }").c_str());
     // SOCKS4 has no credentials, so they are refused rather than ignored
-    ok &= check_accepted(args("{ {type = 'socks4', host = 'h', port = 1}, {type = 'tls'} }", "0").c_str());
+    ok &= check_accepted(args("{ {type = 'socks4', host = 'h', port = 1}, {type = 'tls'} }", local).c_str());
     ok &= check_arguments(args("{ {type = 'socks4', host = 'h', port = 1, username = 'u'} }").c_str(), "socks4 takes no 'username' or 'password'");
     ok &= check_arguments(args("{ {type = 'socks4', host = 'h', port = 1, password = 'p'} }").c_str(), "socks4 takes no 'username' or 'password'");
     ok &= check_arguments(args("{ {type = 'socks4', port = 1} }").c_str(), "'host' must be a string");
@@ -774,7 +867,7 @@ end)
     ok &= check_arguments(args("{ {type = 'websocket', host = 'h\\r\\nX: y'} }").c_str(), "'host' must be a non-empty string");
     ok &= check_arguments(args("{ {type = 'websocket', host = ''} }").c_str(), "'host' must be a non-empty string");
     ok &= check_arguments(args("{ {type = 'websocket', origin = {}} }").c_str(), "'origin' must be a non-empty string");
-    ok &= check_arguments(args("{ {type = 'websocket'} }", "0").c_str(), "requires 'host'");
+    ok &= check_arguments(args("{ {type = 'websocket'} }", local).c_str(), "requires 'host'");
     ok &= check_arguments(args("{ {type = 'websocket'}, {type = 'tls'} }").c_str(), "layer 2: no layer can follow a websocket layer");
     ok &= check_accepted(args("{ {type = 'websocket', subprotocols = {}} }").c_str());
     ok &= check_accepted(args("{ {type = 'websocket', subprotocols = {'text.ircv3.net', 'binary.ircv3.net'}} }").c_str());
@@ -782,8 +875,8 @@ end)
     ok &= check_arguments(args("{ {type = 'websocket', subprotocols = 'text.ircv3.net'} }").c_str(), "'subprotocols' must be a list");
     ok &= check_arguments(args("{ {type = 'websocket', subprotocols = {x = 'text.ircv3.net'}} }").c_str(), "'subprotocols' must be a list");
     ok &= check_arguments(args("{ {type = 'websocket'}, {type = 'websocket'} }").c_str(), "layer 2: no layer can follow a websocket layer");
-    ok &= check_accepted(args("{ {type = 'websocket', host = 'localhost'} }", "0").c_str());
-    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'websocket'} }", "0").c_str());
+    ok &= check_accepted(args("{ {type = 'websocket', host = 'localhost'} }", local).c_str());
+    ok &= check_accepted(args("{ {type = 'socks5', host = 'h', port = 1}, {type = 'websocket'} }", local).c_str());
 
     // snowcone.execute
     ok &= run({

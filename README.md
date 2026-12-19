@@ -44,6 +44,7 @@ profile = 'chat'
 id = 'libera'
 
 [networks.socket]
+type = 'tcp'
 host = 'irc.libera.chat'
 port = 6697
 

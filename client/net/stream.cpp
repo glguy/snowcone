@@ -2,6 +2,9 @@
 
 #include "net/websocket.hpp"
 
+#include <algorithm>
+#include <type_traits>
+
 namespace {
 
 /// @brief Tear down a socket
@@ -26,6 +29,23 @@ auto close_it(websocket::LineStream & socket) -> void
     socket.close();
 }
 
+/// The first n bytes of buffers, or all of them when they hold fewer
+[[maybe_unused]] auto first_bytes(StreamBase::ConstBuffers const& buffers, std::size_t n) -> StreamBase::ConstBuffers
+{
+    StreamBase::ConstBuffers result;
+    for (auto const& buffer : buffers)
+    {
+        if (n == 0)
+        {
+            break;
+        }
+        auto const take = std::min(n, buffer.size());
+        result.emplace_back(buffer.data(), take);
+        n -= take;
+    }
+    return result;
+}
+
 /// StreamBase over a concrete stream T, forwarding each operation to it
 template <typename T>
 struct StreamImpl final : public StreamBase
@@ -47,12 +67,18 @@ struct StreamImpl final : public StreamBase
         impl.async_read_some(buffers, std::move(handler));
     }
 
-    /// Forward to impl.async_write_some
+    /// Forward to impl.async_write_some; for SCTP, at most max_write bytes
     auto async_write_some(
         StreamBase::ConstBuffers buffers,
         boost::asio::any_completion_handler<StreamBase::Sig> handler
     ) -> void override
     {
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+        if constexpr (std::is_same_v<T, net::sctp::socket>)
+        {
+            buffers = first_bytes(buffers, net::sctp::max_write);
+        }
+#endif
         impl.async_write_some(buffers, std::move(handler));
     }
 
@@ -84,6 +110,16 @@ auto Stream::reset_ip() -> boost::asio::ip::tcp::socket&
     self = std::move(impl);
     return result;
 }
+
+#ifdef SNOWCONE_HAVE_KERNEL_SCTP
+auto Stream::reset_sctp() -> net::sctp::socket&
+{
+    auto impl = std::make_shared<StreamImpl<net::sctp::socket>>(*io_context);
+    auto& result = impl->impl;
+    self = std::move(impl);
+    return result;
+}
+#endif
 
 auto Stream::reset_local() -> boost::asio::local::stream_protocol::socket&
 {

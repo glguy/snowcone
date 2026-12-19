@@ -32,7 +32,7 @@ end
 local network_toml <const> = [==[
 [[networks]]
 id = 'test'
-socket = {host = 'test.example', port = 6667}
+socket = {type = 'tcp', host = 'test.example', port = 6667}
 identity = {nick = 'me'}
 ]==]
 
@@ -129,7 +129,7 @@ end)
 T.case('networks are checked as a whole: ids, reconnect delays, rate limits', function()
     local config = config_module()
     local function net(extra)
-        local n = {id = 'test', socket = {host = 'h', port = 1}, identity = {nick = 'me'}}
+        local n = {id = 'test', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'me'}}
         for k, v in pairs(extra or {}) do n[k] = v end
         return n
     end
@@ -194,7 +194,7 @@ T.case('network defaults', function()
     local fake = FakeTransport.new()
     T.boot {transport = fake, config = {networks = {{
         id = 'example',
-        socket = {host = 'irc.example.test', port = 6697},
+        socket = {type = 'tcp', host = 'irc.example.test', port = 6697},
         identity = {nick = 'n'},
         layers = {{type = 'tls'}},
     }}}}
@@ -202,11 +202,11 @@ T.case('network defaults', function()
     T.eq(net.features.snotice and net.features.chat, true, 'all features')
     T.eq({net.autoconnect, net.reclaim_nick}, {true, true}, 'flags')
     T.eq(net.reconnect, {min_delay = 1, max_delay = 300}, 'reconnect')
-    T.eq(fake.last().host, 'irc.example.test', 'connects')
+    T.eq(fake.last().socket.host, 'irc.example.test', 'connects')
     T.eq(fake.last().layers[1].type, 'tls', 'layers')
 
     local ok, err = pcall(check, {networks = {{
-        socket = {host = 'irc.example.test', port = 6697},
+        socket = {type = 'tcp', host = 'irc.example.test', port = 6697},
         identity = {nick = 'n'},
     }}})
     T.eq(ok, false, 'id is required')
@@ -430,7 +430,7 @@ end)
 T.case('a failed choice names each alternative by its label', function()
     T.boot()
     local ok, err = T.reload {config = {networks = {{
-        id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'},
+        id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'},
         layers = {{type = 'tls', pin = 'nothex'}},
     }}}}
     T.eq(ok, false, 'a bad pin')
@@ -440,8 +440,8 @@ end)
 T.case('a schema error names a network by its id', function()
     T.boot()
     local ok, err = T.reload {config = {networks = {
-        {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}},
-        {id = 'y', socket = {host = 'h', port = 0}, identity = {nick = 'n'}},
+        {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}},
+        {id = 'y', socket = {type = 'tcp', host = 'h', port = 0}, identity = {nick = 'n'}},
     }}}
     T.eq(ok, false, 'port 0')
     T.ok(err:find('networks.y.socket.port', 1, true), err)
@@ -461,15 +461,29 @@ T.case('every feature requirement names known features', function()
     end
 end)
 
+T.case('an SCTP socket loads only where snowcone.sctp says it is built', function()
+    T.boot()
+    local net = {networks = {{id = 'x', socket = {type = 'sctp', host = 'h', port = 6697}, identity = {nick = 'n'}}}}
+    local built = snowcone.sctp
+    snowcone.sctp = true
+    local ok_built, err_built = pcall(check, net)
+    snowcone.sctp = false
+    local ok_not, err_not = pcall(check, net)
+    snowcone.sctp = built
+    T.ok(ok_built, 'accepted where built: ' .. tostring(err_built))
+    T.ok(not ok_not and err_not:find('networks.x.socket.type: SCTP is supported only on Linux', 1, true),
+        'refused elsewhere, saying why: ' .. tostring(err_not))
+end)
+
 T.case('the schema accepts network settings in every form, and refuses what would break a line', function()
     T.boot()
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}}}),
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}}}),
         'baseline accepted')
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {path = '/p'}, identity = {nick = 'n'}}}}),
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'unix', path = '/p'}, identity = {nick = 'n'}}}}),
         'a local socket accepted')
-    T.ok(pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'},
+    T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'},
         rate_limit = {burst = 5, interval = 0.5}}}}), 'a rate limit accepted')
-    local ok, err = pcall(check, {networks = {{id = 'x', socket = {host = 'h', port = 1},
+    local ok, err = pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1},
         identity = {nick = 'n'}, layers = {{type = 'http', host = 'p', port = 8080, username = 'a:b'}}}}})
     T.ok(not ok and err:find('expected no colon', 1, true), 'the reason is given: ' .. tostring(err))
     for _, good in ipairs {
@@ -499,7 +513,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
             {mechanism = 'challenge', username = 'o', key = {store = 'pkcs11:x'}, password = 'pw'},
         }}},
     } do
-        local net = {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}
+        local net = {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}
         for k, v in pairs(good) do net[k] = v end
         T.ok(pcall(check, {networks = {net}}), 'accepted: ' .. require 'pl.pretty'.write(good, ''))
     end
@@ -518,7 +532,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {oper = {automatic = true}},
         {challenge = {username = 'o', key = 'k'}},
         {identity = {nick = 'n', gecos = 'g'}},
-        {socket = {host = 'h', port = 1, fingerprint = 'x'}},
+        {socket = {type = 'tcp', host = 'h', port = 1, fingerprint = 'x'}},
         {layers = {{type = 'tls', use_store = true}}},
         {layers = {{type = 'tls', client_key = {store = ''}}}},
         {registration = {password = {store = 'pkcs11:x'}}},
@@ -526,13 +540,19 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {sasl = {automatic = {'PLAIN'}, credentials = {{name = 'main', mechanism = 'PLAIN'}}}},
         {oper = {automatic = {'missing'}, credentials = {{mechanism = 'password', username = 'o', password = 'x'}}}},
         {socket = {}},
-        {socket = {host = 'h'}},
-        {socket = {host = 'h', port = 0}},
-        {socket = {path = '/p', host = 'h'}},
-        {socket = {path = '/p', port = 1}},
-        {socket = {type = 'tcp', host = 'h', port = 1}},
-        {socket = {path = ''}},
-        {socket = {host = '', port = 1}},
+        {socket = {type = 'tcp', host = 'h'}},
+        {socket = {type = 'tcp', host = 'h', port = 0}},
+        {socket = {type = 'unix', path = '/p', host = 'h'}},
+        {socket = {type = 'unix', path = '/p', port = 1}},
+        {socket = {host = 'h', port = 1}},
+        {socket = {path = '/p'}},
+        {socket = {type = 'udp', host = 'h', port = 1}},
+        {socket = {type = 'unix', host = 'h', port = 1}},
+        {socket = {type = 'tcp', path = '/p'}},
+        {socket = {type = 'sctp', path = '/p'}},
+        {socket = {type = 'sctp', host = 'h'}},
+        {socket = {type = 'unix', path = ''}},
+        {socket = {type = 'tcp', host = '', port = 1}},
         {layers = {{type = 'socks5', host = '', port = 1080}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, username = 'u'}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, password = 'p'}}},
@@ -569,7 +589,7 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {snomask = ':+s'},
         {oper = {credentials = {{mechanism = 'password', username = ':o', password = 'x'}}}},
     } do
-        local net = {id = 'x', socket = {host = 'h', port = 1}, identity = {nick = 'n'}}
+        local net = {id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}
         for k, v in pairs(bad) do net[k] = v end
         T.ok(not pcall(check, {networks = {net}}), 'rejected: ' .. require 'pl.pretty'.write(bad, ''))
     end
@@ -902,7 +922,7 @@ registration = {password = 'hunter2'}
 nick = 'bot'
 [[networks]]
 id = 'other'
-socket = {host = 'other.example', port = 6667}
+socket = {type = 'tcp', host = 'other.example', port = 6667}
 identity = {nick = 'me'}
 [plugins.custom.mine]
 level = 3
@@ -932,7 +952,7 @@ level = 3
     T.eq(value('networks.test.quit_message', ''), {'quitting'}, 'a default')
     T.eq(value('networks.test.registration.password', ''), {'hunter2'}, 'a secret, asked for')
     T.eq(value('plugins.custom.mine.level', ''), {'3'}, 'and what a plugin keeps')
-    T.eq(value('networks.test.socket', ''), {'{host = "test.example", port = 6667}'}, 'a table inline')
+    T.eq(value('networks.test.socket', ''), {'{host = "test.example", port = 6667, type = "tcp"}'}, 'a table inline')
     T.eq(value('networks.test.hide.1.nick', ''), {'bot'}, 'by its number')
     T.eq(value('networks.test.registration', ''), {'{password = "hunter2"}'}, 'and one holding a secret')
     T.eq(value('plugins.custom', ''), {'{mine = {level = 3}}'}, "or a plugin's settings")
@@ -1063,11 +1083,11 @@ password = 'hunter2'
     -- a socket in another form, to fill in
     edit.unset('networks.test.socket')
     edit.add_form('networks.test.socket', 'unix')
-    T.eq(edit.view().preview.networks[1].socket, {}, 'a socket to fill in')
-    T.raises('networks.test.socket is unix, which has no host: remove it first to make it tcp',
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'a socket to fill in, its type set')
+    T.raises('networks.test.socket is unix, which has no host: remove it first to make it tcp or sctp',
         edit.set, 'networks.test.socket.host', 'h')
     edit.set('networks.test.socket.path', '/tmp/irc.sock')
-    T.eq(edit.view().preview.networks[1].socket, {path = '/tmp/irc.sock'}, 'filled in')
+    T.eq(edit.view().preview.networks[1].socket, {type = 'unix', path = '/tmp/irc.sock'}, 'filled in')
     edit.discard()
     -- a table added empty, its required settings to be filled in
     edit.unset('networks.test.identity')
@@ -1078,6 +1098,7 @@ password = 'hunter2'
     T.raises('is not a table of settings', edit.add_table, 'networks.test.quit_message')
     edit.discard()
     T.raises('no entry 3 in', edit.set, 'networks.test.buffers.3.name', '#x')
+    T.raises('no entry 1 in networks.test.oper.automatic.1.foo', edit.set, 'networks.test.oper.automatic.1.foo', 'x')
     T.raises('no entry 2 in', edit.unset, 'networks.test.oper.credentials.2')
     T.raises('a path', edit.set, 'networks.test.registration.password', {file = ''})
     edit.set('networks.test.buffers.1', {name = '#x'})
@@ -1088,17 +1109,28 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     local edit = edit_on(idle_network_toml)
     local function preview() return edit.view().preview.networks[1] end
     edit.unset('networks.test.socket')
+    T.raises('networks.test.socket is not given, and host is in several of its forms, tcp, sctp: '
+        .. 'give its type first', edit.set, 'networks.test.socket.host', 'h')
+    edit.set('networks.test.socket.type', 'sctp')
+    T.eq(preview().socket, {type = 'sctp'}, 'its type says which form it is')
     edit.set('networks.test.socket.host', 'h')
-    T.eq(preview().socket, {host = 'h'}, 'host makes it tcp, its port to come')
     edit.set('networks.test.socket.port', 6697)
-    T.eq(preview().socket, {host = 'h', port = 6697}, 'and then its port')
-    T.raises('networks.test.socket is tcp, which has no path: remove it first to make it unix',
+    T.eq(preview().socket, {type = 'sctp', host = 'h', port = 6697}, 'and then its host and port')
+    T.raises('networks.test.socket is sctp, which has no path: remove it first to make it unix',
         edit.set, 'networks.test.socket.path', '/run/irc')
     edit.unset('networks.test.socket')
-    T.raises('networks.test.socket has several forms, tcp, unix, and no one of them has nope',
+    edit.set('networks.test.socket.path', '/run/irc')
+    T.eq(preview().socket, {type = 'unix', path = '/run/irc'}, 'a key only one form has makes it that form')
+    edit.unset('networks.test.socket')
+    T.raises('networks.test.socket is not given, and no one of its forms, tcp, sctp, unix, has nope',
         edit.set, 'networks.test.socket.nope', 1)
+    T.raises('networks.test.socket is not given: its type is one of tcp, sctp, unix',
+        edit.set, 'networks.test.socket.type', 'udp')
+    T.eq(T.complete_args('set networks.test.socket.type ', ''), {'tcp', 'sctp', 'unix'},
+        'Tab offers the types a socket not given can take')
     T.eq(T.complete_args('set ', 'networks.test.soc'),
-        {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port '},
+        {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port ',
+         'networks.test.socket.type '},
         'Tab goes into it, offering the keys of each form')
     T.eq(T.complete_args('set ', 'networks.test.registration.p'), {'networks.test.registration.password '},
         'but a secret, which can be text, is set whole')
@@ -1119,23 +1151,29 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
 end)
 
 T.case('a setting of several forms keeps its form when what shows it is removed', function()
-    local edit = edit_on((idle_network_toml:gsub('socket = %b{}', "socket = {path = '/a'}"))
+    local edit = edit_on((idle_network_toml:gsub('socket = %b{}', "socket = {type = 'unix', path = '/a'}"))
         .. "registration.password = {file = 'x'}\n")
     local nav = T.require 'hub.runtime.config_nav'
+    -- what says the form stays with it: a socket's type. given and other
+    -- are what the form and the other one hold once key or other is set.
     for _, case in ipairs {
-        {'networks.test.socket', 'path', 'unix', 'host'},
-        {'networks.test.registration.password', 'file', 'file', 'command'},
+        {path = 'networks.test.socket', key = 'path', label = 'unix', other = 'host', other_type = 'tcp',
+         given = {type = 'unix', path = 'again'}, other_given = {type = 'tcp', host = 'x'}},
+        {path = 'networks.test.registration.password', key = 'file', label = 'file', other = 'command',
+         given = {file = 'again'}, other_given = {command = 'x'}},
     } do
-        local path, key, label, other = table.unpack(case)
+        local path, key, other = case.path, case.key, case.other
         edit.unset(path .. '.' .. key)
-        T.eq(nav.choose(edit.target(edit.view().preview, path)).label, label, path)
+        T.eq(nav.choose(edit.target(edit.view().preview, path)).label, case.label, path)
         T.raises('remove it first', edit.set, path .. '.' .. other, 'x')
         edit.set(path .. '.' .. key, 'again')
-        T.eq(select(2, edit.target(edit.view().preview, path)), {[key] = 'again'}, 'given again')
-        -- removed whole, it can be another
+        T.eq(select(2, edit.target(edit.view().preview, path)), case.given, 'given again')
+        -- removed whole, it can be another, its type first where other
+        -- is in several forms
         edit.unset(path)
+        if case.other_type then edit.set(path .. '.type', case.other_type) end
         edit.set(path .. '.' .. other, 'x')
-        T.eq(select(2, edit.target(edit.view().preview, path)), {[other] = 'x'}, 'another form')
+        T.eq(select(2, edit.target(edit.view().preview, path)), case.other_given, 'another form')
     end
 end)
 
@@ -1173,8 +1211,9 @@ T.case('the way down the schema: what is under each kind of setting', function()
     T.ok(nav.choose(forms, value) == a, 'the first it could be')
     nav.set_form(value, 'b')
     T.ok(nav.choose(forms, value) == b, 'the form it was given')
-    T.ok(nav.form_with(forms, 'y') == b, 'the one form with a key')
-    T.eq({nav.form_with(forms, 'both')}, {nil, {'a', 'b'}}, 'more than one')
+    T.ok(#nav.forms_with(forms, 'y') == 1 and nav.forms_with(forms, 'y')[1] == b, 'the one form with a key')
+    T.eq(#nav.forms_with(forms, 'both'), 2, 'more than one')
+    T.eq(#nav.forms_with(forms, 'nope'), 0, 'none')
 
     local function only(pattern) return nav.only_value {type = 'string', pattern = pattern} end
     T.eq(only '^tls$', 'tls', 'one word')
@@ -1192,10 +1231,13 @@ T.case('/set adds an entry after the last, of the kind the field it sets says', 
     edit.set('networks.test.layers.1.host', 'proxy')
     edit.set('networks.test.layers.1.port', 1080)
     T.eq(preview().layers, {{type = 'socks5', host = 'proxy', port = 1080}}, 'filled in')
-    T.raises('networks.test.layers.2 would be a new entry, of socks4, socks5, http, tls: give its type first',
+    T.raises('networks.test.layers.2 would be a new entry, and host is in several of its forms, '
+        .. 'socks4, socks5, http: give its type first',
         edit.set, 'networks.test.layers.2.host', 'h')
     T.raises('networks.test.layers.2 would be a new entry: its type is one of socks4, socks5, http, tls',
         edit.set, 'networks.test.layers.2.type', 'nope')
+    T.raises('networks.test.layers.2 would be a new entry, and no one of its forms, socks4, socks5, http, tls, '
+        .. 'has nope', edit.set, 'networks.test.layers.2.nope', 1)
     T.raises('networks.test.layers.1.type says what kind of entry it is',
         edit.set, 'networks.test.layers.1.type', 'tls')
     T.raises('no entry 3 in', edit.set, 'networks.test.layers.3.type', 'tls')
@@ -1323,7 +1365,7 @@ nick = 'a'
 nick = 'b'
 [[networks]]
 id = 'other'
-socket = {host = 'other.example', port = 6667}
+socket = {type = 'tcp', host = 'other.example', port = 6667}
 identity = {nick = 'me'}
 autoconnect = false
 ]==])

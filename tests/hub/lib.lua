@@ -139,7 +139,7 @@ end
 function T.network(id, extra)
     local net = {
         id = id,
-        socket = {host = id .. '.test', port = 6667},
+        socket = {type = 'tcp', host = id .. '.test', port = 6667},
         identity = {nick = 'me'},
         reconnect = {min_delay = 1, max_delay = 8},
         features = {snotice = false, oper = false, admin = false, topology = false, chat = false},
