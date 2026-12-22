@@ -75,94 +75,18 @@ local function fit_textbox()
     end
 end
 
---- Context handed to a view's render, keypress and status functions.
---- What a view's render and key handlers get.
----@class hub.ViewContext
----@field id string the view's id
----@field vs hub.ViewState
----@field net string|nil the current network
----@field rows integer
----@field cols integer
----@field add_click fun(y: integer, lo: integer, hi: integer, action: fun())
----@field add_button fun(win: ncurses.Window, text: string, action: fun(), plain: boolean|nil)
----@field add_disclosure fun(win: ncurses.Window, open: boolean|nil, text: string, action: fun()) ▸ or ▾
---- and text, to fold or open rows under it
----@field add_chip fun(win: ncurses.Window, label: string, action: fun(), role: hub.ChipRole|nil)
----@field add_segments fun(win: ncurses.Window, segments: {label: string, action: fun(), on: boolean|nil}[])
----@field chip_gap fun(win: ncurses.Window) the gap between two chips side by side
----@field keep_heading fun(win: ncurses.Window, row: integer|nil) the row at the
---- cursor, or `row`, is a heading (a table's, or a section's from
---- fields.heading), kept on the top row while the rows under it scroll;
---- only a document view's are kept
----@field fragment fun(win: ncurses.Window, bg: integer|nil)|nil starts a fragment of the
---- status bar, while a view draws its status (ui/statusbar.lua)
-
 -- The view gets the rows below the detail pane
 ---@return hub.ViewContext
 local function view_context(view)
-    return {
-        id = view.id,
-        vs = control.view_state(view.id),
-        net = control.current_net(),
-        rows = tty_height - 1 - layout.detail_rows,
-        cols = tty_width,
-        add_click = clicks.add,
-        add_button = clicks.button,
-        add_disclosure = clicks.disclosure,
-        add_chip = clicks.chip,
-        add_segments = clicks.segments,
-        chip_gap = clicks.chip_gap,
-        keep_heading = function() end,
-    }
-end
-
--- Render a document view into its pad, shown from row vs.scroll on the
--- screen rows from `at`. Once a heading the view keeps (ctx.keep_heading)
--- has scrolled off, the last of them above the rows shown takes the top
--- row, over the rest, as a detail kind's pinned row does. A wide view's
--- rows don't wrap: it is drawn across the pad's width and shown from
--- column vs.hscroll, its kept heading too. Returns the refresh to do.
-local function render_document(view, ctx, at)
-    local pad, vs, rows = layout.document_pad, ctx.vs, ctx.rows
-    local width = view.wide and pad_width or tty_width
-    local hscroll = view.wide and math.max(0, math.min(vs.hscroll or 0, pad_width - tty_width)) or 0
-    vs.hscroll = hscroll
-    local headings = {}
-    ctx.keep_heading = function(win, row) table.insert(headings, row or (ncurses.getyx(win))) end
-    local used = pads.draw_grown(pad, width, function(win)
-        headings = {}
-        view.render(ctx, win)
-    end)
-
-    -- a kept heading leaves one fewer row to page, so the last row still
-    -- shows under it
-    local can_pin = headings[1] ~= nil and rows >= 2 and used > rows
-    pads.set_paging(vs, used, can_pin and rows - 1 or rows)
-    local top = vs.scroll
-    local pin
-    if can_pin then
-        for _, y in ipairs(headings) do
-            if y > top then break end
-            pin = y
-        end
-        -- one on the first row shown is in sight already
-        if pin == top then pin = nil end
-    end
-    local first = pin and at + 1 or at
-    -- the kept heading's clicks too, a table's sort buttons
-    if pin then clicks.place(pin, 1, at, hscroll, true) end
-    clicks.place(top, pin and rows - 1 or rows, first, hscroll)
-
-    return function()
-        if pin then pad:pnoutrefresh(pin, hscroll, at, 0, at, tty_width - 1) end
-        pad:pnoutrefresh(top, hscroll, first, 0, tty_height - 2, tty_width - 1)
-    end
+    return pads.context(view.id, control.view_state(view.id), control.current_net(),
+        tty_height - 1 - layout.detail_rows)
 end
 
 -- Draw a view into its pad. Returns the refresh to do.
 local function draw_view(view, ctx, at)
     if view.document then
-        return render_document(view, ctx, at)
+        local _, refresh = pads.document(view, ctx, layout.document_pad, at)
+        return refresh
     end
     local main_pad = layout.main_pad
     draw.normal(main_pad)

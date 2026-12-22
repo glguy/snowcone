@@ -36,13 +36,15 @@ A view module returns a view or a list of them, and may bring `commands` and a `
 
 One pane for the client shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
 
+A kind and a document view are drawn and scrolled by the same code, `pads.document` (`ui/pads.lua`), with a `ctx` from `pads.context`. The pane adds its rule and takes at most half the screen; a view gets the rows left.
+
 A kind is a record:
 
 [%header]
 |===
 |Field |Purpose
 |`kind` |Its name.
-|`render(ctx, win)` |Draws the content, wrapped like a document.
+|`render(ctx, win)` |Draws the content, as a document view's does, wrapped, and keeping the headings it marks with `ctx.keep_heading`.
 |`rows(ctx)` |In place of `render`, for content that can be long: returns the count of rows and `draw(win, i)`, which draws row `i` at the cursor, and optionally `pinned(i)`, which gives a function drawing the row to keep above row `i` once scrolled (a table's header), or nil. Only the rows shown are drawn.
 |`title(detail)`, `modes(detail)` |Optional, for the rule.
 |`keys`, `keypress(ctx, key)` |Optional, as a view's; they come before the view's.

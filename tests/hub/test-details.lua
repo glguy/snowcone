@@ -771,6 +771,79 @@ T.case('the detail pane sits above the view, scrolls, and closes', function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case('a detail kind keeps a heading it marks on the top row, over its one rule', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local clicked = 0
+    T.require 'hub.ui.details'.kinds.headed = {kind = 'headed', render = function(ctx, win)
+        for i = 0, 39 do
+            -- the second is the first row shown at the very bottom
+            if i == 0 or i == 23 then
+                ctx.keep_heading(win)
+                ctx.add_button(win, 'heading ' .. i, function() clicked = clicked + 1 end)
+                win:waddstr '\n'
+            else
+                win:waddstr('row ' .. i .. '\n')
+            end
+        end
+    end}
+    control.open_detail('headed', nil, {})
+    HUB.current.routes['ui.draw']()
+
+    local function screen(y)
+        local text = {}
+        for x = 0, 99 do
+            local cell = (fake_ncurses.screen[y] or {})[x]
+            text[x + 1] = cell and cell[1] or ' '
+        end
+        return (table.concat(text):gsub(' +$', ''))
+    end
+    key('down')
+    key('down')
+    HUB.current.routes['ui.draw']()
+    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'row 2', 'row 18'}, 'kept over the rows')
+    T.ok(screen(18):find('rows 3-19 of 40', 1, true), screen(18))
+    HUB.current.routes['ui.entry']('on_mouse', 0, 2, false)
+    T.eq(clicked, 1, 'and still clicked')
+
+    key('end')
+    HUB.current.routes['ui.draw']()
+    T.eq({screen(0), screen(16)}, {'heading 23', 'row 39'}, 'in sight by itself')
+    T.eq(screen(17), '', 'the rule not drawn above itself')
+    T.ok(screen(18):find('rows 24-40 of 40', 1, true), screen(18))
+end)
+
+T.case('a document drawn by rows is asked only for rows it has', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local asked = {}
+    local record = {id = 'byrows', title = 'byrows', document = true, rows = function()
+        return 100, function(win, i)
+            table.insert(asked, i)
+            win:waddstr('row ' .. i)
+        end, function() return nil end
+    end}
+    HUB.current.views.byrows = record
+    T.require 'hub.ui.details'.kinds.byrows = {kind = 'byrows', rows = record.rows}
+
+    -- a view may draw by rows too
+    control.set_view 'byrows'
+    HUB.current.routes['ui.draw']()
+    T.eq({asked[1], asked[#asked]}, {1, 39}, 'those shown')
+    key('end')
+    asked = {}
+    HUB.current.routes['ui.draw']()
+    T.eq(asked[#asked], 100, 'to the last, in the view')
+
+    control.set_view 'status'
+    control.open_detail('byrows', nil, {})
+    HUB.current.routes['ui.draw']()
+    key('end')
+    asked = {}
+    HUB.current.routes['ui.draw']()
+    T.eq(asked[#asked], 100, 'and in the pane')
+end)
+
 T.case('clicking a buffer sender inspects the message in place', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

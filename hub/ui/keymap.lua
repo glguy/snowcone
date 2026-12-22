@@ -337,7 +337,7 @@ end
 
 --- Scroll by pages and lines toward older entries of a rolling log, or
 --- toward the top of a document: the detail pane when `detail` and it is
---- open, else the view. draw.draw_rotation and pads.set_paging
+--- open, else the view. draw.draw_rotation and pads.document
 --- (ui/pads.lua) record the page size and limit.
 ---@param detail boolean
 ---@param pages integer

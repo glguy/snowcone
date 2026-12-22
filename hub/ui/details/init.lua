@@ -85,27 +85,13 @@ end
 
 -- The pane's frame ===================================================
 
-local pad_width <const> = pads.width
-
 --- A detail renderer gets the detail as its view state, and the pane's
 --- rows.
 ---@param detail hub.Detail
 ---@param rows integer
 ---@return hub.ViewContext
 function M.context(detail, rows)
-    return {
-        id = 'detail',
-        vs = detail,
-        net = detail.net,
-        rows = rows,
-        cols = tty_width,
-        add_click = clicks.add,
-        add_button = clicks.button,
-        add_disclosure = clicks.disclosure,
-        add_chip = clicks.chip,
-        add_segments = clicks.segments,
-        chip_gap = clicks.chip_gap,
-    }
+    return pads.context('detail', detail, detail.net, rows)
 end
 
 -- Text of tags, by columns
@@ -219,59 +205,12 @@ function M.render(detail, kind, pad)
     local limit = (tty_height - 1) // 2 - 1
     if limit < 1 then return 0 end -- no room
 
-    local ctx = M.context(detail, limit)
-    local width = kind.wide and pad_width or tty_width
-    local hscroll = kind.wide and math.max(0, math.min(detail.hscroll or 0, pad_width - tty_width)) or 0
-    detail.hscroll = hscroll
-
-    -- used counts the content's rows; the pad holds them from pad_top,
-    -- and the rule goes on its row rule_row
-    local used, rows, top, pad_top, rule_row
-    local last -- the last content row shown
-    if kind.rows then
-        local draw_row, pinned
-        used, draw_row, pinned = kind.rows(ctx)
-        rows = math.min(used, limit)
-        -- a pinned row leaves one fewer for the content, which scrolls on
-        -- to show its last row under it
-        if rows < 2 or used <= rows then pinned = nil end
-        pads.set_paging(detail, used, pinned and rows - 1 or rows)
-        top = detail.scroll
-        local pin = pinned and top > 0 and pinned(top + 1)
-        -- the rows shown, then the rule with a row to spare for the cursor
-        -- after the last column
-        local h, w = ncurses.getmaxyx(pad)
-        if h ~= rows + 2 or w ~= width then pad:wresize(rows + 2, width) end
-        clicks.restart()
-        pad:werase()
-        local y = 0
-        if pin then
-            pad:wmove(0, 0)
-            draw.normal(pad)
-            pin(pad)
-            y = 1
-        end
-        last = top
-        for i = top + 1, math.min(used, top + rows - y) do
-            pad:wmove(y, 0)
-            draw.normal(pad)
-            draw_row(pad, i)
-            y, last = y + 1, i
-        end
-        pad_top, rule_row = 0, rows
-    else
-        used = pads.draw_grown(pad, width, function(win) kind.render(ctx, win) end)
-        rows = math.min(used, limit)
-        pads.set_paging(detail, used, rows)
-        top = detail.scroll
-        -- the rule goes on the row after the content, with a row to spare
-        -- for the cursor after the last column
-        if ncurses.getmaxyx(pad) < used + 2 then
-            pad:wresize(used + 2, width)
-        end
-        pad_top, rule_row = top, used
-    end
-    clicks.place(pad_top, rows, 0, hscroll)
+    local frame, refresh = pads.document(kind, M.context(detail, limit), pad, 0)
+    local rows, rule_row, hscroll = frame.rows, frame.below, frame.hscroll
+    -- the rule goes on the pad's row after the content, with a row to spare
+    -- for the cursor after the last column
+    local height, width = ncurses.getmaxyx(pad)
+    if height < rule_row + 2 then pad:wresize(rule_row + 2, width) end
 
     -- the tags after the title, each text and its color, and the scroll
     -- position: the title is cut to leave them room on the screen
@@ -287,7 +226,7 @@ function M.render(detail, kind, pad)
     end
     local position = {}
     if detail.max_scroll > 0 then
-        table.insert(position, {string.format(' rows %d-%d of %d', top + 1, last or top + rows, used), draw.normal})
+        table.insert(position, {string.format(' rows %d-%d of %d', frame.first, frame.last, frame.used), draw.normal})
     end
     if hscroll > 0 then
         table.insert(position, {string.format(' cols +%d', hscroll), draw.normal})
@@ -305,9 +244,7 @@ function M.render(detail, kind, pad)
     clicks.place(rule_row, 1, rows)
 
     return rows + 1, function()
-        if rows > 0 then
-            pad:pnoutrefresh(pad_top, hscroll, 0, 0, rows - 1, tty_width - 1)
-        end
+        refresh()
         pad:pnoutrefresh(rule_row, 0, rows, 0, rows, tty_width - 1)
     end
 end
