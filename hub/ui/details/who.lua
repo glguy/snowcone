@@ -30,9 +30,9 @@ function M.title(detail)
         w.options and ' ' .. scrub(w.options) or '', n, n == 1 and 'user' or 'users')
 end
 
-function M.modes(detail)
+function M.modes(ctx)
     ---@type hub.Who
-    local w = detail.data
+    local w = ctx.vs.data
     local modes = {}
     if w.truncated then table.insert(modes, 'truncated') end
     if w.opers_only then table.insert(modes, 'operators only') end

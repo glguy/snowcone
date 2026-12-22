@@ -44,6 +44,67 @@ T.case('every built-in key map is well formed', function()
     end
 end)
 
+T.case('C-s and /filter are refused in a view that takes no filter', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local cmdline = T.require 'hub.ui.cmdline'
+    local input = HUB.state.ui.input
+    local without = {}
+    for id, view in pairs(HUB.current.views) do
+        control.set_view(id)
+        local before = #T.log_lines()
+        key('C-s')
+        if view.filter then
+            T.eq({input.mode, input.filter_target}, {'filter', id}, id .. ' takes C-s')
+            key('esc')
+        else
+            table.insert(without, id)
+            T.eq(input.mode, nil, id .. ' refuses C-s')
+            cmdline.execute 'filter x'
+            T.eq(control.view_state(id).filter, nil, id .. ' refuses /filter')
+            local lines = T.log_lines()
+            T.eq(#lines, before + 2, id .. ' says so each time')
+            T.ok(lines[#lines]:find('view has no filter', 1, true), lines[#lines])
+        end
+    end
+    table.sort(without)
+    T.eq(without, {'client', 'netcount', 'plugins', 'session', 'watches'}, 'the views without one')
+
+    -- the refusal leaves a command being typed as it was
+    control.set_view 'session'
+    key('/')
+    for _, letter in ipairs {'k', 'l', 'i', 'n', 'e'} do key(letter) end
+    key('C-s')
+    T.eq({input.mode, T.require 'hub.ui.editor'.content(control.editor())}, {'command', 'kline'}, 'still typed')
+    key('esc')
+
+    -- a pane that filters takes it over such a view
+    control.open_detail('bindings', nil, {})
+    key('C-s')
+    T.eq(input.filter_target, 'detail', 'the pane')
+end)
+
+T.case('every view that takes the filter reads it', function()
+    local c = boot()
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':alice!a@h PRIVMSG #chan :hello'
+    T.require 'hub.ui.talk'.set_target('test', '#chan')
+    local control = T.require 'hub.ui.control'
+    local filter = control.filter
+    local read
+    control.filter = function(id)
+        read[id] = true
+        return filter(id)
+    end
+    for id, view in pairs(HUB.current.views) do
+        control.set_view(id)
+        read = {}
+        HUB.current.routes['ui.draw']()
+        if view.filter then T.ok(read[id], id .. ' reads its filter') end
+    end
+    control.filter = filter
+end)
+
 T.case('every view draws after real traffic', function()
     local c = boot()
     for line in io.lines(here .. '/fixtures/snotes-live.log') do

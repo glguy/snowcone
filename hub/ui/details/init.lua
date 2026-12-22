@@ -1,9 +1,9 @@
 -- The renderers of the detail pane, by kind, where the filter goes, and
 -- the pane's frame: its content scrolled to fit, over the rule.
 --
--- A renderer is {kind, render(ctx, win), title(detail), modes(detail),
--- keys, keypress(ctx, key), filter, wide}, keys and keypress as a view's
--- (lib/bindings.lua); ctx.vs is the detail record. It may also have
+-- A renderer is {kind, render(ctx, win), title(detail), modes(ctx),
+-- keys, keypress(ctx, key), filter, wide}, modes, keys and keypress as a
+-- view's (lib/bindings.lua); ctx.vs is the detail record. It may also have
 -- awaits and subscribe (see M.subscribe, under Events). One with
 -- `filter` set takes the filter (C-s, /filter) while it is shown, and
 -- reads it with control.filter(ctx.id), as a view does. A `wide` one draws
@@ -31,6 +31,7 @@ local control <const> = require 'hub.ui.control'
 local dispatch <const> = require 'hub.runtime.dispatch'
 local draw    <const> = require 'hub.ui.draw'
 local pads    <const> = require 'hub.ui.pads'
+local fail    <const> = require 'hub.lib.fail'
 local log     <const> = require 'hub.runtime.log'
 local scrub   <const> = require 'hub.lib.scrub'
 local theme   <const> = require 'hub.ui.theme'
@@ -74,13 +75,18 @@ function M.disable_kind(kind, err)
 end
 
 --- What a filter applies to now: 'detail' while the pane shows a kind
---- that filters, else the current view's id.
+--- that filters, else the current view's id, when it filters; when
+--- neither does, a failure (lib/fail).
 ---@return string
 function M.filter_target()
     local detail = control.detail()
     local kind = detail and M.kinds[detail.kind]
     if kind and kind.filter then return 'detail' end
-    return HUB.state.ui.view
+    local view = control.current_view()
+    if not view.filter then
+        fail.raise(string.format('the %s view has no filter', view.title or view.id))
+    end
+    return view.id
 end
 
 -- The pane's frame ===================================================
@@ -205,7 +211,8 @@ function M.render(detail, kind, pad)
     local limit = (tty_height - 1) // 2 - 1
     if limit < 1 then return 0 end -- no room
 
-    local frame, refresh = pads.document(kind, M.context(detail, limit), pad, 0)
+    local ctx = M.context(detail, limit)
+    local frame, refresh = pads.document(kind, ctx, pad, 0)
     local rows, rule_row, hscroll = frame.rows, frame.below, frame.hscroll
     -- the rule goes on the pad's row after the content, with a row to spare
     -- for the cursor after the last column
@@ -216,8 +223,11 @@ function M.render(detail, kind, pad)
     -- position: the title is cut to leave them room on the screen
     local tags = {}
     if detail.net then table.insert(tags, {' ' .. detail.net, draw.cyan}) end
-    for _, mode in ipairs(kind.modes and kind.modes(detail) or {}) do
-        table.insert(tags, {' ' .. mode, draw.yellow})
+    for _, mode in ipairs(kind.modes and kind.modes(ctx) or {}) do
+        local tag, value = mode, nil
+        if type(mode) == 'table' then tag, value = mode[1], mode[2] end
+        table.insert(tags, {' ' .. tag, draw.yellow})
+        if value then table.insert(tags, {' ' .. value, draw.normal}) end
     end
     local filter = kind.filter and control.filter 'detail'
     if filter then

@@ -343,6 +343,8 @@ M.init_state = control.init_state
 -- runs from M.subscribe on each generation's bus. Each view also gets a
 -- command that shows it, unless it sets command = false. A view may offer
 -- names() too, nicks it shows that Tab adds to its default candidates.
+-- One with `filter` set takes the filter (C-s, /filter), and reads it with
+-- control.filter(ctx.id).
 local view_modules <const> = {
     require 'hub.ui.views.bans',
     require 'hub.ui.views.buffer',

@@ -294,6 +294,7 @@ local function make_view(spec)
         feature = 'snotice',
         document = true,
         wide = true,
+        filter = true,
 
         render = function(ctx, win)
             local S = dashboard.stores(ctx, win)

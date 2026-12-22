@@ -27,6 +27,7 @@ return {
     id = 'networks',
     title = 'networks',
     scope = 'global',
+    filter = true,
 
     render = function(ctx, win)
         local current = control.current_net()

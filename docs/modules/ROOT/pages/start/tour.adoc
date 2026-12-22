@@ -78,7 +78,7 @@ kbd:[M-p] opens a palette of IRC colors and styles for the line.
 
 == Filtering and scrolling
 
-kbd:[C-s] or `/filter` filters the view by pattern. The connection views also take a query with `/prefilter`; see xref:reference/prefilter.adoc[].
+kbd:[C-s] or `/filter` filters the view by pattern, in the views that list things. The connection views also take a query with `/prefilter`; see xref:reference/prefilter.adoc[].
 
 kbd:[Page Up] and kbd:[Page Down], the arrows, and kbd:[Home] and kbd:[End] (all the way) scroll every view the same way, and so does the mouse wheel. Scrolling back pins the view where it is. kbd:[Esc] clears a view's scroll and filter.
 

@@ -813,6 +813,23 @@ T.case('a detail kind keeps a heading it marks on the top row, over its one rule
     T.ok(screen(18):find('rows 24-40 of 40', 1, true), screen(18))
 end)
 
+T.case('the rule shows modes as the status bar does, a tag or a tag and its value', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local got
+    T.require 'hub.ui.details'.kinds.moded = {
+        kind = 'moded',
+        render = function(_, win) win:waddstr 'content\n' end,
+        modes = function(ctx)
+            got = ctx
+            return {'plain', {'tag', 'value'}}
+        end,
+    }
+    control.open_detail('moded', 'test', {})
+    T.ok(detail_text():find('moded test plain tag value ', 1, true), detail_text())
+    T.eq({got.id, got.net, got.vs == control.detail()}, {'detail', 'test', true}, "a view's context")
+end)
+
 T.case('a document drawn by rows is asked only for rows it has', function()
     boot()
     local control = T.require 'hub.ui.control'

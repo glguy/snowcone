@@ -210,6 +210,7 @@ local function make_view(id, title, store, tracker)
         title = title,
         scope = 'net',
         feature = 'snotice',
+        filter = true,
 
         render = function(ctx, win)
             local S = dashboard.stores(ctx, win)

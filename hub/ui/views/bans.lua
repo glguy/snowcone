@@ -237,6 +237,7 @@ return {
     title = 'bans',
     scope = 'net',
     feature = 'snotice',
+    filter = true,
 
     render = function(ctx, win)
         local S = dashboard.stores(ctx, win)

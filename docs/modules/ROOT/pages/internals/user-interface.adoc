@@ -20,6 +20,7 @@ A view is a record:
 |`document` |Drawn whole into a pad and paged, rather than a stream. A row it marks with `+ctx.keep_heading(win, row)+` (the cursor's without `row`), a table's heading or a section's from `fields.heading`, which returns its row, is kept on the top row while the rows under it scroll, as a detail kind's `pinned` row.
 |`wide` |A document whose rows don't wrap: drawn across the pad's width and scrolled sideways with ← and →, its kept heading too, as a wide detail kind.
 |`command` |False for no command of its name; every other built-in view gets one. A plugin's view gets none, and opens with `+api.show_view+`.
+|`filter` |It takes the filter (kbd:[C-s], `/filter`), and reads it with `control.filter(ctx.id)`. Without it, both are refused there.
 |`feature` |The feature it belongs to.
 |===
 
@@ -30,7 +31,7 @@ A view module returns a view or a list of them, and may bring `commands` and a `
 * *Profiles:* `+[ui] profile+` (`dashboard`, `chat` or `all`) chooses the view rotation. The schema's list and `ui/control.lua`{apos}s rotations are kept in step by a test.
 * *Scopes:* three pages show three scopes of state: `/client` the client, `/session` a network across its connections, `/networks` the overview. `/client` shows counts, never sizes.
 * *Streams* draw with `+draw.draw_rotation+` (principle 6), which records the page size and scroll limit, so every stream scrolls the same way. A scrolled view pins the number of the newest entry and counts its scroll in the entries it shows, so new entries don't move it. When too few shown entries are left behind the pin to fill the screen, it shows the oldest page instead.
-* *Filters:* every view, and a detail kind with `filter`, takes a pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns otherwise. The connection views also take a structured query (`/prefilter`).
+* *Filters:* a view or detail kind with `filter` takes a pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns otherwise. `/session`, `/client`, `/plugins`, `/netcount` and `/watches` have none. The connection views also take a structured query (`/prefilter`).
 
 == The detail pane
 
@@ -46,9 +47,10 @@ A kind is a record:
 |`kind` |Its name.
 |`render(ctx, win)` |Draws the content, as a document view's does, wrapped, and keeping the headings it marks with `ctx.keep_heading`.
 |`rows(ctx)` |In place of `render`, for content that can be long: returns the count of rows and `draw(win, i)`, which draws row `i` at the cursor, and optionally `pinned(i)`, which gives a function drawing the row to keep above row `i` once scrolled (a table's header), or nil. Only the rows shown are drawn.
-|`title(detail)`, `modes(detail)` |Optional, for the rule.
+|`title(detail)` |Optional, for the rule.
+|`modes(ctx)` |Optional tags for the rule, as a view's for the status bar.
 |`keys`, `keypress(ctx, key)` |Optional, as a view's; they come before the view's.
-|`filter` |It takes the filter while shown, and reads it with `control.filter(ctx.id)`.
+|`filter` |It takes the filter while shown, as a view's; without it, the view under the pane does.
 |`wide` |Its rows don't wrap; it scrolls sideways across the pad's width.
 |`events` |Optional map from a topic to `fn(ev)` returning the detail's `net` and `data`; the pane opens the kind on that event.
 |`awaits(detail, kind, net, data)` |Optional: whether a detail of another kind opening by its event follows this one, shown, so ← comes back (the nick pane's [whois] reply).
@@ -92,7 +94,7 @@ Code below the UI opens things only through `+dispatch.show_view+` and `+dispatc
 
 *Failures.* A view or kind that fails to draw (`render`, `status`, `modes`, `title`) is disabled until the next reload, and reported once to the status view. A stand-in takes its record's place in `current.views` or `details.kinds`, drawing a line that says it failed, so nothing else needs to know and a reload brings the real one back. Input is only reported, a key or a click, as its view's or kind's (`clicks.own` records whose each region is): it doesn't fail again by itself, and can fail for a reason that passes. Strict mode raises, so a test can't miss a failure. When the frame itself fails, as from an error in the status bar, the bare screen says why in plain text, and the next frame tries again.
 
-*Status bar.* Fragments are divided by one separator, `statusbar.separator`, a glyph chosen by `+[ui] separators+` (`ui/theme.lua`). With `+[ui] theme+` modern, on 256 colors or more, the bar is a band of one background from end to end, and a fragment without a color of its own is on it: the band is the bar window's base color (`+draw.set_base+`), which the color setters and IRC formatting keep as the background. A view's `status` shows data; its `modes` shows only what alters it from its default. The bar adds the scroll position and the filter every view has, in the same fragment as the modes, shown only when one is on.
+*Status bar.* Fragments are divided by one separator, `statusbar.separator`, a glyph chosen by `+[ui] separators+` (`ui/theme.lua`). With `+[ui] theme+` modern, on 256 colors or more, the bar is a band of one background from end to end, and a fragment without a color of its own is on it: the band is the bar window's base color (`+draw.set_base+`), which the color setters and IRC formatting keep as the background. A view's `status` shows data; its `modes` shows only what alters it from its default. The bar adds the scroll position and, for a view that filters, the filter, in the same fragment as the modes, shown only when one is on.
 
 *Terminal title.* After each frame, `ui/termtitle.lua` sets the terminal's window title, and its icon name, which some terminals show on the tab: `!` or `{plus}` for unseen chat on any network, as the status bar marks them, then `snowcone`, the current network and what the view shows (its `+terminal_title+`, else its title). The marker comes first so a tab that cuts the title short keeps it. `runtime/tty.lua` writes it only when it changes, and again after a child process or a stop (^Z) has had the terminal; while a child has it, the title waits. The native side saves the titles it found when it takes the terminal and restores them when it gives the terminal back.
 

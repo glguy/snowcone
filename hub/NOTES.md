@@ -282,7 +282,7 @@ what someone might otherwise undo, not the history of what changed.
 
 - **Filters** are per view and use PCRE2 everywhere when `rex_pcre2` is
   installed, Lua patterns otherwise. The connection query language is
-  `/prefilter`, because `/filter` is every view's pattern filter.
+  `/prefilter`, because `/filter` is the views' pattern filter.
 - **Errors raised at level 0** (no source position) are the user's:
   configuration and usage errors, and bad input from a server. Every
   handler logs them as one line; anything else is a bug and gets a

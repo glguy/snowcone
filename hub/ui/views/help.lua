@@ -139,6 +139,7 @@ return {
     title = 'help',
     scope = 'global',
     document = true,
+    filter = true,
 
     keys = {
         {key = 'M-g', help = 'the commands of every feature, or just this network\'s', run = function(ctx)

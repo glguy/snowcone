@@ -65,6 +65,7 @@ return {
     title = 'channels',
     scope = 'net',
     feature = 'snotice',
+    filter = true,
 
     names = function() return shown end,
 

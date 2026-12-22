@@ -117,6 +117,7 @@ return {
     id = 'console',
     title = 'console',
     scope = 'net',
+    filter = true,
 
     modes = function(ctx)
         local vs = ctx.vs

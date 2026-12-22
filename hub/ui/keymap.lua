@@ -514,8 +514,10 @@ M.global = {
         -- a prompt is answered or aborted, not left behind, and a line
         -- being typed to someone is sent or abandoned, not lost
         if control.current_prompt() or talk.modes[HUB.state.ui.input.mode] then return end
+        -- refused before the line being typed is cleared
+        local target = details.filter_target()
         editor.reset(control.editor())
-        control.start_filter(details.filter_target())
+        control.start_filter(target)
     end},
 
     {key = 'C-n', help = 'the next view', run = control.next_view},

@@ -42,6 +42,7 @@ return {
     id = 'status',
     title = 'status',
     scope = 'global',
+    filter = true,
 
     render = function(ctx, win)
         draw.heading(win)

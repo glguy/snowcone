@@ -435,6 +435,7 @@ return {
     title = 'buffer',
     scope = 'net',
     feature = 'chat',
+    filter = true,
 
     render = function(ctx, win)
         if not ctx.net then

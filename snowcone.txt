@@ -87,9 +87,9 @@ KEYS
   a            Send an action (/me) to the shown chat buffer
   T            Send a notice to the shown chat buffer
   n, p         Next and previous chat buffer, in the buffer view
-  C-s          Filter the current view, or the detail pane when it shows
-               a /quote reply, a /who, /stats or trace table, a
-               /whowas or a channel
+  C-s          Filter the current view, if it has a filter, or the
+               detail pane when it shows a /quote reply, a /who,
+               /stats or trace table, a /whowas or a channel
   Esc          Close the detail pane; else leave input, clear filters and
                scrolling
   C-n, C-p     Next and previous view of the rotation

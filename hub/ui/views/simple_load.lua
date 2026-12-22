@@ -64,6 +64,7 @@ local function make_view(spec)
         scope = 'net',
         feature = 'snotice',
         document = true,
+        filter = true,
 
         render = function(ctx, win)
             local S = dashboard.stores(ctx, win)

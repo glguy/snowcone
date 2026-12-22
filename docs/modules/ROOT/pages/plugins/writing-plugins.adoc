@@ -585,7 +585,7 @@ api.command{
 |`render(ctx, win)` |Draws the content. Rows wrap at the terminal's width, and the pane scrolls when they don't fit.
 |`title(detail)` |Optional text for the pane's rule. Default: the kind's name.
 |`keys`, `keypress(ctx, key)` |Optional, as for a <<views,view>>. They come before the view's.
-|`modes(detail)` |Optional list of strings to show on the rule.
+|`modes(ctx)` |Optional list of tags to show on the rule, as for a view.
 |`wide` |True for rows that don't wrap; kbd:[Left] and kbd:[Right] scroll them.
 |===
 

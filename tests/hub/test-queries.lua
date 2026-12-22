@@ -256,7 +256,7 @@ T.case('who gathers a plain or WHOX reply, and reports failures', function()
     c:recv ':srv 523 me 500 :WHO search limit exceeded.'
     c:recv ':srv 315 me * :End of /WHO list.'
     T.eq(events[10].who.truncated, true, "OFTC's")
-    T.eq(T.require 'hub.ui.details.who'.modes {data = events[10].who}, {'truncated'}, 'shown on the rule')
+    T.eq(T.require 'hub.ui.details.who'.modes {vs = {data = events[10].who}}, {'truncated'}, 'shown on the rule')
 
     T.command 'who #big o'
     c:take()

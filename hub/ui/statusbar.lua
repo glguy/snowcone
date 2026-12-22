@@ -16,8 +16,8 @@
 -- to dismiss its unseen chat), each marked !
 -- for a mention waiting or + for other unseen chat, and then, while we
 -- are an operator there, the oper modes we have; the view's own
--- fragments (view.status); its modes in yellow, with the scroll and
--- filter every view has; and the last log line.
+-- fragments (view.status); its modes in yellow, with its scroll and
+-- filter; and the last log line.
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local chat      <const> = require 'hub.features.chat'
@@ -191,8 +191,8 @@ local input_mode_palette <const> = {
 
 --- Draw the active modes of the view, as one fragment of lower-case tags
 --- in yellow, each with its value (if any) in the normal color: the
---- view's own (from view.modes) and then the scroll and filter every view
---- has. Nothing when no mode is on.
+--- view's own (from view.modes) and then its scroll, and the filter of
+--- one that takes it. Nothing when no mode is on.
 local function draw_modes(win, view, ctx)
     local vs = ctx.vs
     local modes = view.modes and control.attempt(control.disable_view, view, view.modes, ctx) or {}
@@ -209,7 +209,7 @@ local function draw_modes(win, view, ctx)
         table.insert(modes, {'scroll', rows})
     end
 
-    if vs.filter then
+    if view.filter and vs.filter then
         table.insert(modes, {'filter', scrub(string.format('%q', vs.filter))})
     end
 
