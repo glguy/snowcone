@@ -481,6 +481,7 @@ M.routes = {
         end
         control.open_detail(kind, net, data)
     end,
+    ['ui.filter'] = control.filter,
     -- details.kinds is this generation's, so a plugin's kind ends with it
     ['ui.add_detail_kind'] = function(kind)
         if details.kinds[kind.kind] then

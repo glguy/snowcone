@@ -24,10 +24,13 @@
 --             whether word i names something there is, the input line
 --             showing it red when not
 --   api.view(id, {title, render, keys, keypress, status, modes,
---                 terminal_title, scope, document})
+--                 terminal_title, scope, document, filter})
 --   api.show_view(id)                show a view, the plugin's or another
---   api.detail(kind, {title, render, keys, keypress, modes, wide})
+--   api.detail(kind, {title, render, keys, keypress, modes, wide, filter})
 --   api.open_detail(kind, net, data) show something in the detail pane
+--   api.filter(ctx) -> match, or nil without a filter: match(text) tells
+--             whether the filter of the view or kind being drawn, one with
+--             `filter` set, shows a row of that text
 --   command fns return their reply: nil, a string, or a list of strings,
 --   logged under the plugin's name
 --   api.matcher(spec) -> match: match(text) gives the list of arguments
@@ -108,6 +111,7 @@ local dispatch  <const> = require 'hub.runtime.dispatch'
 local fail      <const> = require 'hub.lib.fail'
 local log       <const> = require 'hub.runtime.log'
 local luadata   <const> = require 'hub.lib.luadata'
+local matching  <const> = require 'hub.lib.matching'
 local manager   <const> = require 'hub.net.manager'
 local notify    <const> = require 'hub.features.notify'
 local mkcommand <const> = require 'hub.lib.mkcommand'
@@ -456,6 +460,13 @@ local function make_api(name, entry, current)
         end
     end
     function api.open_detail(kind, net, data) dispatch.open_detail(kind, net, data) end
+    function api.filter(ctx)
+        if type(ctx) ~= 'table' or type(ctx.id) ~= 'string' then
+            error("api.filter takes a view's or detail kind's ctx", 2)
+        end
+        local pattern = dispatch.filter(ctx.id)
+        return pattern and function(text) return matching.safematch(text, pattern) end
+    end
 
     function api.send(net, cmd, ...) return send.send(net, cmd, ...) end
     function api.log(fmt, ...) log.add(name, fmt, ...) end

@@ -60,10 +60,11 @@ function M.route(route)
     return f
 end
 
--- Call one of the UI's routes, which are there only with a UI
+-- Call one of the UI's routes, which are there only with a UI, and return
+-- what it returns
 local function ui_route(route, ...)
     local f = HUB.current.routes[route]
-    if f then f(...) end
+    if f then return f(...) end
 end
 
 --- Show a view, for code below the UI. Without a UI nothing happens. An
@@ -82,6 +83,14 @@ end
 ---@param data any
 function M.open_detail(kind, net, data)
     ui_route('ui.open_detail', kind, net, data)
+end
+
+--- The filter of a view, or of the detail pane with id 'detail', as it is
+--- being typed or else as saved, for code below the UI; nil without one.
+---@param id string
+---@return string|nil
+function M.filter(id)
+    return ui_route('ui.filter', id)
 end
 
 --- Add a detail kind to this generation, for a plugin. Without a UI nothing

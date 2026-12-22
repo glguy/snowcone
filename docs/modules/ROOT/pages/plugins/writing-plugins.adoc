@@ -479,6 +479,7 @@ api.view('seen', {
 |`+terminal_title(ctx)+` |Optional text for what the view shows, in the terminal's window title after the network. Default: `title`.
 |`scope` |`'net'` for a view of the current network. Default: `'global'`.
 |`document` |True to draw the whole view into a pad and page it, rather than fill the screen.
+|`filter` |True for a view that takes the filter (kbd:[C-s], `/filter`) and draws only the rows it matches; see *Filtering* below. Without it, both are refused in the view.
 |===
 
 `ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `+add_chip(win, label, action, role)+` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `+chip_gap(win)+` between two chips side by side (a space, or none when rounded caps already part them), `+add_segments(win, segments)+` for the choices of one setting (each `+{label, action, on, disabled}+`, the one in effect `on`), `+add_disclosure(win, open, text, action)+` for what folds rows under it (▸ before `text` when folded, ▾ when open), `+add_button(win, text, action, plain)+` for any other text, and `+add_click(y, lo, hi, action)+`. A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. xref:internals/user-interface.adoc#views[Views], in Internals, has more on them.
@@ -508,6 +509,22 @@ keys = {
 A key name is a string. A single character is that character: `'a'`, `'A'`, `'é'`, `' '`. Any other key is a name: `'enter'`, `'tab'`, `'esc'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'pageup'`, `'pagedown'`, `'insert'`, `'delete'`, `'f1'` to `'f12'`, with modifiers before it in the order `M-C-S-`: `'C-a'`, `'M-a'`, `'M-enter'`, `'C-up'`, `'S-tab'`, `'S-f1'`. Meta is Alt. A function key past F12 that the terminal doesn't send as a modified one keeps its number, `'f13'` to `'f63'`, and what it means depends on the terminal. A key outside these arrives under ncurses' name for it (`+'KEY_A1'+`, or `'kUP9'` for an unusual modifier combination) or else as `'key-'` and its number; those vary from terminal to terminal, so don't count on them.
 
 `keypress(ctx, key)` takes the keys a list can't name, such as one letter per entry; it is asked after `keys`. An entry with only `label` and `help` describes what it takes. A key may appear once in a list. A list that is not well formed is reported as the plugin's error when it adds the view or kind, which is not added.
+
+*Filtering.* A view with `filter` set asks `api.filter(ctx)` for its filter on each draw, so rows narrow as the pattern is typed. It returns nil when there is none, and otherwise a function that tells whether a text matches:
+
+[source,lua]
+----
+filter = true,
+render = function(ctx, win)
+    local match = api.filter(ctx)
+    for nick, entry in pairs(seen) do
+        local text = nick .. ' in ' .. entry.where
+        if not match or match(text) then win:waddstr(api.scrub(text) .. '\n') end
+    end
+end,
+----
+
+It matches as snowcone's own views do: PCRE2 when it is installed and Lua patterns otherwise, without regard to case unless the pattern has a capital letter. A pattern that isn't valid, as when half typed, matches everything.
 
 *Opening a view.* A plugin's view has no command of its own and isn't in the kbd:[C-n]/kbd:[C-p] rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `+api.show_view(id)+`, for instance from a command:
 
@@ -587,6 +604,7 @@ api.command{
 |`keys`, `keypress(ctx, key)` |Optional, as for a <<views,view>>. They come before the view's.
 |`modes(ctx)` |Optional list of tags to show on the rule, as for a view.
 |`wide` |True for rows that don't wrap; kbd:[Left] and kbd:[Right] scroll them.
+|`filter` |True for a kind that takes the filter while it is shown, with `api.filter(ctx)`, as for a view. Without it, the filter goes to the view under the pane.
 |===
 
 `ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.

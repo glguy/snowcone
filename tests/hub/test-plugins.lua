@@ -433,6 +433,63 @@ end
     if not ok then error(err, 0) end
 end)
 
+T.case('api.filter matches with the filter of the view or kind drawn, as it is typed', function()
+    assert(file.write(path.join(dir, 'sieve.lua'), [[
+return function(api)
+    local function render(ctx)
+        local match = api.filter(ctx)
+        HUB.test_seen = {match and 'filter' or 'none'}
+        for _, text in ipairs {'Apple', 'banana'} do
+            if not match or match(text) then table.insert(HUB.test_seen, text) end
+        end
+    end
+    api.view('sieve', {filter = true, render = render})
+    api.view('plain', {render = function() end})
+    api.detail('sieve', {filter = true, render = render})
+    HUB.test_api = api
+end
+]]))
+    local plugins = {directory = dir, modules = {'sieve'}}
+    local ok, err = pcall(function()
+        T.boot {strict = false, ui = true, config = {plugins = plugins, networks = {}}}
+        local control = T.require 'hub.ui.control'
+        local draw = HUB.current.routes['ui.draw']
+        local function key(k) T.require 'hub.runtime.dispatch'.enter('ui.entry', 'on_key', k) end
+        local function typed(text)
+            for c in text:gmatch '.' do key(c) end
+            draw()
+        end
+        control.set_view 'sieve'
+        draw()
+        T.eq(HUB.test_seen, {'none', 'Apple', 'banana'}, 'no filter')
+        key 'C-s'
+        typed 'app'
+        T.eq(HUB.test_seen, {'filter', 'Apple'}, 'as typed, without regard to case')
+        key 'enter'
+        draw()
+        T.eq(HUB.test_seen, {'filter', 'Apple'}, 'saved')
+
+        -- the pane has its own; over a view without one, too
+        control.set_view 'plain'
+        key 'C-s'
+        T.eq(HUB.state.ui.input.mode, nil, 'a view that declares none refuses')
+        T.eq(T.log_lines()[#T.log_lines()], 'the plain view has no filter', 'and says so')
+        HUB.test_api.open_detail('sieve', nil, {})
+        draw()
+        T.eq(HUB.test_seen, {'none', 'Apple', 'banana'}, "not the view's")
+        T.command 'filter nan'
+        draw()
+        T.eq(HUB.test_seen, {'filter', 'banana'}, "the pane's")
+
+        T.raises('takes a view', HUB.test_api.filter, 'sieve')
+
+        T.boot {config = {plugins = plugins, networks = {}}}
+        T.eq(HUB.test_api.filter {id = 'sieve'}, nil, 'none without a UI')
+    end)
+    os.remove(path.join(dir, 'sieve.lua'))
+    if not ok then error(err, 0) end
+end)
+
 T.case('api.open_detail opens each documented kind, and a kind that cannot draw closes', function()
     assert(file.write(path.join(dir, 'opener.lua'), [[
 return function(api) HUB.test_open = api.open_detail end

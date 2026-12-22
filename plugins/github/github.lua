@@ -1678,19 +1678,24 @@ return function(plugin_api)
     end
 
     api.view('github', {
-        render = function(_, win)
+        filter = true,
+        render = function(ctx, win)
             ncurses.colorset(ncurses.COLOR_BLUE, nil, win)
             win:waddstr('    Project                                  Channel              Events  Managers\n')
             ncurses.attrset(ncurses.WA_NORMAL, 0, win)
             -- names, channels and accounts come over IRC: scrubbed
+            local match = api.filter(ctx)
             for key, project in tablex.sort(config.projects) do
                 local managers = {}
                 for account in tablex.sort(project.managers or {}) do
                     table.insert(managers, scrub(account))
                 end
-                win:waddstr(string.format('%-3s %-40s %-20s %6d  %s\n',
-                    get_setting(project, 'enabled') and '' or 'off', scrub(key), scrub(project.channel),
-                    tablex.size(project.events), table.concat(managers, ' ')))
+                local names = table.concat(managers, ' ')
+                if not match or match(key .. ' ' .. project.channel .. ' ' .. names) then
+                    win:waddstr(string.format('%-3s %-40s %-20s %6d  %s\n',
+                        get_setting(project, 'enabled') and '' or 'off', scrub(key), scrub(project.channel),
+                        tablex.size(project.events), names))
+                end
             end
         end,
     })

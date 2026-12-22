@@ -867,6 +867,23 @@ T.case('the view draws, scrubbing what came over IRC', function()
     end
     T.ok(shown, 'shown as symbols')
     T.ok(off, 'a disabled project marked')
+
+    -- the filter matches a project's name, channel or managers
+    local function drawn(text)
+        HUB.current.routes['ui.draw']()
+        for y = 0, tty_height - 2 do
+            local cells = {}
+            for x = 0, tty_width - 1 do
+                local cell = (fake_ncurses.screen[y] or {})[x]
+                cells[x + 1] = cell and cell[1] or ' '
+            end
+            if table.concat(cells):find(text, 1, true) then return true end
+        end
+        return false
+    end
+    T.ok(drawn(REPO) and drawn 'Libera-Chat/x', 'both')
+    T.command 'filter chat/x'
+    T.ok(drawn 'Libera-Chat/x' and not drawn(REPO), 'only the one that matches')
 end)
 
 T.case("a request whose handler fails is the plugin's error, and gets a 500; so does a listener that can't start, not a client's failed connection", function()

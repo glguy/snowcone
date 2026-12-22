@@ -314,6 +314,7 @@ local upward_routes <const> = {
     'runtime/pace.lua: ui.draw',
     'runtime/dispatch.lua: ui.show_view',
     'runtime/dispatch.lua: ui.open_detail',
+    'runtime/dispatch.lua: ui.filter',
     'runtime/dispatch.lua: ui.add_detail_kind',
     -- a task's t:send and t:request
     'runtime/task.lua: net.send',
