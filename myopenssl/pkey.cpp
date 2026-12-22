@@ -14,6 +14,7 @@ Closing (or collecting) a key frees it, and later use raises
 #include "errors.hpp"
 #include "invoke.hpp"
 #include "owned.hpp"
+#include "transfer.hpp"
 
 #include <luahelpers/strings.hpp>
 
@@ -59,7 +60,6 @@ namespace {
 
     using PkeyCtx = Owned<EVP_PKEY_CTX, EVP_PKEY_CTX_free>;
     using MdCtx = Owned<EVP_MD_CTX, EVP_MD_CTX_free>;
-    using Bio = Owned<BIO, BIO_free_all>;
     using Params = Owned<OSSL_PARAM, OSSL_PARAM_free>;
 
     /// __gc and __close: free the key and mark the userdata closed. Safe to
@@ -91,6 +91,75 @@ namespace {
         BN_set_negative(r, value < 0);
     }
 
+    /// Push a context for an operation on pkey, started by init
+    auto push_pkey_ctx(
+        lua_State* const L, EVP_PKEY* const pkey, int (*const init)(EVP_PKEY_CTX*), char const* const init_name
+    ) -> EVP_PKEY_CTX*&
+    {
+        auto& ctx = PkeyCtx::push(L);
+        ctx = EVP_PKEY_CTX_new(pkey, nullptr);
+        if (nullptr == ctx)
+        {
+            openssl_failure(L, "EVP_PKEY_CTX_new");
+        }
+        check_success<PkeyCtx>(L, ctx, init(ctx), init_name);
+        return ctx;
+    }
+
+    /// Push a context for signing or verifying what md digests with pkey,
+    /// started by init: EVP_DigestSignInit or EVP_DigestVerifyInit
+    template <typename Init>
+    auto push_md_ctx(
+        lua_State* const L, EVP_PKEY* const pkey, EVP_MD const* const md, Init const init, char const* const init_name
+    ) -> EVP_MD_CTX*&
+    {
+        auto& ctx = MdCtx::push(L);
+        ctx = EVP_MD_CTX_new();
+        if (nullptr == ctx)
+        {
+            openssl_failure(L, "EVP_MD_CTX_new");
+        }
+        check_success<MdCtx>(L, ctx, init(ctx, nullptr, md, nullptr, pkey), init_name);
+        return ctx;
+    }
+
+    /// Push whether a signature verified, from what the function that
+    /// verified it returned. Once a context is set up every failure is the
+    /// signature's: some key types report a malformed one as an error, others
+    /// as a mismatch.
+    auto push_verified(lua_State* const L, int const success) -> void
+    {
+        // A signature that doesn't verify queues errors too
+        ERR_clear_error();
+        lua_pushboolean(L, 1 == success);
+    }
+
+    /// pkey:encrypt and pkey:decrypt, by OpenSSL's functions for each: the
+    /// key, the text and the padding are arguments 1 to 3
+    auto crypt(
+        lua_State* const L,
+        int (*const init)(EVP_PKEY_CTX*), char const* const init_name,
+        int (*const run)(EVP_PKEY_CTX*, unsigned char*, std::size_t*, unsigned char const*, std::size_t), char const* const run_name
+    ) -> int
+    {
+        auto const pkey = check_pkey(L, 1);
+        std::size_t in_len;
+        auto const in = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &in_len));
+        auto const format = luaL_optlstring(L, 3, "", nullptr);
+        auto const oaep = 0 == strcmp("oaep", format);
+        luaL_argcheck(L, oaep || 0 == strcmp("", format), 3, "unknown padding (only \"oaep\" is supported)");
+
+        auto& ctx = push_pkey_ctx(L, pkey, init, init_name);
+        if (oaep)
+        {
+            check_success<PkeyCtx>(L, ctx, EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING), "EVP_PKEY_CTX_set_rsa_padding");
+        }
+        push_output<PkeyCtx>(L, ctx, run_name, [&](auto const out, auto const len) {
+            return run(ctx, out, len, in, in_len);
+        });
+        return 1;
+    }
+
     /// Pkey metamethods, registered without the dispatch boundary
     luaL_Reg const PkeyMT[]{
         {"__gc", l_gc},
@@ -117,42 +186,10 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &data_len));
 
-             auto& ctx = PkeyCtx::push(L);
-             ctx = EVP_PKEY_CTX_new(pkey, nullptr);
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_PKEY_CTX_new");
-             }
-
-             auto success = EVP_PKEY_sign_init(ctx);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_sign_init");
-             }
-
-             // Get the max output size
-             std::size_t sig_len;
-             success = EVP_PKEY_sign(ctx, nullptr, &sig_len, data, data_len);
-
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_sign");
-             }
-
-             luaL_Buffer B;
-             auto const sig = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, sig_len));
-
-             success = EVP_PKEY_sign(ctx, sig, &sig_len, data, data_len);
-             PkeyCtx::reset(ctx);
-
-             if (0 >= success)
-             {
-                 openssl_failure(L, "EVP_PKEY_sign");
-             }
-
-             luaL_pushresultsize(&B, sig_len);
+             auto& ctx = push_pkey_ctx(L, pkey, EVP_PKEY_sign_init, "EVP_PKEY_sign_init");
+             push_output<PkeyCtx>(L, ctx, "EVP_PKEY_sign", [&](auto const out, auto const len) {
+                 return EVP_PKEY_sign(ctx, out, len, data, data_len);
+             });
              return 1;
          }},
 
@@ -171,42 +208,10 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 3, &data_len));
 
-             auto& ctx = MdCtx::push(L);
-             ctx = EVP_MD_CTX_new();
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_MD_CTX_new");
-             }
-
-             auto success = EVP_DigestSignInit(ctx, nullptr, md, nullptr, pkey);
-             if (0 >= success)
-             {
-                 MdCtx::reset(ctx);
-                 openssl_failure(L, "EVP_DigestSignInit");
-             }
-
-             // Get the max output size
-             std::size_t sig_len;
-             success = EVP_DigestSign(ctx, nullptr, &sig_len, data, data_len);
-
-             if (0 >= success)
-             {
-                 MdCtx::reset(ctx);
-                 openssl_failure(L, "EVP_DigestSign");
-             }
-
-             luaL_Buffer B;
-             auto const sig = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, sig_len));
-
-             success = EVP_DigestSign(ctx, sig, &sig_len, data, data_len);
-             MdCtx::reset(ctx);
-
-             if (0 >= success)
-             {
-                 openssl_failure(L, "EVP_DigestSign");
-             }
-
-             luaL_pushresultsize(&B, sig_len);
+             auto& ctx = push_md_ctx(L, pkey, md, EVP_DigestSignInit, "EVP_DigestSignInit");
+             push_output<MdCtx>(L, ctx, "EVP_DigestSign", [&](auto const out, auto const len) {
+                 return EVP_DigestSign(ctx, out, len, data, data_len);
+             });
              return 1;
          }},
 
@@ -228,29 +233,10 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 4, &data_len));
 
-             auto& ctx = MdCtx::push(L);
-             ctx = EVP_MD_CTX_new();
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_MD_CTX_new");
-             }
-
-             auto success = EVP_DigestVerifyInit(ctx, nullptr, md, nullptr, pkey);
-             if (0 >= success)
-             {
-                 MdCtx::reset(ctx);
-                 openssl_failure(L, "EVP_DigestVerifyInit");
-             }
-
-             // Past the setup, every failure is the signature's: some key
-             // types report a malformed one as an error, others as a mismatch
-             success = EVP_DigestVerify(ctx, sig, sig_len, data, data_len);
+             auto& ctx = push_md_ctx(L, pkey, md, EVP_DigestVerifyInit, "EVP_DigestVerifyInit");
+             auto const success = EVP_DigestVerify(ctx, sig, sig_len, data, data_len);
              MdCtx::reset(ctx);
-
-             // A signature that doesn't verify queues errors too
-             ERR_clear_error();
-
-             lua_pushboolean(L, 1 == success);
+             push_verified(L, success);
              return 1;
          }},
 
@@ -270,28 +256,10 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 3, &data_len));
 
-             auto& ctx = PkeyCtx::push(L);
-             ctx = EVP_PKEY_CTX_new(pkey, nullptr);
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_PKEY_CTX_new");
-             }
-
-             auto success = EVP_PKEY_verify_init(ctx);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_verify_init");
-             }
-
-             // Past the setup, every failure is the signature's, as above
-             success = EVP_PKEY_verify(ctx, sig, sig_len, data, data_len);
+             auto& ctx = push_pkey_ctx(L, pkey, EVP_PKEY_verify_init, "EVP_PKEY_verify_init");
+             auto const success = EVP_PKEY_verify(ctx, sig, sig_len, data, data_len);
              PkeyCtx::reset(ctx);
-
-             // A signature that doesn't verify queues errors too
-             ERR_clear_error();
-
-             lua_pushboolean(L, 1 == success);
+             push_verified(L, success);
              return 1;
          }},
 
@@ -305,57 +273,7 @@ namespace {
         @raise on any other format, or openssl error on failure
         */
         {"decrypt", [](auto const L) {
-             auto const pkey = check_pkey(L, 1);
-             std::size_t in_len;
-             auto const in = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &in_len));
-             auto const format = luaL_optlstring(L, 3, "", nullptr);
-             luaL_argcheck(L, 0 == strcmp("", format) || 0 == strcmp("oaep", format), 3, "unknown padding (only \"oaep\" is supported)");
-
-             auto& ctx = PkeyCtx::push(L);
-             ctx = EVP_PKEY_CTX_new(pkey, nullptr);
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_PKEY_CTX_new");
-             }
-
-             auto success = EVP_PKEY_decrypt_init(ctx);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_decrypt_init");
-             }
-
-             if (0 == strcmp("oaep", format))
-             {
-                 success = EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING);
-                 if (0 >= success)
-                 {
-                     PkeyCtx::reset(ctx);
-                     openssl_failure(L, "EVP_PKEY_CTX_set_rsa_padding");
-                 }
-             }
-
-             std::size_t out_len;
-             success = EVP_PKEY_decrypt(ctx, nullptr, &out_len, in, in_len);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_decrypt");
-             }
-
-             luaL_Buffer B;
-             auto const out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, out_len));
-
-             success = EVP_PKEY_decrypt(ctx, out, &out_len, in, in_len);
-             PkeyCtx::reset(ctx);
-
-             if (0 >= success)
-             {
-                 openssl_failure(L, "EVP_PKEY_decrypt");
-             }
-
-             luaL_pushresultsize(&B, out_len);
-             return 1;
+             return crypt(L, EVP_PKEY_decrypt_init, "EVP_PKEY_decrypt_init", EVP_PKEY_decrypt, "EVP_PKEY_decrypt");
          }},
 
         /***
@@ -368,57 +286,7 @@ namespace {
         @raise on any other format, or openssl error on failure
         */
         {"encrypt", [](auto const L) {
-             auto const pkey = check_pkey(L, 1);
-             std::size_t in_len;
-             auto const in = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &in_len));
-             auto const format = luaL_optlstring(L, 3, "", nullptr);
-             luaL_argcheck(L, 0 == strcmp("", format) || 0 == strcmp("oaep", format), 3, "unknown padding (only \"oaep\" is supported)");
-
-             auto& ctx = PkeyCtx::push(L);
-             ctx = EVP_PKEY_CTX_new(pkey, nullptr);
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_PKEY_CTX_new");
-             }
-
-             auto success = EVP_PKEY_encrypt_init(ctx);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_encrypt_init");
-             }
-
-             if (0 == strcmp("oaep", format))
-             {
-                 success = EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING);
-                 if (0 >= success)
-                 {
-                     PkeyCtx::reset(ctx);
-                     openssl_failure(L, "EVP_PKEY_CTX_set_rsa_padding");
-                 }
-             }
-
-             std::size_t out_len;
-             success = EVP_PKEY_encrypt(ctx, nullptr, &out_len, in, in_len);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_encrypt");
-             }
-
-             luaL_Buffer B;
-             auto const out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, out_len));
-
-             success = EVP_PKEY_encrypt(ctx, out, &out_len, in, in_len);
-             PkeyCtx::reset(ctx);
-
-             if (0 >= success)
-             {
-                 openssl_failure(L, "EVP_PKEY_encrypt");
-             }
-
-             luaL_pushresultsize(&B, out_len);
-             return 1;
+             return crypt(L, EVP_PKEY_encrypt_init, "EVP_PKEY_encrypt_init", EVP_PKEY_encrypt, "EVP_PKEY_encrypt");
          }},
 
         /***
@@ -432,47 +300,11 @@ namespace {
              auto const priv = check_pkey(L, 1);
              auto const pub = check_pkey(L, 2);
 
-             auto& ctx = PkeyCtx::push(L);
-             ctx = EVP_PKEY_CTX_new(priv, nullptr);
-             if (nullptr == ctx)
-             {
-                 openssl_failure(L, "EVP_PKEY_CTX_new");
-             }
-
-             auto success = EVP_PKEY_derive_init(ctx);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_derive_init");
-             }
-
-             success = EVP_PKEY_derive_set_peer(ctx, pub);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_derive_set_peer");
-             }
-
-             std::size_t out_len;
-             success = EVP_PKEY_derive(ctx, nullptr, &out_len);
-             if (0 >= success)
-             {
-                 PkeyCtx::reset(ctx);
-                 openssl_failure(L, "EVP_PKEY_derive");
-             }
-
-             luaL_Buffer B;
-             auto const out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, out_len));
-
-             success = EVP_PKEY_derive(ctx, out, &out_len);
-             PkeyCtx::reset(ctx);
-
-             if (0 >= success)
-             {
-                 openssl_failure(L, "EVP_PKEY_derive");
-             }
-
-             luaL_pushresultsize(&B, out_len);
+             auto& ctx = push_pkey_ctx(L, priv, EVP_PKEY_derive_init, "EVP_PKEY_derive_init");
+             check_success<PkeyCtx>(L, ctx, EVP_PKEY_derive_set_peer(ctx, pub), "EVP_PKEY_derive_set_peer");
+             push_output<PkeyCtx>(L, ctx, "EVP_PKEY_derive", [&](auto const out, auto const len) {
+                 return EVP_PKEY_derive(ctx, out, len);
+             });
              return 1;
          }},
 
@@ -514,21 +346,9 @@ namespace {
                  }
              }
 
-             auto& bio = Bio::push(L);
-             bio = BIO_new(BIO_s_mem());
-             if (nullptr == bio)
-             {
-                 openssl_failure(L, "BIO_new");
-             }
-
-             if (0 == PEM_write_bio_PrivateKey(bio, pkey, cipher, pass, static_cast<int>(pass_len), nullptr, nullptr))
-             {
-                 openssl_failure(L, "PEM_write_bio_PrivateKey");
-             }
-             char* data;
-             auto const len = BIO_get_mem_data(bio, &data);
-             lua_pushlstring(L, data, len);
-             Bio::reset(bio);
+             push_written(L, "PEM_write_bio_PrivateKey", [&](auto const bio) {
+                 return PEM_write_bio_PrivateKey(bio, pkey, cipher, pass, static_cast<int>(pass_len), nullptr, nullptr);
+             });
              return 1;
          }},
 
@@ -540,20 +360,7 @@ namespace {
         */
         {"to_public_pem", [](auto const L) {
              auto const pkey = check_pkey(L, 1);
-             auto& bio = Bio::push(L);
-             bio = BIO_new(BIO_s_mem());
-             if (nullptr == bio)
-             {
-                 openssl_failure(L, "BIO_new");
-             }
-             if (0 == PEM_write_bio_PUBKEY(bio, pkey))
-             {
-                 openssl_failure(L, "PEM_write_bio_PUBKEY");
-             }
-             char* data;
-             auto const len = BIO_get_mem_data(bio, &data);
-             lua_pushlstring(L, data, len);
-             Bio::reset(bio);
+             push_written(L, "PEM_write_bio_PUBKEY", [&](auto const bio) { return PEM_write_bio_PUBKEY(bio, pkey); });
              return 1;
          }},
 
@@ -757,41 +564,14 @@ auto l_read_raw(lua_State* const L) -> int
 
 auto l_read_pem(lua_State* const L) -> int
 {
-    std::size_t key_len;
-    auto const key = luaL_checklstring(L, 1, &key_len);
-    auto const priv = lua_toboolean(L, 2);
-    std::size_t pass_len;
-    auto const pass = luaL_optlstring(L, 3, "", &pass_len);
-
-    auto const cb = [pass, pass_len](char* const buf, int const size, int) -> int {
-        if (size < 0 || size_t(size) < pass_len)
-        {
-            return -1; // -1:error due to password not fitting
-        }
-        memcpy(buf, pass, pass_len);
-        return pass_len;
-    };
-
-    luaL_argcheck(L, key_len <= INT_MAX, 1, "too long");
-
-    auto& pkey = push_evp_pkey(L);
-    auto& bio = Bio::push(L);
-    bio = BIO_new_mem_buf(key, static_cast<int>(key_len));
-    if (nullptr == bio)
+    if (lua_toboolean(L, 2))
     {
-        openssl_failure(L, "BIO_new_mem_buf");
+        push_pem(L, 3, push_evp_pkey, PEM_read_bio_PrivateKey, "PEM_read_bio_PrivateKey");
     }
-
-    using Invoker = Invoke<decltype(cb)>;
-    pkey = (priv ? PEM_read_bio_PrivateKey : PEM_read_bio_PUBKEY)(bio, nullptr, Invoker::invoke, Invoker::prep(cb));
-    Bio::reset(bio);
-
-    if (nullptr == pkey)
+    else
     {
-        openssl_failure(L, priv ? "PEM_read_bio_PrivateKey" : "PEM_read_bio_PUBKEY");
+        push_pem(L, 3, push_evp_pkey, PEM_read_bio_PUBKEY, "PEM_read_bio_PUBKEY");
     }
-
-    lua_pop(L, 1); // the empty BIO box
     return 1;
 }
 

@@ -12,9 +12,9 @@ closed".
 #include "x509.hpp"
 #include "digest.hpp"
 #include "errors.hpp"
-#include "invoke.hpp"
 #include "owned.hpp"
 #include "pkey.hpp"
+#include "transfer.hpp"
 
 #include <luahelpers/strings.hpp>
 
@@ -56,7 +56,6 @@ auto test_x509(lua_State* const L, int const arg) -> X509*
 
 namespace {
 
-    using Bio = Owned<BIO, BIO_free_all>;
     using Utf8 = Owned<unsigned char, openssl_free<unsigned char>>;
 
     /// __gc and __close: free the certificate and mark the userdata closed.
@@ -366,20 +365,7 @@ namespace {
         */
         {"export", [](auto const L) {
              auto const x509 = check_x509(L, 1);
-             auto& bio = Bio::push(L);
-             bio = BIO_new(BIO_s_mem());
-             if (nullptr == bio)
-             {
-                 openssl_failure(L, "BIO_new");
-             }
-             if (0 == PEM_write_bio_X509(bio, x509))
-             {
-                 openssl_failure(L, "PEM_write_bio_X509");
-             }
-             char* data;
-             auto const len = BIO_get_mem_data(bio, &data);
-             lua_pushlstring(L, data, len);
-             Bio::reset(bio);
+             push_written(L, "PEM_write_bio_X509", [&](auto const bio) { return PEM_write_bio_X509(bio, x509); });
              return 1;
          }},
         /***
@@ -413,20 +399,9 @@ namespace {
         */
         {"to_text", [](auto const L) {
              auto const x509 = check_x509(L, 1);
-             auto& bio = Bio::push(L);
-             bio = BIO_new(BIO_s_mem());
-             if (nullptr == bio)
-             {
-                 openssl_failure(L, "BIO_new");
-             }
-             if (1 != X509_print_ex(bio, x509, XN_FLAG_ONELINE, X509_FLAG_COMPAT))
-             {
-                 openssl_failure(L, "X509_print_ex");
-             }
-             char* data;
-             auto const len = BIO_get_mem_data(bio, &data);
-             lua_pushlstring(L, data, len);
-             Bio::reset(bio);
+             push_written(L, "X509_print_ex", [&](auto const bio) {
+                 return X509_print_ex(bio, x509, XN_FLAG_ONELINE, X509_FLAG_COMPAT);
+             });
              return 1;
          }},
         /***
@@ -733,40 +708,7 @@ auto l_new_x509(lua_State* const L) -> int
 
 auto l_read_x509(lua_State* const L) -> int
 {
-    std::size_t key_len;
-    auto const key = luaL_checklstring(L, 1, &key_len);
-    std::size_t pass_len;
-    auto const pass = luaL_optlstring(L, 2, "", &pass_len);
-
-    auto const cb = [pass, pass_len](char* buf, int size, int) -> int {
-        if (size < 0 || size_t(size) < pass_len)
-        {
-            return -1; // -1:error due to password not fitting
-        }
-        memcpy(buf, pass, pass_len);
-        return pass_len;
-    };
-
-    luaL_argcheck(L, key_len <= INT_MAX, 1, "too long");
-
-    auto& x509 = push_x509(L);
-    auto& bio = Bio::push(L);
-    bio = BIO_new_mem_buf(key, static_cast<int>(key_len));
-    if (nullptr == bio)
-    {
-        openssl_failure(L, "BIO_new_mem_buf");
-    }
-
-    using Invoker = Invoke<decltype(cb)>;
-    x509 = PEM_read_bio_X509(bio, nullptr, Invoker::invoke, Invoker::prep(cb));
-    Bio::reset(bio);
-
-    if (nullptr == x509)
-    {
-        openssl_failure(L, "PEM_read_bio_X509");
-    }
-
-    lua_pop(L, 1); // the empty BIO box
+    push_pem(L, 2, push_x509, PEM_read_bio_X509, "PEM_read_bio_X509");
     return 1;
 }
 
