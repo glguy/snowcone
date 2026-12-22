@@ -27,7 +27,7 @@ Click a user's `nick!user@host` in cliconn or cliexit. The row turns bold, and t
 CANCEL KLINE   KLINE 3 somebot *@192.0.2.7   TRACE
 ----
 
-The number is how many users the mask matches now, from TESTMASK; it reads `?` until the server answers. `TRACE` lists those users in the detail pane, with MASKTRACE, so you can see who else you would hit before you send.
+The number is how many users the mask matches now, from TESTMASK; it reads `?` until the server answers. `TRACE` lists those users in the detail pane, with MASKTRACE, so you can see who else you would hit before you send. Staging works without operator access, but the chips that send a ban or its removal, and `TRACE`, are disabled until you have it.
 
 `/kline` stages one by name instead: `/kline somebot` uses the user's connection if cliconn has it, and otherwise looks them up, and `/kline user@host` stages that mask as typed. Either way, cliconn comes into view to show it, unless cliconn or cliexit is already showing.
 
@@ -96,4 +96,4 @@ To check a mask without banning, `/testline`, `/testkline` and `/testgecos` show
 
 == On OFTC hybrid
 
-OFTC hybrid has no TESTKLINE, so snowcone uses TESTLINE in its place, and no MASKTRACE, so `TRACE` only says so. Its connection notices carry no account, so `FR` never freezes one.
+OFTC hybrid has no TESTKLINE, so snowcone uses TESTLINE in its place, and no MASKTRACE, so `TRACE` is disabled. Its connection notices carry no account, so `FR` never freezes one.

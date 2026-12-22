@@ -1527,6 +1527,49 @@ T.case('the action bar stages a K-Line from a click, sets it, and sends it', fun
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+-- Whether the action bar has a chip starting with text, and it takes a click
+local function bar_enabled(text)
+    local row, y = action_bar()
+    local x = row:find('[' .. text, 1, true)
+    T.ok(x, 'a chip ' .. text .. ' in ' .. row)
+    return T.require 'hub.ui.clicks'.hit(y, utf8.len(row, 1, x) --[[@as integer]], false)
+end
+
+T.case('while the network is down the action bar keeps a staged K-Line, but does not send or trace it', function()
+    local c = boot()
+    local oper = T.require 'hub.features.oper'
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: n (u@h.example) [192.0.2.1] {users} <*> [g]'
+    T.require 'hub.ui.control'.set_view 'cliconn'
+    click_user 'n!u@h.example'
+    c:finish 'reset'
+    T.eq({bar_enabled 'KLINE ? n u@192.0.2.1', bar_enabled 'TRACE'}, {false, false}, 'shown, disabled')
+    T.ok(oper.get('test').staged, 'still staged')
+    bar_click 'CANCEL KLINE'
+    T.eq(oper.get('test').staged, nil, 'and can be dropped')
+end)
+
+T.case('without operator status the action bar does not send or trace a staged K-Line', function()
+    local c = boot()
+    local oper = T.require 'hub.features.oper'
+    T.require 'hub.ui.control'.set_view 'cliconn'
+    oper.stage_kline('test', '*@192.0.2.0/24')
+    c:recv ':srv 221 me +i'
+    c:take()
+    T.eq({bar_enabled 'KLINE ? * *@192.0.2.0/24', bar_enabled 'TRACE'}, {false, false}, 'shown, disabled')
+    c:recv ':srv 221 me +o'
+    c:take() -- TESTMASKs, sent on becoming one
+    T.eq(bar_enabled 'TRACE', true, 'enabled once an operator')
+    T.eq(c:take(), {'MASKTRACE *@192.0.2.0/24'}, 'traced')
+    T.eq(bar_enabled 'KLINE ? * *@192.0.2.0/24', true, 'and so is sending')
+end)
+
+T.case('on OFTC hybrid the action bar has no TRACE to click', function()
+    boot(nil, nil, 'oftc-hybrid')
+    T.require 'hub.ui.control'.set_view 'cliconn'
+    T.require 'hub.features.oper'.stage_kline('test', '*@192.0.2.0/24')
+    T.eq(bar_enabled 'TRACE', false, 'disabled')
+end)
+
 T.case('the action bar cancels a K-Line, and shows no unban; a K-Lined user shows the ban', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

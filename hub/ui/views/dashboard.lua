@@ -9,6 +9,7 @@ local draw     <const> = require 'hub.ui.draw'
 local loadavg  <const> = require 'hub.lib.loadavg'
 local manager       <const> = require 'hub.net.manager'
 local oper     <const> = require 'hub.features.oper'
+local queries  <const> = require 'hub.features.queries'
 local scrub    <const> = require 'hub.lib.scrub'
 local stores   <const> = require 'hub.features.snotice.stores'
 local topology <const> = require 'hub.features.topology'
@@ -175,9 +176,11 @@ function M.action_bar(ctx, win, y)
             staged.nick or '*',
             staged.mask,
             freeze and ' FREEZE ' .. freeze or '')
-        ctx.add_chip(win, scrub(text), function() oper.commit(net) end, 'danger')
+        ctx.add_chip(win, scrub(text), function() oper.commit(net) end,
+            oper.can_send(net) and 'danger' or 'disabled')
         ctx.chip_gap(win)
-        ctx.add_chip(win, 'TRACE', function() oper.trace(net) end, 'warn')
+        ctx.add_chip(win, 'TRACE', function() oper.trace(net) end,
+            queries.can_masktrace(net) and 'warn' or 'disabled')
     end
 
     draw.normal(win)

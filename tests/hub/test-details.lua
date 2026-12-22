@@ -3161,6 +3161,20 @@ T.case('the ban pane shows a ban and the users it hit, live', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case("the nick pane's kline chip works while the network is down for a nick cliconn has", function()
+    local c = boot()
+    local oper = T.require 'hub.features.oper'
+    local bus = T.require 'hub.runtime.bus'
+    snotice(c, 'a.example', 'Client connecting: known (u@h.example) [192.0.2.1] {users} <*> [g]')
+    c:finish 'reset'
+    bus.emit('chat.show_nick', {net = 'test', target = 'Someone'})
+    click_detail('[kline]', 1)
+    T.eq({oper.get('test').staged, T.log_lines 'error'}, {nil, {}}, 'disabled: a lookup needs the server')
+    bus.emit('chat.show_nick', {net = 'test', target = 'known'})
+    click_detail('[kline]', 1)
+    T.eq(oper.get('test').staged.mask, 'u@192.0.2.1', 'staged')
+end)
+
 T.case("the ban pane stages its ban's removal, and cancels or sends it", function()
     local c = boot()
     local oper = T.require 'hub.features.oper'

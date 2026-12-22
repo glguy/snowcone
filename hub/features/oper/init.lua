@@ -405,6 +405,15 @@ function M.ready(net)
     return staged ~= nil and staged.mask ~= nil
 end
 
+--- Whether the staged action can go out now: complete, and connected as
+--- an operator, whom alone the server takes it from.
+---@param net string
+---@return boolean
+function M.can_send(net)
+    local irc = manager.connected(net)
+    return irc ~= nil and irc.oper == true and M.ready(net)
+end
+
 --- The account to freeze with a staged K-Line: when freezing is on, a tag
 --- is chosen and the user's connection recorded an account.
 function M.freeze_account(net)
@@ -488,13 +497,13 @@ function M.cycle_tag(net, back)
     settings.tag = tags[i]
 end
 
---- Toggle trusting unidented usernames, restaging a staged K-Line.
 --- Turn adding a NickServ FREEZE to K-Lines on or off.
 function M.toggle_freeze(net)
     local settings = M.get(net).settings
     settings.add_freeze = not settings.add_freeze
 end
 
+--- Toggle trusting unidented usernames, restaging a staged K-Line.
 function M.toggle_trust(net)
     local O = M.get(net)
     O.settings.trust_uname = not O.settings.trust_uname
@@ -528,13 +537,28 @@ local function kline_lookup(t, nick)
     M.prepare_kline(t.net, found.nick, found.user, found.host, found.ip)
 end
 
+-- The nick's connection in the store, if it holds one
+local function connection_of(net, nick)
+    return manager.enabled(net, 'snotice') and OrderedMap.lookup(stores.get(net).users, nick) or nil
+end
+
+--- Whether kline_nick can stage a K-Line for a nick now: one the
+--- connection store holds can be staged while the network is down, and is
+--- counted later; a lookup needs the connection.
+---@param net string
+---@param nick string
+---@return boolean
+function M.can_kline_nick(net, nick)
+    return manager.enabled(net, M.name)
+        and (manager.connected(net) ~= nil or connection_of(net, nick) ~= nil)
+end
+
 --- Stage a K-Line for a nick: from the connection store when it holds
 --- the nick, else from a lookup.
 ---@param net string
 ---@param nick string
 function M.kline_nick(net, nick)
-    local entry = manager.enabled(net, 'snotice')
-        and OrderedMap.lookup(stores.get(net).users, nick)
+    local entry = connection_of(net, nick)
     if entry then
         M.entry_to_kline(net, entry)
     else

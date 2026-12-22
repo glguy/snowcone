@@ -9,7 +9,8 @@
 -- its idle time too (as /wii), [whowas] for its past uses, and
 -- [nickserv] asks NickServ for INFO =nick (the account it is identified
 -- to now); [kline] stages a K-Line for it as /kline does, disabled
--- without the oper feature. All five are disabled while not connected.
+-- without the oper feature. All but [kline] are disabled while not
+-- connected, and [kline] too for a nick cliconn doesn't have.
 -- [open|close], the one in effect lit, opens its private buffer as /talk
 -- does or closes it as /close does, disabled without the chat feature.
 -- →buffer, last, shows the buffer when it isn't on screen already.
@@ -180,7 +181,7 @@ function M.render(ctx, win)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'kline', function()
         oper.kline_nick(net, name)
-    end, (offline or not manager.enabled(net, 'oper')) and 'disabled' or nil)
+    end, not oper.can_kline_nick(net, name) and 'disabled' or nil)
     ctx.chip_gap(win)
     ctx.add_segments(win, {
         {label = 'open', on = buffer ~= nil, disabled = not chats, action = function()

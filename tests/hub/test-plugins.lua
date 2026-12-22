@@ -506,6 +506,10 @@ return function(api)
         render = function() end,
         keypress = function() error 'key fails' end,
     })
+    api.detail('broken_click', {render = function(ctx, win)
+        ctx.add_click(0, 0, 5, function() error 'click fails' end)
+        win:waddstr 'content\n'
+    end})
     HUB.test_open = api.open_detail
 end
 ]]))
@@ -567,6 +571,21 @@ end
         T.ok(plugin_log():find('plugin kinds detail broken_key: ', 1, true), plugin_log())
         T.eq(T.require 'hub.ui.details'.kinds.broken_key.origin, 'plugin kinds detail broken_key', 'not disabled')
 
+        -- so is a click's in the kind's content; the pane's own buttons,
+        -- on the row under it, are not the kind's
+        HUB.test_open('broken_click', nil, {})
+        ---@diagnostic disable-next-line: duplicate-set-field
+        T.require 'hub.ui.control'.close_detail = function() error 'close fails' end
+        draw()
+        HUB.current.routes['ui.entry']('on_mouse', 0, 2, false)
+        T.ok(plugin_log():find 'plugin kinds detail broken_click: [^\n]*click fails', plugin_log())
+        T.eq(T.require 'hub.ui.details'.kinds.broken_click.origin, 'plugin kinds detail broken_click', 'not disabled')
+        for x = 0, 10 do
+            T.require 'hub.runtime.dispatch'.enter('ui.entry', 'on_mouse', 1, x, false)
+        end
+        T.ok(plugin_log():find 'ui%.entry: [^\n]*close fails', plugin_log())
+        T.eq(plugin_log():find 'broken_click: [^\n]*close fails', nil, 'not the kind\'s')
+
         -- a plugin no longer loaded takes its kind with it
         T.ok(T.reload {config = with_modules {}}, 'reload without it')
         draw()
@@ -595,6 +614,10 @@ return function(api)
     api.view('badkey', {
         render = function() end,
         keypress = function() error 'key fails' end,
+    })
+    api.view('badclick', {
+        render = function(ctx) ctx.add_click(0, 0, 5, function() error 'click fails' end) end,
+        status = function(ctx, win) ctx.add_button(win, 'here', function() error 'status fails' end) end,
     })
 end
 ]]))
@@ -625,6 +648,22 @@ end
         local logged = T.log_lines 'error'
         T.ok(logged[#logged]:find('plugin badviews view badkey: ', 1, true), logged[#logged])
         T.eq(HUB.current.views.badkey, record, 'not disabled')
+
+        -- and so is a click's, in the view or in its part of the status bar
+        control.set_view 'badclick'
+        draw()
+        record = HUB.current.views.badclick
+        HUB.current.routes['ui.entry']('on_mouse', 0, 2, false)
+        logged = T.log_lines 'error'
+        T.ok(logged[#logged]:find('plugin badviews view badclick: .*click fails'), logged[#logged])
+        local before_status = #logged
+        for x = 10, tty_width - 1 do
+            HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, x, false)
+            logged = T.log_lines 'error'
+            if #logged > before_status then break end
+        end
+        T.ok(logged[#logged]:find('plugin badviews view badclick: .*status fails'), logged[#logged])
+        T.eq(HUB.current.views.badclick, record, 'not disabled')
 
         -- built-in views fail the same way
         local before = #T.log_lines 'error'

@@ -262,6 +262,13 @@ function M.key_failed(record, err)
     dispatch.report(record.origin or ('key in ' .. (record.id or record.kind)), err, true)
 end
 
+--- Report a click's failure, which leaves its view or kind as a key's does.
+---@param record table a view or detail kind
+---@param err any
+function M.click_failed(record, err)
+    dispatch.report(record.origin or ('click in ' .. (record.id or record.kind)), err, true)
+end
+
 --- Persistent state of a view, created on first use.
 --- A view's persistent state. Views keep their own fields here too.
 ---@class hub.ViewState

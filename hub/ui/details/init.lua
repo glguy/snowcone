@@ -294,7 +294,8 @@ function M.render(detail, kind, pad)
     end
     local title = kind.title and kind.title(detail) or detail.kind
 
-    -- the rule doesn't scroll sideways
+    -- the rule doesn't scroll sideways, and its buttons are ours
+    clicks.own(nil)
     pad:wmove(rule_row, 0)
     if theme.surface() then
         band(pad, detail, title, tags, position)

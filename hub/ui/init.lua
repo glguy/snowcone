@@ -196,6 +196,7 @@ local function render()
     layout.detail_rows = 0
     if kind then
         ---@cast detail -nil a kind comes from the detail
+        clicks.own(kind)
         local rows, refresh = control.attempt(details.disable_kind, kind,
             details.render, detail, kind, layout.detail_pad)
         if not rows then
@@ -210,6 +211,7 @@ local function render()
     local view = control.current_view()
     local ctx = view_context(view)
 
+    clicks.own(view)
     local refresh = control.attempt(control.disable_view, view, draw_view, view, ctx, at)
     if not refresh then
         -- disabled: its stand-in, in this frame
@@ -220,6 +222,7 @@ local function render()
         refresh = draw_view(view, ctx, at)
     end
 
+    clicks.own(nil)
     statusbar.draw(input_win, textbox_pad, layout, view, ctx)
     clicks.place(0, 1, tty_height - 1)
 
@@ -370,8 +373,13 @@ function entry.on_paste(paste, size)
     compose()
 end
 
+-- An action of a view's or detail kind's, its failure reported as theirs
+local function click(owner, action, shifted)
+    control.attempt(control.click_failed, owner, action, shifted)
+end
+
 function entry.on_mouse(y, x, shifted)
-    if clicks.hit(y, x, shifted) then
+    if clicks.hit(y, x, shifted, click) then
         dispatch.dirty()
     end
     compose()

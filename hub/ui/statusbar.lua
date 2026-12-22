@@ -21,6 +21,7 @@
 
 local addircstr <const> = require 'hub.ui.irc_formatting'
 local chat      <const> = require 'hub.features.chat'
+local clicks    <const> = require 'hub.ui.clicks'
 local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
@@ -476,7 +477,9 @@ function M.draw(win, textbox, layout, view, ctx)
         -- views start each fragment of their own with ctx.fragment
         ctx.fragment = M.fragment
         if view.status then
+            clicks.own(view)
             control.attempt(control.disable_view, view, view.status, ctx, win)
+            clicks.own(nil)
         end
         draw_modes(win, view, ctx)
 

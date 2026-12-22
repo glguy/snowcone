@@ -99,7 +99,7 @@ local function chips(ctx, win, entry)
         ctx.add_chip(win, 'CANCEL ' .. unban, function() oper.cancel(net) end)
         ctx.chip_gap(win)
         ctx.add_chip(win, scrub(unban .. ' ' .. entry.mask), function() oper.commit(net) end,
-            live and 'warn' or 'disabled')
+            oper.can_send(net) and 'warn' or 'disabled')
     else
         ctx.add_chip(win, action, function() oper.stage_unban(net, entry.kind, entry.mask) end,
             (not live or entry.ended) and 'disabled' or nil)

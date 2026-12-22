@@ -904,4 +904,22 @@ T.case('with labels, each of /testline, /testkline and /testgecos reads its own 
     T.eq(next(HUB.tasks), nil, 'finished')
 end)
 
+T.case('while a network is down a nick in the store can be staged, but not looked up or sent', function()
+    local c, oper = boot()
+    c:recv ':srv 221 me +o'
+    c:recv ':a.example NOTICE * :*** Notice -- Client connecting: known (u@h.example) [192.0.2.1] {users} <*> [g]'
+    T.eq({oper.can_kline_nick('test', 'Someone'), oper.can_send 'test'}, {true, false}, 'connected, nothing staged')
+    T.eq(oper.can_kline_nick('nowhere', 'known'), false, 'not without the feature')
+    oper.kline_nick('test', 'known')
+    T.eq(oper.can_send 'test', true, 'staged')
+    c:recv ':srv 221 me +i'
+    T.eq({oper.can_send 'test', oper.can_kline_nick('test', 'known')}, {false, true},
+        'without operator status it can be staged, not sent')
+    c:recv ':srv 221 me +o'
+    c:finish 'reset'
+    T.eq({oper.can_kline_nick('test', 'Someone'), oper.can_kline_nick('test', 'known')}, {false, true},
+        'a lookup needs the server')
+    T.eq(oper.can_send 'test', false, 'and so does sending')
+end)
+
 T.run()

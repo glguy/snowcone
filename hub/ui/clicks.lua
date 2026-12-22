@@ -22,7 +22,11 @@ local theme <const> = require 'hub.ui.theme'
 
 local M = {}
 
--- pending[y] = {{lo, hi, action}, ...} for the part being drawn, and
+-- The view or detail kind whose regions are being added, nil for the
+-- client's own (M.own)
+local owner
+
+-- pending[y] = {{lo, hi, action, owner}, ...} for the part being drawn, and
 -- shown[y] the same in screen rows. Each part of the screen records its
 -- clicks in the rows of the window it draws into, and place moves them to
 -- screen rows in shown.
@@ -32,6 +36,14 @@ local shown = {}
 --- Forget every region, for a new frame.
 function M.reset()
     pending, shown = {}, {}
+    owner = nil
+end
+
+--- Regions added from here on are of a view or detail kind, which a
+--- click's failure is reported as, or, with nil, the client's own.
+---@param record table|nil
+function M.own(record)
+    owner = record
 end
 
 --- Forget the regions of the part being drawn, to draw it again.
@@ -69,7 +81,7 @@ end
 ---@param action fun(shifted: boolean|nil)
 function M.add(y, lo, hi, action)
     local list = pending[y]
-    local entry = {lo = lo, hi = hi, action = action}
+    local entry = {lo = lo, hi = hi, action = action, owner = owner}
     if list then
         table.insert(list, entry)
     else
@@ -221,12 +233,19 @@ end
 ---@param y integer
 ---@param x integer
 ---@param shifted boolean
+---@param run fun(owner: table, action: fun(shifted: boolean|nil), shifted: boolean)|nil runs an
+--- action of a view's or kind's; without it, and for the client's own, an
+--- error is the caller's
 ---@return boolean hit whether any ran
-function M.hit(y, x, shifted)
+function M.hit(y, x, shifted, run)
     local hit = false
     for _, button in ipairs(shown[y] or {}) do
         if button.lo <= x and x < button.hi then
-            button.action(shifted)
+            if run and button.owner then
+                run(button.owner, button.action, shifted)
+            else
+                button.action(shifted)
+            end
             hit = true
         end
     end
