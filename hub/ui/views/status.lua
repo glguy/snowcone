@@ -1,5 +1,5 @@
 -- The status log, under a heading: a line's time, category, network
--- and text, a long one wrapping onto the rows below.
+-- and text, cut at 400 bytes so that it never wraps onto the rows below.
 --
 -- A line that summarizes something longer, such as a WHOIS, starts with
 -- ▸: click it to show it in the detail pane. The filter matches a line's
@@ -28,7 +28,7 @@ local function draw_entry(ctx, win, entry)
         win:waddstr '▸ '
         draw.normal(win)
     end
-    -- a line longer than the pad wraps onto the rows below
+    -- cut so it fits the pad: a longer one would wrap onto the rows below
     addircstr(win, entry.text:sub(1, 400))
     if detail then
         local y2, x2 = ncurses.getyx(win)
