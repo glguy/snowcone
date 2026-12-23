@@ -6,11 +6,13 @@
 -- personal data and must stay out of the repository. OUT.log gets IRC lines
 -- with synthetic server-time tags.
 --
--- Every personal field the reference parser extracts (nicks, usernames,
+-- Every personal field hub's Solanum parser extracts (nicks, usernames,
 -- hosts, IPs, gecos, accounts, oper names, channels, masks, reasons) is
 -- replaced with a synthetic value, consistently across the capture, so a
 -- K-Line and the notices about users it rejects still refer to the same
 -- mask. IPv4 addresses move into 198.18.0.0/15 and IPv6 into 2001:db8::/32.
+-- The namespace of a cloak stays when it is one of the network's own
+-- (user/, gateway/, libera/); what is before any other slash is replaced.
 -- Server names stay: they are public. Server-generated exit reasons stay.
 --
 -- A line is kept only if it parses to the same notice with exactly the
@@ -18,7 +20,8 @@
 -- value may appear anywhere in the output.
 
 local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
-local parse = dofile(here .. '/parse_snote.lua')
+package.path = here .. '/../../../?.lua;' .. package.path
+local parse = require 'hub.net.snote.parse_solanum'
 
 local capture_name, out_name = arg[1], arg[2]
 assert(capture_name and out_name, 'usage: anonymize-snotes.lua CAPTURE OUT.log')
@@ -79,12 +82,22 @@ local function user(value)
     return tilde .. mapped('user', rest, function(n) return 'user' .. n end)
 end
 
+-- Namespaces of cloaks that name no one
+local public_namespaces <const> = {user = true, gateway = true, libera = true}
+
+-- What is before a slash can be anything: a project, or part of a mask
+-- that only looks like a cloak
+local function namespace(value)
+    if public_namespaces[value] or is_wild(value) then return value end
+    return mapped('namespace', value, function(n) return 'project' .. n end)
+end
+
 local function host(value)
     if is_wild(value) then return value end
     local as_ip = ip(value)
     if as_ip then return as_ip end
     if value:find '/' then
-        local first = value:match '^[^/]*'
+        local first = namespace(value:match '^[^/]*')
         return mapped('cloak', value, function(n) return first .. '/anon' .. n end)
     end
     if value:find '[*?]' then
@@ -175,13 +188,14 @@ end
 local skip_names <const> = {
     override = true, -- (kind) quotes the overridden command
     badlogin = true, -- the text after the last field isn't parsed
+    ban_added = true, -- nor is the reason
 }
 
 local function anonymize(server, body)
     -- the KILL path lists hosts and nicks
     body = body:gsub('^(Received KILL message for .- From %S+) Path: %S+', '%1 Path: services.example')
 
-    local ev = parse(nil, server, body)
+    local ev = parse(server, body)
     if not ev then return nil, 'unparsed' end
     if skip_names[ev.name] then return nil, 'skipped ' .. ev.name end
 
@@ -215,7 +229,7 @@ local function anonymize(server, body)
     end
     body = body:gsub('\1(%d+)\1', function(i) return swaps[tonumber(i)][2] end)
 
-    local check = parse(nil, server, body)
+    local check = parse(server, body)
     if not check or check.name ~= ev.name then return nil, 'reparse ' .. ev.name end
     for field, v in pairs(wanted) do
         if check[field] ~= v then return nil, 'field ' .. ev.name .. '.' .. field end

@@ -237,7 +237,8 @@ what someone might otherwise undo, not the history of what changed.
   and so must any rewrite of it.
   Fixtures never contain personal data: a capture is anonymized
   consistently (so bans still match their notices), and override and
-  bad-login notices stay out because they carry unparsed personal text.
+  bad-login notices and the answers to our own bans stay out because they
+  carry unparsed personal text.
   Connection entries keep `class`, which `/prefilter` can ask for.
 - **Operator status:** `irc.oper` fires when we become an operator, from
   RPL_YOUREOPER or user mode `o`, since a bouncer session may already be

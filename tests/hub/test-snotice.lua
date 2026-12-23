@@ -3,9 +3,10 @@
 -- Each fixtures/*.log is replayed through a fake network with the snotice
 -- feature; the snote events must equal fixtures/*.expected.lua.
 -- snotes-live.log comes from a live network through
--- tests/hub/tools/anonymize-snotes.lua, and tests/hub/tools/expect-snotes.lua
--- wrote its expectation with the reference parser; snotes-synthetic.log
--- and its expectation are written by hand for notices that didn't occur.
+-- tests/hub/tools/anonymize-snotes.lua; snotes-synthetic.log is written by
+-- hand, for notices that didn't occur. tests/hub/tools/expect-snotes.lua
+-- writes the expectations as the parser reads the notices, and its diff
+-- is checked by hand.
 --
 -- Run with:  snowcone tests/hub/test-snotice.lua
 
@@ -753,6 +754,41 @@ T.case('the live replay builds consistent stores', function()
     end
     T.eq(klines, count.kline, 'every K-Line recorded')
     T.ok(hits > 0, 'rejections matched to their K-Lines')
+end)
+
+-- Making fixtures ====================================================
+
+T.case('the anonymizer keeps nothing personal before a slash', function()
+    local dir = os.tmpname()
+    os.remove(dir)
+    local capture, out = dir .. '.capture', dir .. '.log'
+    local notices = {
+        'bigoper!opuser@staff.host{opername} has removed the X-Line for: [me@Alice Smith/x]',
+        'bigoper!opuser@staff.host{opername} added X-Line for [sales@alicehome.example/page] [spam]',
+        'bigoper!opuser@staff.host{opername} added global 5 min. K-Line for [*@*alicehome*/*] [spam]',
+        'bigoper!opuser@staff.host{opername} added global 5 min. K-Line for [*@user/alice] [spam]',
+        'bigoper!opuser@staff.host{opername} added global 5 min. K-Line for [*@203.0.113.0/24] [spam]',
+    }
+    local f = assert(io.open(capture, 'w'))
+    for _, body in ipairs(notices) do f:write('a.example\t*** Notice -- ', body, '\n') end
+    f:close()
+
+    -- run as the script it is, without its report
+    local tool = here .. '/tools/anonymize-snotes.lua'
+    local env = setmetatable({arg = {[0] = tool, capture, out}, print = function() end}, {__index = _G})
+    assert(loadfile(tool, 't', env))()
+
+    local masks, text = {}, ''
+    for line in io.lines(out) do
+        table.insert(masks, line:match 'for:? %[(.-)%]')
+        text = text .. line:lower()
+    end
+    os.remove(capture)
+    os.remove(out)
+    T.ok(not text:find 'alice' and not text:find 'smith', text)
+    T.eq(masks, {
+        'user2@project1/anon1', 'user3@project2/anon2', '*@project3/anon3', '*@user/anon4', '*@198.18.0.1/24',
+    }, 'the namespace of a real cloak and the length of a range stay')
 end)
 
 -- OFTC hybrid ========================================================

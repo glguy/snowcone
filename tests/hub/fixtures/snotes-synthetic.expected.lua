@@ -1,5 +1,5 @@
--- The parse of each line of snotes-synthetic.log, false for a line that
--- is not a notice the parser knows
+-- Written by tests/hub/tools/expect-snotes.lua: the parse of each line of the
+-- fixture, false for a line that is not a notice the parser knows
 return {
   {
     account = "account1",

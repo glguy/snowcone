@@ -1,7 +1,7 @@
 # Server notices written by hand, one or more per format the parser knows.
 # Every name, host and address is invented; addresses are documentation
 # ranges. Each format is Solanum's own; snotes-synthetic.expected.lua holds
-# each line's parse, edited alongside it.
+# each line's parse, written by tests/hub/tools/expect-snotes.lua.
 @time=2026-01-02T10:00:00.000Z :alpha.example NOTICE * :*** Notice -- Client connecting: alice (~al@host1.example.net) [192.0.2.10] {users} <account1> [Alice Example]
 @time=2026-01-02T10:00:01.000Z :alpha.example NOTICE * :*** Notice -- Client connecting: bob (bob@user/bob) [0] {users} <*> [Bob]
 @time=2026-01-02T10:00:02.000Z :beta.example NOTICE * :*** Notice -- Client connecting: carol (~c@2001:db8::c) [2001:db8::c] {?} <*> [carol [the] third]
