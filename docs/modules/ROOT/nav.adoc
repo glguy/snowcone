@@ -30,6 +30,7 @@
 .Extending
 * xref:plugins/writing-plugins.adoc[]
 * xref:plugins/events.adoc[]
+* xref:plugins/myopenssl.adoc[]
 
 .Internals
 * xref:internals/index.adoc[]

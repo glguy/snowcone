@@ -1,0 +1,250 @@
+= Cryptography with myopenssl
+
+`myopenssl` is snowcone's binding to OpenSSL: digests, keys, signatures, encryption and certificates. It is a global, so a plugin uses it without a `require`. This page shows how to do the common things and lists what there is. The exact arguments of every function are in `myopenssl.lib` and the classes before it in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua], which a Lua language server reads too.
+
+Contents:
+
+* <<what-to-know-first,What to know first>>
+* <<digests,Digests>>
+* <<keys,Keys>>
+* <<signing-and-verifying,Signing and verifying>>
+* <<encrypting,Encrypting>>
+* <<shared-secrets,Shared secrets>>
+* <<options,Options>>
+* <<certificates,Certificates>>
+* <<random-bytes-and-big-numbers,Random bytes and big numbers>>
+
+== What to know first
+
+* *Bytes are strings.* Keys, signatures and digests go in and come out as raw bytes. `+mybase64.to_base64(s)+` makes them text, and `+mybase64.from_base64(s)+` turns that back, or returns nil when it doesn't decode. For hex:
++
+[source,lua]
+----
+local function hex(s)
+    return (s:gsub('.', function(c) return string.format('%02x', c:byte()) end))
+end
+----
+* *Failures raise errors.* The message names the OpenSSL call that failed, then OpenSSL's reasons, a line each. Use `pcall` around anything that reads what someone else sent, such as `read_pem`. Verifying is the exception: a signature that doesn't match, or isn't one at all, gives `false`.
+* *Everything runs at once, on the client's main loop.* Most calls take well under a millisecond. Making a large RSA key and `pbkdf2` with many iterations can take long enough to notice, and the client waits for them, even in a task.
+* *Keys and certificates can be closed.* `+local key <close> = ...+` frees one at the end of its block, and using it later raises an error. Otherwise it is freed when Lua collects it.
+* *What there is depends on the OpenSSL snowcone was built with.* Newer algorithms and options are marked with the version they need; asking an older one raises an error.
+
+== Digests
+
+`+myopenssl.get_digest(name)+` finds a digest by OpenSSL's name for it, and raises an error when there is none:
+
+[source,lua]
+----
+local sha256 = myopenssl.get_digest 'sha256'
+
+local sum = sha256:digest 'some text'            -- 32 bytes
+local mac = sha256:hmac('some text', 'the key')  -- the text first, then the key
+----
+
+[%header,cols="2m,3"]
+|===
+|Method |Result
+|digest:digest(data) |The digest of `data`.
+|digest:digest(data, length) |The same in `length` bytes, for a digest with output of any length, such as `shake256`.
+|digest:hmac(data, key) |The HMAC of `data`.
+|digest:pbkdf2(password, salt, iterations, length) |A key of `length` bytes, derived from a password.
+|digest:size() |The size of the digest in bytes.
+|digest:xof() |Whether its output can be any length.
+|===
+
+A service that calls an xref:plugins/writing-plugins.adoc#http-listeners[HTTP listener] often signs each request with an HMAC of its body and a secret you share. A handler checks that before it trusts anything in the request:
+
+[source,lua]
+----
+local function signed(body, headers, secret)
+    return headers['x-hub-signature-256'] == 'sha256=' .. hex(sha256:hmac(body, secret))
+end
+----
+
+== Keys
+
+[%header,cols="2m,3"]
+|===
+|Function |Gives
+|myopenssl.gen_pkey(type, arg) |A new private key; see below.
+|myopenssl.read_pem(text, private, password) |The key in PEM text: the private key when `private` is true, otherwise the public key. `password` is for an encrypted one.
+|myopenssl.pkey_from_store(name, private, password) |The first such key in a file, by its path or another URI OpenSSL knows.
+|myopenssl.read_raw(type, private, bytes) |A key from its raw bytes. `type` is `EVP_PKEY_X25519`, `EVP_PKEY_ED25519`, `EVP_PKEY_X448` or `EVP_PKEY_ED448` from `myopenssl.types`.
+|===
+
+`gen_pkey` makes these types:
+
+[%header,cols="2m,3"]
+|===
+|Call |For
+|gen_pkey 'ED25519' |Signing. The one to choose when nothing else decides it. `'ED448'` is its larger sibling.
+|gen_pkey('EC', 'P-256') |Signing with ECDSA, or shared secrets, on a named curve.
+|gen_pkey('RSA', 3072) |Signing or encrypting, with a key of that many bits.
+|gen_pkey 'X25519' |Shared secrets only. `'X448'` is its larger sibling.
+|gen_pkey 'ML-DSA-65' |Signing that resists quantum computers, with signatures of over 3,000 bytes. Also `'ML-DSA-44'` and `'ML-DSA-87'`. OpenSSL 3.5.
+|gen_pkey 'SM2' |The Chinese national standard.
+|===
+
+A private key also holds its public key, so it can do what the public one can. To give the public key to someone else, write it out:
+
+[source,lua]
+----
+local key = myopenssl.gen_pkey 'ED25519'
+
+local public_pem = key:to_public_pem()
+local private_pem = key:to_private_pem('aes256', 'a password')  -- or no arguments, for an unencrypted one
+
+local public = myopenssl.read_pem(public_pem, false)
+local again = myopenssl.read_pem(private_pem, true, 'a password')
+----
+
+`key:to_public_der()` gives the public key as DER, `key:type_name()` the type, such as `'RSA'`, and `key:export()` a table of the key's numbers and bytes by OpenSSL's names. For an ED25519 or X25519 key, `key:export().pub` is the raw public key that `read_raw` takes. `+key:set_param(name, value)+` changes a parameter, such as an EC key's `point-format`.
+
+To make a key for yourself rather than in a plugin, use `/key_new` (xref:reference/commands.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/writing-plugins.adoc#secrets[secret].
+
+== Signing and verifying
+
+`digest_sign` signs a message with a private key, and `digest_verify` checks the signature with the public key:
+
+[source,lua]
+----
+-- Ed25519 signs the message itself, so its digest is nil
+local message = 'the message'
+local signature = key:digest_sign(nil, message)
+assert(public:digest_verify(nil, signature, message))
+assert(not public:digest_verify(nil, signature, 'another message'))
+
+-- ECDSA needs a digest
+local ec = myopenssl.gen_pkey('EC', 'P-256')
+local ec_signature = ec:digest_sign(sha256, message)
+assert(ec:digest_verify(sha256, ec_signature, message))
+----
+
+An RSA key can sign in more than one way, and a signature made one way doesn't verify another, so you must say which with the `pad-mode` <<options,option>>, the same on both sides:
+
+[source,lua]
+----
+local rsa = myopenssl.gen_pkey('RSA', 2048)
+local pss = {['pad-mode'] = 'pss', saltlen = 'digest'}
+
+local rsa_signature = rsa:digest_sign(sha256, message, pss)
+assert(rsa:digest_verify(sha256, rsa_signature, message, pss))
+----
+
+Choose `'pss'` for something new, and `'pkcs1'` when the other side asks for it, as `RS256` tokens and many older protocols do.
+
+[%header,cols="3m,3"]
+|===
+|Method |Result
+|key:digest_sign(digest, data, options) |The signature of `data`. `digest` is nil for Ed25519, Ed448 and ML-DSA.
+|key:digest_verify(digest, signature, data, options) |Whether `signature` is right.
+|key:sign(data, options) |The signature of data that is already a digest. Give RSA the `digest` option to say which one it is; without it, the signature doesn't name one, and `digest_verify` won't accept it.
+|key:verify(signature, data, options) |Whether a signature made by `sign` is right.
+|key:verify_recover(signature, options) |The data an RSA signature signs, or nil when it doesn't verify.
+|===
+
+== Encrypting
+
+An RSA public key encrypts a short message that only the private key can read. As with signatures, `pad-mode` is required:
+
+[source,lua]
+----
+local oaep = {['pad-mode'] = 'oaep', digest = sha256}
+
+local sealed = rsa:encrypt('a short secret', oaep)
+assert(rsa:decrypt(sealed, oaep) == 'a short secret')
+----
+
+Choose `'oaep'`; `'pkcs1'` is for protocols that already use it. Don't rely on `decrypt` with `'pkcs1'` to tell whether a message is genuine: on a bad one, newer versions of OpenSSL return random bytes instead of an error.
+
+A message must be shorter than the key: with a 2048-bit key and the options above, at most 190 bytes. `myopenssl` has no symmetric cipher, such as AES, for longer ones.
+
+== Shared secrets
+
+Two sides that have each other's public key can work out the same secret:
+
+[source,lua]
+----
+local mine, theirs = myopenssl.gen_pkey 'X25519', myopenssl.gen_pkey 'X25519'
+
+local shared = mine:derive(theirs)
+assert(shared == theirs:derive(mine))
+----
+
+Digest the result, or use it as an HMAC key, rather than using it as it is.
+
+== Options
+
+The last argument of `sign`, `verify`, `digest_sign`, `digest_verify`, `verify_recover`, `encrypt`, `decrypt`, `derive` and a certificate's `sign` is a table of options. Their names are OpenSSL's own. Most have a hyphen, so they are written `+['pad-mode'] = 'pss'+`.
+
+[%header,cols="2m,2,4"]
+|===
+|Option |For |Value
+|pad-mode |RSA, required |For signatures `'pss'`, `'pkcs1'` or `'x931'`. For encryption `'oaep'`, `'pkcs1'` or `'none'`.
+|digest |RSA OAEP, and `sign` and `verify` |A digest or its name. For OAEP it is SHA-1 unless given.
+|mgf1-digest |RSA PSS and OAEP |A digest or its name. The same as the other digest unless given.
+|saltlen |RSA PSS |A length in bytes, `'digest'` for the digest's, `'max'`, or `'auto'` to accept any when verifying.
+|oaep-label |RSA OAEP |Any bytes, the same on both sides.
+|nonce-type |ECDSA, OpenSSL 3.2 |`1` for the same signature each time, `0` for a random one.
+|instance |EdDSA, OpenSSL 3.2 |A variant, such as `'Ed25519ctx'` or `'Ed25519ph'`.
+|context-string |EdDSA variants, OpenSSL 3.2; ML-DSA, 3.5 |Bytes that tie a signature to one use, the same on both sides.
+|deterministic |ML-DSA, OpenSSL 3.5 |`1` for the same signature each time.
+|===
+
+An option the operation doesn't take raises an error, and so does a `pad-mode` or `saltlen` it doesn't know, so a misspelled one is never ignored. OpenSSL has a few more: its manual lists them on each algorithm's page, such as https://docs.openssl.org/master/man7/EVP_SIGNATURE-RSA/[EVP_SIGNATURE-RSA].
+
+== Certificates
+
+`+myopenssl.read_x509(pem)+` and `+myopenssl.read_x509_der(der)+` read an X.509 certificate, and `myopenssl.new_x509()` makes an empty one to fill in. This makes a self-signed certificate:
+
+[source,lua]
+----
+local cert = myopenssl.new_x509()
+cert:set_version(myopenssl.X509_VERSION_3)
+cert:set_serialNumber(1)
+cert:set_subjectName {{'CN', 'my plugin'}}
+cert:set_issuerName {{'CN', 'my plugin'}}
+cert:set_notBefore '20260101000000Z'
+cert:set_notAfter '20360101000000Z'
+cert:set_pubkey(key)
+cert:sign(key)  -- last, since any later change breaks the signature
+
+local pem = cert:export()
+local fingerprint = hex(cert:fingerprint(sha256))
+----
+
+`sign` takes a digest and options after the key, as `digest_sign` does: `+cert:sign(rsa, sha256, {['pad-mode'] = 'pkcs1'})+`. Leave out `context-string` and `instance`: a certificate has nowhere to record them, so nobody could verify it.
+
+[%header,cols="3m,3"]
+|===
+|Method |Result
+|cert:verify(key) |Whether `key` signed the certificate.
+|cert:fingerprint(digest) |The digest of the certificate, as raw bytes.
+|cert:get_subjectName() |A list of `{field, value}` pairs.
+|cert:get_pubkey() |The public key in the certificate.
+|cert:export(), cert:to_der() |The certificate as PEM or DER.
+|cert:to_text() |A description of it for people to read.
+|cert:add_caConstraint(ca) |Marks whether it is a certificate authority's.
+|cert:add_clientUsageConstraint(), cert:add_serverUsageConstraint() |Marks it for use by a TLS client or server.
+|cert:add_subjectKeyIdentifier(id), cert:add_authorityKeyIdentifier(id) |Adds an identifier, as raw bytes, for its key or its issuer's.
+|===
+
+`verify` checks the signature and nothing else: not the dates, the names, or whether you should trust the key. For a TLS connection, let `api.connect` do all of that with its `verify` field.
+
+== Random bytes and big numbers
+
+`+myopenssl.rand(length)+` gives random bytes fit for tokens and keys, which `math.random` doesn't:
+
+[source,lua]
+----
+local token = mybase64.to_base64(myopenssl.rand(24))
+----
+
+`+myopenssl.xor(a, b)+` combines two strings byte by byte. `+myopenssl.bignum(value)+` makes an integer of any size from an integer or a string of decimal digits. `{plus}`, `-`, `+*+`, `//`, `%`, `^` and the comparisons work between two of them (`//` and `%` round toward zero, where Lua's round down), `<<` and `>>` shift one by an integer, and there are `+n:mod_exp(exponent, modulus)+` and `+n:div_mod(divisor)+`:
+
+[source,lua]
+----
+local n = myopenssl.bignum '123456789012345678901234567890'
+assert(tostring(n * myopenssl.bignum(2)) == '246913578024691357802469135780')
+assert(n << 1 == n + n)
+----

@@ -691,7 +691,7 @@ The listener serves plain HTTP/1.1, and stays open until the next reload. Put a 
 * *No reply:* a handler that returns no status, raises an error or gives an invalid reply makes the client get a 500. An error is logged as the plugin's.
 * *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
 
-Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature.
+Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:plugins/myopenssl.adoc#digests[Digests] shows how.
 
 == Connections
 
@@ -747,6 +747,8 @@ Built-in views and kinds fail the same way, and `/reload` is how to try again af
 == Beyond the api
 
 Plugins are trusted code. They run in the client's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
+
+xref:plugins/myopenssl.adoc[Cryptography with myopenssl] describes `myopenssl`: digests, signatures, encryption, keys and certificates.
 
 `require` in a plugin is the real one and can't see snowcone's own modules. To reach one, use `HUB.current.gen.require 'hub.lib.numerics'` from the start function or file, or `t:api 'hub.lib.numerics'` in a task, and fetch it again after every reload (which happens by itself, as the file runs again).
 
