@@ -396,12 +396,9 @@ auto connect_layer(ConnectContext& ctx, HttpLayer& http_layer) -> boost::asio::a
 {
     auto const target = co_await proxy_target(ctx, http_layer.host, http_layer.port, http_layer.resolve, false);
     auto const* const address = std::get_if<boost::asio::ip::address>(&target.host);
-    co_await httpconnect::connect(
-        ctx.stream,
-        address ? address->to_string() : std::get<std::string>(target.host),
-        http_layer.port,
-        http_layer.auth
-    );
+    // Named: GCC 12 mishandles a conditional's temporary inside co_await
+    auto const host = address ? address->to_string() : std::get<std::string>(target.host);
+    co_await httpconnect::connect(ctx.stream, host, http_layer.port, http_layer.auth);
     set_hop(ctx, target.host);
     co_return LayerInfo{.type = "http", .target = target.resolved_text(http_layer.port)};
 }

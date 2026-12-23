@@ -242,7 +242,8 @@ TEST(Sctp, ConnectionCarriesLargeWritesWhole)
     std::string line;
     auto conn = connection::create(io);
     auto client = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
-        co_await conn->connect({.base = SctpLayer{"127.0.0.1", port}, .layers = {}},
+        auto settings = Settings{.base = SctpLayer{"127.0.0.1", port}, .layers = {}};
+        co_await conn->connect(std::move(settings),
             [&](std::string const& text, LayerInfo const* const established) {
                 progress.push_back(text);
                 if (established) base_info = *established;
@@ -374,7 +375,8 @@ TEST(Sctp, AbortReadsAsReset)
     boost::system::error_code read_error;
     auto conn = connection::create(io);
     auto client = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
-        co_await conn->connect({.base = SctpLayer{"127.0.0.1", acceptor.local_endpoint().port()}, .layers = {}});
+        auto settings = Settings{.base = SctpLayer{"127.0.0.1", acceptor.local_endpoint().port()}, .layers = {}};
+        co_await conn->connect(std::move(settings));
         conn->write("PING :x\r\n");
         std::array<char, 64> buffer;
         auto [ec, n] = co_await conn->get_stream().async_read_some(asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
@@ -400,7 +402,9 @@ TEST(Sctp, KernelWithoutSctpIsNamed)
     auto result = asio::co_spawn(io, [&]() -> asio::awaitable<void> {
         try
         {
-            co_await conn->connect({.base = SctpLayer{"127.0.0.1", 6667}, .layers = {}});
+            // Named: GCC 12 mishandles a braced temporary inside co_await
+            auto settings = Settings{.base = SctpLayer{"127.0.0.1", 6667}, .layers = {}};
+            co_await conn->connect(std::move(settings));
         }
         catch (std::exception const& e)
         {
