@@ -226,24 +226,33 @@ local function form_choices(s)
     if s.secret or table_form then return forms end
 end
 
--- A setting's name at its indent, in yellow when changed, cyan when set
--- and muted when not; one that folds what is under it has its ▸ or ▾ in
--- the two columns before the name. One an override covers says so.
-local function name_cell(ctx, win, name, is_changed, indent, set, fold, overridden)
-    if is_changed then draw.yellow(win) elseif set then draw.cyan(win) else draw.muted(win) end
-    if fold then
-        win:waddstr(string.rep(' ', indent - 2))
-        ctx.add_disclosure(win, fold.open, scrub(tostring(name)), fold.action)
-    else
-        win:waddstr(string.rep(' ', indent), scrub(tostring(name)))
-    end
+-- One setting being drawn: what every kind of row needs to know of it
+---@class hub.ConfigRow
+---@field ctx hub.ViewContext
+---@field win ncurses.Window
+---@field at integer the pad's row it starts on
+---@field s table its schema
+---@field chosen table the form of the schema its value has
+---@field name string|integer
+---@field v any its value, or nil for one not set
+---@field base any its value in the file
+---@field keys (string|integer)[] its path
+---@field path string the same, as /set takes it
+---@field indent integer
+---@field required boolean|nil
+---@field open boolean|nil what is under it shows
+---@field over string[] the command-line overrides that load in place of it
+
+local function painted(win, color, text)
+    color(win)
+    win:waddstr(text)
     draw.normal(win)
-    win:waddstr ' '
-    if overridden then
-        draw.magenta(win)
-        win:waddstr 'override '
-        draw.normal(win)
-    end
+end
+
+local function muted(win, text) painted(win, draw.muted, text) end
+
+local function gap(ctx, win)
+    ctx.chip_gap(win)
 end
 
 -- A list whose values are each on a row, to edit, move and remove
@@ -252,337 +261,360 @@ local function value_list(s)
         and not s.elements.oneOf and s.elements.type ~= 'table'
 end
 
-local function muted(win, text)
-    draw.muted(win)
-    win:waddstr(text)
-    draw.normal(win)
-end
-
--- A setting's doc, and the overrides that cover it, when [?] shows them
-local function doc_line(ctx, win, s, indent, over)
-    if ctx.vs.docs and s and s.doc then
-        muted(win, string.rep(' ', indent + 4) .. s.doc .. '\n')
-    end
-    if ctx.vs.docs and over and over[1] then
-        muted(win, string.rep(' ', indent + 4) .. 'loads as the command line has it: '
-            .. scrub(table.concat(over, ', ')) .. '\n')
-    end
-end
-
-local function gap(ctx, win)
-    ctx.chip_gap(win)
-end
-
--- One setting's row, and when it is an open table, the rows inside it
-local function setting(ctx, win, s, name, v, base, keys, indent, required)
-    local vs = ctx.vs
-    local path = path_text(keys)
-    local chosen = nav.choose(s, v)
-    local is_changed = changed(v, base)
-    local open = vs.open[path]
-    -- the command-line overrides that load in place of it
-    local over = config_edit.overrides(path, drawing).over
+-- The setting's name at its indent, in yellow when changed, cyan when set
+-- and muted when not; one that folds what is under it has its ▸ or ▾ in
+-- the two columns before the name. One an override covers says so.
+---@param row hub.ConfigRow
+local function name_cell(row)
+    local ctx, win, chosen = row.ctx, row.win, row.chosen
+    if changed(row.v, row.base) then draw.yellow(win)
+    elseif row.v ~= nil then draw.cyan(win)
+    else draw.muted(win) end
+    local name = scrub(tostring(row.name))
     -- a table there is opens and folds its rows under it
-    local fold
-    if v ~= nil and not s.secret and chosen.type == 'table'
+    if row.v ~= nil and not row.s.secret and chosen.type == 'table'
         and (chosen.fields or #config_edit.addable(chosen) > 0 or value_list(chosen)) then
-        fold = {open = open, action = function() vs.open[path] = not open or nil end}
+        win:waddstr(string.rep(' ', row.indent - 2))
+        ctx.add_disclosure(win, row.open, name, function() ctx.vs.open[row.path] = not row.open or nil end)
+    else
+        win:waddstr(string.rep(' ', row.indent), name)
     end
-    local row = ncurses.getyx(win)
-    name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold, over[1] ~= nil)
+    draw.normal(win)
+    win:waddstr ' '
+    if row.over[1] then painted(win, draw.magenta, 'override ') end
+end
 
-    -- x for what /unset takes, a required setting too, to be given again
-    -- before the file loads; after a gap unless it is first after the name
-    local function unset_chip(first)
-        if v ~= nil and config_edit.removable(s) then
-            if not first then gap(ctx, win) end
-            ctx.add_chip(win, '×', function() stage(config_edit.unset, path) end, 'danger')
-        end
+-- x for what /unset takes, a required setting too, to be given again
+-- before the file loads; after a gap unless it is first after the name
+---@param row hub.ConfigRow
+---@param first boolean|nil
+local function unset_chip(row, first)
+    if row.v == nil or not config_edit.removable(row.s) then return end
+    if not first then gap(row.ctx, row.win) end
+    row.ctx.add_chip(row.win, '×', function() stage(config_edit.unset, row.path) end, 'danger')
+end
+
+-- End the row; under it, when [?] shows them, the setting's doc and the
+-- overrides that cover it
+---@param row hub.ConfigRow
+local function end_row(row)
+    local win = row.win
+    win:waddstr '\n'
+    if not row.ctx.vs.docs then return end
+    local margin = string.rep(' ', row.indent + 4)
+    if row.s.doc then muted(win, margin .. row.s.doc .. '\n') end
+    if row.over[1] then
+        muted(win, margin .. 'loads as the command line has it: ' .. scrub(table.concat(row.over, ', ')) .. '\n')
     end
+end
 
-    -- not set, with forms to choose from, as a secret or a socket: a +form
-    -- for each, its form chosen as it is added; another form is x, then
-    -- add. A table form is added open, to fill in; text goes through /set.
-    local forms = v == nil and form_choices(s)
-    if forms then
-        if required then
-            draw.red(win)
-            win:waddstr 'required '
-            draw.normal(win)
-        end
-        for j, form in ipairs(forms) do
-            if j > 1 then gap(ctx, win) end
-            ctx.add_chip(win, '+' .. form.label, function()
-                if not form.fields then
-                    prefill(path, takes_text(form) and "''" or '')
-                elseif stage(config_edit.add_form, path, form.label) then
-                    vs.open[path] = true
-                end
-            end, 'accent')
-        end
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        return
-    end
-
-    if s.secret then
-        local form = nav.choose(s, v)
-        draw.blue(win)
-        win:waddstr(form.label or '?')
-        draw.normal(win)
-        if type(v) == 'string' then
-            -- not on show, but [edit] is asking for it
-            win:waddstr ' '
-            muted(win, 'hidden')
-            win:waddstr ' '
-            ctx.add_chip(win, 'edit', function() prefill(path, literal(v)) end)
-        end
-        unset_chip()
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        -- a form that is a table shows its own settings
-        if type(v) == 'table' and form.fields then
-            under(ctx, win, row, function()
-                render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
-            end)
-        end
-        return
-    end
-
-    -- a choice only when every value it can take is one of them: of a
-    -- setting with several forms, as a buffer's label, not all would load
-    if not s.oneOf and (chosen.type == 'boolean' or (chosen.type == 'string' and chosen.values)) then
-        local choices = chosen.type == 'boolean' and {true, false} or tablex.keys(chosen.values)
-        if chosen.type ~= 'boolean' then table.sort(choices) end
-        local effective = v
-        if effective == nil then effective = s.default end
-        local segments = {}
-        for _, c in ipairs(choices) do
-            segments[#segments + 1] = {
-                label = tostring(c), on = effective == c,
-                action = function() if v ~= c then stage(config_edit.set, path, c) end end,
-            }
-        end
-        ctx.add_segments(win, segments)
-        if v == nil and s.default ~= nil then muted(win, ' default') end
-        unset_chip()
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        return
-    end
-
-    if chosen.type == 'table' and chosen.fields then
-        if v == nil then
-            if required then
-                draw.red(win)
-                win:waddstr 'required '
-                draw.normal(win)
-            else
-                muted(win, '- ')
+-- Not set, with forms to choose from, as a secret or a socket: a +form
+-- for each, its form chosen as it is added; another form is x, then
+-- add. A table form is added open, to fill in; text goes through /set.
+---@param row hub.ConfigRow
+---@param forms table[]
+local function forms_row(row, forms)
+    local ctx, win = row.ctx, row.win
+    if row.required then painted(win, draw.red, 'required ') end
+    for j, form in ipairs(forms) do
+        if j > 1 then gap(ctx, win) end
+        ctx.add_chip(win, '+' .. form.label, function()
+            if not form.fields then
+                prefill(row.path, takes_text(form) and "''" or '')
+            elseif stage(config_edit.add_form, row.path, form.label) then
+                ctx.vs.open[row.path] = true
             end
-            -- open, as it is there to fill in
-            ctx.add_chip(win, 'add', function()
-                if stage(config_edit.add_table, path) then vs.open[path] = true end
-            end)
-        elseif s.oneOf then
-            -- which of its forms it is, as a socket's
-            draw.blue(win)
-            win:waddstr(chosen.label or '?')
-            draw.normal(win)
-        end
-        unset_chip(v ~= nil and not s.oneOf)
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        if open and type(v) == 'table' then
-            under(ctx, win, row, function()
-                render_record(ctx, win, chosen, v, base, keys, indent + 2)
-            end)
-        end
-        return
+        end, 'accent')
     end
+    end_row(row)
+end
 
-    local addable = config_edit.addable(chosen)
+-- A secret that is set: its form, and never its text
+---@param row hub.ConfigRow
+local function secret_row(row)
+    local ctx, win, v = row.ctx, row.win, row.v
+    painted(win, draw.blue, row.chosen.label or '?')
+    if type(v) == 'string' then
+        -- not on show, but [edit] is asking for it
+        win:waddstr ' '
+        muted(win, 'hidden')
+        win:waddstr ' '
+        ctx.add_chip(win, 'edit', function() prefill(row.path, literal(v)) end)
+    end
+    unset_chip(row)
+    end_row(row)
+    -- a form that is a table shows its own settings
+    if type(v) == 'table' and row.chosen.fields then
+        under(ctx, win, row.at, function()
+            render_record(ctx, win, row.chosen, v, type(row.base) == 'table' and row.base or nil,
+                row.keys, row.indent + 2)
+        end)
+    end
+end
 
-    -- each kind it takes, to add the first entry
-    local function add_chips(at_indent, n)
-        win:waddstr(string.rep(' ', at_indent))
+-- The values of a setting that takes only a few, to choose from. Not of
+-- one with several forms, as a buffer's label: not all it takes would be
+-- there.
+local function choices_of(s, chosen)
+    if s.oneOf then return nil end
+    if chosen.type == 'boolean' then return {true, false} end
+    if chosen.type == 'string' and chosen.values then
+        local choices = tablex.keys(chosen.values)
+        table.sort(choices)
+        return choices
+    end
+end
+
+---@param row hub.ConfigRow
+---@param choices any[]
+local function choice_row(row, choices)
+    local v, default = row.v, row.s.default
+    local effective = v
+    if effective == nil then effective = default end
+    local segments = {}
+    for _, c in ipairs(choices) do
+        segments[#segments + 1] = {
+            label = tostring(c), on = effective == c,
+            action = function() if v ~= c then stage(config_edit.set, row.path, c) end end,
+        }
+    end
+    row.ctx.add_segments(row.win, segments)
+    if v == nil and default ~= nil then muted(row.win, ' default') end
+    unset_chip(row)
+    end_row(row)
+end
+
+-- A table of settings, and those inside it while it is open
+---@param row hub.ConfigRow
+local function record_row(row)
+    local ctx, win, v = row.ctx, row.win, row.v
+    if v == nil then
+        if row.required then painted(win, draw.red, 'required ') else muted(win, '- ') end
+        -- open, as it is there to fill in
+        ctx.add_chip(win, 'add', function()
+            if stage(config_edit.add_table, row.path) then ctx.vs.open[row.path] = true end
+        end)
+    elseif row.s.oneOf then
+        -- which of its forms it is, as a socket's
+        painted(win, draw.blue, row.chosen.label or '?')
+    end
+    unset_chip(row, not row.s.oneOf)
+    end_row(row)
+    if row.open and type(v) == 'table' then
+        under(ctx, win, row.at, function()
+            render_record(ctx, win, row.chosen, v, row.base, row.keys, row.indent + 2)
+        end)
+    end
+end
+
+-- How many entries a list has; draw(list) draws them, while it is open
+---@param row hub.ConfigRow
+---@param draw_entries fun(list: table)
+local function list_row(row, draw_entries)
+    local list = type(row.v) == 'table' and row.v or {}
+    painted(row.win, draw.blue, plural(#list, 'entry', 'entries'))
+    unset_chip(row)
+    end_row(row)
+    if row.open then
+        under(row.ctx, row.win, row.at, function() draw_entries(list) end)
+    end
+end
+
+-- The chips that move entry i of n, and remove it
+---@param row hub.ConfigRow the list's
+local function entry_chips(row, i, n, move, remove)
+    local ctx, win = row.ctx, row.win
+    ctx.add_chip(win, '↑', function() move(i - 1) end, i > 1 and 'neutral' or 'disabled')
+    gap(ctx, win)
+    ctx.add_chip(win, '↓', function() move(i + 1) end, i < n and 'neutral' or 'disabled')
+    gap(ctx, win)
+    ctx.add_chip(win, '×', remove, 'danger')
+    win:waddstr '\n'
+end
+
+-- An entry of a list of tables, and its settings while it is open
+---@param row hub.ConfigRow the list's
+---@param list table
+---@param i integer
+---@param base_entry any the file's entry it is
+local function table_entry(row, list, i, base_entry)
+    local ctx, win = row.ctx, row.win
+    local vs, path = ctx.vs, row.path
+    local at = ncurses.getyx(win)
+    local entry = list[i]
+    local form = nav.choose(row.chosen.elements, entry)
+    local keys = append(row.keys, schema.entry_key(list, row.chosen.name_by, i))
+    -- open by its name, or by its number, which a new entry has before it
+    -- is named
+    local name_path, number_path = path_text(keys), path_text(append(row.keys, i))
+    local open = vs.open[name_path] or vs.open[number_path]
+
+    -- its marker hung before it, as a setting's is
+    win:waddstr(string.rep(' ', row.indent))
+    if changed(entry, base_entry) then draw.yellow(win) end
+    local title = scrub(draw.cut(i .. ' ' .. entry_title(entry, form), value_cells))
+    ctx.add_disclosure(win, open, title, function()
+        -- a named one is kept open by name from now on
+        if number_path ~= name_path then vs.open[number_path] = nil end
+        vs.open[name_path] = not open or nil
+    end)
+    draw.normal(win)
+    win:waddstr ' '
+    -- its open state goes with it; after one is removed the rest move up
+    entry_chips(row, i, #list, function(to)
+        if stage(config_edit.move, path, i, to) then renumber_open(vs, path, moving(i, to)) end
+    end, function()
+        if stage(config_edit.unset, number_path) then renumber_open(vs, path, removing(i)) end
+    end)
+
+    if open and form.fields then
+        under(ctx, win, at, function()
+            render_record(ctx, win, form, entry, base_entry, keys, row.indent + 4)
+        end)
+    end
+end
+
+-- A list of tables, and its entries while it is open
+---@param row hub.ConfigRow
+---@param addable string[] the kinds of entry it takes
+local function table_list_row(row, addable)
+    local ctx, win, vs = row.ctx, row.win, row.ctx.vs
+
+    -- each kind it takes, to add an entry after the n there are
+    local function add_chips(n)
         for j, label in ipairs(addable) do
             if j > 1 then gap(ctx, win) end
             ctx.add_chip(win, label == '' and '+add' or '+' .. label, function()
                 -- the list and the new entry open, to fill it in
-                if stage(config_edit.append, path, label) then
-                    vs.open[path] = true
-                    vs.open[path_text(append(keys, n + 1))] = true
+                if stage(config_edit.append, row.path, label) then
+                    vs.open[row.path] = true
+                    vs.open[path_text(append(row.keys, n + 1))] = true
                 end
             end, 'accent')
         end
-        win:waddstr '\n'
     end
 
-    if chosen.type == 'table' and #addable > 0 and v == nil then
+    if row.v == nil then
         -- not there is not the same as empty
         muted(win, 'not set')
-        add_chips(1, 0)
-        doc_line(ctx, win, s, indent, over)
+        win:waddstr ' '
+        add_chips(0)
+        end_row(row)
         return
     end
-    if chosen.type == 'table' and #addable > 0 then
-        local list = type(v) == 'table' and v or {}
-        draw.blue(win)
-        win:waddstr(plural(#list, 'entry', 'entries'))
-        draw.normal(win)
-        unset_chip()
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        if not open then return end
-        local elements = chosen.elements
-        local by = chosen.name_by
+    list_row(row, function(list)
         -- each entry against the file's entry it is, wherever it moved
-        local match = config_edit.pair_entries(type(base) == 'table' and base or nil, list)
-        under(ctx, win, row, function()
-            for i, entry in ipairs(list) do
-                local key = schema.entry_key(list, by, i)
-                local entry_keys = append(keys, key)
-                local entry_path = path_text(entry_keys)
-                local alternative = nav.choose(elements, entry)
-                local base_entry = match[i] and base[match[i]] or nil
-                -- open by its name, or by its number, which a new entry has
-                -- before it is named
-                local number_path = path_text(append(keys, i))
-                local entry_open = vs.open[entry_path] or vs.open[number_path]
-                local entry_row = ncurses.getyx(win)
-                -- its marker hung before it, as a setting's is
-                win:waddstr(string.rep(' ', indent))
-                if changed(entry, base_entry) then draw.yellow(win) end
-                local title = scrub(draw.cut(i .. ' ' .. entry_title(entry, alternative), value_cells))
-                ctx.add_disclosure(win, entry_open, title,
-                    function()
-                        -- a named one is kept open by name from now on
-                        if number_path ~= entry_path then vs.open[number_path] = nil end
-                        vs.open[entry_path] = not entry_open or nil
-                    end)
-                draw.normal(win)
-                win:waddstr ' '
-                -- by number: after one is removed the rest move up
-                -- up and down a place, its open state going with it
-                local function move(to)
-                    if stage(config_edit.move, path, i, to) then renumber_open(vs, path, moving(i, to)) end
-                end
-                ctx.add_chip(win, '↑', function() move(i - 1) end, i > 1 and 'neutral' or 'disabled')
-                gap(ctx, win)
-                ctx.add_chip(win, '↓', function() move(i + 1) end, i < #list and 'neutral' or 'disabled')
-                gap(ctx, win)
-                ctx.add_chip(win, '×', function()
-                    if stage(config_edit.unset, path_text(append(keys, i))) then
-                        renumber_open(vs, path, removing(i))
-                    end
-                end, 'danger')
-                win:waddstr '\n'
-                if entry_open and alternative.fields then
-                    under(ctx, win, entry_row, function()
-                        render_record(ctx, win, alternative, entry, base_entry, entry_keys, indent + 4)
-                    end)
-                end
-            end
-            add_chips(indent + 2, #list)
-        end)
-        return
-    end
-
-    -- a list of values, each on its row, to change, move and remove,
-    -- and one more added through the input line
-    if value_list(chosen) then
-        local function add_chip()
-            ctx.add_chip(win, '+add', function()
-                vs.open[path] = true
-                prefill(path_text(append(keys, '+')),
-                    takes_text(chosen.elements) and "''" or '')
-            end, 'accent')
+        local base = type(row.base) == 'table' and row.base or nil
+        local match = config_edit.pair_entries(base, list)
+        for i in ipairs(list) do
+            table_entry(row, list, i, match[i] and base[match[i]] or nil)
         end
-        if v == nil then
-            -- not there is not the same as empty: features left out are all
-            muted(win, 'not set ')
-            add_chip()
-            win:waddstr '\n'
-            doc_line(ctx, win, s, indent, over)
-            return
+        win:waddstr(string.rep(' ', row.indent + 2))
+        add_chips(#list)
+        win:waddstr '\n'
+    end)
+end
+
+-- A list of values, each on its row while it is open, to change, move
+-- and remove, and one more added through the input line
+---@param row hub.ConfigRow
+local function value_list_row(row)
+    local ctx, win = row.ctx, row.win
+    local margin = string.rep(' ', row.indent + 2)
+
+    local function add_chip()
+        ctx.add_chip(win, '+add', function()
+            ctx.vs.open[row.path] = true
+            prefill(path_text(append(row.keys, '+')), takes_text(row.chosen.elements) and "''" or '')
+        end, 'accent')
+    end
+
+    if row.v == nil then
+        -- not there is not the same as empty: features left out are all
+        muted(win, 'not set ')
+        add_chip()
+        end_row(row)
+        return
+    end
+    list_row(row, function(list)
+        for i, item in ipairs(list) do
+            local path = path_text(append(row.keys, i))
+            win:waddstr(margin)
+            painted(win, changed(item, value_at(row.base, i)) and draw.yellow or draw.green,
+                scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
+            win:waddstr ' '
+            ctx.add_chip(win, 'edit', function() prefill(path, literal(item)) end)
+            gap(ctx, win)
+            entry_chips(row, i, #list, function(to) stage(config_edit.move, row.path, i, to) end,
+                function() stage(config_edit.unset, path) end)
         end
-        local list = v
-        draw.blue(win)
-        win:waddstr(plural(#list, 'entry', 'entries'))
-        draw.normal(win)
-        unset_chip()
+        win:waddstr(margin)
+        add_chip()
         win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        if not open then return end
-        under(ctx, win, row, function()
-            for i, item in ipairs(list) do
-                local item_path = path_text(append(keys, i))
-                win:waddstr(string.rep(' ', indent + 2))
-                if changed(item, value_at(base, i)) then draw.yellow(win) else draw.green(win) end
-                win:waddstr(scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
-                draw.normal(win)
-                win:waddstr ' '
-                ctx.add_chip(win, 'edit', function() prefill(item_path, literal(item)) end)
-                gap(ctx, win)
-                ctx.add_chip(win, '↑', function() stage(config_edit.move, path, i, i - 1) end,
-                    i > 1 and 'neutral' or 'disabled')
-                gap(ctx, win)
-                ctx.add_chip(win, '↓', function() stage(config_edit.move, path, i, i + 1) end,
-                    i < #list and 'neutral' or 'disabled')
-                gap(ctx, win)
-                ctx.add_chip(win, '×', function() stage(config_edit.unset, item_path) end, 'danger')
-                win:waddstr '\n'
-            end
-            win:waddstr(string.rep(' ', indent + 2))
-            add_chip()
-            win:waddstr '\n'
-        end)
-        return
-    end
+    end)
+end
 
-    -- a field only one value fits says what kind its entry is, chosen as
-    -- the entry was added: nothing to change
-    if nav.only_value(s) and v ~= nil then
-        draw.blue(win)
-        win:waddstr(scrub(literal(v)))
-        draw.normal(win)
-        win:waddstr '\n'
-        doc_line(ctx, win, s, indent, over)
-        return
-    end
-
-    -- a value to type: shown as TOML writes it
+-- A value to type, shown as TOML writes it
+---@param row hub.ConfigRow
+local function typed_row(row)
+    local win, v, s = row.win, row.v, row.s
     if v ~= nil then
-        draw.green(win)
-        win:waddstr(scrub(draw.cut(literal(v), value_cells)))
-        draw.normal(win)
+        painted(win, draw.green, scrub(draw.cut(literal(v), value_cells)))
     elseif s.default ~= nil then
         muted(win, scrub(literal(s.default)) .. ' default')
-    elseif required then
-        draw.red(win)
-        win:waddstr 'required'
-        draw.normal(win)
+    elseif row.required then
+        painted(win, draw.red, 'required')
     else
         muted(win, '-')
     end
     win:waddstr ' '
-    ctx.add_chip(win, 'edit', function()
+    row.ctx.add_chip(win, 'edit', function()
         local current = v
         if current == nil then current = s.default end
-        prefill(path, current == nil and (takes_text(s) and "''" or '') or literal(current))
+        prefill(row.path, current == nil and (takes_text(s) and "''" or '') or literal(current))
     end)
-    unset_chip()
-    win:waddstr '\n'
-    doc_line(ctx, win, s, indent, over)
+    unset_chip(row)
+    end_row(row)
+end
+
+-- One setting's row, by the kind of setting it is, and when it is open,
+-- the rows inside it
+local function setting(ctx, win, s, name, v, base, keys, indent)
+    local path = path_text(keys)
+    local chosen = nav.choose(s, v)
+    ---@type hub.ConfigRow
+    local row = {
+        ctx = ctx, win = win, at = ncurses.getyx(win), s = s, chosen = chosen, name = name, v = v, base = base,
+        keys = keys, path = path, indent = indent, required = s.required, open = ctx.vs.open[path],
+        over = config_edit.overrides(path, drawing).over,
+    }
+    name_cell(row)
+
+    local forms = v == nil and form_choices(s)
+    if forms then return forms_row(row, forms) end
+    if s.secret then return secret_row(row) end
+    local choices = choices_of(s, chosen)
+    if choices then return choice_row(row, choices) end
+    if chosen.type == 'table' then
+        if chosen.fields then return record_row(row) end
+        local addable = config_edit.addable(chosen)
+        if addable[1] then return table_list_row(row, addable) end
+        if value_list(chosen) then return value_list_row(row) end
+    end
+    if v ~= nil and nav.only_value(s) then
+        -- it says what kind its entry is, chosen as the entry was added:
+        -- nothing to change
+        painted(win, draw.blue, scrub(literal(v)))
+        return end_row(row)
+    end
+    typed_row(row)
 end
 
 -- The settings of a table, by its schema
 function render_record(ctx, win, s, value, base, keys, indent)
     for _, name in ipairs(field_names(s, value)) do
-        local field = s.fields[name]
-        setting(ctx, win, field, name, value_at(value, name), value_at(base, name),
-            append(keys, name), indent, field.required)
+        setting(ctx, win, s.fields[name], name, value_at(value, name), value_at(base, name),
+            append(keys, name), indent)
     end
 end
 
