@@ -15,6 +15,7 @@ the failing call, followed by OpenSSL's queued errors, one per line.
 #include "pkey.hpp"
 #include "x509.hpp"
 
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/ui.h>
@@ -205,6 +206,26 @@ auto l_xor(lua_State* const L) -> int
     return 1;
 }
 
+/***
+Whether two strings are the same, in time that depends on their lengths but
+not on where they differ. For checking a secret value, such as an HMAC,
+against what someone sent, who could otherwise learn from the time taken
+how much of a guess was right.
+
+@function constant_time_equal
+@tparam string a
+@tparam string b
+@treturn boolean
+*/
+auto l_constant_time_equal(lua_State* const L) -> int
+{
+    std::size_t l1, l2;
+    auto const s1 = luaL_checklstring(L, 1, &l1);
+    auto const s2 = luaL_checklstring(L, 2, &l2);
+    lua_pushboolean(L, l1 == l2 && 0 == CRYPTO_memcmp(s1, s2, l1));
+    return 1;
+}
+
 } // namespace
 
 extern "C" auto luaopen_myopenssl(lua_State* const L) -> int
@@ -221,6 +242,7 @@ extern "C" auto luaopen_myopenssl(lua_State* const L) -> int
         {"pkey_from_store", myopenssl::l_pkey_from_store},
         {"rand", l_rand},
         {"xor", l_xor},
+        {"constant_time_equal", l_constant_time_equal},
         {}
     };
 

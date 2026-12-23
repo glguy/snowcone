@@ -57,9 +57,13 @@ A service that calls an xref:plugins/writing-plugins.adoc#http-listeners[HTTP li
 [source,lua]
 ----
 local function signed(body, headers, secret)
-    return headers['x-hub-signature-256'] == 'sha256=' .. hex(sha256:hmac(body, secret))
+    local signature = headers['x-hub-signature-256']
+    return signature ~= nil
+        and myopenssl.constant_time_equal(signature, 'sha256=' .. hex(sha256:hmac(body, secret)))
 end
 ----
+
+Use `+myopenssl.constant_time_equal(a, b)+` rather than `==` for this. `==` can stop at the first difference, and someone who sends many guesses for one request could learn from the time each takes how much of it was right. Strings of different lengths are unequal at once, so the length isn't hidden.
 
 == Keys
 

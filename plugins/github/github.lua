@@ -640,7 +640,8 @@ local routes = {
         end
 
         local secret = config.credentials[notify_name]
-        if not (secret and signature == 'sha256=' .. hexbytes(sha256:hmac(body, secret))) then
+        local expected = secret and 'sha256=' .. hexbytes(sha256:hmac(body, secret))
+        if not (expected and myopenssl.constant_time_equal(signature, expected)) then
             return reply_unauthorized()
         end
 

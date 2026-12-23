@@ -102,6 +102,14 @@ local got = {}
 for i, entry in ipairs(x509:get_subjectName()) do got[i] = entry[1] .. '=' .. entry[2] end
 assert(table.concat(got, ',') == 'O=b,OU=x,OU=y,CN=a,1.2.3.4=z', table.concat(got, ','))
 
+do
+    local equal = myopenssl.constant_time_equal
+    assert(equal('', '') and equal('a\0b', 'a\0b'))
+    assert(not equal('a\0b', 'a\0c') and not equal('abc', 'xbc'))
+    assert(not equal('abc', 'ab') and not equal('', 'a'))
+    fails('string expected', equal, 'a', nil)
+end
+
 -- Options of the pkey operations
 do
     local function pad(mode, more)

@@ -639,6 +639,13 @@ function myopenssl.bignum(value) end
 ---@return string
 function myopenssl.xor(a, b) end
 
+--- Whether a and b are the same, without the time taken telling where they
+--- differ. For checking a secret, such as an HMAC, against what was sent.
+---@param a string
+---@param b string
+---@return boolean
+function myopenssl.constant_time_equal(a, b) end
+
 -- Others =============================================================
 
 ---@class mybase64.lib
