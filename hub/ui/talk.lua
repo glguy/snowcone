@@ -153,14 +153,24 @@ function M.set_target(net, target)
     dispatch.dirty()
 end
 
+--- Go to a buffer of a network, at its newest messages, even from
+--- further back in it: what choosing a buffer does.
+---@param net string
+---@param target string
+function M.visit(net, target)
+    M.set_target(net, target)
+    control.view_state 'buffer'.scroll = 0
+end
+
 --- The buffer with activity to move to on a network (M-a), or nil.
---- Not the one on screen, which can have activity still to be drawn.
+--- Not the one on screen, which can have activity still to be drawn,
+--- unless it is scrolled back from that.
 ---@param net string
 ---@return hub.ChatBuffer|nil
 function M.next_active(net)
     local target = M.target(net)
     local from = target and chat.fold(net, target)
-    local shown = HUB.state.ui.view == 'buffer' and from or nil
+    local shown = HUB.state.ui.view == 'buffer' and control.view_state 'buffer'.scroll == 0 and from or nil
     return chat.next_buffer(net, from or '', true, shown)
 end
 

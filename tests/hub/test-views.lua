@@ -2006,6 +2006,77 @@ T.case('a click on a reply inspects the message it answers, scrolled into view',
     T.eq({vs.scroll, control.detail()}, {0, nil}, 'not scrolled, nothing inspected')
 end)
 
+T.case('scrolled back, the shown buffer goes unseen until its newest messages are back in sight', function()
+    local c = boot({{name = '#chan'}})
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :filler ' .. i) end
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    local vs = control.view_state 'buffer'
+    local buffer = chat.buffer('test', '#chan')
+    local function draw() HUB.current.routes['ui.draw']() end
+    local function marked()
+        local line = vs.unseen[buffer]
+        return line and line.msg[2]
+    end
+    draw()
+    T.eq(buffer.activity, 0, 'seen at the newest')
+
+    key 'pageup'
+    draw()
+    c:recv ':bob!b@h PRIVMSG #chan :missed'
+    c:recv ':bob!b@h PRIVMSG #chan :missed too'
+    draw()
+    T.eq(buffer.activity, 2, 'out of sight, so unseen')
+    T.eq(chat.unseen 'test', 'activity', 'and its network')
+    T.ok(marked() ~= 'missed', 'not marked yet')
+    key 'end'
+    draw()
+    T.eq({vs.scroll, buffer.activity, marked()}, {0, 0, 'missed'}, 'seen, the first missed marked')
+
+    -- its name among the unseen in the status bar goes to the newest
+    key 'pageup'
+    draw()
+    c:recv ':bob!b@h PRIVMSG #chan :missed again'
+    draw()
+    local bar = tty_height - 1
+    local cells = {}
+    for x = 0, tty_width - 1 do
+        local cell = (fake_ncurses.screen[bar] or {})[x]
+        cells[x + 1] = cell and #cell[1] == 1 and cell[1] or ' '
+    end
+    local text = table.concat(cells)
+    local _, first = text:find('#chan', 1, true)
+    local at = text:find('#chan', first + 1, true)
+    T.ok(at, 'listed among the unseen')
+    HUB.current.routes['ui.entry']('on_mouse', bar, at - 1, false)
+    draw()
+    T.eq({vs.scroll, buffer.activity, marked()}, {0, 0, 'missed again'}, 'clicked')
+
+    -- and so does every other way of choosing it
+    for name, choose in pairs {
+        ['M-a'] = function() key 'M-a' end,
+        ['/talk'] = function() T.require 'hub.ui.cmdline'.execute 'talk #chan' end,
+        ['the jump pane'] = function()
+            key 'j'
+            draw()
+            key(vs.labels[buffer])
+        end,
+    } do
+        key 'pageup'
+        draw()
+        c:recv(':bob!b@h PRIVMSG #chan :before ' .. name)
+        draw()
+        T.eq(buffer.activity, 1, name .. ': unseen')
+        choose()
+        draw()
+        T.eq({vs.scroll, buffer.activity}, {0, 0}, name .. ' goes to the newest')
+    end
+end)
+
 T.case('▸ marks mentions, and the message that made the buffer unseen when it came into sight', function()
     local c = boot({{name = '#chan', mention = {patterns = {'ping'}}}})
     HUB.state.config.mention = {patterns = {'^me:'}}

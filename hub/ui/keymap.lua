@@ -444,7 +444,7 @@ local function next_active()
     if not (net and manager.enabled(net, 'chat')) then return end
     local best = talk.next_active(net)
     if best then
-        talk.set_target(net, best.name)
+        talk.visit(net, best.name)
         control.set_view 'buffer'
     end
 end

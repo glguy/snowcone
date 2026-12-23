@@ -51,7 +51,8 @@
 --
 -- With no buffer chosen, the view shows one with a mention, else one with
 -- activity, else the first by name. Viewing a buffer while the terminal is
--- focused marks it seen and withdraws its notification. The terminal's
+-- focused marks it seen and withdraws its notification, but not while it
+-- is scrolled back, which leaves new messages out of sight. The terminal's
 -- title names the shown buffer.
 --
 -- View state:
@@ -457,28 +458,6 @@ return {
             return
         end
 
-        -- the message that made the buffer unseen is taken when the
-        -- buffer comes into sight: switched to, or seen again after another
-        -- view or with the terminal focused again, unless nothing came
-        -- meanwhile. It stays marked while the buffer stays in sight. Weak,
-        -- so a closed buffer goes.
-        local focused = tty.focused()
-        local frame = HUB.state.ui.frame
-        local unseen = ctx.vs.unseen
-        local shown = unseen and unseen[buffer] ~= nil
-        if not shown then
-            ctx.vs.unseen = setmetatable({[buffer] = buffer.first_unseen or false}, {__mode = 'k'})
-        elseif focused and ctx.vs.watched ~= frame - 1 and buffer.first_unseen then
-            unseen[buffer] = buffer.first_unseen
-        end
-
-        -- seen only while someone can see it
-        if focused then
-            chat.look(buffer)
-            ctx.vs.watched = frame
-            dispatch.route 'notify.dismiss' (ctx.net, target)
-        end
-
         -- a message to bring into view clears what would hide it
         local show = shown_filter(ctx, buffer)
         local reveal = ctx.vs.reveal and chat.line_of(buffer, ctx.vs.reveal)
@@ -491,6 +470,29 @@ return {
         if reveal then
             draw.scroll_to(ctx.vs, ctx.rows, buffer.lines, show, function(line) return line == reveal end)
         end
+
+        -- the message that made the buffer unseen is taken when the
+        -- buffer comes into sight: switched to, or its newest messages seen
+        -- again after another view, scrolled back or with the terminal
+        -- focused again, unless nothing came meanwhile. It stays marked
+        -- while the buffer stays in sight. Weak, so a closed buffer goes.
+        local in_sight = tty.focused() and ctx.vs.scroll == 0
+        local frame = HUB.state.ui.frame
+        local unseen = ctx.vs.unseen
+        local shown = unseen and unseen[buffer] ~= nil
+        if not shown then
+            ctx.vs.unseen = setmetatable({[buffer] = buffer.first_unseen or false}, {__mode = 'k'})
+        elseif in_sight and ctx.vs.watched ~= frame - 1 and buffer.first_unseen then
+            unseen[buffer] = buffer.first_unseen
+        end
+
+        -- seen only while someone can see it, and its newest messages
+        if in_sight then
+            chat.look(buffer)
+            ctx.vs.watched = frame
+            dispatch.route 'notify.dismiss' (ctx.net, target)
+        end
+
         -- while the hide rules hide messages (no filter, not showing
         -- them), the divider tells the newest of them
         local divider = hiding(ctx, buffer) and hidden_divider(ctx, buffer) or nil
@@ -613,9 +615,10 @@ return {
             if i > 1 then win:waddstr ' ' end
             if buffer.mention then draw.magenta(win) else draw.yellow(win) end
             local name = buffer.name
-            -- shift-click dismisses its unseen messages instead
+            -- shift-click dismisses its unseen messages instead; the shown
+            -- buffer is here while scrolled back, and scrolls to them
             ctx.add_button(win, scrub(name), function(shifted)
-                if shifted then talk.dismiss(net, {buffer}) else talk.set_target(net, name) end
+                if shifted then talk.dismiss(net, {buffer}) else talk.visit(net, name) end
             end, true)
         end
         if #active > active_shown then
@@ -636,7 +639,7 @@ return {
     subscribe = function(sub)
         sub.on('chat.focus', function(ev)
             control.set_current_net(ev.net)
-            talk.set_target(ev.net, ev.target)
+            talk.visit(ev.net, ev.target)
             control.set_view 'buffer'
         end)
         -- a private buffer renamed with its nick stays shown

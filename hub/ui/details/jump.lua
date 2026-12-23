@@ -86,7 +86,7 @@ end
 local function jump(net, name)
     control.close_detail()
     control.set_current_net(net)
-    talk.set_target(net, name)
+    talk.visit(net, name)
     control.set_view 'buffer'
 end
 
