@@ -313,6 +313,38 @@ do
         other:set_serialNumber(2)
         assert(reread(other):verify(case[1]) == false)
     end
+
+    -- Any change to a certificate that was read shows in what it encodes to
+    -- and breaks its signature, until it is signed again
+    local signed = make(ed)
+    signed:sign(ed)
+    local sha1 = myopenssl.get_digest 'sha1'
+    local changes = {
+        set_version = 0,
+        set_serialNumber = 99,
+        set_subjectName = {{'CN', 'other'}},
+        set_issuerName = {{'CN', 'other'}},
+        set_notBefore = '20260102000000Z',
+        set_notAfter = '20270102000000Z',
+        set_pubkey = ec,
+        add_caConstraint = true,
+        add_subjectKeyIdentifier = 'id',
+    }
+    for setter, value in pairs(changes) do
+        local copy = reread(signed)
+        assert(copy:verify(ed), setter)
+        copy:to_text()
+        copy:fingerprint(sha1)
+        copy[setter](copy, value)
+        assert(copy:verify(ed) == false, setter)
+        assert(copy:to_der() ~= signed:to_der(), setter)
+        for _, digest in ipairs {sha1, sha256} do
+            assert(copy:fingerprint(digest) == digest:digest(copy:to_der()), setter)
+        end
+        copy:sign(ed)
+        assert(reread(copy):verify(ed), setter)
+    end
+
     -- the failures leave nothing queued for the next error
     local _, err = pcall(myopenssl.get_digest, 'nope')
     assert(not err:find '\n', err)

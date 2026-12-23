@@ -191,6 +191,25 @@ namespace {
         luaL_pushresultsize(&B, len);
     }
 
+    /// Raise unless result, from func, says that it changed x509: OpenSSL
+    /// returns 0 or -1 for a failure.
+    ///
+    /// Then mark the encoding x509 was read or last signed with as out of
+    /// date. Not every setter does that in every OpenSSL (set_serialNumber in
+    /// 4.1, set_version in 3.0), and without it verify and to_der would use
+    /// the certificate as it was.
+    auto check_changed(lua_State* const L, X509* const x509, int const result, char const* const func) -> void
+    {
+        if (1 != result)
+        {
+            openssl_failure(L, func);
+        }
+        // This marks it before it encodes, which fails, harmlessly, for a
+        // certificate that doesn't have all its fields yet
+        i2d_re_X509_tbs(x509, nullptr);
+        ERR_clear_error();
+    }
+
     /// Bit positions in the keyUsage extension (RFC 5280 4.2.1.3)
     enum class KeyUsage
     {
@@ -231,12 +250,7 @@ namespace {
         // key usage MUST be critical
         auto const result = X509_add1_ext_i2d(x509, NID_key_usage, usage, 1, X509V3_ADD_DEFAULT);
         ASN1_BIT_STRING_free(usage);
-
-        // N.B. this can return 0 and -1 on failure
-        if (1 != result)
-        {
-            openssl_failure(L, "X509_add1_ext_i2d");
-        }
+        check_changed(L, x509, result, "X509_add1_ext_i2d");
     }
 
     /// Add a critical extendedKeyUsage extension allowing just the purpose
@@ -258,11 +272,7 @@ namespace {
 
         auto const result = X509_add1_ext_i2d(x509, NID_ext_key_usage, usage, 1, X509V3_ADD_DEFAULT);
         EXTENDED_KEY_USAGE_free(usage);
-
-        if (1 != result)
-        {
-            openssl_failure(L, "X509_add1_ext_i2d");
-        }
+        check_changed(L, x509, result, "X509_add1_ext_i2d");
     }
 
     /***
@@ -280,10 +290,7 @@ namespace {
         {"set_version", [](auto const L) {
              auto const x509 = check_x509(L, 1);
              auto const version = luaL_checkinteger(L, 2);
-             if (0 == X509_set_version(x509, version))
-             {
-                 openssl_failure(L, "X509_set_version");
-             }
+             check_changed(L, x509, X509_set_version(x509, version), "X509_set_version");
              return 0;
          }},
         /***
@@ -295,11 +302,7 @@ namespace {
         {"set_pubkey", [](auto const L) {
              auto const x509 = check_x509(L, 1);
              auto const pkey = check_pkey(L, 2);
-
-             if (0 == X509_set_pubkey(x509, pkey))
-             {
-                 openssl_failure(L, "X509_set_pubkey");
-             }
+             check_changed(L, x509, X509_set_pubkey(x509, pkey), "X509_set_pubkey");
              return 0;
          }},
         /***
@@ -448,11 +451,7 @@ namespace {
              }
              auto const result = X509_set_serialNumber(x509, asnNumber);
              ASN1_INTEGER_free(asnNumber);
-
-             if (0 == result)
-             {
-                 openssl_failure(L, "X509_set_serialNumber");
-             }
+             check_changed(L, x509, result, "X509_set_serialNumber");
              return 0;
          }},
         /***
@@ -468,11 +467,7 @@ namespace {
              auto const ansTime = to_ASN1_TIME(L, timeStr);
              auto const result = X509_set1_notBefore(x509, ansTime);
              ASN1_TIME_free(ansTime);
-
-             if (0 == result)
-             {
-                 openssl_failure(L, "X509_set1_notBefore");
-             }
+             check_changed(L, x509, result, "X509_set1_notBefore");
              return 0;
          }},
         /***
@@ -488,11 +483,7 @@ namespace {
              auto const ansTime = to_ASN1_TIME(L, timeStr);
              auto const result = X509_set1_notAfter(x509, ansTime);
              ASN1_TIME_free(ansTime);
-
-             if (0 == result)
-             {
-                 openssl_failure(L, "X509_set1_notAfter");
-             }
+             check_changed(L, x509, result, "X509_set1_notAfter");
              return 0;
          }},
         /***
@@ -508,11 +499,7 @@ namespace {
              auto const name = to_X509_NAME(L, 2);
              auto const result = X509_set_issuer_name(x509, name);
              X509_NAME_free(name);
-
-             if (0 == result)
-             {
-                 openssl_failure(L, "X509_set_issuer_name");
-             }
+             check_changed(L, x509, result, "X509_set_issuer_name");
              return 0;
          }},
         /***
@@ -528,11 +515,7 @@ namespace {
              auto const name = to_X509_NAME(L, 2);
              auto const result = X509_set_subject_name(x509, name);
              X509_NAME_free(name);
-
-             if (0 == result)
-             {
-                 openssl_failure(L, "X509_set_subject_name");
-             }
+             check_changed(L, x509, result, "X509_set_subject_name");
              return 0;
          }},
         /***
@@ -593,11 +576,7 @@ namespace {
 
              BASIC_CONSTRAINTS bs{.ca = cA};
              auto const result = X509_add1_ext_i2d(x509, NID_basic_constraints, &bs, 1, X509_ADD_FLAG_DEFAULT);
-
-             if (1 != result)
-             {
-                 openssl_failure(L, "X509_add1_ext_i2d");
-             }
+             check_changed(L, x509, result, "X509_add1_ext_i2d");
              return 0;
          }},
         /***
@@ -652,11 +631,7 @@ namespace {
 
              auto const result = X509_add1_ext_i2d(x509, NID_subject_key_identifier, key_identifier, 0, X509_ADD_FLAG_DEFAULT);
              ASN1_OCTET_STRING_free(key_identifier);
-
-             if (1 != result)
-             {
-                 openssl_failure(L, "X509_add1_ext_i2d");
-             }
+             check_changed(L, x509, result, "X509_add1_ext_i2d");
              return 0;
          }},
         /***
@@ -686,11 +661,7 @@ namespace {
 
              auto const result = X509_add1_ext_i2d(x509, NID_authority_key_identifier, &auth, 0, X509_ADD_FLAG_DEFAULT);
              ASN1_OCTET_STRING_free(auth.keyid);
-
-             if (1 != result)
-             {
-                 openssl_failure(L, "X509_add1_ext_i2d");
-             }
+             check_changed(L, x509, result, "X509_add1_ext_i2d");
              return 0;
          }},
         {}
