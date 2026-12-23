@@ -99,48 +99,56 @@ local function in_rotation(topo, region, a1, a2)
     return (a1 and ips[a1]) or (a2 and ips[a2])
 end
 
--- A column's text for a server's addresses: 4 and 6, a space for one it
+-- A column of a server's addresses, yellow 4 and 6 for those in the
+-- rotations of the regions regions_of(row) gives, a space for one it
 -- doesn't have
-local function address_text(info)
-    return (info.ipv4 and '4' or ' ') .. (info.ipv6 and '6' or ' ')
-end
-
--- Draw address_text, yellow for an address in its rotation
-local function paint_addresses(win, topo, info, region4, region6)
-    for _, a in ipairs {{info.ipv4, region4, '4'}, {info.ipv6, region6, '6'}} do
-        if a[1] and in_rotation(topo, a[2], a[1]) then draw.yellow(win) end
-        win:waddstr(a[1] and a[3] or ' ')
-        draw.normal(win)
-    end
+local function address_column(header, regions_of)
+    return {
+        header = header, gap = 2, unsorted = true,
+        cell = function(row)
+            local info, topo = row.info, row.topo
+            local region4, region6 = regions_of(row)
+            local function mark(address, region, digit)
+                if not address then return ' ' end
+                return {digit, color = in_rotation(topo, region, address) and draw.yellow or nil}
+            end
+            return {mark(info.ipv4, region4, '4'), mark(info.ipv6, region6, '6')}
+        end,
+    }
 end
 
 -- The cells of a version and a startup, at least and at most
 local version_cells <const> = 18
 local startup_cells <const> = 19
 
--- A server's name as its column shows it: before the first dot
-local function short_name(name)
-    return (name:gsub('%..*', '', 1))
-end
-
--- The flags of a server as pieces {text, color, reversed}, those of
--- rotations each its own word, then D and S as one
-local function flags_of(row)
+-- The flags of a server as pieces, a space between them: the rotations it
+-- is in, those it is expected in and isn't in red, then D and S as one;
+-- nil for none
+local function flag_pieces(row)
     local info, servers, topo = row.info, row.servers, row.topo
-    local flags = {}
+    local pieces = {}
+    local function add(piece)
+        if pieces[1] then table.insert(pieces, ' ') end
+        table.insert(pieces, piece)
+    end
     for _, flag in ipairs(servers.flags or {}) do
         if in_rotation(topo, flag, info.ipv4, info.ipv6) then
-            table.insert(flags, {flag, dashboard.color((servers.regions[flag] or {}).color)})
+            add {flag, color = dashboard.color((servers.regions[flag] or {}).color)}
         else
             for _, expected in ipairs(info.expect or {}) do
-                if expected == flag then table.insert(flags, {flag, draw.red}) end
+                if expected == flag then add {flag, color = draw.red} end
             end
         end
     end
-    local drained = topo.drains[row.name]
-    if drained then table.insert(flags, {'D', draw.yellow, true}) end
-    if topo.sheds[row.name] then table.insert(flags, {'S', draw.red, true, joined = drained}) end
-    return flags
+    local drain = topo.drains[row.name] and {'D', color = draw.yellow, reverse = true}
+    local shed = topo.sheds[row.name] and {'S', color = draw.red, reverse = true}
+    if drain then add(drain) end
+    if drain and shed then
+        table.insert(pieces, shed)
+    elseif shed then
+        add(shed)
+    end
+    return pieces[1] and pieces or nil
 end
 
 -- The columns. A row holds its server's name, load and info, and the
@@ -150,108 +158,50 @@ local function columns_of(spec)
     return {
         {
             header = 'Server',
-            text = function(row) return short_name(row.name) end,
-            paint = function(win, row)
-                if row.color then row.color(win) end
-                win:waddstr(scrub(short_name(row.name)))
-                draw.normal(win)
-            end,
+            value = function(row) return row.name end,
+            -- before the first dot
+            cell = function(row, name) return {{name:match '^[^.]*', color = row.color}} end,
             click = function(row, net) return talk.opener(net, row.name, true) end,
         },
         one, five, fifteen, graph,
+        address_column('Mn', function() return 'MAIN', 'MAIN' end),
         {
-            header = 'Mn', gap = 2, unsorted = true,
-            text = function(row) return address_text(row.info) end,
-            paint = function(win, row) paint_addresses(win, row.topo, row.info, 'MAIN', 'MAIN') end,
-        },
-        {
-            -- the region, then its rotation's addresses in a column
-            header = 'Region', gap = 2,
-            text = function(row)
-                return draw.cell(scrub(row.info.region or ''), row.region_cells) .. ' ' .. address_text(row.info)
-            end,
-            key = function(row)
-                if not row.info.region then return false end
-                return tables.text_key(row.info.region)
-            end,
-            paint = function(win, row)
-                local region = row.info.region
-                local color = region and dashboard.color((row.servers.regions[region] or {}).color)
-                if color then color(win) end
-                win:waddstr(draw.cell(scrub(region or ''), row.region_cells), ' ')
-                draw.normal(win)
-                paint_addresses(win, row.topo, row.info, region, region)
+            header = 'Region', none = '',
+            value = function(row) return row.info.region end,
+            cell = function(row, region)
+                return {{region, color = dashboard.color((row.servers.regions[region] or {}).color)}}
             end,
         },
-        {
-            header = 'AF', gap = 2, unsorted = true,
-            text = function(row) return address_text(row.info) end,
-            paint = function(win, row) paint_addresses(win, row.topo, row.info, 'IPV4', 'IPV6') end,
-        },
+        -- in its region's rotation
+        address_column('', function(row) return row.info.region, row.info.region end),
+        address_column('AF', function() return 'IPV4', 'IPV6' end),
         {
             header = 'Conns', right = true, gap = 2, none = '?',
-            text = function(row)
-                local users = row.topo.population[row.name]
-                return users and tostring(users)
-            end,
-            key = function(row) return row.topo.population[row.name] end,
-            paint = function(win, row) dashboard.add_population(win, row.topo.population[row.name], 0) end,
+            value = function(row) return row.topo.population[row.name] end,
+            cell = function(_, count) return dashboard.population(count) end,
         },
         {
             header = 'Up', gap = 2, none = '?',
+            value = function(row) return row.topo.upstream[row.name] end,
             -- an alias, or the start of the name: two letters, not cut
-            text = function(row)
-                local link = row.topo.upstream[row.name]
-                return link and string.format('%.2s', scrub((row.servers.servers[link] or {}).alias or link))
-            end,
-            key = function(row) return tables.text_key(row.topo.upstream[row.name]) end,
-            paint = function(win, row)
-                local link = row.topo.upstream[row.name]
-                ;(row.uplink_color[link] or draw.normal)(win)
-                win:waddstr(string.format('%.2s', scrub((row.servers.servers[link] or {}).alias or link)))
-                draw.normal(win)
+            cell = function(row, link)
+                local alias = (row.servers.servers[link] or {}).alias
+                return {{string.format('%.2s', scrub(alias or link)), color = row.uplink_color[link]}}
             end,
         },
         {
             header = 'Version', width = version_cells, gap = 2, optional = true, none = '?',
-            text = function(row)
-                local version = row.topo.versions[row.name]
-                return version and draw.cut(scrub(version), version_cells)
-            end,
-            key = function(row) return tables.text_key(row.topo.versions[row.name]) end,
-            paint = function(win, row)
-                local version = row.topo.versions[row.name]
-                ;(row.version_color[version] or draw.normal)(win)
-                win:waddstr(draw.cut(scrub(version), version_cells))
-                draw.normal(win)
+            value = function(row) return row.topo.versions[row.name] end,
+            cell = function(row, version)
+                return {{draw.cut(scrub(version), version_cells), color = row.version_color[version]}}
             end,
         },
         {
             header = 'Startup', width = startup_cells, optional = true, none = '?',
-            text = function(row)
-                local uptime = row.topo.uptimes[row.name]
-                return uptime and draw.cut(uptime, startup_cells)
-            end,
+            value = function(row) return row.topo.uptimes[row.name] end,
+            cell = function(_, startup) return {draw.cut(scrub(startup), startup_cells)} end,
         },
-        {
-            header = 'Flags', optional = true, unsorted = true, none = '',
-            text = function(row)
-                local text = ''
-                for _, flag in ipairs(flags_of(row)) do
-                    text = text .. ((text == '' or flag.joined) and '' or ' ') .. flag[1]
-                end
-                return text ~= '' and text or nil
-            end,
-            paint = function(win, row)
-                for i, flag in ipairs(flags_of(row)) do
-                    if i > 1 and not flag.joined then win:waddstr ' ' end
-                    if flag[2] then flag[2](win) end
-                    if flag[3] then draw.reversevideo(win) end
-                    win:waddstr(flag[1])
-                    draw.normal(win)
-                end
-            end,
-        },
+        {header = 'Flags', optional = true, unsorted = true, none = '', cell = flag_pieces},
     }
 end
 
@@ -286,25 +236,21 @@ local function make_view(spec)
 
             local version_color = version_colors(topo.versions)
             local uplink_color = make_colors(topo.upstream)
-            local rows = {}
-            local region_cells = 3
-            for name, avg in pairs(tracker.detail) do
-                local info = servers.servers[name] or {}
-                if matches(name, info, topo.versions[name], pattern) then
-                    table.insert(rows, {
-                        name = name, load = avg, info = info, topo = topo, servers = servers,
-                        version_color = version_color, uplink_color = uplink_color,
-                        -- one in the main rotation is yellow, its rates too
-                        color = in_rotation(topo, 'MAIN', info.ipv4, info.ipv6) and draw.yellow or nil,
-                    })
-                    region_cells = math.max(region_cells, draw.width(scrub(info.region or '')))
-                end
+            -- the filter takes an alias too, and not a count or a rate
+            local rows = dashboard.load_rows(tracker, function(name)
+                return matches(name, servers.servers[name] or {}, topo.versions[name], pattern)
+            end)
+            for _, row in ipairs(rows) do
+                local info = servers.servers[row.name] or {}
+                row.info, row.topo, row.servers = info, topo, servers
+                row.version_color, row.uplink_color = version_color, uplink_color
+                -- one in the main rotation is yellow, its rates too
+                row.color = in_rotation(topo, 'MAIN', info.ipv4, info.ipv6) and draw.yellow or nil
             end
-            for _, row in ipairs(rows) do row.region_cells = region_cells end
-            dashboard.draw_table(ctx, win, columns, rows)
-            if not rows[1] then
-                dashboard.empty(ctx, win, spec.empty)
-            end
+            local shown = tables.draw(ctx, win, {
+                columns = columns, rows = rows, sort = {column = 1, descending = false},
+            })
+            if shown == 0 then dashboard.empty(ctx, win, spec.empty) end
         end,
 
         status = function(ctx, win)
@@ -314,9 +260,7 @@ local function make_view(spec)
             local n = 0
             for _, v in pairs(dashboard.topology(ctx).population) do n = n + v end
             ctx.fragment(win)
-            draw.magenta(win)
-            dashboard.add_population(win, n)
-            draw.normal(win)
+            dashboard.draw_population(win, n, draw.magenta)
         end,
     }
 end

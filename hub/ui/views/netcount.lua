@@ -59,7 +59,7 @@ local function render_tracker(ctx, win, row, w)
     end)
     draw.bold_(win)
     win:waddstr '  '
-    dashboard.add_population(win, nettrack.total(row.tracker))
+    dashboard.draw_population(win, nettrack.total(row.tracker), draw.cyan)
     if not open then
         local n = 0
         for _ in pairs(row.tracker) do n = n + 1 end
@@ -76,7 +76,7 @@ local function render_range(ctx, win, range, last, w, can_trace)
     win:waddstr(last and '  └ ' or '  ├ ')
     draw.normal(win)
     win:waddstr(draw.cell(scrub(label), w - 4), '  ')
-    dashboard.add_population(win, range.count)
+    dashboard.draw_population(win, range.count)
     win:waddstr '  '
     ctx.add_chip(win, 'TRACE', function()
         queries.masktrace(ctx.net, '*@' .. label)

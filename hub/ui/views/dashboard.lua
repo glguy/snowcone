@@ -1,4 +1,4 @@
--- Drawing shared by the dashboard views: tables of rates, populations, a
+-- Drawing shared by the dashboard views: the columns of rates, populations, a
 -- table's line when it has no rows, the action bar for K-Line staging,
 -- and the load in the status bar. Not a view itself; ui/init.lua lists
 -- the views.
@@ -12,7 +12,6 @@ local oper     <const> = require 'hub.features.oper'
 local queries  <const> = require 'hub.features.queries'
 local scrub    <const> = require 'hub.lib.scrub'
 local stores   <const> = require 'hub.features.snotice.stores'
-local tables   <const> = require 'hub.ui.table'
 local topology <const> = require 'hub.features.topology'
 
 local M = {}
@@ -35,115 +34,86 @@ function M.topology(ctx)
     return topology.get(ctx.net)
 end
 
-local function average_text(load, i)
-    return string.format('%.2f', load[i])
+-- An average over i minutes, bold once it spans them, as pieces
+local function average_pieces(load, i, color)
+    return {{string.format('%.2f', load[i]), color = color, bold = load.n >= 60 * i}}
 end
 
--- An average over i minutes, bold once it spans them
-local function draw_average(win, load, i)
-    if load.n >= 60 * i then draw.bold(win) end
-    win:waddstr(average_text(load, i))
-    draw.bold_(win)
-end
-
--- The last minute's graph, in brackets
-local function draw_graph(win, load)
-    win:waddstr '['
-    draw.underline(win)
-    win:waddstr(loadavg.graph(load))
-    draw.underline_(win)
-    win:waddstr ']'
+-- The last minute's graph, in brackets, as pieces
+local function graph_pieces(load, color)
+    return {{'[', color = color}, {loadavg.graph(load), color = color, underline = true}, {']', color = color}}
 end
 
 -- The column of the average over i minutes
 local function average(header, i)
     return {
         header = header, right = true, width = 5,
-        text = function(row) return average_text(row.load, i) end,
-        key = function(row) return row.load[i] end,
-        paint = function(win, row)
-            if row.color then row.color(win) end
-            draw_average(win, row.load, i)
-            draw.normal(win)
-        end,
+        value = function(row) return row.load[i] end,
+        cell = function(row) return average_pieces(row.load, i, row.color) end,
     }
 end
 
 --- The columns (ui/table.lua) of a rate: its 1, 5 and 15 minute averages
 --- and the last minute's graph, under the heading `graph`. A row's rate is
---- its `load`, drawn in the color its `color` sets, if any.
+--- its `load`, drawn in its `color`, if any.
 ---@param graph string
----@return table ... four columns
+---@return hub.TableColumn ... four columns
 function M.load_columns(graph)
     return average('1m', 1), average('5m', 5), average('15m', 15), {
         header = graph, unsorted = true,
-        text = function(row) return '[' .. loadavg.graph(row.load) .. ']' end,
-        paint = function(win, row)
-            if row.color then row.color(win) end
-            draw_graph(win, row.load)
-            draw.normal(win)
-        end,
+        cell = function(row) return graph_pieces(row.load, row.color) end,
     }
 end
 
---- Draw a document view's table (ui/table.lua): its heading, kept on the
---- top row; `total`, a row that stays above the rest, if any; and the
---- rows, by name until a heading is clicked, the name being the first
---- column and rows alike in another being by it.
----@param columns table[]
----@param rows table[] each with its name, and its load
----@param total table|nil
-function M.draw_table(ctx, win, columns, rows, total)
+--- A tracker's names that `matches` takes, each a row {name, load}, by
+--- name.
+---@param tracker table
+---@param matches fun(name: string): boolean
+---@return table[]
+function M.load_rows(tracker, matches)
+    local rows = {}
+    for name, load in pairs(tracker.detail) do
+        if matches(name) then table.insert(rows, {name = name, load = load}) end
+    end
     table.sort(rows, function(x, y) return x.name < y.name end)
-    local sorts = ctx.vs.sorts or {}
-    ctx.vs.sorts = sorts
-    -- the order the rows came in is by name too: say so
-    if sorts[ctx.id] == false then sorts[ctx.id] = nil end
-    local by_name = {column = 1, descending = false}
-    local layout, shown = tables.of(rows, columns, rows, nil, tables.sort_of(sorts, ctx.id, by_name))
-    ctx.keep_heading(win)
-    tables.draw_header(win, layout, sorts, ctx.id, by_name)
-    win:waddstr '\n'
-    if total then
-        tables.draw_row(win, layout, total, ctx.net)
-        win:waddstr '\n'
-    end
-    for _, row in ipairs(shown) do
-        tables.draw_row(win, layout, row, ctx.net)
-        win:waddstr '\n'
-    end
+    return rows
 end
 
---- A user count, thousands in bold, or ?, aligned right in `cells` (5).
+--- A user count as pieces, thousands in bold.
+---@param count integer
+---@param color (fun(win: ncurses.Window))|nil
+---@return hub.Piece[]
+function M.population(count, color)
+    local text = tostring(count)
+    return {{text:sub(1, -4), color = color, bold = true}, {text:sub(-3), color = color}}
+end
+
+-- Draw pieces aligned right in 5 cells
+local function draw_right(win, pieces)
+    win:waddstr(string.rep(' ', 5 - draw.width(draw.pieces_text(pieces))))
+    draw.draw_pieces(win, pieces)
+end
+
+--- Draw a user count, aligned right in 5 cells.
 ---@param win ncurses.Window
----@param pop integer|nil
----@param cells integer|nil
-function M.add_population(win, pop, cells)
-    local text = pop and tostring(pop) or '?'
-    win:waddstr(string.rep(' ', (cells or 5) - #text))
-    if #text > 3 then
-        draw.bold(win)
-        win:waddstr(text:sub(1, -4))
-        draw.bold_(win)
-    end
-    win:waddstr(text:sub(-3))
+---@param count integer
+---@param color (fun(win: ncurses.Window))|nil
+function M.draw_population(win, count, color)
+    draw_right(win, M.population(count, color))
 end
 
 --- Status bar segment: a tracker's global load.
 function M.load_status(ctx, win, label, which)
     if not (ctx.net and manager.enabled(ctx.net, 'snotice')) then return end
-    local tracker = stores.get(ctx.net).trackers[which]
+    local load = stores.get(ctx.net).trackers[which].global
     ctx.fragment(win)
     draw.magenta(win)
     win:waddstr(label .. ' ')
-    local load = tracker.global
     for _, i in ipairs {1, 5, 15} do
-        win:waddstr(string.rep(' ', 5 - #average_text(load, i)))
-        draw_average(win, load, i)
+        draw_right(win, average_pieces(load, i, draw.magenta))
         win:waddstr ' '
     end
-    draw_graph(win, load)
-    draw.normal(win)
+    draw.draw_pieces(win, graph_pieces(load, draw.magenta))
 end
 
 --- The line a table shows without rows: `text`, saying why it has none,

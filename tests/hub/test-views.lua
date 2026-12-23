@@ -180,9 +180,9 @@ T.case("the handbook's example views work as it gives them", function()
     c:recv ':alice!a@h JOIN #a'
     local rows = screen()
     T.eq({rows[0], rows[1], rows[2]},
-        {'channel▲users topic', '#a      2     -', '#b      1     bold topic'}, 'by name')
+        {'channel▲users topic', '#a          2 -', '#b          1 bold topic'}, 'by name')
     HUB.current.routes['ui.entry']('on_mouse', 0, 9, false)
-    T.eq(screen()[1], '#b      1     bold topic', 'by users, clicked')
+    T.eq(screen()[1], '#b          1 bold topic', 'by users, clicked')
     HUB.current.routes['ui.entry']('on_mouse', 1, 0, false)
     T.eq(control.detail().data.name, '#b', 'a channel opens its pane')
     control.close_detail()
@@ -3100,7 +3100,7 @@ T.case('connload colors versions from green, the newest, to red, the oldest', fu
 
     local control = T.require 'hub.ui.control'
     control.set_view 'connload'
-    control.view_state('connload').sorts = {connload = {column = 11, descending = false}}
+    control.view_state('connload').sorts = {connload = {column = 12, descending = false}}
     local calls = {}
     rawset(ncurses, 'colorset', function(fore) table.insert(calls, fore) end)
     HUB.current.routes['ui.draw']()

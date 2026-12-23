@@ -97,7 +97,7 @@ While the pane is open:
 * kbd:[Esc] closes it first, outside an input mode.
 * The paging keys, and the wheel over the pane, scroll it. kbd:[Left] and kbd:[Right] scroll a wide one.
 * kbd:[C-s] and `/filter` filter the pane instead of the view, when it holds a list.
-* Click a table's column heading to sort by it, again to reverse, and once more for the order received. A table's headings stay at the top while its rows scroll.
+* Click a table's column heading to sort by it, again to reverse, and once more for the order it started in. A table's headings stay at the top while its rows scroll.
 * A `/quote` reply shows its lines as received. Its `table` control shows them as tables instead, with a column per field, and `raw` goes back.
 
 `/accept` shows the nicks that may message you past `{plus}g`, as the server last sent them, each with [x] to take it off. `/accept nick` and `/accept -nick` add and remove one, then show the list.

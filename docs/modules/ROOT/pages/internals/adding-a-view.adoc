@@ -46,11 +46,10 @@ local tables    <const> = require 'hub.ui.table'
 local talk      <const> = require 'hub.ui.talk'
 
 local columns <const> = {
-    {header = 'channel', text = function(row) return row.name end,
+    {header = 'channel', value = function(row) return row.name end,
         click = function(row, net) return talk.opener(net, row.name) end},
-    {header = 'users', text = function(row) return tostring(row.users) end,
-        key = function(row) return row.users end},
-    {header = 'topic', text = function(row) return row.topic end, formatted = true},
+    {header = 'users', right = true, value = function(row) return row.users end},
+    {header = 'topic', value = function(row) return row.topic end, formatted = true},
 }
 
 return {
@@ -77,20 +76,13 @@ return {
         -- pairs has no order, and rows alike stay in the order they came
         table.sort(rows, function(x, y) return x.name < y.name end)
 
-        local sorts = ctx.vs.sorts or {}
-        ctx.vs.sorts = sorts
-        local by_name = {column = 1, descending = false}
-        local layout, shown = tables.of(rows, columns, rows, control.filter(ctx.id),
-            tables.sort_of(sorts, 'topics', by_name))
-
-        ctx.keep_heading(win)
-        tables.draw_header(win, layout, sorts, 'topics', by_name)
-        win:waddstr '\n'
-        for _, row in ipairs(shown) do
-            tables.draw_row(win, layout, row, ctx.net)
-            win:waddstr '\n'
-        end
-        if not shown[1] then
+        local shown = tables.draw(ctx, win, {
+            columns = columns,
+            rows = rows,
+            filter = control.filter(ctx.id),
+            sort = {column = 1, descending = false},
+        })
+        if shown == 0 then
             draw.muted(win)
             win:waddstr 'No channels\n'
             draw.normal(win)
@@ -101,6 +93,7 @@ return {
 
 * The comment at the top says what the view shows, what clicks and keys do, and what it keeps in its view state.
 * It reads state and changes none but its own, `ctx.vs`, which lasts across a reload and so holds only plain data.
+* A column's `value` is what the row has, which sorting and the filter go by. One that should look otherwise, cut short or in color, has a `cell` too, which gives the pieces to draw: `+cell = function(row, topic) return {{topic, color = draw.cyan}} end+`.
 * It draws something when there is no network, no connection or nothing to list. A view whose `feature` the network lacks isn't shown, but one can still be drawn with no network at all.
 
 == A stream
@@ -161,7 +154,7 @@ return {
 
 [cols="2,5"]
 |===
-|`ui/table.lua` |A table whose columns fit what is in them, with a filter and headings that sort. Use it for a new table. The comment at its top lists what a column can have.
+|`ui/table.lua` |A table whose columns fit what is in them, with a filter and headings that sort. Use it for a new table. `tables.draw` draws one whole in a document; the comment at the top of the file lists what a column can have, and what a detail kind that draws by rows uses instead.
 |`ui/fields.lua` |Labeled fields, in sections: `label` starts a row, `key` names a further value on it, `words` folds a long list behind a button, and `text` wraps text with IRC formatting.
 |`draw.heading`, `fields.heading` |`draw.heading` sets the look of a table's column headings, drawn next. `fields.heading` draws the title of a section, and returns its row for `+ctx.keep_heading+`.
 |`draw.cell`, `+draw.pad_from+` |A column of fixed width.

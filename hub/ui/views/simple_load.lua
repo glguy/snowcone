@@ -19,25 +19,20 @@
 
 local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.views.dashboard'
-local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
-local scrub     <const> = require 'hub.lib.scrub'
+local tables    <const> = require 'hub.ui.table'
 local talk      <const> = require 'hub.ui.talk'
 
 -- The columns: the name, the rate, and what each name's row offers. The
--- total's row has neither a click nor an action.
+-- total is a row with neither a click nor an action.
 local function columns_of(spec)
     local columns = {
         {
-            header = spec.heading, width = draw.width(spec.total),
-            text = function(row) return row.total or row.name end,
-            paint = function(win, row)
-                if row.total then draw.bold(win) end
-                win:waddstr(scrub(row.total or row.name))
-                draw.normal(win)
-            end,
+            header = spec.heading,
+            value = function(row) return row.name end,
+            cell = function(row, name) return {{name, bold = row.is_total}} end,
             click = function(row, net)
-                return spec.click and not row.total and spec.click(row.name, net) or nil
+                return spec.click and not row.is_total and spec.click(row.name, net) or nil
             end,
         },
         dashboard.load_columns 'Last minute',
@@ -45,7 +40,7 @@ local function columns_of(spec)
     if spec.action then
         table.insert(columns, {
             header = 'Actions', unsorted = true, none = '',
-            text = function(row) return not row.total and spec.action or nil end,
+            value = function(row) return not row.is_total and spec.action or nil end,
             click = function(row) return function() spec.act(row.name) end end,
         })
     end
@@ -67,16 +62,13 @@ local function make_view(spec)
             if not S then return end
             local tracker = S.trackers[spec.tracker]
             local pattern = control.filter(ctx.id)
-            local rows = {}
-            for name, avg in pairs(tracker.detail) do
-                if matching.safematch(name, pattern) then
-                    table.insert(rows, {name = name, load = avg})
-                end
-            end
-            dashboard.draw_table(ctx, win, columns, rows, {total = spec.total, load = tracker.global})
-            if not rows[1] then
-                dashboard.empty(ctx, win, spec.empty)
-            end
+            local shown = tables.draw(ctx, win, {
+                columns = columns,
+                rows = dashboard.load_rows(tracker, function(name) return matching.safematch(name, pattern) end),
+                total = {name = spec.total, load = tracker.global, is_total = true},
+                sort = {column = 1, descending = false},
+            })
+            if shown == 0 then dashboard.empty(ctx, win, spec.empty) end
         end,
 
         status = function(ctx, win)

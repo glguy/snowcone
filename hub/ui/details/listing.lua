@@ -51,19 +51,15 @@ end
 
 -- A column whose cells are the i-th of a row's, sorted by the i-th of its
 -- keys when it has one
-local function column(i, header, formatted, optional, paint, click)
-    return {header = header, text = function(cells) return cells[i] end,
+local function column(i, header, formatted, optional, cell, click)
+    return {header = header, value = function(cells) return cells[i] end,
         key = function(cells) return cells.keys and cells.keys[i] end,
-        formatted = formatted, optional = optional, paint = paint, click = click}
+        formatted = formatted, optional = optional, cell = cell, click = click}
 end
 
--- The i-th cell as a channel, in green
-local function channel_paint(i)
-    return function(win, cells)
-        draw.green(win)
-        win:waddstr(scrub(cells[i]))
-        draw.normal(win)
-    end
+-- A channel's cell, in green
+local function channel_cell(_, name)
+    return {{name, color = draw.green}}
 end
 
 -- The i-th cell as a name, a channel's, nick's or server's, that opens its pane;
@@ -111,7 +107,7 @@ local function by_fields(meant, fields, relabel)
             local formatted = kind == 'text' or kind == 'reasons'
             local i = #columns + 1
             local named = replies.names(label, kind)
-            table.insert(columns, column(i, label, formatted, false, kind == 'chan' and channel_paint(i) or nil,
+            table.insert(columns, column(i, label, formatted, false, kind == 'chan' and channel_cell or nil,
                 named and name_click(i) or nil))
             if kind == 'reasons' then
                 table.insert(columns, column(#columns + 1, 'oper reason', true, true))
@@ -316,15 +312,13 @@ end
 ---@return fun(i: integer): fun(win: ncurses.Window)|nil pinned
 function M.runs(ctx, opts)
     local pattern = control.filter(ctx.id)
-    local sorts = ctx.vs.sorts or {}
-    ctx.vs.sorts = sorts
     local sections = sections_of(ctx.net, opts.holder, opts.messages, opts.relabel, opts.lines, opts.sort)
 
-    -- the rows in runs, each {count, draw(win, j), layout, section}: a run
-    -- of a section's rows has the last two, for the header to pin
+    -- the rows in runs, each {count, draw(win, j), table}: a run of
+    -- a section's rows has the last, for its header to pin
     local runs = {}
-    local function run(count, f, layout, section)
-        if count > 0 then table.insert(runs, {count, f, layout, section}) end
+    local function run(count, f, t)
+        if count > 0 then table.insert(runs, {count, f, t}) end
     end
     for _, r in ipairs(opts.before or {}) do run(r[1], r[2]) end
     local errors = opts.errors or {}
@@ -332,8 +326,9 @@ function M.runs(ctx, opts)
 
     local matched = 0
     for _, section in ipairs(sections) do
-        local sort = tables.sort_of(sorts, section.command, section.default)
-        local layout, shown = tables.of(section, section.columns, section.rows, pattern, sort)
+        local t = tables.of {name = section.command, vs = ctx.vs, columns = section.columns,
+            rows = section.rows, holder = section, sort = section.default, filter = pattern, net = ctx.net}
+        local shown = t.shown
         matched = matched + #shown
         if #shown > 0 then
             if runs[1] then run(1, function() end) end
@@ -348,8 +343,8 @@ function M.runs(ctx, opts)
                     or string.format('  %d', #section.rows))
                 draw.normal(win)
             end)
-            run(1, function(win) tables.draw_header(win, layout, sorts, section.command, section.default) end)
-            run(#shown, function(win, j) tables.draw_row(win, layout, shown[j], ctx.net) end, layout, section)
+            run(1, function(win) tables.draw_header(win, t) end)
+            run(#shown, function(win, j) tables.draw_row(win, t, shown[j]) end, t)
         end
     end
 
@@ -379,10 +374,8 @@ function M.runs(ctx, opts)
     end, function(i)
         for _, r in ipairs(runs) do
             if i <= r[1] then
-                local layout, section = r[3], r[4]
-                return layout and function(win)
-                    tables.draw_header(win, layout, sorts, section.command, section.default)
-                end
+                local t = r[3]
+                return t and function(win) tables.draw_header(win, t) end
             end
             i = i - r[1]
         end

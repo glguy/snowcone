@@ -1284,13 +1284,14 @@ end)
 T.case("a table's sort doesn't depend on the locale, and its wide headers can be clicked", function()
     boot()
     local tables = T.require 'hub.ui.table'
-    local columns = {{header = 'a', text = function(r) return r[1] end}}
+    local columns = {{header = 'a', value = function(r) return r[1] end}}
     local function order(texts)
         local rows = {}
         for i, text in ipairs(texts) do rows[i] = {text} end
-        local _, shown = tables.of({}, columns, rows, nil, {column = 1, descending = false})
+        local t = tables.of {name = 't', vs = {scroll = 0, hscroll = 0}, columns = columns, rows = rows,
+            sort = {column = 1, descending = false}}
         local out = {}
-        for i, row in ipairs(shown) do out[i] = row[1] end
+        for i, row in ipairs(t.shown) do out[i] = row[1] end
         return out
     end
     local n21, n20 = '1' .. string.rep('0', 21), '9' .. string.rep('0', 20)
@@ -1306,15 +1307,15 @@ T.case("a table's sort doesn't depend on the locale, and its wide headers can be
     -- a last column that runs past the window's edge
     local clicks = T.require 'hub.ui.clicks'
     local win = ncurses.newpad(2, 40)
-    local holder, sorts = {}, {}
-    local wide = {{header = 'a', text = function(r) return r[1] end}, {header = 'b', text = function(r) return r[2] end},
-        {header = 'c', text = function(r) return r[1] end}}
-    local layout = tables.of(holder, wide, {{string.rep('x', 20), string.rep('y', 60)}})
+    local vs = {}
+    local wide = {{header = 'a', value = function(r) return r[1] end}, {header = 'b', value = function(r) return r[2] end},
+        {header = 'c', value = function(r) return r[1] end}}
     clicks.reset()
-    tables.draw_header(win, layout, sorts, 'wide')
+    tables.draw_header(win, tables.of {name = 'wide', vs = vs, columns = wide,
+        rows = {{string.rep('x', 20), string.rep('y', 60)}}})
     clicks.place(0, 2, 0)
     T.ok(clicks.hit(0, 21, false), 'clickable')
-    T.eq(sorts.wide, {column = 2, descending = false}, 'sorts')
+    T.eq(vs.sorts.wide, {column = 2, descending = false}, 'sorts')
     T.ok(not clicks.hit(1, 0, false), 'nothing past the edge')
 end)
 
@@ -1323,37 +1324,76 @@ T.case("a table's columns align right, keep a width and a gap, and can be unsort
     local tables = T.require 'hub.ui.table'
     local clicks = T.require 'hub.ui.clicks'
     local columns = {
-        {header = 'name', text = function(r) return r[1] end},
-        {header = 'n', right = true, width = 5, gap = 2, none = '?',
-            text = function(r) return r[2] and tostring(r[2]) end, key = function(r) return r[2] end},
-        {header = 'x', unsorted = true, none = '', text = function(r) return r[3] end},
-        {header = 'k', text = function(r) return r[1] end, key = function(r) return r[2] == 7 and 1 end},
+        {header = 'name', value = function(r) return r[1] end},
+        {header = 'n', right = true, width = 5, gap = 2, none = '?', value = function(r) return r[2] end},
+        -- drawn otherwise than it sorts and filters
+        {header = 'cut', value = function(r) return r[3] end,
+            cell = function(_, value) return {{value:sub(1, 1), bold = true}, '\x07'} end},
+        {header = 'x', unsorted = true, none = '', cell = function(r) return r[2] and {'x', {'y'}} end},
     }
-    local rows = {{'b', 1200, 'xx'}, {'a'}, {'c', 7}}
-    local sort = {column = 2, descending = false}
-    local layout, shown = tables.of(rows, columns, rows, nil, sort)
+    local rows = {{'b', 1200, 'zeta'}, {'a', nil, 'zed'}, {'c', 7}}
+    local vs = {}
+    local spec = {name = 't', vs = vs, columns = columns, rows = rows, total = {'total', 1234567, 'q'},
+        sort = {column = 2, descending = false}}
+    local t = tables.of(spec)
     local win = ncurses.newpad(5, 40)
-    local sorts = {t = sort}
     clicks.reset()
-    tables.draw_header(win, layout, sorts, 't')
-    for _, row in ipairs(shown) do
+    tables.draw_header(win, t)
+    win:waddstr '\n'
+    tables.draw_row(win, t, spec.total)
+    for _, row in ipairs(t.shown) do
         win:waddstr '\n'
-        tables.draw_row(win, layout, row)
+        tables.draw_row(win, t, row)
     end
     local drawn = rows_of(win)
     for y, want in pairs {
-        [0] = 'name     n▲ x  k',
-        'c        7     c',
-        'b     1200  xx b',
-        'a        ?     a',
+        [0] = 'name        n▲ cut x',
+        'total 1234567  q␇  xy',
+        'c           7  -   xy',
+        'b        1200  z␇  xy',
+        'a           ?  z␇',
     } do T.eq(drawn[y]:match '^(.-)%s*$', want, 'row ' .. y) end
     clicks.place(0, 4, 0)
-    T.ok(not clicks.hit(0, 12, false), 'an unsorted header is no button')
-    T.ok(clicks.hit(0, 5, false), "a right one's whole width is")
-    T.eq(sorts.t, {column = 2, descending = true}, 'reversed')
+    T.ok(not clicks.hit(0, 19, false), 'an unsorted header is no button')
+    T.ok(clicks.hit(0, 6, false), "a right one's whole width is")
+    T.eq(vs.sorts.t, {column = 2, descending = true}, 'reversed')
 
-    local _, by_k = tables.of({}, columns, rows, nil, {column = 4, descending = true})
-    T.eq({by_k[1][1], by_k[2][1], by_k[3][1]}, {'c', 'b', 'a'}, 'a false key counts as none, those alike as they came')
+    local function names()
+        local out = {}
+        for i, row in ipairs(tables.of(spec).shown) do out[i] = row[1] end
+        return out
+    end
+    T.eq(names(), {'b', 'c', 'a'}, 'none last reversed, too, and the total not among them')
+    vs.sorts.t = {column = 3, descending = false}
+    T.eq(names(), {'a', 'b', 'c'}, 'sorted by the value, not what is drawn')
+    spec.filter = 'zeta'
+    T.eq(names(), {'b'}, 'as it is filtered')
+end)
+
+T.case('a third click on a heading goes back to the order a table starts in', function()
+    boot()
+    local tables = T.require 'hub.ui.table'
+    local clicks = T.require 'hub.ui.clicks'
+    local columns = {{header = 'a', value = function(r) return r[1] end}, {header = 'b', value = function(r) return r[2] end}}
+    -- what clicking a column's heading four times sorts by, from a start
+    local function clicked(sort, x)
+        local spec = {name = 't', vs = {}, columns = columns, rows = {{1, 2}}, sort = sort}
+        local out = {}
+        for i = 1, 4 do
+            clicks.reset()
+            tables.draw_header(ncurses.newpad(2, 40), tables.of(spec))
+            clicks.place(0, 1, 0)
+            T.ok(clicks.hit(0, x, false), 'a button')
+            local now = tables.of(spec).sort
+            out[i] = now and now.column .. (now.descending and 'v' or '^') or '-'
+        end
+        return table.concat(out, ' ')
+    end
+    T.eq(clicked(nil, 0), '1^ 1v - 1^', 'the order of the rows')
+    T.eq(clicked({column = 1, descending = false}, 0), '1v 1^ 1v 1^', 'its own column')
+    T.eq(clicked({column = 1, descending = false}, 2), '2^ 2v 1^ 2^', 'another')
+    T.eq(clicked({column = 1, descending = true}, 0), '1^ 1v 1^ 1v', 'from descending')
+    T.eq(clicked({column = 1, descending = true}, 2), '2^ 2v 1v 2^', 'another, back to descending')
 end)
 
 T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', function()

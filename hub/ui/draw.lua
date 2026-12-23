@@ -3,6 +3,7 @@
 
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local clock      <const> = require 'hub.runtime.clock'
+local scrub      <const> = require 'hub.lib.scrub'
 local theme      <const> = require 'hub.ui.theme'
 
 local M = {}
@@ -529,6 +530,38 @@ end
 function M.pad_from(win, x, n)
     local _, x2 = ncurses.getyx(win)
     win:waddstr(string.rep(' ', math.max(0, n - (x2 - x))))
+end
+
+--- A piece of text in one style: plain text, drawn as what is around it,
+--- or text with its color, a setter such as M.yellow, and attributes.
+---@alias hub.Piece string|{[1]: string, color: (fun(win: ncurses.Window))|nil,
+--- bold: boolean|nil, underline: boolean|nil, reverse: boolean|nil}
+
+--- The text of pieces.
+---@param pieces hub.Piece[]
+---@return string
+function M.pieces_text(pieces)
+    local texts = {}
+    for i, piece in ipairs(pieces) do texts[i] = type(piece) == 'string' and piece or piece[1] end
+    return table.concat(texts)
+end
+
+--- Draw pieces, scrubbed, each in its style and normal after it.
+---@param win ncurses.Window
+---@param pieces hub.Piece[]
+function M.draw_pieces(win, pieces)
+    for _, piece in ipairs(pieces) do
+        if type(piece) == 'string' then
+            win:waddstr(scrub(piece))
+        else
+            if piece.color then piece.color(win) end
+            if piece.bold then M.bold(win) end
+            if piece.underline then M.underline(win) end
+            if piece.reverse then M.reversevideo(win) end
+            win:waddstr(scrub(piece[1]))
+            M.normal(win)
+        end
+    end
 end
 
 --- Draw what follows as a table's headers: bold in the heading color on

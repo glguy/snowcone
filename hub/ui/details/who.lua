@@ -42,20 +42,18 @@ end
 
 -- The status's letters in their colors: G (away) yellow, the bot letter
 -- magenta, * (operator) red, @ green and other prefixes yellow
-local function paint_status(win, row)
-    local status = scrub(row.status)
-    local away = status:sub(1, 1)
-    if away == 'G' then draw.yellow(win) end
-    win:waddstr(away)
-    draw.normal(win)
-    for c in status:sub(2):gmatch '.' do
-        if c == '*' then draw.red(win)
-        elseif c == '@' then draw.green(win)
-        elseif c:find '%a' then draw.magenta(win)
-        else draw.yellow(win) end
-        win:waddstr(c)
-        draw.normal(win)
+local function status_cell(_, status)
+    local pieces = {}
+    for c in scrub(status):gmatch(utf8.charpattern) do
+        local color
+        if not pieces[1] then color = c == 'G' and draw.yellow or nil
+        elseif c == '*' then color = draw.red
+        elseif c == '@' then color = draw.green
+        elseif c:find '%a' then color = draw.magenta
+        else color = draw.yellow end
+        table.insert(pieces, {c, color = color})
     end
+    return pieces
 end
 
 local function org_text(row)
@@ -73,35 +71,26 @@ end
 --- that gives each; those of letters the reply didn't give are left out.
 --- org isn't a field: it shows with the address, when one has an org.
 local columns <const> = {
-    {letter = 'n', header = 'nick', text = function(r) return r.nick end,
-        paint = function(win, r)
-            if r.away then draw.yellow(win) end
-            if r.oper then draw.bold(win) end
-            win:waddstr(scrub(r.nick))
-            draw.normal(win)
-        end,
+    {letter = 'n', header = 'nick', value = function(r) return r.nick end,
+        cell = function(r, nick) return {{nick, color = r.away and draw.yellow or nil, bold = r.oper}} end,
         click = function(r, net) return talk.opener(net, r.nick, true) end},
-    {letter = 'f', header = 'status', text = function(r) return r.status end, paint = paint_status},
-    {letter = 'c', header = 'channel', text = function(r) return r.channel end,
+    {letter = 'f', header = 'status', value = function(r) return r.status end, cell = status_cell},
+    {letter = 'c', header = 'channel', value = function(r) return r.channel end,
         click = function(r, net) return talk.opener(net, r.channel, true) end},
-    {letter = 'u', header = 'user', text = function(r) return r.user end},
-    {letter = 'h', header = 'host', text = function(r) return r.host end},
-    {letter = 'i', header = 'ip', text = function(r) return r.ip end,
+    {letter = 'u', header = 'user', value = function(r) return r.user end},
+    {letter = 'h', header = 'host', value = function(r) return r.host end},
+    {letter = 'i', header = 'ip', value = function(r) return r.ip end,
         key = function(r) return address_key(r.ip) end},
-    {letter = 'i', header = 'org', text = org_text, optional = true},
-    {letter = 's', header = 'server', text = function(r) return r.server end},
-    {letter = 'd', header = 'hops', text = function(r) return r.hops and tostring(r.hops) end},
-    {letter = 'l', header = 'idle', text = nonzero_idle, key = function(r) return r.idle end},
-    {letter = 'a', header = 'account', text = function(r) return r.account end,
-        paint = function(win, r)
-            draw.cyan(win)
-            win:waddstr(scrub(r.account))
-            draw.normal(win)
-        end},
-    {letter = 'o', header = 'oplevel', text = function(r)
+    {letter = 'i', header = 'org', value = org_text, optional = true},
+    {letter = 's', header = 'server', value = function(r) return r.server end},
+    {letter = 'd', header = 'hops', value = function(r) return r.hops end},
+    {letter = 'l', header = 'idle', value = nonzero_idle, key = function(r) return r.idle end},
+    {letter = 'a', header = 'account', value = function(r) return r.account end,
+        cell = function(_, account) return {{account, color = draw.cyan}} end},
+    {letter = 'o', header = 'oplevel', value = function(r)
         if r.oplevel == '999' then return 'op' end
     end},
-    {letter = 'r', header = 'realname', text = function(r) return r.realname end, formatted = true},
+    {letter = 'r', header = 'realname', value = function(r) return r.realname end, formatted = true},
 }
 
 --- The columns of the fields a reply gave, kept by its fields list.
@@ -127,16 +116,16 @@ function M.rows(ctx)
     ---@type hub.Who
     local w = ctx.vs.data
     local pattern = control.filter(ctx.id)
-    local sorts = ctx.vs.sorts or {}
-    ctx.vs.sorts = sorts
-    local layout, shown = tables.of(w, columns_of(w.fields), w.rows, pattern, tables.sort_of(sorts, 'who'))
+    local t = tables.of {name = 'who', vs = ctx.vs, columns = columns_of(w.fields), rows = w.rows,
+        holder = w, filter = pattern, net = ctx.net}
+    local shown = t.shown
 
     local body = math.max(#shown, 1)
     return 1 + body + (pattern and 1 or 0), function(win, i)
         if i == 1 then
-            tables.draw_header(win, layout, sorts, 'who')
+            tables.draw_header(win, t)
         elseif i <= 1 + #shown then
-            tables.draw_row(win, layout, shown[i - 1], ctx.net)
+            tables.draw_row(win, t, shown[i - 1])
         elseif i == 2 and #shown == 0 then
             draw.yellow(win)
             win:waddstr(#w.rows == 0 and 'no users' or 'no user matches')
@@ -148,7 +137,7 @@ function M.rows(ctx)
         end
     end, function(i)
         if i > 1 and i <= 1 + #shown then
-            return function(win) tables.draw_header(win, layout, sorts, 'who') end
+            return function(win) tables.draw_header(win, t) end
         end
     end
 end
