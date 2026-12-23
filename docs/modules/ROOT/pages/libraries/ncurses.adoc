@@ -2,6 +2,16 @@
 
 `ncurses` is snowcone's binding to the ncurses library, which draws on the terminal. This page is for xref:libraries/index.adoc#your-own-program[a program of your own], which has the whole terminal to itself. In a plugin, snowcone has the terminal and the plugin draws in a window it is given: read xref:plugins/drawing.adoc[Drawing in a view] instead.
 
+It is a global, so it needs no `require`, but it is nil until the program calls `+snowcone.start_ui()+`.
+
+Contents:
+
+* <<a-small-program,A small program>>
+* <<what-to-know-first,What to know first>>
+* <<the-screen,The screen>>
+* <<colors-and-attributes,Colors and attributes>>
+* <<windows-and-pads,Windows and pads>>
+
 == A small program
 
 [source,lua]
@@ -39,41 +49,143 @@ draw()
 ----
 
 * `+snowcone.start_ui()+` takes over the terminal. The globals `ncurses`, `tty_width` and `tty_height` are nil until then.
-* `+snowcone.setmodule(fn)+` names the function that gets every event: keys, pastes, the mouse and changes of size. xref:internals/native-api.adoc[Native API] lists them. After `'on_resize'`, `tty_width` and `tty_height` have the new size, and the program draws again.
+* `+snowcone.setmodule(fn)+` names the function that gets every event, as its name, a string, and then its values: keys, pastes, the mouse and changes of size. xref:internals/native-api.adoc[Native API] lists them. After `'on_resize'`, `tty_width` and `tty_height` have the new size, and the program draws again.
 * `+snowcone.shutdown()+` puts the terminal back. The program then ends once nothing else is under way.
 * `print` no longer writes to the terminal. Its text arrives as the event `'print'`.
 * SIGUSR1 runs the program's file again in the same Lua state, which is how snowcone reloads. Calling `+start_ui+` again does nothing.
 
 An uncaught error in the event function doesn't end the program. snowcone leaves the screen to write the error where it stays in the terminal's scrollback, and keys don't arrive again until the next refresh. A program that draws only when a key arrives would seem stuck, so call the function's work with `pcall`, show what went wrong, and draw. After an uncaught error the program exits with a failure when it ends.
 
+== What to know first
+
+* *Failures raise errors,* such as `move: ncurses error` for a position outside the window. Writing text is the exception: what doesn't fit is dropped.
+* *Rows and columns are integers that count from 0,* the row first.
+* *`win` is a window or pad.* Where a function can do without it, leaving it out means the whole screen.
+* *What is drawn shows only after a refresh.* `+ncurses.refresh()+` shows the screen at once. With several windows, call `noutrefresh` or `pnoutrefresh` for each and then `+ncurses.doupdate()+` once, so that the terminal changes in one step.
+* *Clean text from outside the program.* It can hold control characters, so replace them before drawing it.
+* *A window can be closed.* `+win:delwin()+` frees it, and so does the end of its block when it is declared as `+local win <close> = ...+`. Using it later raises an error. Otherwise it is freed when Lua collects it.
+
 == The screen
 
-What is drawn shows only after a refresh. `+ncurses.refresh()+` shows the screen at once. With several windows, call `noutrefresh` or `pnoutrefresh` for each and then `+ncurses.doupdate()+` once, so that the terminal changes in one step.
+xref:libraries/index.adoc#function-tables[How to read these tables]
 
-[%header,cols="3m,4"]
+[%header,cols="3m,3,4"]
 |===
-|Function |Does
-|ncurses.addstr(...) |Writes each argument, strings or numbers, at the cursor.
-|ncurses.mvaddstr(y, x, ...) |Moves the cursor, then writes. Does nothing when the position is off the screen.
-|ncurses.erase(win) |Blanks the screen or window.
-|ncurses.clear(win) |The same, and the next refresh repaints the whole terminal.
-|ncurses.move(y, x, win) |Moves the cursor. A position outside raises an error.
-|ncurses.getyx(win) |Returns the cursor's row and column.
-|ncurses.getmaxyx(win) |Returns the number of rows and columns.
-|ncurses.refresh(win) |Shows what was drawn, at once.
-|ncurses.noutrefresh(win) |Gets it ready to show, for `doupdate`.
-|ncurses.doupdate() |Shows everything that is ready.
-|ncurses.cursset(visibility) |Hides the cursor with 0, and shows it with 1 or 2. Returns what it was.
-|ncurses.beep(), ncurses.flash() |Rings the terminal's bell, or flashes its screen.
+|Function |Arguments |Result
+
+|+ncurses.addstr(...)+
+|`...`: strings or numbers
+|Nothing. Writes each argument at the screen's cursor.
+
+|+ncurses.mvaddstr(y, x, ...)+
+|`y`: integer, the row +
+`x`: integer, the column +
+`...`: strings or numbers
+|Nothing. Moves the screen's cursor, then writes. Does nothing when the position is off the screen.
+
+|+ncurses.move(y, x, win?)+
+|`y`: integer, the row +
+`x`: integer, the column +
+`win`: window
+|Nothing. Moves the cursor.
+
+|+ncurses.getyx(win?)+
+|`win`: window
+|Two integers: the cursor's row and column.
+
+|+ncurses.getmaxyx(win?)+
+|`win`: window
+|Two integers: how many rows and columns there are.
+
+|+ncurses.erase(win?)+
+|`win`: window
+|Nothing. Blanks the screen or window.
+
+|+ncurses.clear(win?)+
+|`win`: window
+|Nothing. The same, and the next refresh repaints the whole terminal.
+
+|+ncurses.refresh(win?)+
+|`win`: window
+|Nothing. Shows what was drawn, at once.
+
+|+ncurses.noutrefresh(win?)+
+|`win`: window
+|Nothing. Gets what was drawn ready to show, for `doupdate`.
+
+|+ncurses.doupdate()+
+|None
+|Nothing. Shows everything that is ready.
+
+|+ncurses.cursset(visibility)+
+|`visibility`: integer, 0 to hide the cursor, 1 to show it, 2 to make it stand out
+|An integer: what it was. Raises an error when the terminal can't do that.
+
+|+ncurses.beep()+
+|None
+|Nothing. Rings the terminal's bell.
+
+|+ncurses.flash()+
+|None
+|Nothing. Flashes the terminal's screen.
 |===
 
-Rows and columns count from 0, the row first. Where a function takes `win`, leaving it out means the whole screen.
+The global integers `tty_height` and `tty_width` are the terminal's rows and columns.
 
-Colors and attributes work as they do in a view: xref:plugins/drawing.adoc#colors-and-attributes[Drawing in a view] describes `colorset`, `attron`, `attroff`, `attrget` and `attrset`, and the constants for them. Text from outside the program can hold control characters, so replace them before drawing it.
+== Colors and attributes
+
+These set how text written next looks, until they are called again:
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+ncurses.colorset(fore?, back?, win?)+
+|`fore`: integer, the text's color +
+`back`: integer, the background's +
+`win`: window
+|Nothing. Sets the colors. One left out is the terminal's default.
+
+|+ncurses.attron(attrs, win?)+
+|`attrs`: integer +
+`win`: window
+|Nothing. Turns attributes on, keeping the colors and other attributes.
+
+|+ncurses.attroff(attrs, win?)+
+|`attrs`: integer +
+`win`: window
+|Nothing. Turns them off.
+
+|+ncurses.attrget(win?)+
+|`win`: window
+|Two integers: the attributes, and a number for the colors, both for `attrset`.
+
+|+ncurses.attrset(attrs, pair, win?)+
+|`attrs`: integer +
+`pair`: integer, from `attrget`, or 0 for the default colors +
+`win`: window
+|Nothing. Sets both at once.
+|===
+
+A color is a constant such as `ncurses.COLOR_GREEN`, or a number from 0 up to but not including `ncurses.COLORS`. An attribute is a constant such as `ncurses.WA_BOLD`, and `|` combines them. xref:plugins/drawing.adoc#colors-and-attributes[Drawing in a view] lists the constants and says how to use more colors; they work the same here.
 
 == Windows and pads
 
-`+ncurses.newwin(rows, cols, y, x)+` makes a window on part of the screen. `+ncurses.newpad(rows, cols)+` makes a pad, which can be larger than the screen, and of which any part can be shown:
+A window is a part of the screen. A pad can be larger than the screen, and any part of it can be shown:
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+ncurses.newwin(rows, cols, y, x)+
+|`rows`, `cols`: integers, its size +
+`y`, `x`: integers, where on the screen it starts
+|A window.
+
+|+ncurses.newpad(rows, cols)+
+|`rows`, `cols`: integers, its size
+|A pad: a window for which only `pnoutrefresh` and `prefresh` work, not `noutrefresh` and `refresh`.
+|===
 
 [source,lua]
 ----
@@ -87,14 +199,42 @@ pad:pnoutrefresh(40, 0, 0, 0, tty_height - 1, tty_width - 1)
 ncurses.doupdate()
 ----
 
-[%header,cols="3m,4"]
+[%header,cols="3m,3,4"]
 |===
-|Method |Does
-|win:waddstr(...) |Writes each argument at the window's cursor.
-|win:wmove(y, x) |Moves its cursor.
-|win:werase(), win:wclear() |As `ncurses.erase` and `ncurses.clear`.
-|win:wresize(rows, cols) |Changes its size.
-|pad:pnoutrefresh(row, col, top, left, bottom, right) |Gets part of a pad ready to show: from its `row` and `col`, on the screen between two corners, both included.
-|pad:prefresh(row, col, top, left, bottom, right) |The same, shown at once.
-|win:delwin() |Frees it. Using it later raises an error. It is also freed at the end of its block when declared `<close>`, or when Lua collects it.
+|Method |Arguments |Result
+
+|+win:waddstr(...)+
+|`...`: strings or numbers
+|Nothing. Writes each argument at the window's cursor.
+
+|+win:wmove(y, x)+
+|`y`: integer, the row +
+`x`: integer, the column
+|Nothing. Moves its cursor.
+
+|+win:werase()+
+|None
+|Nothing. As `ncurses.erase`.
+
+|+win:wclear()+
+|None
+|Nothing. As `ncurses.clear`.
+
+|+win:wresize(rows, cols)+
+|`rows`, `cols`: integers
+|Nothing. Changes its size.
+
+|+pad:pnoutrefresh(row, col, top, left, bottom, right)+
+|`row`, `col`: integers, the first cell of the pad to show +
+`top`, `left`: integers, the first cell of the screen to use +
+`bottom`, `right`: integers, the last
+|Nothing. Gets that part of the pad ready to show, for `doupdate`.
+
+|+pad:prefresh(row, col, top, left, bottom, right)+
+|The same
+|Nothing. Shows it at once.
+
+|+win:delwin()+
+|None
+|Nothing. Frees the window; doing it again does nothing.
 |===

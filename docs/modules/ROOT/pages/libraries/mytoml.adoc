@@ -6,13 +6,39 @@ In a plugin, its own settings don't need it: `api.settings` returns them already
 
 Contents:
 
+* <<what-to-know-first,What to know first>>
+* <<functions,Functions>>
 * <<reading,Reading>>
 * <<writing,Writing>>
 * <<changing-a-file-people-edit,Changing a file people edit>>
 
+== What to know first
+
+* *Failures return nil and a message.* Only an argument of the wrong type raises an error, so `assert` turns a failure into an error where you want one.
+* *Messages from reading are safe to log.* They give the line and column of each problem, one to a line, up to five and then a count of the rest, and never quote the file, which may hold secrets.
+* *It works on text, not files.* Opening, reading and writing the file is up to you, as <<reading,below>>.
+* *It checks only that the text is TOML.* Check that a key is there and has the right type before you use it.
+
+== Functions
+
+xref:libraries/index.adoc#function-tables[How to read this table]
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+mytoml.parse_toml(text, options?)+
+|`text`: string, a TOML document in UTF-8 +
+`options`: table. `layout = true` keeps what <<changing-a-file-people-edit,changing a file>> needs.
+|A table: the document. On failure, nil and a string: the message.
+
+|+mytoml.format_toml(document)+
+|`document`: table with string keys
+|A string: the document as TOML. On failure, nil and a string: the message.
+|===
+
 == Reading
 
-`+mytoml.parse_toml(text)+` returns the document as a table, or nil and a message:
 
 [source,lua]
 ----
@@ -34,7 +60,7 @@ for _, room in ipairs(doc.rooms) do
 end
 ----
 
-(The `[==[` quotes let the text hold TOML's own `]]`.) `parse_toml` takes the text, not a file's name. This reads a file:
+(The `[==[` quotes let the text hold TOML's own `]]`.) This reads a file:
 
 [source,lua]
 ----
@@ -50,7 +76,7 @@ local function read_toml(path)
 end
 ----
 
-The message gives the line and column of each problem, one to a line, up to five and then a count of the rest. It never quotes the file, which may hold secrets, so it is safe to log. Only an argument of the wrong type raises an error.
+Each kind of value in TOML becomes one in Lua:
 
 [%header,cols="2,3"]
 |===
@@ -65,11 +91,7 @@ The message gives the line and column of each problem, one to a line, up to five
 
 An empty array and an empty table both read as `{}`. The dialect is TOML 1.1, so an inline table can span lines and end in a comma.
 
-`mytoml` checks only that the text is TOML. Check that a key is there and has the right type before you use it.
-
 == Writing
-
-`+mytoml.format_toml(table)+` returns the table as TOML text, or nil and a message:
 
 [source,lua]
 ----
@@ -103,7 +125,7 @@ Text from IRC isn't always UTF-8, so be ready for `format_toml` to refuse it, or
 
 == Changing a file people edit
 
-Reading a file and writing it back that way loses its comments, the order of its keys and how each value was written. To keep them, read it with `layout`:
+Reading a file and writing it back that way loses its comments, the order of its keys and how each value was written. To keep them, read it with the `layout` option:
 
 [source,lua]
 ----

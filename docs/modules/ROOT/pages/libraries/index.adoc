@@ -16,7 +16,31 @@ The snowcone program has a set of Lua libraries built in. snowcone's own code is
 
 Each is a global, so nothing needs a `require`. An optional one is nil when snowcone was built without the library it binds.
 
-The `snowcone` global has the rest: connections, timers, DNS lookups, child processes, an HTTP server, and the keyboard and mouse. xref:internals/native-api.adoc[Native API] describes it. A plugin shouldn't use that one directly, as its `api` has the same things and cleans up after them on a reload.
+[#function-tables]
+== Reading the function tables
+
+Each library's page starts with what to know about its errors and its objects, and then lists its functions in tables like this one:
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+digest:digest(data, length?)+
+|`data`: string +
+`length`: integer
+|A string: the digest of `data`.
+|===
+
+* *A `?` marks an argument that can be left out.* Nil does the same, so pass nil to skip one and give the next.
+* *A name before a colon is an object* that another function of the library returned, here `myopenssl.get_digest`. The page says which.
+* *A string is any bytes,* unless the table says otherwise, and a number is taken as its text.
+* *A boolean argument* can be any value, of which nil and false count as false.
+* *An argument of the wrong type raises an error.* What happens when a call fails for another reason differs between libraries, so each page says.
+* *A result of "Nothing"* means the function returns no value, and is called for what it does.
+
+== The snowcone global
+
+`snowcone` has the rest of what the program offers: connections, timers, DNS lookups, child processes, an HTTP server, and the keyboard and mouse. xref:internals/native-api.adoc[Native API] describes it. A plugin shouldn't use that one directly, as its `api` has the same things and cleans up after them on a reload.
 
 https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] declares every function of them all for the Lua Language Server, so an editor can complete and check calls.
 

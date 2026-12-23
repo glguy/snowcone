@@ -2,7 +2,7 @@
 
 `mygeoip` is snowcone's binding to libGeoIP, which reads MaxMind's legacy GeoIP databases: files ending in `.dat`, not the newer `.mmdb`. It looks up the name an address has in one, such as its internet provider. For `.mmdb` files, use the `mmdb` Lua library instead, as snowcone itself does when it can (xref:start/install.adoc[Installing]).
 
-It is a global, and is optional: it is nil when snowcone was built without libGeoIP. A database may be missing as well, so there are two things to check:
+It is a global, so it needs no `require`, but it is optional: it is nil when snowcone was built without libGeoIP. A database may be missing as well, so there are two things to check:
 
 [source,lua]
 ----
@@ -17,11 +17,27 @@ local function provider(addr)
 end
 ----
 
+== What to know first
+
+* *Failures raise errors.* Opening a database that is missing or can't be read raises `Failed to open`, and looking up an address in a database of the wrong kind raises `wrong database edition`. An address the database doesn't have is no failure: it gives nil.
+* *Check that an address is one.* `+get_name_by_addr+` looks up `0.0.0.0` for text it can't read, rather than failing. A host name isn't an address. A NUL byte raises an error.
+* *Open a database once,* at the start, not for each lookup, as that reads a file.
+* *A database can be closed.* `+db:close()+` frees it, and so does the end of its block when it is declared as `+local db <close> = ...+`. Using it later raises an error. Otherwise it is freed when Lua collects it.
+
 == Opening a database
 
-`+mygeoip.open_db(edition)+` opens the database of one kind, an edition, from the file where libGeoIP looks for it. You can't give it a path. It raises `Failed to open` when the file is missing or can't be read, and an argument error for a number that isn't an edition.
+xref:libraries/index.adoc#function-tables[How to read these tables]
 
-These editions have names to look up. The constants are fields of `mygeoip`:
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+mygeoip.open_db(edition)+
+|`edition`: integer, one of the constants below
+|A database: the one of that kind, from the file where libGeoIP looks for it. You can't give it a path.
+|===
+
+These editions have names to look up. The constants are integer fields of `mygeoip`, such as `mygeoip.GEOIP_ISP_EDITION`:
 
 [%header,cols="2,2m,2m"]
 |===
@@ -39,14 +55,21 @@ These editions have names to look up. The constants are fields of `mygeoip`:
 
 == Looking up an address
 
-[%header,cols="2m,3"]
+[%header,cols="3m,3,4"]
 |===
-|Method |Result
-|db:get_name_by_addr(addr) |The name for an IPv4 address, or nil when the database has none.
-|db:get_name_by_addr_v6(addr) |The same for an IPv6 address.
-|db:close() |Frees the database. Closing it again does nothing, and a lookup then raises `database is closed`.
+|Method |Arguments |Result
+
+|+db:get_name_by_addr(addr)+
+|`addr`: string, an IPv4 address such as `'192.0.2.1'`
+|A string: the name for the address. Nil when the database has none.
+
+|+db:get_name_by_addr_v6(addr)+
+|`addr`: string, an IPv6 address such as `'2001:db8::1'`
+|The same.
+
+|+db:close()+
+|None
+|Nothing. Frees the database; closing it again does nothing.
 |===
 
-* Each method needs a database for its kind of address, and raises `wrong database edition` for another.
-* An address is text, such as `'192.0.2.1'`. Check that it is one first: `+get_name_by_addr+` looks up `0.0.0.0` for text it can't read, rather than failing. A host name isn't an address. A NUL byte raises an error.
-* A database is also closed at the end of its block when declared as `+local db <close> = ...+`, or else when Lua collects it. Opening one reads a file, so open it once at the start, not for each lookup.
+Each method needs a database for its kind of address, from the matching column above.

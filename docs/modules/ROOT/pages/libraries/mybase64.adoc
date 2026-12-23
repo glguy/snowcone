@@ -9,21 +9,32 @@ assert(text == 'YW55IGJ5dGVzAGF0IGFsbA==')
 assert(mybase64.from_base64(text) == 'any bytes\0at all')
 ----
 
-[%header,cols="2m,3"]
-|===
-|Function |Result
-|mybase64.to_base64(bytes) |The bytes as Base64: the standard alphabet, with `{plus}` and `/`, padded with `=`, on one line.
-|mybase64.from_base64(text) |The bytes, or nil when `text` isn't exactly that, such as when it has a line break or lacks its padding.
-|mybase64.from_base64(text, true) |The bytes, skipping every character outside the alphabet. It returns nil only when one character is left over after the last group of four.
-|===
+== What to know first
 
-Text that doesn't decode gives nil, not an error, so check the result of anything that came from someone else. Only an argument that isn't a string or a number raises an error.
+* *Text that doesn't decode gives nil,* not an error, so check the result for anything that came from someone else. Only an argument of the wrong type raises an error.
+* *Decoding is strict unless you ask otherwise.* Give `lenient` for text that may be wrapped over several lines or have lost its padding. Don't use it to check whether something is Base64: it finds nothing wrong with `'!!'`, and returns an empty string.
 
-Use the second form for text that may be wrapped over several lines or have lost its padding. Don't use it to check whether something is Base64: it finds nothing wrong with `'!!'`, and returns an empty string.
+== Encoding and decoding
+
+xref:libraries/index.adoc#function-tables[How to read this table]
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+mybase64.to_base64(bytes)+
+|`bytes`: string
+|A string: the bytes as Base64, in the standard alphabet with `{plus}` and `/`, padded with `=`, on one line.
+
+|+mybase64.from_base64(text, lenient?)+
+|`text`: string +
+`lenient`: boolean
+|A string: the bytes. Nil when `text` isn't exactly what `to_base64` writes, such as when it has a line break or lacks its padding. When `lenient` is true, characters outside the alphabet are skipped, and it is nil only when one character is left over after the last group of four.
+|===
 
 == URL-safe Base64
 
-Some services, and every JSON Web Token, use another alphabet, with `-` and `+_+` in place of `{plus}` and `/`, and often no padding. `from_base64` returns nil for such text, and with `true` it would skip the `-` and `+_+` and give the wrong bytes. Change the characters first:
+Some services, and every JSON Web Token, use another alphabet, with `-` and `+_+` in place of `{plus}` and `/`, and often no padding. `from_base64` returns nil for such text, and when lenient it would skip the `-` and `+_+` and give the wrong bytes. Change the characters first:
 
 [source,lua]
 ----

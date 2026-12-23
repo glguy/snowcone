@@ -2,7 +2,7 @@
 
 `mystringprep` is snowcone's binding to libidn's stringprep (https://datatracker.ietf.org/doc/html/rfc3454[RFC 3454]). It turns text that people may type in different ways into one form, so that names and passwords which look the same are the same bytes. snowcone uses it for SASL logins.
 
-It is a global with one function, and is optional: it is nil when snowcone was built without libidn. Check before using it, and decide what to do without it:
+It is a global, so it needs no `require`, but it is optional: it is nil when snowcone was built without libidn. Check before using it, and decide what to do without it:
 
 [source,lua]
 ----
@@ -14,9 +14,24 @@ end
 
 For what a server requires, such as a password for SCRAM, using the text as it is works for plain ASCII. Anything else might not match what the server has.
 
-== mystringprep.stringprep(text, profile)
+== What to know first
 
-It returns `text`, which must be UTF-8, prepared by the rules of `profile`:
+* *Failures raise errors.* A string that breaks its profile's rules raises an error starting with `stringprep failed:`, and then the reason. That covers a character the profile prohibits, such as a control character, text that isn't valid UTF-8, a mix of right-to-left and other text the rules forbid, and an unknown profile. A NUL byte raises an error too. Use `pcall` on text you didn't write.
+* *Unassigned characters pass.* Those that Unicode hadn't assigned when stringprep was written are let through as they are.
+
+== Preparing a string
+
+xref:libraries/index.adoc#function-tables[How to read this table]
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+mystringprep.stringprep(text, profile)+
+|`text`: string, in UTF-8 +
+`profile`: string, the name of a <<profiles,profile>>
+|A string: `text` prepared by the rules of the profile, in UTF-8.
+|===
 
 [source,lua]
 ----
@@ -25,7 +40,12 @@ local stringprep = mystringprep.stringprep
 assert(stringprep('\u{2168}', 'SASLprep') == 'IX')             -- the single character Ⅸ
 assert(stringprep('e\u{301}', 'SASLprep') == '\u{e9}')         -- e and an accent, to é
 assert(stringprep('pass\u{a0}word', 'SASLprep') == 'pass word')  -- a no-break space
+
+local ok, result = pcall(stringprep, 'bell\7', 'SASLprep')
+assert(not ok)  -- result is the message
 ----
+
+== Profiles
 
 [%header,cols="1m,4"]
 |===
@@ -37,14 +57,4 @@ assert(stringprep('pass\u{a0}word', 'SASLprep') == 'pass word')  -- a no-break s
 |Resourceprep |The part of an XMPP address after the `/`. Keeps case.
 |===
 
-libidn has a few others. Names must be written exactly: `'saslprep'` is an unknown profile.
-
-A string that breaks the profile's rules raises an error starting with `stringprep failed:`, and then the reason. That covers a character the profile prohibits, such as a control character, text that isn't valid UTF-8, a mix of right-to-left and other text the rules forbid, and an unknown profile. A NUL byte raises an error too. Use `pcall` on text you didn't write:
-
-[source,lua]
-----
-local ok, result = pcall(stringprep, 'bell\7', 'SASLprep')
-assert(not ok)  -- result is the message
-----
-
-Characters that Unicode hadn't assigned when stringprep was written are let through as they are.
+libidn has a few others. A name must be written exactly: `'saslprep'` is an unknown profile.

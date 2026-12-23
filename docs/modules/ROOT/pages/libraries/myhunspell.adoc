@@ -2,7 +2,7 @@
 
 `myhunspell` is snowcone's binding to Hunspell, a spelling checker. It checks words against any dictionary you open. It is separate from the xref:config/client.adoc#spell[spell checking] of what you type: it doesn't use that dictionary or your personal words unless you load them.
 
-It is a global, and is optional: it is nil when snowcone was built without Hunspell. The dictionary may be missing as well, and then `open` raises an error naming the file:
+It is a global, so it needs no `require`, but it is optional: it is nil when snowcone was built without Hunspell. The dictionary may be missing as well, so there are two things to check:
 
 [source,lua]
 ----
@@ -17,7 +17,29 @@ else
 end
 ----
 
-`+myhunspell.open(aff, dic)+` takes the paths of a dictionary's two files, its rules and its words. Dictionaries are kept in different places, so a plugin should take the path as a xref:plugins/writing-plugins.adoc#settings-and-secrets[setting]. Open it once, at the start, as that reads both files.
+== What to know first
+
+* *Failures raise errors.* Opening a dictionary raises one that names the file when either file is missing or isn't a dictionary's. A word with a NUL byte raises one too.
+* *Give it one word at a time.* It doesn't split a line into words, or skip nicks, channels and URLs, so do that first.
+* *Words must be in the dictionary's encoding.* Text from IRC is usually UTF-8, and `myhunspell` doesn't convert it. When `encoding()` isn't `'UTF-8'`, check only words that are all ASCII, as snowcone does.
+* *Open a dictionary once,* at the start, as that reads both of its files.
+* *A dictionary can be closed.* `+dictionary:close()+` frees it, and so does the end of its block when it is declared as `+local dictionary <close> = ...+`. Using it later raises an error. Otherwise it is freed when Lua collects it.
+
+== Opening a dictionary
+
+xref:libraries/index.adoc#function-tables[How to read these tables]
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+myhunspell.open(aff, dic)+
+|`aff`: string, the path of its rules +
+`dic`: string, the path of its words
+|A dictionary.
+|===
+
+Dictionaries are kept in different places, so a plugin should take the path as a xref:plugins/writing-plugins.adoc#settings-and-secrets[setting].
 
 == Checking words
 
@@ -32,16 +54,27 @@ dictionary:add 'snowcone'
 assert(dictionary:spell 'snowcone')
 ----
 
-[%header,cols="2m,3"]
+[%header,cols="3m,3,4"]
 |===
-|Method |Result
-|dictionary:spell(word) |Whether the word is spelled right.
-|dictionary:suggest(word) |A list of spellings to offer, the best first. It is empty when there are none.
-|dictionary:add(word) |Nothing. The word is accepted until the dictionary is closed; its files don't change. Only that word is: adding `snowcone` doesn't add `snowcones`.
-|dictionary:encoding() |The dictionary's encoding, such as `'UTF-8'` or `'ISO8859-1'`.
-|dictionary:close() |Frees the dictionary. Closing it again does nothing, and the other methods then raise an error. It is also closed at the end of its block when declared `<close>`, or when Lua collects it.
-|===
+|Method |Arguments |Result
 
-* *Give it one word at a time.* It doesn't split a line into words, or skip nicks, channels and URLs, so do that first.
-* *Words must be in the dictionary's encoding.* Text from IRC is usually UTF-8, and `myhunspell` doesn't convert it. When `encoding()` isn't UTF-8, check only words that are all ASCII, as snowcone does.
-* A word with a NUL byte raises an error.
+|+dictionary:spell(word)+
+|`word`: string
+|A boolean: whether the word is spelled right.
+
+|+dictionary:suggest(word)+
+|`word`: string
+|A list of strings: spellings to offer, the best first. It is empty when there are none.
+
+|+dictionary:add(word)+
+|`word`: string
+|Nothing. The word is accepted until the dictionary is closed; its files don't change. Only that word is: adding `snowcone` doesn't add `snowcones`.
+
+|+dictionary:encoding()+
+|None
+|A string: the dictionary's encoding, such as `'UTF-8'` or `'ISO8859-1'`.
+
+|+dictionary:close()+
+|None
+|Nothing. Frees the dictionary; closing it again does nothing.
+|===
