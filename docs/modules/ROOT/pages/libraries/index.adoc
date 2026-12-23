@@ -1,0 +1,59 @@
+= Libraries
+
+The snowcone program has a set of Lua libraries built in. snowcone's own code is written with them, xref:plugins/writing-plugins.adoc[plugins] can use them, and so can <<your-own-program,a program of your own>> that has nothing to do with IRC. Nothing in them depends on the client.
+
+[%header,cols="1m,4"]
+|===
+|Library |For
+|xref:libraries/ncurses.adoc[ncurses] |Drawing on the terminal. It is there once a program takes over the terminal.
+|xref:libraries/mytoml.adoc[mytoml] |Reading and writing TOML, comments and layout included.
+|xref:libraries/mybase64.adoc[mybase64] |Turning bytes into Base64 and back.
+|xref:libraries/myopenssl.adoc[myopenssl] |Digests, signatures, encryption, keys and certificates.
+|xref:libraries/mystringprep.adoc[mystringprep] |Preparing names and passwords for comparing. Optional.
+|xref:libraries/mygeoip.adoc[mygeoip] |Looking up addresses in legacy GeoIP databases. Optional.
+|xref:libraries/myhunspell.adoc[myhunspell] |Checking spelling. Optional.
+|===
+
+Each is a global, so nothing needs a `require`. An optional one is nil when snowcone was built without the library it binds.
+
+The `snowcone` global has the rest: connections, timers, DNS lookups, child processes, an HTTP server, and the keyboard and mouse. xref:internals/native-api.adoc[Native API] describes it. A plugin shouldn't use that one directly, as its `api` has the same things and cleans up after them on a reload.
+
+https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] declares every function of them all for the Lua Language Server, so an editor can complete and check calls.
+
+[#your-own-program]
+== A program of your own
+
+Given a file whose name ends in `.lua`, snowcone runs that instead of the IRC client:
+
+[source,lua]
+----
+-- sha256.lua: print the SHA-256 digest of each file named
+local sha256 = myopenssl.get_digest 'sha256'
+
+for _, path in ipairs(arg) do
+    local file = assert(io.open(path, 'rb'))
+    local digest = sha256:digest(file:read 'a')
+    file:close()
+    print((digest:gsub('.', function(c) return string.format('%02x', c:byte()) end)), path)
+end
+----
+
+[source,sh]
+----
+snowcone sha256.lua README.md
+----
+
+* *Arguments* are in `arg`, from `arg[1]`. `arg[0]` is the program's own path.
+* *It runs until it has nothing left to do.* After the file has run, snowcone stays while a timer, a connection, a child process or anything else is under way, and calls the program's functions as things happen.
+* *It exits with a failure* if the file didn't load or any error went uncaught. The errors go to standard error.
+* *Lua's standard libraries are there,* and `require` finds installed modules. It doesn't look in the current directory, so add the program's own if it has modules beside it:
++
+[source,lua]
+----
+local here = arg[0]:match '^(.*)/' or '.'
+package.path = here .. '/?.lua;' .. package.path
+----
+
+Only the program itself is needed for this, not the Lua code installed with it. To take over the terminal, see xref:libraries/ncurses.adoc[Terminal programs with ncurses].
+
+snowcone changes these libraries when its own code needs it, without keeping the old form working, so a program built on them should keep to a version of snowcone it was tested with.

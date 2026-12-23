@@ -1,0 +1,133 @@
+= TOML with mytoml
+
+`mytoml` reads https://toml.io[TOML], the language of snowcone's configuration, into Lua tables, and writes tables back as TOML. It is a global, so it needs no `require`.
+
+In a plugin, its own settings don't need it: `api.settings` returns them already read and checked (xref:plugins/writing-plugins.adoc#settings-and-secrets[Settings and secrets]). For data only the plugin reads, `api.save` and `api.load` are simpler (xref:plugins/writing-plugins.adoc#keeping-data[Keeping data]). Use `mytoml` for a file that people edit too.
+
+Contents:
+
+* <<reading,Reading>>
+* <<writing,Writing>>
+* <<changing-a-file-people-edit,Changing a file people edit>>
+
+== Reading
+
+`+mytoml.parse_toml(text)+` returns the document as a table, or nil and a message:
+
+[source,lua]
+----
+local doc = assert(mytoml.parse_toml [==[
+title = 'Rooms'
+limit = 20
+
+[[rooms]]
+name = '#snowcone'
+tags = ['dev', 'lua']
+
+[[rooms]]
+name = '#help'
+]==])
+
+assert(doc.title == 'Rooms' and doc.limit == 20)
+for _, room in ipairs(doc.rooms) do
+    print(room.name, #(room.tags or {}))
+end
+----
+
+(The `[==[` quotes let the text hold TOML's own `]]`.) `parse_toml` takes the text, not a file's name. This reads a file:
+
+[source,lua]
+----
+local function read_toml(path)
+    local file, why = io.open(path)
+    if not file then return nil, why end
+    local text = file:read 'a'
+    file:close()
+
+    local result, err = mytoml.parse_toml(text)
+    if not result then return nil, path .. ': ' .. err end
+    return result
+end
+----
+
+The message gives the line and column of each problem, one to a line, up to five and then a count of the rest. It never quotes the file, which may hold secrets, so it is safe to log. Only an argument of the wrong type raises an error.
+
+[%header,cols="2,3"]
+|===
+|TOML |Lua
+|String |A string, in UTF-8. It can hold a NUL, written `\u0000`.
+|Integer, float |An integer or a float, as `math.type` tells them apart. An integer that needs more than 64 bits is refused.
+|Boolean |A boolean.
+|Array |A list from 1.
+|Table, dotted key, `[header]` |A table with string keys. A key that looks like a number is still a string: `1 = 'x'` is `doc['1']`.
+|Date, time |Not supported: the whole document is refused. Have people write it as a string.
+|===
+
+An empty array and an empty table both read as `{}`. The dialect is TOML 1.1, so an inline table can span lines and end in a comma.
+
+`mytoml` checks only that the text is TOML. Check that a key is there and has the right type before you use it.
+
+== Writing
+
+`+mytoml.format_toml(table)+` returns the table as TOML text, or nil and a message:
+
+[source,lua]
+----
+local text = assert(mytoml.format_toml {
+    title = 'Rooms',
+    limit = 20,
+    rooms = {{name = '#snowcone'}, {name = '#help'}},
+})
+----
+
+which gives:
+
+[source,toml]
+----
+limit = 20
+title = "Rooms"
+
+[[rooms]]
+name = "#snowcone"
+
+[[rooms]]
+name = "#help"
+----
+
+* *Keys are sorted,* as a Lua table has no order of its own.
+* *A table with a length is an array,* and so is an empty one, which is written `[]`. The outermost table must have string keys; an empty one gives empty text.
+* *Floats stay floats:* `1.0` is written `1.0`, and `1` as `1`.
+* *Some tables can't be written:* one with both list and string keys, a list with holes, a key that isn't a string, a string that isn't UTF-8, a function or other value TOML has no form for, or a table that contains itself. The message says where, as in `+rooms.2.name: function values can't be written+`.
+
+Text from IRC isn't always UTF-8, so be ready for `format_toml` to refuse it, or encode it, as with xref:libraries/mybase64.adoc[mybase64].
+
+== Changing a file people edit
+
+Reading a file and writing it back that way loses its comments, the order of its keys and how each value was written. To keep them, read it with `layout`:
+
+[source,lua]
+----
+local before = [[
+# How many to show
+limit = 0x14  # hex, for no reason
+title = 'Rooms'
+]]
+
+local rooms = assert(mytoml.parse_toml(before, {layout = true}))
+rooms.title = 'All rooms'
+rooms.color = 'red'
+
+assert(mytoml.format_toml(rooms) == [[
+# How many to show
+# hex, for no reason
+limit = 0x14
+title = 'All rooms'
+color = "red"
+]])
+----
+
+* *What stays:* the order of the keys, the comments, the kind of quotes, and the form of each number you didn't change.
+* *What moves:* a comment at the end of a line goes above it. New keys go after the ones that were there, sorted.
+* *What goes:* setting a key to nil removes its comments too.
+
+The layout is in the metatable of each table that was read, so change those tables where they are. A copy of one is a plain table, and writes like one. Otherwise the tables hold the same values as without `layout`.

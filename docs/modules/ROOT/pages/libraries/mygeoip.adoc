@@ -1,0 +1,52 @@
+= Looking up addresses with mygeoip
+
+`mygeoip` is snowcone's binding to libGeoIP, which reads MaxMind's legacy GeoIP databases: files ending in `.dat`, not the newer `.mmdb`. It looks up the name an address has in one, such as its internet provider. For `.mmdb` files, use the `mmdb` Lua library instead, as snowcone itself does when it can (xref:start/install.adoc[Installing]).
+
+It is a global, and is optional: it is nil when snowcone was built without libGeoIP. A database may be missing as well, so there are two things to check:
+
+[source,lua]
+----
+local db
+if mygeoip then
+    local ok, opened = pcall(mygeoip.open_db, mygeoip.GEOIP_ISP_EDITION)
+    if ok then db = opened end
+end
+
+local function provider(addr)
+    return db and db:get_name_by_addr(addr)
+end
+----
+
+== Opening a database
+
+`+mygeoip.open_db(edition)+` opens the database of one kind, an edition, from the file where libGeoIP looks for it. You can't give it a path. It raises `Failed to open` when the file is missing or can't be read, and an argument error for a number that isn't an edition.
+
+These editions have names to look up. The constants are fields of `mygeoip`:
+
+[%header,cols="2,2m,2m"]
+|===
+|Names |For IPv4 |For IPv6
+|Internet provider |GEOIP_ISP_EDITION |GEOIP_ISP_EDITION_V6
+|Organization |GEOIP_ORG_EDITION |GEOIP_ORG_EDITION_V6
+|AS number |GEOIP_ASNUM_EDITION |GEOIP_ASNUM_EDITION_V6
+|Domain |GEOIP_DOMAIN_EDITION |GEOIP_DOMAIN_EDITION_V6
+|Registrar |GEOIP_REGISTRAR_EDITION |GEOIP_REGISTRAR_EDITION_V6
+|Kind of user |GEOIP_USERTYPE_EDITION |GEOIP_USERTYPE_EDITION_V6
+|Connection speed |GEOIP_NETSPEED_EDITION_REV1 |GEOIP_NETSPEED_EDITION_REV1_V6
+|===
+
+`mygeoip` has constants for libGeoIP's other editions, but not a way to read all of them. A country, region or city database opens, but its lookups raise an error.
+
+== Looking up an address
+
+[%header,cols="2m,3"]
+|===
+|Method |Result
+|db:get_name_by_addr(addr) |The name for an IPv4 address, or nil when the database has none.
+|db:get_name_by_addr_v6(addr) |The same for an IPv6 address.
+|db:close() |Frees the database. Closing it again does nothing, and a lookup then raises `database is closed`.
+|===
+
+* Each method needs a database for its kind of address, and raises `wrong database edition` for another.
+* An address is text, such as `'192.0.2.1'`. Check that it is one first: `+get_name_by_addr+` looks up `0.0.0.0` for text it can't read, rather than failing. A host name isn't an address. A NUL byte raises an error.
+* A database is also closed at the end of its block when declared as `+local db <close> = ...+`, or else when Lua collects it. Opening one reads a file, so open it once at the start, not for each lookup.

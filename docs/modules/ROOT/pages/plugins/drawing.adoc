@@ -1,0 +1,207 @@
+= Drawing in a view
+
+A plugin's view, detail kind or status bar data is drawn into a window that snowcone passes in, `win`, with the help of the global `ncurses`. This page describes both: how to write text, color it, place it and make it clickable, and what to leave to snowcone. xref:plugins/writing-plugins.adoc#views[Views] and xref:plugins/writing-plugins.adoc#the-detail-pane[The detail pane] in Writing plugins describe how to add them, and their keys and filters.
+
+Contents:
+
+* <<what-to-know-first,What to know first>>
+* <<writing-text,Writing text>>
+* <<colors-and-attributes,Colors and attributes>>
+* <<size-and-position,Size and position>>
+* <<things-to-click,Things to click>>
+* <<the-status-bar,The status bar>>
+* <<what-to-leave-alone,What to leave alone>>
+
+This view uses most of what follows:
+
+[source,lua]
+----
+return function(api)
+    local services = {
+        {name = 'mail', up = true},
+        {name = 'café', up = false, note = 'since 09:14'},
+    }
+
+    -- Text in a column of its own, however many bytes it has
+    local function cell(win, text, width)
+        local _, before = ncurses.getyx(win)
+        win:waddstr(text)
+        local _, after = ncurses.getyx(win)
+        win:waddstr(string.rep(' ', before + width - after))
+    end
+
+    api.view('services', {
+        document = true,
+        render = function(ctx, win)
+            ncurses.attron(ncurses.WA_BOLD, win)
+            win:waddstr 'Service       State\n'
+            ncurses.attroff(ncurses.WA_BOLD, win)
+
+            for _, service in ipairs(services) do
+                cell(win, api.scrub(service.name), 14)
+                ncurses.colorset(service.up and ncurses.COLOR_GREEN or ncurses.COLOR_RED, nil, win)
+                cell(win, service.up and 'up' or 'down', 6)
+                ncurses.colorset(nil, nil, win)
+                if service.note then
+                    win:waddstr(api.scrub(service.note), ' ')
+                    ctx.add_chip(win, 'clear', function() service.note = nil end)
+                end
+                win:waddstr '\n'
+            end
+        end,
+    })
+end
+----
+
+== What to know first
+
+* *Draw only when asked to.* `render` and `status` get the window to draw in, blank and in plain colors for `render`. Anything drawn at another time, such as from a command or a key's `run`, is lost: change your data, and the next draw shows it.
+* *Only draw.* A document that turns out taller than its window is drawn again from the top in the same frame, so `render` can run more than once. Don't count, send or change things in it.
+* *`ncurses` needs a terminal.* Without one the global is nil, so use it inside view functions, not at the top of the file: `+local red = ncurses.COLOR_RED+` there stops the plugin from loading.
+* *The window goes last.* Most `ncurses` functions take the window as their last argument. Leave it out and they act on the whole screen behind the view instead, without an error, so color that has no effect usually means a missing `win`.
+* *Errors disable the view.* A wrong argument or a position outside the window raises an error, and a view whose drawing raises one is xref:plugins/writing-plugins.adoc#errors[disabled until the next reload].
+
+== Writing text
+
+`+win:waddstr(...)+` writes each of its arguments, strings or numbers, at the cursor, and moves the cursor past them. `'\n'` moves to the start of the next row. Nil and booleans raise an error, so give them a `tostring`.
+
+Text from a server, a user, a webhook or a file goes through `api.scrub(text)` first, which makes control characters visible. Without it, a line break in the text starts a new row, a tab jumps to the next multiple of 8 columns, and a NUL ends the text early. Scrub the text and add your own `'\n'` after it, since scrubbing would show that as `␤` too.
+
+What happens at the edges depends on the view:
+
+[%header,cols="1,2,2"]
+|===
+|Drawing |Past the right edge |Past the bottom
+|A view |Cut, and kbd:[Right] scrolls to it, up to 550 columns. |Not shown.
+|A `document` view or a detail kind |Continues on the next row. |Scrolls, up to 4096 rows.
+|Either of those with `wide` |Cut and scrolled to, as in a view. |Scrolls, up to 4096 rows.
+|===
+
+Text that exactly fills a row of a document has already moved the cursor to the next one, so a `'\n'` after it leaves an empty row.
+
+Lua's own functions count bytes, not columns: `#'é'` is 2, and `+string.format('%-14s', text)+` pads such text short. Emoji and Chinese, Japanese and Korean characters are two columns wide. To line up columns, measure with the cursor, as `cell` does above.
+
+== Colors and attributes
+
+[%header,cols="3m,4"]
+|===
+|Function |Does
+|ncurses.colorset(fore, back, win) |Sets the colors of what is written next. Nil is the terminal's default.
+|ncurses.attron(attrs, win) |Turns attributes on, keeping the colors and other attributes.
+|ncurses.attroff(attrs, win) |Turns them off.
+|ncurses.attrget(win) |Returns the attributes and a number for the colors, for `attrset`.
+|ncurses.attrset(attrs, pair, win) |Sets both at once. `+ncurses.attrset(ncurses.WA_NORMAL, 0, win)+` is plain text again.
+|===
+
+They last until changed, on later rows too, so set them back after the text they are for.
+
+The attributes are `WA_BOLD`, `WA_DIM`, `WA_ITALIC`, `WA_UNDERLINE`, `WA_REVERSE`, `WA_STANDOUT`, `WA_BLINK`, `WA_ALTCHARSET` and `WA_NORMAL`, for none. Combine them with `|`: `ncurses.WA_BOLD | ncurses.WA_UNDERLINE`. Not every terminal shows them all.
+
+The colors are `COLOR_BLACK`, `COLOR_RED`, `COLOR_GREEN`, `COLOR_YELLOW`, `COLOR_BLUE`, `COLOR_MAGENTA`, `COLOR_CYAN`, `COLOR_WHITE` and `COLOR_DEFAULT`. They follow the user's terminal palette and work everywhere, so prefer them. A misspelled one is nil, which is the default color rather than an error.
+
+For others, `ncurses.COLORS` says how many the terminal has. A color is a number below that, and a larger one raises an error:
+
+[source,lua]
+----
+local function orange()
+    if ncurses.COLORS >= 1 << 24 then return 0xff8700 end  -- direct color: 0xRRGGBB
+    if ncurses.COLORS >= 256 then return 208 end           -- xterm's 256 colors
+    return ncurses.COLOR_YELLOW
+end
+----
+
+This writes text in a style and puts back whatever was set before:
+
+[source,lua]
+----
+local function styled(win, text, color, attrs)
+    local old_attrs, old_pair = ncurses.attrget(win)
+    ncurses.colorset(color, nil, win)
+    ncurses.attron(attrs or ncurses.WA_NORMAL, win)
+    win:waddstr(text)
+    ncurses.attrset(old_attrs, old_pair, win)
+end
+----
+
+Use the pair from `attrget` soon, in the same draw. Its number can stand for other colors later.
+
+== Size and position
+
+`ctx.rows` and `ctx.cols` are the part of the screen the view has. Use them rather than `+ncurses.getmaxyx(win)+`, which gives the size of the window: it is often larger than what shows, as the detail pane covers part of it and it can be 550 columns wide.
+
+[%header,cols="2m,4"]
+|===
+|Function |Does
+|ncurses.getyx(win) |Returns the cursor's row and column, from 0.
+|win:wmove(y, x) |Moves the cursor. Outside the window raises an error. `+ncurses.move(y, x, win)+` is the same.
+|===
+
+Most views never move the cursor: they write rows from the top. A view that isn't a document can place things where it likes within `ctx.rows` and `ctx.cols`:
+
+[source,lua]
+----
+render = function(ctx, win)
+    local text = 'nothing to show'
+    if ctx.cols >= #text then
+        win:wmove(ctx.rows // 2, (ctx.cols - #text) // 2)
+        win:waddstr(text)
+    end
+end
+----
+
+In a document or a detail kind, write from top to bottom instead. Its height is where the cursor is at the end, so moving back up hides what is below, and it grows only as the cursor reaches its last row, so moving far down raises an error. `+ctx.keep_heading(win)+` marks the cursor's row as a heading that stays on top while the rows under it scroll: call it before writing the heading. xref:internals/user-interface.adoc#views[Views], in Internals, has its other uses.
+
+A `'\n'` blanks the rest of its row before it moves on. That matters only when writing over something already there.
+
+== Things to click
+
+Prefer the buttons `ctx` draws, `+ctx.add_chip+`, `+ctx.add_segments+`, `+ctx.add_disclosure+` and `+ctx.add_button+`, which match the rest of snowcone and the user's theme. xref:plugins/writing-plugins.adoc#views[Views] lists them.
+
+`+ctx.add_click(y, lo, hi, action)+` makes any cells clickable: those of row `y` from column `lo` up to but not including `hi`. Take them from the cursor before and after the text:
+
+[source,lua]
+----
+local function link(ctx, win, text, action)
+    local y, lo = ncurses.getyx(win)
+    win:waddstr(text)
+    local _, hi = ncurses.getyx(win)
+    ctx.add_click(y, lo, hi, action)
+end
+----
+
+Rows and columns are the window's, and snowcone accounts for scrolling. `action` is called with true when kbd:[Shift] was held. The regions are forgotten before each draw, so add them each time. Text that wraps onto another row needs a region on each.
+
+== The status bar
+
+A view's `status(ctx, win)` writes in the status bar, which is one row that other data shares. Call `ctx.fragment(win)` before each piece, keep it short, and never write `'\n'`:
+
+[source,lua]
+----
+status = function(ctx, win)
+    ctx.fragment(win)
+    win:waddstr(down .. ' down')
+end
+----
+
+The bar can have a background of its own, which `ctx.fragment` sets. `colorset` and `attrset` replace it, so use only `attron` and `attroff` there, or put it back with `attrget` and `attrset`. The buttons of `ctx` work in the bar too.
+
+== What to leave alone
+
+snowcone sets the terminal up, makes the windows, reads the keyboard and puts each frame on the screen. These functions are for that, and a plugin that calls them breaks the display or has its work erased:
+
+[%header,cols="3,3"]
+|===
+|Functions |Because
+|`ncurses.refresh`, `noutrefresh`, `doupdate`; `win:prefresh`, `pnoutrefresh` |snowcone shows the frame once all of it is drawn.
+|`ncurses.erase`, `clear`; `win:werase`, `wclear` |The window is blank when `render` starts, and the status bar is shared.
+|`win:wresize`, `delwin` |The windows are snowcone's, and used again for the next frame. It grows a document by itself.
+|`ncurses.newwin`, `newpad` |Nothing shows a window of your own. Draw in `win`.
+|`ncurses.addstr`, `mvaddstr` |They take no window, and write on the screen behind the views.
+|`ncurses.cursset` |The cursor belongs to the input line.
+|===
+
+`tty_width` and `tty_height` are the whole terminal's size; a view has `ctx.cols` and `ctx.rows`. The `+KEY_...+` constants aren't needed, since keys reach a plugin xref:plugins/writing-plugins.adoc#views[by name], such as `'up'`.
+
+`ncurses.beep()` and `ncurses.flash()` are harmless, but to get the user's attention use xref:plugins/writing-plugins.adoc#notifications[`api.notify`], which follows their settings.
+
+A program that has the terminal to itself uses more of `ncurses`: xref:libraries/ncurses.adoc[Terminal programs with ncurses] describes that. `ncurses.Window` and `ncurses.lib` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] list every function with its arguments.

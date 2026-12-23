@@ -482,7 +482,7 @@ api.view('seen', {
 |`filter` |True for a view that takes the filter (kbd:[C-s], `/filter`) and draws only the rows it matches; see *Filtering* below. Without it, both are refused in the view.
 |===
 
-`ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `+add_chip(win, label, action, role)+` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `+chip_gap(win)+` between two chips side by side (a space, or none when rounded caps already part them), `+add_segments(win, segments)+` for the choices of one setting (each `+{label, action, on, disabled}+`, the one in effect `on`), `+add_disclosure(win, open, text, action)+` for what folds rows under it (▸ before `text` when folded, ▾ when open), `+add_button(win, text, action, plain)+` for any other text, and `+add_click(y, lo, hi, action)+`. A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. xref:internals/user-interface.adoc#views[Views], in Internals, has more on them.
+`ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `+add_chip(win, label, action, role)+` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `+chip_gap(win)+` between two chips side by side (a space, or none when rounded caps already part them), `+add_segments(win, segments)+` for the choices of one setting (each `+{label, action, on, disabled}+`, the one in effect `on`), `+add_disclosure(win, open, text, action)+` for what folds rows under it (▸ before `text` when folded, ▾ when open), `+add_button(win, text, action, plain)+` for any other text, and `+add_click(y, lo, hi, action)+`. In a `document` view or a detail kind, `+ctx.keep_heading(win)+` keeps the cursor's row on top while the rows under it scroll (xref:plugins/drawing.adoc#size-and-position[Drawing in a view]). A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. xref:internals/user-interface.adoc#views[Views], in Internals, has more on them.
 
 *Keys.* A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order the key listing (kbd:[?]) shows them:
 
@@ -541,7 +541,7 @@ end}
 
 Text from a server, a webhook or a file can hold control characters. Scrub it before drawing it, as `seen.lua` above does.
 
-The global `ncurses` exists only with a terminal, so a plugin should touch it only from view functions.
+The global `ncurses` exists only with a terminal, so a plugin should touch it only from view functions. xref:plugins/drawing.adoc[Drawing in a view] describes what it can do there.
 
 == The detail pane
 
@@ -691,7 +691,7 @@ The listener serves plain HTTP/1.1, and stays open until the next reload. Put a 
 * *No reply:* a handler that returns no status, raises an error or gives an invalid reply makes the client get a 500. An error is logged as the plugin's.
 * *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
 
-Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:plugins/myopenssl.adoc#digests[Digests] shows how.
+Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:libraries/myopenssl.adoc#digests[Digests] shows how.
 
 == Connections
 
@@ -748,7 +748,7 @@ Built-in views and kinds fail the same way, and `/reload` is how to try again af
 
 Plugins are trusted code. They run in the client's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
 
-xref:plugins/myopenssl.adoc[Cryptography with myopenssl] describes `myopenssl`: digests, signatures, encryption, keys and certificates.
+xref:libraries/index.adoc[Libraries] describes the ones built in, such as `myopenssl` for digests and signatures and `mytoml` for TOML. For `ncurses`, read xref:plugins/drawing.adoc[Drawing in a view].
 
 `require` in a plugin is the real one and can't see snowcone's own modules. To reach one, use `HUB.current.gen.require 'hub.lib.numerics'` from the start function or file, or `t:api 'hub.lib.numerics'` in a task, and fetch it again after every reload (which happens by itself, as the file runs again).
 

@@ -1,0 +1,41 @@
+= Base64 with mybase64
+
+`mybase64` turns bytes into Base64 text and back. It is a global, so it needs no `require`.
+
+[source,lua]
+----
+local text = mybase64.to_base64 'any bytes\0at all'
+assert(text == 'YW55IGJ5dGVzAGF0IGFsbA==')
+assert(mybase64.from_base64(text) == 'any bytes\0at all')
+----
+
+[%header,cols="2m,3"]
+|===
+|Function |Result
+|mybase64.to_base64(bytes) |The bytes as Base64: the standard alphabet, with `{plus}` and `/`, padded with `=`, on one line.
+|mybase64.from_base64(text) |The bytes, or nil when `text` isn't exactly that, such as when it has a line break or lacks its padding.
+|mybase64.from_base64(text, true) |The bytes, skipping every character outside the alphabet. It returns nil only when one character is left over after the last group of four.
+|===
+
+Text that doesn't decode gives nil, not an error, so check the result of anything that came from someone else. Only an argument that isn't a string or a number raises an error.
+
+Use the second form for text that may be wrapped over several lines or have lost its padding. Don't use it to check whether something is Base64: it finds nothing wrong with `'!!'`, and returns an empty string.
+
+== URL-safe Base64
+
+Some services, and every JSON Web Token, use another alphabet, with `-` and `+_+` in place of `{plus}` and `/`, and often no padding. `from_base64` returns nil for such text, and with `true` it would skip the `-` and `+_+` and give the wrong bytes. Change the characters first:
+
+[source,lua]
+----
+local function to_base64url(bytes)
+    return (mybase64.to_base64(bytes):gsub('[+/=]', {['+'] = '-', ['/'] = '_', ['='] = ''}))
+end
+
+local function from_base64url(text)
+    if text:find '[^%w_-]' then return nil end
+    return mybase64.from_base64((text:gsub('[-_]', {['-'] = '+', ['_'] = '/'})), true)
+end
+
+assert(to_base64url '\xfb\xff' == '-_8')
+assert(from_base64url '-_8' == '\xfb\xff')
+----

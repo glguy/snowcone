@@ -1,6 +1,6 @@
 = Cryptography with myopenssl
 
-`myopenssl` is snowcone's binding to OpenSSL: digests, keys, signatures, encryption and certificates. It is a global, so a plugin uses it without a `require`. This page shows how to do the common things and lists what there is. The exact arguments of every function are in `myopenssl.lib` and the classes before it in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua], which a Lua language server reads too.
+`myopenssl` is snowcone's binding to OpenSSL: digests, keys, signatures, encryption and certificates. It is a global, so it needs no `require`. This page shows how to do the common things and lists what there is. The exact arguments of every function are in `myopenssl.lib` and the classes before it in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua], which a Lua language server reads too.
 
 Contents:
 
@@ -100,7 +100,7 @@ local again = myopenssl.read_pem(private_pem, true, 'a password')
 
 `key:to_public_der()` gives the public key as DER, `key:type_name()` the type, such as `'RSA'`, and `key:export()` a table of the key's numbers and bytes by OpenSSL's names. For an ED25519 or X25519 key, `key:export().pub` is the raw public key that `read_raw` takes. `+key:set_param(name, value)+` changes a parameter, such as an EC key's `point-format`.
 
-To make a key for yourself rather than in a plugin, use `/key_new` (xref:reference/commands.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/writing-plugins.adoc#secrets[secret].
+To make a key for yourself rather than in a program, use `/key_new` (xref:reference/commands.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/writing-plugins.adoc#secrets[secret].
 
 == Signing and verifying
 
@@ -202,8 +202,8 @@ An option the operation doesn't take raises an error, and so does a `pad-mode` o
 local cert = myopenssl.new_x509()
 cert:set_version(myopenssl.X509_VERSION_3)
 cert:set_serialNumber(1)
-cert:set_subjectName {{'CN', 'my plugin'}}
-cert:set_issuerName {{'CN', 'my plugin'}}
+cert:set_subjectName {{'CN', 'example'}}
+cert:set_issuerName {{'CN', 'example'}}
 cert:set_notBefore '20260101000000Z'
 cert:set_notAfter '20360101000000Z'
 cert:set_pubkey(key)
@@ -229,7 +229,7 @@ local fingerprint = hex(cert:fingerprint(sha256))
 |cert:add_subjectKeyIdentifier(id), cert:add_authorityKeyIdentifier(id) |Adds an identifier, as raw bytes, for its key or its issuer's.
 |===
 
-`verify` checks the signature and nothing else: not the dates, the names, or whether you should trust the key. For a TLS connection, let `api.connect` do all of that with its `verify` field.
+`verify` checks the signature and nothing else: not the dates, the names, or whether you should trust the key. For a TLS connection, let `api.connect` in a plugin, or `snowcone.connect`, do all of that with the `verify` field of its TLS layer.
 
 == Random bytes and big numbers
 

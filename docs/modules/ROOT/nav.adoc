@@ -29,8 +29,18 @@
 
 .Extending
 * xref:plugins/writing-plugins.adoc[]
+* xref:plugins/drawing.adoc[]
 * xref:plugins/events.adoc[]
-* xref:plugins/myopenssl.adoc[]
+
+.Libraries
+* xref:libraries/index.adoc[]
+* xref:libraries/ncurses.adoc[]
+* xref:libraries/mytoml.adoc[]
+* xref:libraries/mybase64.adoc[]
+* xref:libraries/myopenssl.adoc[]
+* xref:libraries/mystringprep.adoc[]
+* xref:libraries/mygeoip.adoc[]
+* xref:libraries/myhunspell.adoc[]
 
 .Internals
 * xref:internals/index.adoc[]

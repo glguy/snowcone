@@ -1,0 +1,50 @@
+= Preparing strings with mystringprep
+
+`mystringprep` is snowcone's binding to libidn's stringprep (https://datatracker.ietf.org/doc/html/rfc3454[RFC 3454]). It turns text that people may type in different ways into one form, so that names and passwords which look the same are the same bytes. snowcone uses it for SASL logins.
+
+It is a global with one function, and is optional: it is nil when snowcone was built without libidn. Check before using it, and decide what to do without it:
+
+[source,lua]
+----
+local function prepare(text)
+    if not mystringprep then return text end
+    return mystringprep.stringprep(text, 'SASLprep')
+end
+----
+
+For what a server requires, such as a password for SCRAM, using the text as it is works for plain ASCII. Anything else might not match what the server has.
+
+== mystringprep.stringprep(text, profile)
+
+It returns `text`, which must be UTF-8, prepared by the rules of `profile`:
+
+[source,lua]
+----
+local stringprep = mystringprep.stringprep
+
+assert(stringprep('\u{2168}', 'SASLprep') == 'IX')             -- the single character Ⅸ
+assert(stringprep('e\u{301}', 'SASLprep') == '\u{e9}')         -- e and an accent, to é
+assert(stringprep('pass\u{a0}word', 'SASLprep') == 'pass word')  -- a no-break space
+----
+
+[%header,cols="1m,4"]
+|===
+|Profile |For
+|SASLprep |User names and passwords (https://datatracker.ietf.org/doc/html/rfc4013[RFC 4013]). Keeps upper and lower case apart.
+|trace |The trace text of an anonymous SASL login.
+|Nameprep |Labels of international domain names. Makes them lower case, and `ß` becomes `ss`.
+|Nodeprep |The part of an XMPP address before the `@`. Makes it lower case.
+|Resourceprep |The part of an XMPP address after the `/`. Keeps case.
+|===
+
+libidn has a few others. Names must be written exactly: `'saslprep'` is an unknown profile.
+
+A string that breaks the profile's rules raises an error starting with `stringprep failed:`, and then the reason. That covers a character the profile prohibits, such as a control character, text that isn't valid UTF-8, a mix of right-to-left and other text the rules forbid, and an unknown profile. A NUL byte raises an error too. Use `pcall` on text you didn't write:
+
+[source,lua]
+----
+local ok, result = pcall(stringprep, 'bell\7', 'SASLprep')
+assert(not ok)  -- result is the message
+----
+
+Characters that Unicode hadn't assigned when stringprep was written are let through as they are.
