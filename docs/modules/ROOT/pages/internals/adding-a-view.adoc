@@ -1,0 +1,186 @@
+= Adding a view
+
+How to add a view to `hub/`, from choosing its shape to testing it. A plugin adds one through its api instead: see xref:plugins/writing-plugins.adoc#views[Writing plugins]. Every field of a view's record is in xref:internals/user-interface.adoc#views[User interface], and each module named here describes its functions where they are defined.
+
+== Choosing a shape
+
+First, whether it is a view at all: what comes of asking for something belongs in the detail pane. xref:internals/user-interface.adoc#the-detail-pane[User interface] has the rules. Then what kind of view:
+
+[cols="1,3,2"]
+|===
+|Shape |For |Start from
+
+|Stream
+|Entries that keep arriving, one row each, newest wanted first. Its rows never wrap; one cut at the edge is marked `›` and kbd:[Right] scrolls to the rest.
+|`views/console.lua`, or `views/channels.lua` with a heading
+
+|Document
+|What is so now, drawn whole from the top each time, and scrolled when it is taller than the screen. Its rows wrap at `ctx.cols`.
+|`views/watches.lua` for rows, `views/client.lua` for labeled fields
+
+|Wide document
+|A table with more columns than a narrow terminal has room for. Its rows don't wrap; kbd:[Left] and kbd:[Right] scroll it.
+|`views/server_load.lua`
+|===
+
+A document is drawn in full on every frame, up to 4096 rows. What can be longer is a stream, or a detail kind that draws by rows.
+
+== A document
+
+This view lists the channels we are in on the current network, in a table that sorts and filters:
+
+.hub/ui/views/topics.lua
+[source,lua]
+----
+-- The channels we are in on the current network, with their topics.
+--
+-- Click a channel for its information, or a heading to sort by it. The
+-- filter matches any column.
+--
+-- View state: scroll, hscroll, filter, sorts.
+
+local control   <const> = require 'hub.ui.control'
+local draw      <const> = require 'hub.ui.draw'
+local irc_model <const> = require 'hub.net.irc'
+local tables    <const> = require 'hub.ui.table'
+local talk      <const> = require 'hub.ui.talk'
+
+local columns <const> = {
+    {header = 'channel', text = function(row) return row.name end,
+        click = function(row, net) return talk.opener(net, row.name) end},
+    {header = 'users', text = function(row) return tostring(row.users) end,
+        key = function(row) return row.users end},
+    {header = 'topic', text = function(row) return row.topic end, formatted = true},
+}
+
+return {
+    id = 'topics',
+    title = 'topics',
+    scope = 'net',
+    document = true,
+    wide = true,
+    filter = true,
+
+    render = function(ctx, win)
+        local irc = irc_model.of(ctx.net)
+        if not irc then
+            win:waddstr 'Not connected\n'
+            return
+        end
+
+        local rows = {}
+        for _, channel in pairs(irc.channels) do
+            local users = 0
+            for _ in pairs(channel.members) do users = users + 1 end
+            table.insert(rows, {name = channel.name, users = users, topic = channel.topic})
+        end
+
+        local sorts = ctx.vs.sorts or {}
+        ctx.vs.sorts = sorts
+        local by_name = {column = 1, descending = false}
+        local layout, shown = tables.of(rows, columns, rows, control.filter(ctx.id),
+            tables.sort_of(sorts, 'topics', by_name))
+
+        ctx.keep_heading(win)
+        tables.draw_header(win, layout, sorts, 'topics', by_name)
+        win:waddstr '\n'
+        for _, row in ipairs(shown) do
+            tables.draw_row(win, layout, row, ctx.net)
+            win:waddstr '\n'
+        end
+        if not shown[1] then
+            draw.muted(win)
+            win:waddstr 'No channels\n'
+            draw.normal(win)
+        end
+    end,
+}
+----
+
+* The comment at the top says what the view shows, what clicks and keys do, and what it keeps in its view state.
+* It reads state and changes none but its own, `ctx.vs`, which lasts across a reload and so holds only plain data.
+* It draws something when there is no network, no connection or nothing to list. A view whose `feature` the network lacks isn't shown, but one can still be drawn with no network at all.
+
+== A stream
+
+A stream hands an `OrderedMap` (`lib/OrderedMap.lua`) to `+draw.draw_rotation+`, which draws each entry's time, places the divider, and does the scrolling. An entry needs `time`, the text shown, and `timestamp`, from `clock.now()`. This one shows the notices among a network's raw messages:
+
+.hub/ui/views/notices.lua
+[source,lua]
+----
+-- The notices the current network sent, from its console.
+--
+-- View state: scroll, hscroll, filter.
+
+local addircstr <const> = require 'hub.ui.irc_formatting'
+local control   <const> = require 'hub.ui.control'
+local draw      <const> = require 'hub.ui.draw'
+local matching  <const> = require 'hub.lib.matching'
+local scrub     <const> = require 'hub.lib.scrub'
+
+return {
+    id = 'notices',
+    title = 'notices',
+    scope = 'net',
+    filter = true,
+
+    render = function(ctx, win)
+        local rec = ctx.net and HUB.state.nets[ctx.net]
+        if not rec then
+            win:waddstr 'No network selected\n'
+            return
+        end
+
+        draw.heading(win)
+        win:waddstr 'Time     Source           Notice'
+        draw.normal(win)
+        draw.mark_cut(win, ctx.vs, 0)
+
+        local pattern = control.filter(ctx.id)
+        local function show(msg)
+            return msg.command == 'NOTICE' and matching.safematch(msg[2] or '', pattern)
+        end
+        -- the heading takes the first row
+        draw.draw_rotation(win, ctx.vs, 1, math.max(1, ctx.rows - 1), rec.console, show, function(w, msg)
+            draw.cyan(w)
+            w:waddstr(' ', draw.cell(scrub(draw.source_name(msg.source or '?')), 16), ' ')
+            draw.normal(w)
+            addircstr(w, msg[2] or '')
+        end)
+    end,
+}
+----
+
+* The map belongs to whatever collects the entries, never to the view. The filter is a function made on each draw, and is kept nowhere.
+* Rows a view draws around its log are its own to mark when they are cut: `+draw.mark_cut+` after each. kbd:[Right] does nothing while no row is marked.
+* An entry's row ends in its text, not in spaces, which would count as more to scroll to.
+
+== What to draw with
+
+[cols="2,5"]
+|===
+|`ui/table.lua` |A table whose columns fit what is in them, with a filter and headings that sort. Use it for a new table. The load views (`connload`, `banload` and the like) still sort with helpers of their own in `views/dashboard.lua`; don't copy those.
+|`ui/fields.lua` |Labeled fields, in sections: `label` starts a row, `key` names a further value on it, `words` folds a long list behind a button, and `text` wraps text with IRC formatting.
+|`draw.heading`, `fields.heading` |`draw.heading` sets the look of a table's column headings, drawn next. `fields.heading` draws the title of a section, and returns its row for `+ctx.keep_heading+`.
+|`draw.cell`, `+draw.pad_from+` |A column of fixed width.
+|`+draw.wrap_text+`, `fields.wrap` |Text wrapped under a column.
+|`ui/clicks.lua` |Buttons, through `ctx`: which to use for what is in xref:internals/user-interface.adoc#drawing[Drawing].
+|`+talk.draw_name+` |A nick, channel or server that opens its pane when clicked.
+|`lib/scrub.lua`, `+ui/irc_formatting.lua+` |Every text from a server, a user or a file goes through one of them.
+|===
+
+Use the colors of `ui/draw.lua`, with `draw.muted` for what matters least, so the view follows the theme.
+
+*The last column.* Writing in the last column of a row moves the cursor to the start of the next. Text that wraps must end a column before `ctx.cols`, or a line break after it leaves an empty row. The wrapping helpers see to it.
+
+== Adding it to the client
+
+. Put the module in `hub/ui/views/` and add it to `+view_modules+` in `hub/ui/init.lua`. It gets a command of its name, listed in `/help` and the xref:reference/commands.adoc[command reference].
+. For kbd:[C-n], kbd:[C-p] and the function keys, add its id to the rotations in `hub/ui/control.lua` (`M.profiles`). Nothing reports a view left out, and not every view belongs there. The `all` rotation has as many views as there are function keys, so one added pushes the last off kbd:[F12].
+. Describe it in `docs/modules/ROOT/partials/command-notes/views.adoc`, in a tag of its name, and in the guide it belongs to.
+
+== Testing it
+
+`tests/hub/test-views.lua` draws every view after real traffic and with no networks, and checks that key maps are well formed and that a view with `filter` reads its filter. A view without `filter` is added to the list that file expects to have none.
+
+Add a case for what the view itself shows and what its clicks do, with the helpers of `viewlib.lua`. To see it on a terminal, `/reload` a running snowcone.

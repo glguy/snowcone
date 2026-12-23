@@ -140,6 +140,77 @@ T.case('every view draws after real traffic', function()
     T.eq(T.log_lines 'error', {}, 'no drawing errors')
 end)
 
+T.case("the handbook's example views work as it gives them", function()
+    local page = assert(io.open(T.root .. '/../docs/modules/ROOT/pages/internals/adding-a-view.adoc'))
+    local text = page:read 'a'
+    page:close()
+    local views = {}
+    for id, code in text:gmatch '\n%.hub/ui/views/(%w+)%.lua\n%[source,lua%]\n%-%-%-%-\n(.-)\n%-%-%-%-\n' do
+        views[id] = code
+    end
+    local c = boot()
+    for id, code in pairs(views) do
+        local env = setmetatable({require = T.require}, {__index = _G})
+        local view = assert(load(code, '@' .. id, 't', env))()
+        T.eq(view.id, id, 'named as its file is')
+        HUB.current.views[id] = view
+    end
+    T.ok(views.topics and views.notices, 'both read')
+    local control = T.require 'hub.ui.control'
+    -- the screen's rows as text
+    local function screen()
+        HUB.current.routes['ui.draw']()
+        local rows = {}
+        for y = 0, tty_height - 2 do
+            local cells = {}
+            for x = 0, tty_width - 1 do
+                local cell = (fake_ncurses.screen[y] or {})[x]
+                cells[x + 1] = cell and cell[1] or ' '
+            end
+            rows[y] = table.concat(cells):gsub('%s+$', '')
+        end
+        return rows
+    end
+
+    control.set_view 'topics'
+    T.eq(screen()[1], 'No channels', 'nothing to list')
+    c:recv ':me!u@h JOIN #b'
+    c:recv ':srv 332 me #b :\x02bold\x02 topic'
+    c:recv ':me!u@h JOIN #a'
+    c:recv ':alice!a@h JOIN #a'
+    local rows = screen()
+    T.eq({rows[0], rows[1], rows[2]},
+        {'channel▲users topic', '#a      2     -', '#b      1     bold topic'}, 'by name')
+    HUB.current.routes['ui.entry']('on_mouse', 0, 9, false)
+    T.eq(screen()[1], '#b      1     bold topic', 'by users, clicked')
+    HUB.current.routes['ui.entry']('on_mouse', 1, 0, false)
+    T.eq(control.detail().data.name, '#b', 'a channel opens its pane')
+    control.close_detail()
+    control.view_state 'topics'.filter = 'bold'
+    T.eq(screen()[2], '', 'filtered')
+
+    control.set_view 'notices'
+    c:recv ':alice!a@h NOTICE me :a notice'
+    c:recv ':alice!a@h NOTICE me :another'
+    c:recv ':alice!a@h PRIVMSG me :not one'
+    local shown = table.concat(screen(), '\n', 0)
+    T.ok(shown:find('alice            a notice', 1, true), 'a notice')
+    T.ok(not shown:find('not one', 1, true), 'nothing else')
+    control.view_state 'notices'.filter = 'another'
+    T.ok(not table.concat(screen(), '\n', 0):find('a notice', 1, true), 'filtered')
+
+    -- and with no network at all
+    HUB.state.ui.current_net = nil
+    local nets = HUB.state.nets
+    HUB.state.nets = {}
+    for id in pairs(views) do
+        control.set_view(id)
+        screen()
+    end
+    HUB.state.nets = nets
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('every view draws with no networks configured', function()
     T.boot {ui = true, config = {networks = {}}}
     HUB.current.routes['app.tick']()

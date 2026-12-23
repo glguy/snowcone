@@ -2,13 +2,13 @@
 
 == Views
 
-A view is a record:
+A view is a record. xref:internals/adding-a-view.adoc[] goes through writing one.
 
 [%header]
 |===
 |Field |Purpose
 |`id`, `title` |Its name and heading.
-|`scope` |`net` for a view of the current network.
+|`scope` |`net` for a view of the current network, whose command also takes one (`/name@network`); `global` otherwise.
 |`render(ctx, win)` |Draws it.
 |`keys` |Optional key map, a list of bindings (<<input,Input>>).
 |`keypress(ctx, key)` |Optional, for keys a list can't name; asked after `keys`, true when it took the key.
@@ -30,7 +30,7 @@ A view module returns a view or a list of them, and may bring `commands` and a `
 * *Features:* a view with a `feature` behaves as if absent on a network without it: it leaves the rotation, its command is refused like any feature command, and the UI moves off it when the current network or a reload takes the feature away.
 * *Profiles:* `+[ui] profile+` (`dashboard`, `chat` or `all`) chooses the view rotation. The schema's list and `ui/control.lua`{apos}s rotations are kept in step by a test.
 * *Scopes:* three pages show three scopes of state: `/client` the client, `/session` a network across its connections, `/networks` the overview. `/client` shows counts, never sizes.
-* *Streams* draw with `+draw.draw_rotation+` (principle 6), which records the page size and scroll limit, so every stream scrolls the same way, and marks a row cut at the screen's edge with `›` there. A scrolled view pins the number of the newest entry and counts its scroll in the entries it shows, so new entries don't move it. When too few shown entries are left behind the pin to fill the screen, it shows the oldest page instead.
+* *Streams* draw with `+draw.draw_rotation+` (principle 6), which records the page size and scroll limit, so every stream scrolls the same way, and marks a row cut at the screen's edge with `›` there; a view marks the rows it draws around its log with `+draw.mark_cut+`. kbd:[Right] scrolls only while a row is marked. A scrolled view pins the number of the newest entry and counts its scroll in the entries it shows, so new entries don't move it. When too few shown entries are left behind the pin to fill the screen, it shows the oldest page instead.
 * *Filters:* a view or detail kind with `filter` takes a pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns otherwise. `/session`, `/client`, `/plugins`, `/netcount` and `/watches` have none. The connection views also take a structured query (`/prefilter`).
 
 == The detail pane
@@ -60,7 +60,7 @@ A pane that asks for something whose reply opens another kind, as the nick pane'
 
 Everything a kind draws from a server, a plugin or a file is scrubbed, or drawn with `+irc_formatting+`.
 
-*A view or the pane.* A view is a place: what a network or the client has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it as they left it. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
+*A view or the pane.* A view is a place: what a network or the client has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it with its filter and settings as they left them, at its newest entries or its top. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
 
 * *An answer* to something sent: a WHO, a WHOIS, a listing, a /quote's reply. It is what the server said then, logged as one line in /status that reopens it, until [DISCARD] drops it.
 * *One item in full*, from a view or an answer: a message, an error, a channel. It may be live, but it is about that one item.

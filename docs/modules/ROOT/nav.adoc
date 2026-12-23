@@ -38,6 +38,7 @@
 ** xref:internals/networks.adoc[]
 ** xref:internals/features.adoc[]
 ** xref:internals/user-interface.adoc[]
+** xref:internals/adding-a-view.adoc[]
 ** xref:internals/native-api.adoc[]
 ** xref:internals/testing.adoc[]
 ** xref:internals/direction.adoc[]
