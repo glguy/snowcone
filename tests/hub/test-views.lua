@@ -1773,6 +1773,36 @@ T.case('the divider tells a hidden message while it would be on screen were it s
     T.ok(lines > 1 and lines <= 100, 'gone after a screenful')
 end)
 
+T.case('the divider says what a hidden message would in its row', function()
+    boot({}, {})
+    local line = T.require 'hub.ui.message_line'
+    for _, case in ipairs {
+        {':a!u@h PRIVMSG #c :\x02bold\x02 text', nil, 'bold text'},
+        {':a!u@h PRIVMSG #c :\x01ACTION waves\x01', nil, 'waves'},
+        {':a!u@h WALLOPS :to all', nil, 'to all'},
+        {':a!u@h JOIN #c', 'join', 'u@h'},
+        {':a!u@h JOIN #c acct :\x0304Real', 'join', 'u@h a:acct r:Real'},
+        {':a!u@h JOIN #c * :Real', 'join', 'u@h r:Real'},
+        {':a!u@h KICK #c bob :bye', 'kick', 'bob: bye'},
+        {':a!u@h ACCOUNT *', 'log-out', ''},
+        {':srv 341 me bob #c', 'invited', 'bob'},
+        {':srv 482 me #c :not an operator', 'refused', 'not an operator'},
+        {':srv 443 me bob #c :is already on channel', 'refused', 'bob is already on channel'},
+        {':srv 470 me #c ##c :Forwarding', 'forward', '#c → ##c'},
+        {':srv 401 me bob :No such nick', 'refused', 'bob No such nick'},
+        {':srv 301 me bob :gone', 'away', 'bob gone'},
+    } do
+        local msg = assert(snowcone.parse_irc(case[1])) --[[@as hub.Message]]
+        msg.nick, msg.user, msg.host = msg.source:match '^([^!]*)!([^@]*)@(.*)$'
+        local verb, rest = line.plain(msg)
+        T.eq({verb = verb, rest = rest}, {verb = case[2], rest = case[3]}, case[1])
+        -- and the row says the same
+        local win = ncurses.newpad(2, 200)
+        line.draw(win, msg)
+        T.eq(fake_ncurses.row(win, 0):gsub(' +$', ''), ((verb and verb .. ' ' or '') .. rest):gsub(' +$', ''), 'its row')
+    end
+end)
+
 T.case('hide rules leave messages out of the buffer view until M-h shows them there', function()
     local c = boot({}, {
         {buffer = '#audit', nick = 'OperServ', pattern = '^KLINE:EXPIRE:'},
@@ -1798,7 +1828,7 @@ T.case('hide rules leave messages out of the buffer view until M-h shows them th
     T.ok(not on_main 'alice', 'a join, by the built-in rule')
     T.ok(on_main 'join', 'our own join is shown')
     T.ok(not status_bar():find('show', 1, true), 'no mode while hiding')
-    T.ok(divider_row():find('^%d%d:%d%d:%d%d··········· alice join ··'),
+    T.ok(divider_row():find('^%d%d:%d%d:%d%d··········· alice join a@h ··'),
         'the divider tells the newest hidden, aligned as shown messages are')
 
     key('M-h')

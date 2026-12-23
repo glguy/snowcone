@@ -69,7 +69,6 @@
 --   previous   the previously shown buffer's name, by network
 --   settings   each buffer's talk settings, by network and folded name
 
-local addircstr  <const> = require 'hub.ui.irc_formatting'
 local chat       <const> = require 'hub.features.chat'
 local control    <const> = require 'hub.ui.control'
 local dispatch   <const> = require 'hub.runtime.dispatch'
@@ -80,9 +79,9 @@ local log        <const> = require 'hub.runtime.log'
 local manager    <const> = require 'hub.net.manager'
 local matching   <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
+local message_line <const> = require 'hub.ui.message_line'
 local message_text <const> = require 'hub.lib.message_text'
 local talk       <const> = require 'hub.ui.talk'
-local N          <const> = require 'hub.lib.numerics'
 local scrub      <const> = require 'hub.lib.scrub'
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
 local tty        <const> = require 'hub.runtime.tty'
@@ -92,153 +91,6 @@ local typing_shown <const> = 2
 
 -- How many buffers with unseen messages the status bar names
 local active_shown <const> = 4
-
-local renderer = {}
-
-function renderer.PRIVMSG(win, msg)
-    local text = msg[2] or ''
-    local action = msg.command == 'PRIVMSG' and message_text.action(text)
-    addircstr(win, action or text)
-end
-
-renderer.NOTICE = renderer.PRIVMSG
-
-function renderer.WALLOPS(win, msg)
-    addircstr(win, msg[1] or '')
-end
-
-renderer.OPERWALL = renderer.WALLOPS
-
-function renderer.JOIN(win, msg)
-    draw.italic(win)
-    win:waddstr 'join '
-    draw.normal(win)
-    win:waddstr(scrub(msg.user or '?'), '@', scrub(msg.host or '?'))
-    local account = msg[2]
-    if account then
-        if account ~= '*' then
-            draw.magenta(win)
-            win:waddstr ' a:'
-            draw.normal(win)
-            win:waddstr(scrub(account))
-        end
-        draw.magenta(win)
-        win:waddstr ' r:'
-        addircstr(win, msg[3] or '')
-    end
-end
-
-function renderer.PART(win, msg)
-    draw.italic(win)
-    win:waddstr 'part '
-    addircstr(win, msg[2] or '')
-end
-
-function renderer.QUIT(win, msg)
-    draw.italic(win)
-    win:waddstr 'quit '
-    addircstr(win, msg[1] or '')
-end
-
-function renderer.NICK(win, msg)
-    draw.italic(win)
-    win:waddstr 'nick '
-    draw.normal(win)
-    win:waddstr(scrub(msg[1]))
-end
-
-function renderer.KICK(win, msg)
-    draw.italic(win)
-    win:waddstr 'kick '
-    draw.italic_(win)
-    win:waddstr(scrub(msg[2] or ''), ': ')
-    addircstr(win, msg[3] or '')
-end
-
-function renderer.MODE(win, msg)
-    draw.italic(win)
-    win:waddstr 'mode'
-    draw.italic_(win)
-    for i = 2, #msg do
-        win:waddstr(' ', scrub(msg[i]))
-    end
-end
-
-function renderer.TOPIC(win, msg)
-    draw.italic(win)
-    win:waddstr 'topic '
-    addircstr(win, msg[2] or '')
-end
-
-function renderer.ACCOUNT(win, msg)
-    draw.italic(win)
-    if msg[1] == '*' then
-        win:waddstr 'log-out'
-    else
-        win:waddstr 'log-in '
-        draw.italic_(win)
-        win:waddstr(scrub(msg[1] or ''))
-    end
-end
-
-function renderer.CHGHOST(win, msg)
-    draw.italic(win)
-    win:waddstr 'host '
-    draw.italic_(win)
-    win:waddstr(scrub(msg[1] or ''), '@', scrub(msg[2] or ''))
-end
-
-function renderer.SETNAME(win, msg)
-    draw.italic(win)
-    win:waddstr 'realname '
-    draw.italic_(win)
-    addircstr(win, msg[1] or '')
-end
-
--- an error about a channel: the nick it names, if any, and the reason
-local function channel_error(win, msg)
-    draw.italic(win)
-    win:waddstr 'refused '
-    if chat.channel_errors[msg.command] == 3 then
-        draw.normal(win)
-        win:waddstr(scrub(msg[2] or ''), ' ')
-    end
-    addircstr(win, msg[#msg] or '')
-end
-for n in pairs(chat.channel_errors) do
-    renderer[n] = channel_error
-end
-
--- an invite: ours went out (RPL_INVITING), or an op's (INVITE, by
--- invite-notify); the nick invited
-local function invited(win, nick)
-    draw.italic(win)
-    win:waddstr 'invited '
-    draw.normal(win)
-    win:waddstr(scrub(nick or ''))
-end
-renderer[N.RPL_INVITING] = function(win, msg) invited(win, msg[2]) end
-function renderer.INVITE(win, msg) invited(win, msg[1]) end
-
--- a reply to our INVITE naming only the nick: the nick invited, and why
--- it was refused, or its away message
-local function invite_reply(win, msg)
-    draw.italic(win)
-    win:waddstr(msg.command == N.RPL_AWAY and 'away ' or 'refused ')
-    draw.normal(win)
-    win:waddstr(scrub(msg[2] or ''), ' ')
-    addircstr(win, msg[#msg] or '')
-end
-for n in pairs(chat.invite_replies) do
-    renderer[n] = invite_reply
-end
-
-renderer[N.ERR_LINKCHANNEL] = function(win, msg)
-    draw.italic(win)
-    win:waddstr 'forward '
-    draw.normal(win)
-    win:waddstr(scrub(msg[2] or ''), ' → ', scrub(msg[3] or ''))
-end
 
 -- Inspect the message with msgid `id`, scrolled to (see reveal)
 local function jump(ctx, buffer, id)
@@ -323,67 +175,7 @@ local function render_msg(ctx, win, buffer, msg)
         win:waddstr ' '
     end
 
-    local h = renderer[command]
-    if h then h(win, msg) end
-end
-
--- What the divider says of a hidden message, by command: a verb and the
--- rest, as plain text
-local summary = {}
-
-function summary.JOIN(msg)
-    local account = msg[2]
-    return 'join', account and account ~= '*' and 'a:' .. account or ''
-end
-
-function summary.PART(msg)
-    return 'part', msg[2] or ''
-end
-
-function summary.QUIT(msg)
-    return 'quit', msg[1] or ''
-end
-
-function summary.NICK(msg)
-    return 'nick', msg[1] or ''
-end
-
-function summary.KICK(msg)
-    return 'kick', (msg[2] or '') .. ': ' .. (msg[3] or '')
-end
-
-function summary.MODE(msg)
-    return 'mode', table.concat(msg, ' ', 2)
-end
-
-function summary.TOPIC(msg)
-    return 'topic', msg[2] or ''
-end
-
-function summary.ACCOUNT(msg)
-    if msg[1] == '*' then return 'log-out', '' end
-    return 'log-in', msg[1] or ''
-end
-
-function summary.CHGHOST(msg)
-    return 'host', (msg[1] or '') .. '@' .. (msg[2] or '')
-end
-
-function summary.SETNAME(msg)
-    return 'realname', msg[1] or ''
-end
-
-summary[N.RPL_INVITING] = function(msg) return 'invited', msg[2] or '' end
-function summary.INVITE(msg) return 'invited', msg[1] or '' end
-
--- The same for any message: the verb is nil for chat
-local function hidden_summary(msg)
-    local command = msg.command
-    local h = summary[command]
-    if h then return h(msg) end
-    local text = message_text.of(msg)
-    if text then return nil, text end
-    return tostring(command), table.concat(msg, ' ')
+    message_line.draw(win, msg)
 end
 
 -- Longest a hidden message's text gets on the divider, in characters
@@ -410,9 +202,9 @@ local function hidden_divider(ctx, buffer)
     if not msg then return nil end
     return function(win)
         local attrs, pair = ncurses.attrget(win)
-        local verb, rest = hidden_summary(msg)
+        local verb, rest = message_line.plain(msg)
         -- the limit's characters, then … when there are more
-        rest = draw.cut(scrub(strip_formatting(rest)), divider_text_limit + 1)
+        rest = draw.cut(rest, divider_text_limit + 1)
         -- the marker's column, then the sender's, the ruler showing in its
         -- padding up to a space before the name
         local column = sender_column(msg)
