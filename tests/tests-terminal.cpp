@@ -784,6 +784,35 @@ TEST(Bindings, EveryCall)
     expect_clean_exit(term);
 }
 
+/// Run an example of the handbook's page on ncurses, by its number there
+auto handbook_example(char const* const number) -> std::unique_ptr<Terminal>
+{
+    return std::make_unique<Terminal>(
+        std::vector<std::string>{script("handbook.lua")}, 24, 80,
+        std::vector<std::string>{std::string{"HANDBOOK_EXAMPLE="} + number});
+}
+
+TEST(Handbook, KeysProgram)
+{
+    auto const term = handbook_example("1");
+    ASSERT_TRUE(term->wait_until([&] { return term->row(2) == "Last key: none yet"; })) << term->screen();
+    EXPECT_EQ("Press a key, or q to quit", term->row(0));
+    term->send("x");
+    ASSERT_TRUE(term->wait_until([&] { return term->row(2) == "Last key: x"; })) << term->screen();
+    term->send("q");
+    expect_clean_exit(*term);
+}
+
+TEST(Handbook, Pad)
+{
+    auto const term = handbook_example("2");
+    // from row 40 of the pad on, which has lines from 1
+    ASSERT_TRUE(term->wait_until([&] { return term->row(23) == "line 64"; })) << term->screen();
+    EXPECT_EQ("line 41", term->row(0));
+    term->send("x");
+    expect_clean_exit(*term);
+}
+
 /// A client running tests/terminal/screen.lua, drawn
 struct Screen : testing::Test
 {

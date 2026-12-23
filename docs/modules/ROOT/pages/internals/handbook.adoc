@@ -93,6 +93,7 @@ A page links to a command as `#cmd.NAME` (`+xref:reference/commands.adoc#cmd.add
 
 The screenshots are drawn by snowcone itself, not captured from a terminal. `gen/screens.lua` plays each scene of `gen/scenes.lua` against snowcone, using the tests' stand-ins for ncurses and the network, and writes the screen to `partials/generated/screens/NAME.adoc` as HTML: rows of cells, each in its colors. A scene gives the terminal's size, the networks and what happens before the screen is taken:
 
+// not run: npm run gen plays the scenes themselves
 [source,lua]
 ----
 {
@@ -124,6 +125,24 @@ A page places a screenshot with an include:
 The terminal has direct color and the modern theme's palette. The cursor is drawn as a block where snowcone leaves it, when it shows it. `ui/css/screen.css` makes each row exactly one cell tall, gives a character outside ASCII exactly one column, and scales the screen to fit the page, down to a size that can still be read; a wider screen scrolls sideways. It draws the status bar's Powerline glyphs as shapes, so a reader needs no font that has them; the characters stay in the page for copying. The screenshots' text stays out of the search index, where its times, nicks and addresses would match searches that aren't about them (`lib/unindexed-screens.js`). The stand-in for ncurses gives every character one column, as snowcone does, where a terminal gives emoji and CJK two and combining marks none.
 
 The generator fails on a scene that raises or logs an error, leaves one of its networks unconnected, has no `alt` text, shares its name, or shows a character a terminal draws in no cell or two; and on a scene no page includes, or that one includes twice.
+
+== The examples
+
+The tests run the handbook's Lua, so an example that stops working fails them. `tests/hub/test-handbook.lua` reads the examples from the pages, and a new one is found by itself:
+
+* *A library's page* is run as one program, its examples in order. Later ones see the locals of earlier ones.
+* *Each example about plugins* is loaded as a plugin, and then its commands, keys and views are used. One that isn't a whole plugin is given the names the page's examples share, such as `net`.
+* *The views in xref:internals/adding-a-view.adoc[Adding a view]* are drawn in place of one of snowcone's own.
+* *TOML* is only parsed.
+
+The examples in xref:libraries/ncurses.adoc[Terminal programs with ncurses] run on a real terminal, in `tests-terminal`.
+
+An example on a page the test doesn't know fails it, as does a function that nothing calls; the test says what to add. For one that can't run, say why in a comment above it:
+
+[source,asciidoc]
+----
+// not run: a form to fill in
+----
 
 == Writing
 

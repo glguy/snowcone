@@ -206,6 +206,7 @@ To act on messages only from people you trust, check something the server vouche
 
 == Commands
 
+// not run: a form to fill in
 [source,lua]
 ----
 api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
@@ -386,7 +387,7 @@ api.command{
     help = 'Connect straight to a server',
     fn = function(_, server)
         local entry = {
-            id = 'direct-' .. server,
+            id = 'direct-' .. server:gsub('[^%w_-]', '-'),   -- an id has no dots
             socket = {type = 'tcp', host = server, port = 6697},
             layers = {{type = 'tls'}},
             identity = {nick = 'checker'},
@@ -458,13 +459,13 @@ A plugin's notifications are kept across reloads, so it can dismiss them when it
 ----
 api.view('seen', {
     title = 'last seen',                -- default: the id
-    render = function(ctx, win) ... end,
+    render = function(ctx, win) --[[ draw it ]] end,
     keys = {
-        {key = 'r', help = 'refresh', run = function(ctx) ... end},
+        {key = 'r', help = 'refresh', run = function(ctx) --[[ get it again ]] end},
     },
-    status = function(ctx, win) ... end,
-    modes = function(ctx) ... end,
-    terminal_title = function(ctx) ... end,
+    status = function(ctx, win) --[[ draw its status bar data ]] end,
+    modes = function(ctx) return {} end,
+    terminal_title = function(ctx) return 'last seen' end,
 })
 ----
 
@@ -489,8 +490,8 @@ api.view('seen', {
 [source,lua]
 ----
 keys = {
-    {key = 'r', help = 'refresh', run = function(ctx, key) ... end},
-    {key = {'+', '-'}, help = 'grow or shrink', run = function(ctx, key) ... end},
+    {key = 'r', help = 'refresh', run = function(ctx, key) --[[ get it again ]] end},
+    {key = {'+', '-'}, help = 'grow or shrink', run = function(ctx, key) --[[ resize it ]] end},
     {key = 'd', help = 'drop the selected entry', run = drop, when = function(ctx) return ctx.vs.selected ~= nil end},
     {label = 'a-z', help = 'the entry with that letter'},
 }
