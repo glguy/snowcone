@@ -1318,6 +1318,44 @@ T.case("a table's sort doesn't depend on the locale, and its wide headers can be
     T.ok(not clicks.hit(1, 0, false), 'nothing past the edge')
 end)
 
+T.case("a table's columns align right, keep a width and a gap, and can be unsorted", function()
+    T.boot_registered()
+    local tables = T.require 'hub.ui.table'
+    local clicks = T.require 'hub.ui.clicks'
+    local columns = {
+        {header = 'name', text = function(r) return r[1] end},
+        {header = 'n', right = true, width = 5, gap = 2, none = '?',
+            text = function(r) return r[2] and tostring(r[2]) end, key = function(r) return r[2] end},
+        {header = 'x', unsorted = true, none = '', text = function(r) return r[3] end},
+        {header = 'k', text = function(r) return r[1] end, key = function(r) return r[2] == 7 and 1 end},
+    }
+    local rows = {{'b', 1200, 'xx'}, {'a'}, {'c', 7}}
+    local sort = {column = 2, descending = false}
+    local layout, shown = tables.of(rows, columns, rows, nil, sort)
+    local win = ncurses.newpad(5, 40)
+    local sorts = {t = sort}
+    clicks.reset()
+    tables.draw_header(win, layout, sorts, 't')
+    for _, row in ipairs(shown) do
+        win:waddstr '\n'
+        tables.draw_row(win, layout, row)
+    end
+    local drawn = rows_of(win)
+    for y, want in pairs {
+        [0] = 'name     n▲ x  k',
+        'c        7     c',
+        'b     1200  xx b',
+        'a        ?     a',
+    } do T.eq(drawn[y]:match '^(.-)%s*$', want, 'row ' .. y) end
+    clicks.place(0, 4, 0)
+    T.ok(not clicks.hit(0, 12, false), 'an unsorted header is no button')
+    T.ok(clicks.hit(0, 5, false), "a right one's whole width is")
+    T.eq(sorts.t, {column = 2, descending = true}, 'reversed')
+
+    local _, by_k = tables.of({}, columns, rows, nil, {column = 4, descending = true})
+    T.eq({by_k[1][1], by_k[2][1], by_k[3][1]}, {'c', 'b', 'a'}, 'a false key counts as none, those alike as they came')
+end)
+
 T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

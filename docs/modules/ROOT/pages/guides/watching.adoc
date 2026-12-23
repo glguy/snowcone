@@ -118,7 +118,7 @@ The load views show each server's rate:
 * connload (`/connload`) shows connections a second;
 * exitload (`/exitload`) shows exits a second.
 
-Each shows the averages over 1, 5 and 15 minutes and a graph of the last minute, so a burst on one server stands out. With the `topology` feature, they also show each server's users, uplink, version, uptime and DNS rotations. Click a column's heading to sort by it. Click a server's name for its pane.
+Each shows the averages over 1, 5 and 15 minutes and a graph of the last minute, so a burst on one server stands out. With the `topology` feature, they also show each server's users, uplink, version, uptime and DNS rotations. Click a column's heading to sort by it, again to reverse, and once more to sort by name. Servers with nothing in the column come last. Click a server's name for its pane.
 
 include::partial$generated/screens/connload.adoc[]
 
@@ -127,7 +127,7 @@ Two more views show rates by name, over the time since snowcone started:
 * banload (`/banload`) shows K-Lines a second by the operator who set them. Its →bans shows the bans view filtered to that operator.
 * spamload (`/spamload`) shows spam filter hits a second by the server that reported them.
 
-Click a column's heading in these to sort by it too. The total stays first.
+Click a column's heading in these to sort in the same way. The total stays first.
 
 == New channels, flooders and spambots
 

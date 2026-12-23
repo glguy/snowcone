@@ -1,4 +1,4 @@
--- Drawing shared by the dashboard views: load averages, populations, a
+-- Drawing shared by the dashboard views: tables of rates, populations, a
 -- table's line when it has no rows, the action bar for K-Line staging,
 -- and the load in the status bar. Not a view itself; ui/init.lua lists
 -- the views.
@@ -12,6 +12,7 @@ local oper     <const> = require 'hub.features.oper'
 local queries  <const> = require 'hub.features.queries'
 local scrub    <const> = require 'hub.lib.scrub'
 local stores   <const> = require 'hub.features.snotice.stores'
+local tables   <const> = require 'hub.ui.table'
 local topology <const> = require 'hub.features.topology'
 
 local M = {}
@@ -34,96 +35,98 @@ function M.topology(ctx)
     return topology.get(ctx.net)
 end
 
-local function draw_load_1(win, avg, i)
-    if avg.n >= 60 * i then
-        draw.bold(win)
-        win:waddstr(string.format('%5.2f ', avg[i]))
-        draw.bold_(win)
-    else
-        win:waddstr(string.format('%5.2f ', avg[i]))
-    end
+local function average_text(load, i)
+    return string.format('%.2f', load[i])
 end
 
---- 1, 5 and 15 minute averages and the last minute's graph.
-function M.draw_load(win, avg)
-    draw_load_1(win, avg, 1)
-    draw_load_1(win, avg, 5)
-    draw_load_1(win, avg, 15)
+-- An average over i minutes, bold once it spans them
+local function draw_average(win, load, i)
+    if load.n >= 60 * i then draw.bold(win) end
+    win:waddstr(average_text(load, i))
+    draw.bold_(win)
+end
+
+-- The last minute's graph, in brackets
+local function draw_graph(win, load)
     win:waddstr '['
     draw.underline(win)
-    win:waddstr(loadavg.graph(avg))
+    win:waddstr(loadavg.graph(load))
     draw.underline_(win)
     win:waddstr ']'
 end
 
---- An order of rows by key(row), those alike by name.
----@param key fun(row: table): any
----@return fun(x: table, y: table): boolean
-function M.by(key)
-    return function(x, y)
-        local a, b = key(x), key(y)
-        return a < b or a == b and x.name < y.name
+-- The column of the average over i minutes
+local function average(header, i)
+    return {
+        header = header, right = true, width = 5,
+        text = function(row) return average_text(row.load, i) end,
+        key = function(row) return row.load[i] end,
+        paint = function(win, row)
+            if row.color then row.color(win) end
+            draw_average(win, row.load, i)
+            draw.normal(win)
+        end,
+    }
+end
+
+--- The columns (ui/table.lua) of a rate: its 1, 5 and 15 minute averages
+--- and the last minute's graph, under the heading `graph`. A row's rate is
+--- its `load`, drawn in the color its `color` sets, if any.
+---@param graph string
+---@return table ... four columns
+function M.load_columns(graph)
+    return average('1m', 1), average('5m', 5), average('15m', 15), {
+        header = graph, unsorted = true,
+        text = function(row) return '[' .. loadavg.graph(row.load) .. ']' end,
+        paint = function(win, row)
+            if row.color then row.color(win) end
+            draw_graph(win, row.load)
+            draw.normal(win)
+        end,
+    }
+end
+
+--- Draw a document view's table (ui/table.lua): its heading, kept on the
+--- top row; `total`, a row that stays above the rest, if any; and the
+--- rows, by name until a heading is clicked, the name being the first
+--- column and rows alike in another being by it.
+---@param columns table[]
+---@param rows table[] each with its name, and its load
+---@param total table|nil
+function M.draw_table(ctx, win, columns, rows, total)
+    table.sort(rows, function(x, y) return x.name < y.name end)
+    local sorts = ctx.vs.sorts or {}
+    ctx.vs.sorts = sorts
+    -- the order the rows came in is by name too: say so
+    if sorts[ctx.id] == false then sorts[ctx.id] = nil end
+    local by_name = {column = 1, descending = false}
+    local layout, shown = tables.of(rows, columns, rows, nil, tables.sort_of(sorts, ctx.id, by_name))
+    ctx.keep_heading(win)
+    tables.draw_header(win, layout, sorts, ctx.id, by_name)
+    win:waddstr '\n'
+    if total then
+        tables.draw_row(win, layout, total, ctx.net)
+        win:waddstr '\n'
+    end
+    for _, row in ipairs(shown) do
+        tables.draw_row(win, layout, row, ctx.net)
+        win:waddstr '\n'
     end
 end
 
---- The orders of a load table's rows, {name, load}, by column.
-M.load_orderings = {
-    name = function(x, y) return x.name < y.name end,
-    load1 = M.by(function(r) return r.load[1] end),
-    load5 = M.by(function(r) return r.load[5] end),
-    load15 = M.by(function(r) return r.load[15] end),
-}
-
---- Sort rows as the headings clicked say (M.sort_heading): by the view
---- state's ordering, a column of `orderings` (nil for the name), and
---- descending.
----@param rows table[]
----@param orderings table<string, fun(x: table, y: table): boolean>
----@param vs hub.ViewState
-function M.sort(rows, orderings, vs)
-    local order = orderings[vs.ordering or 'name'] or orderings.name
-    if vs.descending then
-        local forward = order
-        order = function(x, y) return forward(y, x) end
+--- A user count, thousands in bold, or ?, aligned right in `cells` (5).
+---@param win ncurses.Window
+---@param pop integer|nil
+---@param cells integer|nil
+function M.add_population(win, pop, cells)
+    local text = pop and tostring(pop) or '?'
+    win:waddstr(string.rep(' ', (cells or 5) - #text))
+    if #text > 3 then
+        draw.bold(win)
+        win:waddstr(text:sub(1, -4))
+        draw.bold_(win)
     end
-    table.sort(rows, order)
-end
-
---- A column's heading, a button that sorts by it, padded to its cells
---- (right-aligned when `right`), then `gap` spaces, the first of them ▲ or
---- ▼ when the rows are sorted by it.
-function M.sort_heading(ctx, win, text, cells, ordering, gap, right)
-    local vs = ctx.vs
-    local active = ordering == (vs.ordering or 'name')
-    ctx.add_button(win, draw.cell(text, cells, right), function()
-        if active then
-            vs.descending = not vs.descending
-        else
-            vs.ordering = ordering
-            vs.descending = false
-        end
-    end, true)
-    if active then
-        win:waddstr(vs.descending and '▼' or '▲', string.rep(' ', gap - 1))
-    else
-        win:waddstr(string.rep(' ', gap))
-    end
-end
-
---- A user count, thousands in bold.
-function M.add_population(win, pop)
-    if pop then
-        if pop < 1000 then
-            win:waddstr(string.format('%5d', pop))
-        else
-            draw.bold(win)
-            win:waddstr(string.format('%2d', pop // 1000))
-            draw.bold_(win)
-            win:waddstr(string.format('%03d', pop % 1000))
-        end
-    else
-        win:waddstr '    ?'
-    end
+    win:waddstr(text:sub(-3))
 end
 
 --- Status bar segment: a tracker's global load.
@@ -133,7 +136,13 @@ function M.load_status(ctx, win, label, which)
     ctx.fragment(win)
     draw.magenta(win)
     win:waddstr(label .. ' ')
-    M.draw_load(win, tracker.global)
+    local load = tracker.global
+    for _, i in ipairs {1, 5, 15} do
+        win:waddstr(string.rep(' ', 5 - #average_text(load, i)))
+        draw_average(win, load, i)
+        win:waddstr ' '
+    end
+    draw_graph(win, load)
     draw.normal(win)
 end
 

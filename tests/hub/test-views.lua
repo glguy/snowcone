@@ -3100,7 +3100,7 @@ T.case('connload colors versions from green, the newest, to red, the oldest', fu
 
     local control = T.require 'hub.ui.control'
     control.set_view 'connload'
-    control.view_state('connload').ordering = 'version'
+    control.view_state('connload').sorts = {connload = {column = 11, descending = false}}
     local calls = {}
     rawset(ncurses, 'colorset', function(fore) table.insert(calls, fore) end)
     HUB.current.routes['ui.draw']()
@@ -3173,6 +3173,22 @@ T.case('connload: a server a row, sorted by the heading clicked, its name openin
     click(y1, x1)
     T.ok(document_find '1m▼' and not document_find 'Server▲', 'reversed, the name unmarked')
     T.eq(order(), {'beta', 'alpha', 'hub'}, 'most first')
+    click(y1, x1)
+    T.ok(document_find 'Server▲' and not document_find '1m▼', 'a third click goes back to the name')
+    T.eq(order(), {'alpha', 'beta', 'hub'}, 'by name again')
+
+    -- one without a version comes last either way, those alike by name
+    local yv
+    yv, vx = document_find 'Version'
+    click(yv, vx)
+    T.ok(document_find 'Version▲', 'sorted by version')
+    T.eq(order(), {'alpha', 'beta', 'hub'}, 'the one with a version first')
+    click(yv, vx)
+    T.ok(document_find 'Version▼', 'reversed')
+    T.eq(order(), {'alpha', 'beta', 'hub'}, 'and still first')
+    local gy, gx = document_find 'Connections in the last minute'
+    click(gy, gx)
+    T.ok(document_find 'Version▼', 'the graph takes no click')
 
     local yb = find 'beta '
     click(yb, 0)
@@ -3199,7 +3215,7 @@ T.case('connload is wide: its rows never wrap, and Left and Right scroll them, t
         HUB.current.routes['ui.entry']('on_resize')
         control.set_view 'connload'
         local y, _, row = document_find 'alpha '
-        T.ok(row:find(' 1.9 ', 1, true) and row:find(' + ', 1, true), 'the version and flags on its row')
+        T.ok(row:find(' 1.9 ', 1, true) and row:find ' %+$', 'the version and flags on its row')
         T.eq(document_find 'Flags', y - 1, 'the heading one row, over it')
 
         key('right')
@@ -3220,7 +3236,7 @@ T.case('connload is wide: its rows never wrap, and Left and Right scroll them, t
         HUB.current.routes['ui.draw']()
         T.eq(pad.shown[0], 0, 'the heading kept on the top row')
         click(0, x1)
-        T.eq(control.view_state 'connload'.ordering, 'load1', 'its sort buttons still click')
+        T.eq(control.view_state 'connload'.sorts.connload, {column = 2, descending = false}, 'its sort buttons still click')
         key('right')
         HUB.current.routes['ui.draw']()
         T.eq(pad.shown[0], 0, 'the heading kept')
@@ -3408,7 +3424,7 @@ T.case('banload: the total, then operators by name, each →bans filtered by it'
     stores.tick()
 
     local yh, _, heading = document_find 'Operator'
-    T.ok(heading:find('Operator   ▲   1m    5m   15m Last minute', 1, true), 'the heading: ' .. heading)
+    T.ok(heading:find('Operator▲      1m    5m   15m Last minute', 1, true), 'the heading: ' .. heading)
     local yt = document_find 'all K-Lines  0.05'
     local yo = document_find 'op           0.03'
     local yz = document_find 'zed          0.02'

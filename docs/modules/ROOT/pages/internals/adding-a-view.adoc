@@ -74,6 +74,8 @@ return {
             for _ in pairs(channel.members) do users = users + 1 end
             table.insert(rows, {name = channel.name, users = users, topic = channel.topic})
         end
+        -- pairs has no order, and rows alike stay in the order they came
+        table.sort(rows, function(x, y) return x.name < y.name end)
 
         local sorts = ctx.vs.sorts or {}
         ctx.vs.sorts = sorts
@@ -159,7 +161,7 @@ return {
 
 [cols="2,5"]
 |===
-|`ui/table.lua` |A table whose columns fit what is in them, with a filter and headings that sort. Use it for a new table. The load views (`connload`, `banload` and the like) still sort with helpers of their own in `views/dashboard.lua`; don't copy those.
+|`ui/table.lua` |A table whose columns fit what is in them, with a filter and headings that sort. Use it for a new table. The comment at its top lists what a column can have.
 |`ui/fields.lua` |Labeled fields, in sections: `label` starts a row, `key` names a further value on it, `words` folds a long list behind a button, and `text` wraps text with IRC formatting.
 |`draw.heading`, `fields.heading` |`draw.heading` sets the look of a table's column headings, drawn next. `fields.heading` draws the title of a section, and returns its row for `+ctx.keep_heading+`.
 |`draw.cell`, `+draw.pad_from+` |A column of fixed width.
