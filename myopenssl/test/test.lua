@@ -49,7 +49,7 @@ end
 
 local pem = io.open('test/rsa.pem'):read('a')
 local priv = myopenssl.read_pem(pem, true)
-priv:sign('a message') -- just make sure it doesn't blow up
+priv:sign('a message', {['pad-mode'] = 'pkcs1'}) -- just make sure it doesn't blow up
 
 pem = io.open('test/encrsa.pem'):read('a')
 myopenssl.read_pem(pem, true, 'password')
@@ -102,8 +102,109 @@ local got = {}
 for i, entry in ipairs(x509:get_subjectName()) do got[i] = entry[1] .. '=' .. entry[2] end
 assert(table.concat(got, ',') == 'O=b,OU=x,OU=y,CN=a,1.2.3.4=z', table.concat(got, ','))
 
-fails('unknown padding', priv.decrypt, priv, 'x', 'OAEP')
-assert(priv:decrypt(priv:encrypt('hi', 'oaep'), 'oaep') == 'hi')
+-- Options of the pkey operations
+do
+    local function pad(mode, more)
+        local options = {['pad-mode'] = mode}
+        for k, v in pairs(more or {}) do options[k] = v end
+        return options
+    end
+    local required = "option 'pad-mode' is required for an RSA key"
+    fails(required, priv.encrypt, priv, 'x')
+    fails(required, priv.decrypt, priv, 'x', {})
+    fails(required, priv.sign, priv, 'x')
+    fails(required, priv.verify, priv, 'x', 'x')
+    fails(required, priv.verify_recover, priv, 'x')
+    fails(required, priv.digest_sign, priv, sha256, 'x')
+    fails(required, priv.digest_verify, priv, sha256, 'x', 'x', {})
+    fails('table expected', priv.decrypt, priv, 'x', 'oaep')
+    -- OpenSSL itself would sign with its default for a mode it doesn't know
+    local refused = "option 'pad-mode' has a value"
+    for _, mode in ipairs {'OAEP', 'pss', 'bogus', 6} do
+        fails(refused, priv.encrypt, priv, 'x', pad(mode))
+    end
+    for _, mode in ipairs {'PSS', 'oaep', 'bogus', 6} do
+        fails(refused, priv.sign, priv, 'x', pad(mode))
+        fails(refused, priv.digest_sign, priv, sha256, 'x', pad(mode))
+        fails(refused, priv.digest_verify, priv, sha256, 'x', 'x', pad(mode))
+    end
+    for _, saltlen in ipairs {'Digest', '20x', -9} do
+        assert(not pcall(priv.digest_sign, priv, sha256, 'x', pad('pss', {saltlen = saltlen})), saltlen)
+    end
+    fails("option 'nope' is not one", priv.encrypt, priv, 'x', pad('oaep', {nope = 1}))
+    fails("option 'saltlen' is not one", priv.encrypt, priv, 'x', pad('oaep', {saltlen = 1}))
+    fails('option names must be strings', priv.encrypt, priv, 'x', pad('oaep', {'x'}))
+    fails("option 'digest' must be", priv.encrypt, priv, 'x', pad('oaep', {digest = true}))
+    fails("option 'digest' must be", priv.encrypt, priv, 'x', pad('oaep', {digest = 'sha256\0'}))
+    fails("option 'oaep-label' must be a string", priv.encrypt, priv, 'x', pad('oaep', {['oaep-label'] = 1}))
+    fails("option 'pad-mode' is not one", ed.digest_sign, ed, nil, 'x', pad 'pss')
+
+    local pub = myopenssl.read_pem(priv:to_public_pem(), false)
+
+    -- An option a metatable supplies counts as much as one in the table
+    local inherited = setmetatable({}, {__index = pad 'pss'})
+    assert(pub:digest_verify(sha256, priv:digest_sign(sha256, 'msg', inherited), 'msg', pad 'pss'))
+    local size = #priv:sign('x', pad 'pkcs1')
+    assert(priv:decrypt(pub:encrypt('hi', pad 'pkcs1'), pad 'pkcs1') == 'hi')
+    assert(priv:decrypt(pub:encrypt('hi', pad 'oaep'), pad 'oaep') == 'hi')
+    local block = '\0' .. string.rep('a', size - 1)
+    assert(priv:decrypt(pub:encrypt(block, pad 'none'), pad 'none') == block)
+
+    -- OAEP's defaults, spelled out, and that each option has its effect
+    local sha1 = myopenssl.get_digest 'sha1'
+    local plain = pub:encrypt('hi', pad 'oaep')
+    assert(priv:decrypt(plain, pad('oaep', {digest = sha1, ['mgf1-digest'] = 'SHA1', ['oaep-label'] = ''})) == 'hi')
+    local special = pad('oaep', {digest = sha1, ['mgf1-digest'] = sha256, ['oaep-label'] = 'a\0b'})
+    local sealed = pub:encrypt('hi', special)
+    assert(priv:decrypt(sealed, special) == 'hi')
+    for option, other in pairs {digest = 'SHA224', ['mgf1-digest'] = 'SHA1', ['oaep-label'] = 'a'} do
+        local wrong = pad('oaep', special)
+        wrong[option] = other
+        assert(not pcall(priv.decrypt, priv, sealed, wrong), option)
+    end
+
+    -- PSS, whose signature has the salt length it was given
+    for _, mode in ipairs {'pkcs1', 'pss', 'x931'} do
+        local sig = priv:digest_sign(sha256, 'msg', pad(mode))
+        assert(pub:digest_verify(sha256, sig, 'msg', pad(mode)), mode)
+        assert(pub:digest_verify(sha256, sig, 'other', pad(mode)) == false, mode)
+        assert(pub:digest_verify(sha256, sig, 'msg', pad(mode == 'pss' and 'pkcs1' or 'pss')) == false, mode)
+    end
+    local salted = priv:digest_sign(sha256, 'msg', pad('pss', {saltlen = 20}))
+    for saltlen, want in pairs {[20] = true, ['20'] = true, auto = true, digest = false, [21] = false} do
+        assert(pub:digest_verify(sha256, salted, 'msg', pad('pss', {saltlen = saltlen})) == want, saltlen)
+    end
+
+    -- Signing a digest is the same as digesting and signing
+    local hash = sha256:digest 'msg'
+    local named = pad('pkcs1', {digest = sha256})
+    local sig = priv:sign(hash, named)
+    assert(sig == priv:digest_sign(sha256, 'msg', pad 'pkcs1'))
+    assert(pub:verify(sig, hash, named))
+    assert(pub:verify(sig, hash, pad 'pkcs1') == false)
+    assert(pub:verify_recover(sig, named) == hash)
+    assert(pub:verify_recover(string.rep('\0', size), named) == nil)
+    local pss = pad('pss', {digest = sha256, saltlen = 'digest'})
+    assert(pub:digest_verify(sha256, priv:sign(hash, pss), 'msg', pad('pss', {saltlen = 'digest'})))
+
+    -- Integer and octet string options, where this OpenSSL has them
+    local ec = myopenssl.gen_pkey('EC', 'P-256')
+    local ok, det = pcall(ec.digest_sign, ec, sha256, 'msg', {['nonce-type'] = 1})
+    if ok then
+        assert(det == ec:digest_sign(sha256, 'msg', {['nonce-type'] = 1}))
+        assert(ec:digest_verify(sha256, det, 'msg'))
+        fails('must be an integer', ec.digest_sign, ec, sha256, 'msg', {['nonce-type'] = '1'})
+    else
+        assert(det:find("option 'nonce-type' is not one", 1, true), det)
+    end
+    local made, ml = pcall(myopenssl.gen_pkey, 'ML-DSA-44')
+    if made then
+        local context = {['context-string'] = 'ctx'}
+        local signed = ml:digest_sign(nil, 'msg', context)
+        assert(ml:digest_verify(nil, signed, 'msg', context))
+        assert(ml:digest_verify(nil, signed, 'msg') == false)
+    end
+end
 
 fails("no private key found in 'test/encrsa.pem'", myopenssl.pkey_from_store, 'test/encrsa.pem', true, 'wrong')
 assert(myopenssl.pkey_from_store('test/encrsa.pem', true, 'password'))
@@ -167,6 +268,54 @@ do
     assert(not read and why:find '^OpenSSL error in PEM_read_bio_PUBKEY\n', why)
     local _, again = pcall(myopenssl.get_digest, 'nope')
     assert(not again:find '\n', again)
+end
+
+-- Signing a certificate, and checking its signature
+do
+    local function make(key)
+        local cert = myopenssl.new_x509()
+        cert:set_version(myopenssl.X509_VERSION_3)
+        cert:set_serialNumber(1)
+        cert:set_subjectName {{'CN', 'test'}}
+        cert:set_issuerName {{'CN', 'test'}}
+        cert:set_notBefore '20260101000000Z'
+        cert:set_notAfter '20270101000000Z'
+        cert:set_pubkey(key)
+        return cert
+    end
+    -- the certificate as another program would see it
+    local function reread(cert) return myopenssl.read_x509_der(cert:to_der()) end
+
+    local cert = make(priv)
+    fails("option 'pad-mode' is required", cert.sign, cert, priv, sha256)
+    fails("option 'pad-mode' has a value", cert.sign, cert, priv, sha256, {['pad-mode'] = 'PSS'})
+    local algorithms = {
+        {'sha256WithRSAEncryption', {['pad-mode'] = 'pkcs1'}},
+        {'rsassaPss', {['pad-mode'] = 'pss'}},
+        {'rsassaPss', {['pad-mode'] = 'pss', saltlen = 'digest'}},
+        {'rsassaPss', {['pad-mode'] = 'pss', saltlen = 20, ['mgf1-digest'] = 'SHA1'}},
+    }
+    for _, case in ipairs(algorithms) do
+        cert:sign(priv, sha256, case[2])
+        local copy = reread(cert)
+        assert(copy:to_text():find('Signature Algorithm: ' .. case[1], 1, true), copy:to_text())
+        assert(copy:verify(myopenssl.read_pem(priv:to_public_pem(), false)))
+        assert(copy:verify(myopenssl.gen_pkey('RSA', 2048)) == false)
+        assert(copy:verify(ed) == false)
+    end
+
+    local ec = myopenssl.gen_pkey('EC', 'P-256')
+    for _, case in ipairs {{ed}, {ec, sha256}} do
+        local other = make(case[1])
+        other:sign(case[1], case[2])
+        assert(reread(other):verify(other:get_pubkey()))
+        -- changed after it was signed
+        other:set_serialNumber(2)
+        assert(reread(other):verify(case[1]) == false)
+    end
+    -- the failures leave nothing queued for the next error
+    local _, err = pcall(myopenssl.get_digest, 'nope')
+    assert(not err:find '\n', err)
 end
 
 -- DER round trips, text, and the SubjectPublicKeyInfo of a certificate's key

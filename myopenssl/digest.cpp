@@ -32,6 +32,12 @@ auto check_digest(lua_State* const L, int const arg) -> EVP_MD const*
     return *static_cast<EVP_MD const**>(luaL_checkudata(L, arg, digest_name));
 }
 
+auto test_digest(lua_State* const L, int const arg) -> EVP_MD const*
+{
+    auto const md = static_cast<EVP_MD const**>(luaL_testudata(L, arg, digest_name));
+    return md ? *md : nullptr;
+}
+
 namespace {
 
     using MdCtx = Owned<EVP_MD_CTX, EVP_MD_CTX_free>;

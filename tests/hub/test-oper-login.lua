@@ -37,7 +37,7 @@ local function challenge_exchange(labeled)
 
     local secret = 'the challenge secret'
     local key = myopenssl.read_pem(pem, true)
-    local encoded = mybase64.to_base64(key:encrypt(secret, 'oaep'))
+    local encoded = mybase64.to_base64(key:encrypt(secret, {['pad-mode'] = 'oaep'}))
     local half = #encoded // 2
     local sent = record 'irc.sent'
     local lines = {
@@ -104,7 +104,7 @@ end)
 
 T.case('CHALLENGE reports a response the server refuses', function()
     local c, key = challenge_started(false)
-    local encoded = mybase64.to_base64(key:encrypt('secret', 'oaep'))
+    local encoded = mybase64.to_base64(key:encrypt('secret', {['pad-mode'] = 'oaep'}))
     c:recv(':srv 740 me :' .. encoded)
     c:recv ':srv 741 me :End of CHALLENGE'
     T.ok(c:take()[1]:find '^CHALLENGE %+', 'responded')
@@ -127,7 +127,7 @@ T.case('CHALLENGE on OFTC hybrid', function()
 
     local secret = string.rep('\x01\xfe', 16)
     local key = myopenssl.read_pem(pem, true)
-    local hex = key:encrypt(secret):gsub('.', function(ch) return string.format('%02x', string.byte(ch)) end)
+    local hex = key:encrypt(secret, {['pad-mode'] = 'pkcs1'}):gsub('.', function(ch) return string.format('%02x', string.byte(ch)) end)
     c:recv(':srv 386 me :' .. hex)
     T.eq(c:take(), {'CHALLENGE +' .. string.rep('01FE', 16)}, 'the secret in hex')
     c:recv ':srv 381 me :You have entered... the Twilight Zone!'

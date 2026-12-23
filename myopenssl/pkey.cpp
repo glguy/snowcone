@@ -23,11 +23,11 @@ extern "C" {
 #include <lua.h>
 }
 
+#include <openssl/core_names.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/params.h>
 #include <openssl/pem.h>
-#include <openssl/rsa.h>
 #include <openssl/store.h>
 #include <openssl/ui.h>
 #include <openssl/x509.h>
@@ -35,6 +35,7 @@ extern "C" {
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string_view>
 
@@ -91,11 +92,200 @@ namespace {
         BN_set_negative(r, value < 0);
     }
 
-    /// Push a context for an operation on pkey, started by init
+    /// Raise an argument error about the option called name
+    [[noreturn]]
+    auto option_error(lua_State* const L, int const arg, char const* const name, char const* const problem) -> void
+    {
+        luaL_argerror(L, arg, lua_pushfstring(L, "option '%s' %s", name, problem));
+        std::abort(); // luaL_argerror doesn't return
+    }
+
+    /// The entry for name in settable, the parameters an operation takes, or
+    /// null when there is none. One can be listed with several types, as
+    /// pad-mode is for its names and its old numbers: the text is preferred,
+    /// wherever it is in the list, as that is what the options document.
+    auto find_settable(OSSL_PARAM const* const settable, char const* const name) -> OSSL_PARAM const*
+    {
+        OSSL_PARAM const* found = nullptr;
+        for (auto known = settable; known && known->key; known++)
+        {
+            if (0 == strcmp(name, known->key))
+            {
+                if (OSSL_PARAM_UTF8_STRING == known->data_type)
+                {
+                    return known;
+                }
+                if (nullptr == found)
+                {
+                    found = known;
+                }
+            }
+        }
+        return found;
+    }
+
+    /// Raise unless each name in the table of options at arg is in settable,
+    /// the parameters an operation takes, or null when it takes none
+    auto check_option_names(lua_State* const L, int const arg, OSSL_PARAM const* const settable) -> void
+    {
+        for (lua_pushnil(L); lua_next(L, arg); lua_pop(L, 1))
+        {
+            auto const name = to_string_view(L, -2);
+            luaL_argcheck(L, name && not has_nul(*name), arg, "option names must be strings without a NUL byte");
+            if (nullptr == find_settable(settable, name->data()))
+            {
+                option_error(L, arg, name->data(), "is not one this operation takes");
+            }
+        }
+    }
+
+    /// The option at the top of the stack as a parameter of the type known
+    /// describes. The parameter points into that stack slot's value, which
+    /// can be replaced by its text, or to integer, so both must outlive it.
+    auto option_param(lua_State* const L, int const arg, OSSL_PARAM const& known, std::int64_t& integer) -> OSSL_PARAM
+    {
+        switch (known.data_type)
+        {
+        case OSSL_PARAM_UTF8_STRING: {
+            if (auto const md = test_digest(L, -1))
+            {
+                lua_pushstring(L, EVP_MD_get0_name(md));
+                lua_replace(L, -2);
+            }
+            else if (lua_isinteger(L, -1))
+            {
+                lua_tostring(L, -1); // a salt length, which OpenSSL takes in decimal
+            }
+            auto const str = to_string_view(L, -1);
+            if (not str || has_nul(*str))
+            {
+                option_error(L, arg, known.key, "must be a string without a NUL byte, an integer or a digest");
+            }
+            return OSSL_PARAM_construct_utf8_string(known.key, const_cast<char*>(str->data()), 0);
+        }
+        case OSSL_PARAM_OCTET_STRING: {
+            auto const str = to_string_view(L, -1);
+            if (not str)
+            {
+                option_error(L, arg, known.key, "must be a string");
+            }
+            return OSSL_PARAM_construct_octet_string(known.key, const_cast<char*>(str->data()), str->size());
+        }
+        case OSSL_PARAM_INTEGER:
+        case OSSL_PARAM_UNSIGNED_INTEGER:
+            if (not lua_isinteger(L, -1))
+            {
+                option_error(L, arg, known.key, "must be an integer");
+            }
+            integer = lua_tointeger(L, -1);
+            return OSSL_PARAM_construct_int64(known.key, &integer);
+        default:
+            option_error(L, arg, known.key, "has an unsupported type");
+        }
+    }
+
+    /// Raise unless ctx has the text param that was set on it. OpenSSL can
+    /// ignore a pad-mode it doesn't know and carry on with its default, so
+    /// a misspelled "pss" would sign as "pkcs1".
+    auto check_taken(lua_State* const L, int const arg, EVP_PKEY_CTX* const ctx, OSSL_PARAM const& param) -> void
+    {
+        char taken[32] = "";
+        OSSL_PARAM query[]{
+            OSSL_PARAM_construct_utf8_string(param.key, taken, sizeof taken),
+            OSSL_PARAM_construct_end(),
+        };
+        if (0 >= EVP_PKEY_CTX_get_params(ctx, query) || 0 != strcmp(taken, static_cast<char const*>(param.data)))
+        {
+            ERR_clear_error();
+            option_error(L, arg, param.key, "has a value this operation doesn't take");
+        }
+    }
+
+    /// Set the options in the table at arg, if there is one, on a started
+    /// operation. Which there are, and their types, is up to the provider
+    /// that implements the operation. They are set all at once, as some mean
+    /// something only alongside others, and a table has no order.
+    ///
+    /// An RSA key must be given a pad-mode: the schemes don't interoperate,
+    /// and OpenSSL's default is the oldest of them.
+    ///
+    /// Leaves values on the stack. A box must own ctx, since this raises.
+    auto set_options(lua_State* const L, EVP_PKEY* const pkey, EVP_PKEY_CTX* const ctx, int const arg) -> void
+    {
+        auto const rsa = 1 == EVP_PKEY_is_a(pkey, "RSA");
+        if (lua_isnoneornil(L, arg))
+        {
+            if (rsa)
+            {
+                option_error(L, arg, OSSL_PKEY_PARAM_PAD_MODE, "is required for an RSA key");
+            }
+            return;
+        }
+        luaL_checktype(L, arg, LUA_TTABLE);
+
+        auto const settable = EVP_PKEY_CTX_settable_params(ctx);
+        check_option_names(L, arg, settable);
+
+        int most = 0;
+        for (auto known = settable; known && known->key; known++)
+        {
+            most++;
+        }
+
+        // The values stay on the stack while the parameters point to them
+        luaL_checkstack(L, most + LUA_MINSTACK, "too many options");
+        auto const params = static_cast<OSSL_PARAM*>(lua_newuserdatauv(L, (most + 1) * sizeof(OSSL_PARAM), 0));
+        auto const integers = static_cast<std::int64_t*>(lua_newuserdatauv(L, most * sizeof(std::int64_t), 0));
+
+        auto end = params;
+        for (int i = 0; i < most; i++)
+        {
+            auto const& known = settable[i];
+            if (&known != find_settable(settable, known.key))
+            {
+                continue;
+            }
+            if (LUA_TNIL == lua_getfield(L, arg, known.key))
+            {
+                lua_pop(L, 1);
+                continue;
+            }
+            *end++ = option_param(L, arg, known, integers[i]);
+        }
+        *end = OSSL_PARAM_construct_end();
+
+        auto const pad_mode = OSSL_PARAM_locate_const(params, OSSL_PKEY_PARAM_PAD_MODE);
+        if (rsa && nullptr == pad_mode)
+        {
+            option_error(L, arg, OSSL_PKEY_PARAM_PAD_MODE, "is required for an RSA key");
+        }
+
+        if (params == end)
+        {
+            return;
+        }
+        if (0 >= EVP_PKEY_CTX_set_params(ctx, params))
+        {
+            openssl_failure(L, "EVP_PKEY_CTX_set_params");
+        }
+
+        if (pad_mode)
+        {
+            check_taken(L, arg, ctx, *pad_mode);
+        }
+        if (auto const saltlen = OSSL_PARAM_locate_const(params, OSSL_SIGNATURE_PARAM_PSS_SALTLEN))
+        {
+            check_taken(L, arg, ctx, *saltlen);
+        }
+    }
+
+    /// Push a context for an operation on pkey, started by init, with the
+    /// options at argument options_arg
     auto push_pkey_ctx(
-        lua_State* const L, EVP_PKEY* const pkey, int (*const init)(EVP_PKEY_CTX*), char const* const init_name
+        lua_State* const L, EVP_PKEY* const pkey, int const options_arg, int (*const init)(EVP_PKEY_CTX*), char const* const init_name
     ) -> EVP_PKEY_CTX*&
     {
+        lua_settop(L, options_arg);
         auto& ctx = PkeyCtx::push(L);
         ctx = EVP_PKEY_CTX_new(pkey, nullptr);
         if (nullptr == ctx)
@@ -103,23 +293,28 @@ namespace {
             openssl_failure(L, "EVP_PKEY_CTX_new");
         }
         check_success<PkeyCtx>(L, ctx, init(ctx), init_name);
+        set_options(L, pkey, ctx, options_arg);
         return ctx;
     }
 
     /// Push a context for signing or verifying what md digests with pkey,
-    /// started by init: EVP_DigestSignInit or EVP_DigestVerifyInit
+    /// started by init: EVP_DigestSignInit or EVP_DigestVerifyInit, with the
+    /// options at argument options_arg
     template <typename Init>
     auto push_md_ctx(
-        lua_State* const L, EVP_PKEY* const pkey, EVP_MD const* const md, Init const init, char const* const init_name
+        lua_State* const L, EVP_PKEY* const pkey, int const options_arg, EVP_MD const* const md, Init const init, char const* const init_name
     ) -> EVP_MD_CTX*&
     {
+        lua_settop(L, options_arg);
         auto& ctx = MdCtx::push(L);
         ctx = EVP_MD_CTX_new();
         if (nullptr == ctx)
         {
             openssl_failure(L, "EVP_MD_CTX_new");
         }
-        check_success<MdCtx>(L, ctx, init(ctx, nullptr, md, nullptr, pkey), init_name);
+        EVP_PKEY_CTX* pkey_ctx = nullptr; // ctx owns it
+        check_success<MdCtx>(L, ctx, init(ctx, &pkey_ctx, md, nullptr, pkey), init_name);
+        set_options(L, pkey, pkey_ctx, options_arg);
         return ctx;
     }
 
@@ -135,7 +330,7 @@ namespace {
     }
 
     /// pkey:encrypt and pkey:decrypt, by OpenSSL's functions for each: the
-    /// key, the text and the padding are arguments 1 to 3
+    /// key, the text and the options are arguments 1 to 3
     auto crypt(
         lua_State* const L,
         int (*const init)(EVP_PKEY_CTX*), char const* const init_name,
@@ -145,15 +340,8 @@ namespace {
         auto const pkey = check_pkey(L, 1);
         std::size_t in_len;
         auto const in = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &in_len));
-        auto const format = luaL_optlstring(L, 3, "", nullptr);
-        auto const oaep = 0 == strcmp("oaep", format);
-        luaL_argcheck(L, oaep || 0 == strcmp("", format), 3, "unknown padding (only \"oaep\" is supported)");
 
-        auto& ctx = push_pkey_ctx(L, pkey, init, init_name);
-        if (oaep)
-        {
-            check_success<PkeyCtx>(L, ctx, EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING), "EVP_PKEY_CTX_set_rsa_padding");
-        }
+        auto& ctx = push_pkey_ctx(L, pkey, 3, init, init_name);
         push_output<PkeyCtx>(L, ctx, run_name, [&](auto const out, auto const len) {
             return run(ctx, out, len, in, in_len);
         });
@@ -168,6 +356,30 @@ namespace {
     };
 
     /***
+    Signing, verifying, encrypting, decrypting and deriving take a table of
+    options, by OpenSSL's names for its parameters. Which there are depends on
+    the operation, the key's type and the version of OpenSSL; one that
+    doesn't apply raises. OpenSSL's manual lists them, in provider-signature(7),
+    provider-asym_cipher(7), provider-keyexch(7) and each algorithm's page,
+    such as EVP_SIGNATURE-RSA(7).
+
+    An option for text takes a string or an integer, or a digest object for
+    its name; one for bytes takes a string, and one for a number an integer.
+
+    An RSA key must be given `pad-mode`. For encryption it is "oaep",
+    "pkcs1" (v1.5) or "none", and OAEP takes `digest` (SHA-1 by default),
+    `mgf1-digest` (the same as `digest`) and `oaep-label`. For signatures
+    it is "pss", "pkcs1", "x931" or "none", and PSS takes `mgf1-digest` and
+    `saltlen`: a length, "digest", "max" or "auto".
+
+    Among other keys' options are `nonce-type` = 1 for deterministic ECDSA
+    (OpenSSL 3.2), `instance` and `context-string` for EdDSA's variants (3.2),
+    and `context-string` and `deterministic` for ML-DSA (3.5).
+
+    @usage
+    local sig = key:digest_sign(sha256, msg, {['pad-mode'] = 'pss', saltlen = 'digest'})
+    local secret = key:decrypt(data, {['pad-mode'] = 'oaep', digest = sha256})
+
     @type pkey
     */
 
@@ -175,9 +387,11 @@ namespace {
     luaL_Reg const PkeyMethods[]{
         /***
         Sign data with a private key directly (no digest: data is
-        typically already a digest)
+        typically already a digest). An RSA key signs data as it is unless
+        the `digest` option says which digest it is.
         @function pkey:sign
         @tparam string data to sign
+        @tparam[opt] table options
         @treturn string signature bytes
         @raise openssl error on failure
         */
@@ -186,7 +400,7 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &data_len));
 
-             auto& ctx = push_pkey_ctx(L, pkey, EVP_PKEY_sign_init, "EVP_PKEY_sign_init");
+             auto& ctx = push_pkey_ctx(L, pkey, 3, EVP_PKEY_sign_init, "EVP_PKEY_sign_init");
              push_output<PkeyCtx>(L, ctx, "EVP_PKEY_sign", [&](auto const out, auto const len) {
                  return EVP_PKEY_sign(ctx, out, len, data, data_len);
              });
@@ -199,6 +413,7 @@ namespace {
         @tparam[opt] digest digest to use; nil for the key type's default,
         and required to be nil for ED25519 and ED448
         @tparam string data to sign
+        @tparam[opt] table options
         @treturn string signature bytes
         @raise openssl error on failure
         */
@@ -208,7 +423,7 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 3, &data_len));
 
-             auto& ctx = push_md_ctx(L, pkey, md, EVP_DigestSignInit, "EVP_DigestSignInit");
+             auto& ctx = push_sign_ctx(L, pkey, 4, md);
              push_output<MdCtx>(L, ctx, "EVP_DigestSign", [&](auto const out, auto const len) {
                  return EVP_DigestSign(ctx, out, len, data, data_len);
              });
@@ -221,9 +436,11 @@ namespace {
         @tparam[opt] digest digest to use; nil as for digest_sign
         @tparam string signature
         @tparam string signed data
+        @tparam[opt] table options as given to digest_sign
         @treturn boolean whether the signature verifies: false for a
         mismatch and for a malformed signature alike
-        @raise openssl error when the key or digest can't verify at all
+        @raise on a bad option, or openssl error when the key or digest can't
+        verify at all
         */
         {"digest_verify", [](auto const L) {
              auto const pkey = check_pkey(L, 1);
@@ -233,7 +450,7 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 4, &data_len));
 
-             auto& ctx = push_md_ctx(L, pkey, md, EVP_DigestVerifyInit, "EVP_DigestVerifyInit");
+             auto& ctx = push_md_ctx(L, pkey, 5, md, EVP_DigestVerifyInit, "EVP_DigestVerifyInit");
              auto const success = EVP_DigestVerify(ctx, sig, sig_len, data, data_len);
              MdCtx::reset(ctx);
              push_verified(L, success);
@@ -245,9 +462,11 @@ namespace {
         @function pkey:verify
         @tparam string signature
         @tparam string signed data
+        @tparam[opt] table options as given to sign
         @treturn boolean whether the signature verifies: false for a
         mismatch and for a malformed signature alike
-        @raise openssl error when the key can't verify at all
+        @raise on a bad option, or openssl error when the key can't verify at
+        all
         */
         {"verify", [](auto const L) {
              auto const pkey = check_pkey(L, 1);
@@ -256,7 +475,7 @@ namespace {
              std::size_t data_len;
              auto const data = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 3, &data_len));
 
-             auto& ctx = push_pkey_ctx(L, pkey, EVP_PKEY_verify_init, "EVP_PKEY_verify_init");
+             auto& ctx = push_pkey_ctx(L, pkey, 4, EVP_PKEY_verify_init, "EVP_PKEY_verify_init");
              auto const success = EVP_PKEY_verify(ctx, sig, sig_len, data, data_len);
              PkeyCtx::reset(ctx);
              push_verified(L, success);
@@ -264,13 +483,45 @@ namespace {
          }},
 
         /***
+        Recover the data an RSA signature signs, using a public key
+        @function pkey:verify_recover
+        @tparam string signature
+        @tparam[opt] table options as given to sign
+        @treturn ?string the data, or nil when the signature doesn't verify
+        @raise on a bad option, or openssl error when the key can't recover
+        at all
+        */
+        {"verify_recover", [](auto const L) {
+             auto const pkey = check_pkey(L, 1);
+             std::size_t sig_len;
+             auto const sig = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 2, &sig_len));
+
+             auto& ctx = push_pkey_ctx(L, pkey, 3, EVP_PKEY_verify_recover_init, "EVP_PKEY_verify_recover_init");
+             std::size_t len;
+             check_success<PkeyCtx>(L, ctx, EVP_PKEY_verify_recover(ctx, nullptr, &len, sig, sig_len), "EVP_PKEY_verify_recover");
+
+             luaL_Buffer B;
+             auto const out = reinterpret_cast<unsigned char*>(luaL_buffinitsize(L, &B, len));
+             auto const success = EVP_PKEY_verify_recover(ctx, out, &len, sig, sig_len);
+             PkeyCtx::reset(ctx);
+             if (0 >= success)
+             {
+                 // as in push_verified, the failure is the signature's
+                 ERR_clear_error();
+                 lua_pushnil(L);
+                 return 1;
+             }
+             luaL_pushresultsize(&B, len);
+             return 1;
+         }},
+
+        /***
         Decrypt a message using a private key
         @function pkey:decrypt
         @tparam string ciphertext
-        @tparam[opt] string format "oaep" for RSA OAEP padding; omitted or
-        "" for the key type's default
+        @tparam[opt] table options
         @treturn string plaintext
-        @raise on any other format, or openssl error on failure
+        @raise on a bad option, or openssl error on failure
         */
         {"decrypt", [](auto const L) {
              return crypt(L, EVP_PKEY_decrypt_init, "EVP_PKEY_decrypt_init", EVP_PKEY_decrypt, "EVP_PKEY_decrypt");
@@ -280,10 +531,9 @@ namespace {
         Encrypt a message using a public key
         @function pkey:encrypt
         @tparam string plaintext
-        @tparam[opt] string format "oaep" for RSA OAEP padding; omitted or
-        "" for the key type's default
+        @tparam[opt] table options
         @treturn string ciphertext
-        @raise on any other format, or openssl error on failure
+        @raise on a bad option, or openssl error on failure
         */
         {"encrypt", [](auto const L) {
              return crypt(L, EVP_PKEY_encrypt_init, "EVP_PKEY_encrypt_init", EVP_PKEY_encrypt, "EVP_PKEY_encrypt");
@@ -293,6 +543,7 @@ namespace {
         Derive a shared secret given our private key and a given public key
         @function pkey:derive
         @tparam pkey public key
+        @tparam[opt] table options
         @treturn string secret bytes
         @raise openssl error on failure
         */
@@ -300,7 +551,7 @@ namespace {
              auto const priv = check_pkey(L, 1);
              auto const pub = check_pkey(L, 2);
 
-             auto& ctx = push_pkey_ctx(L, priv, EVP_PKEY_derive_init, "EVP_PKEY_derive_init");
+             auto& ctx = push_pkey_ctx(L, priv, 3, EVP_PKEY_derive_init, "EVP_PKEY_derive_init");
              check_success<PkeyCtx>(L, ctx, EVP_PKEY_derive_set_peer(ctx, pub), "EVP_PKEY_derive_set_peer");
              push_output<PkeyCtx>(L, ctx, "EVP_PKEY_derive", [&](auto const out, auto const len) {
                  return EVP_PKEY_derive(ctx, out, len);
@@ -528,6 +779,11 @@ namespace {
     };
 
 } // namespace
+
+auto push_sign_ctx(lua_State* const L, EVP_PKEY* const pkey, int const options_arg, EVP_MD const* const md) -> EVP_MD_CTX*&
+{
+    return push_md_ctx(L, pkey, options_arg, md, EVP_DigestSignInit, "EVP_DigestSignInit");
+}
 
 auto push_evp_pkey(lua_State* const L) -> EVP_PKEY*&
 {

@@ -253,11 +253,13 @@ M.commands = {
                 local type = pkey:type_name()
                 -- RSA and ECDSA sign a digest of the certificate; EdDSA and
                 -- ML-DSA sign it whole
-                local digest
+                local digest, options
                 if type == 'X25519' or type == 'X448' then
                     fail.raise('an ' .. type .. ' key cannot sign a certificate')
                 elseif type == 'RSA' or type == 'EC' then
                     digest = myopenssl.get_digest 'sha256'
+                    -- the padding every server can verify
+                    if type == 'RSA' then options = {['pad-mode'] = 'pkcs1'} end
                 end
                 local id <const> = key_id(pkey)
                 local name <const> = {{'CN', 'snowcone'}}
@@ -273,7 +275,7 @@ M.commands = {
                 x509:add_subjectKeyIdentifier(id)
                 x509:add_authorityKeyIdentifier(id)
                 x509:add_caConstraint(true)
-                x509:sign(pkey, digest) -- must be last
+                x509:sign(pkey, digest, options) -- must be last
 
                 check_ok(files.write_private(config.user_path(certfile), x509:export()))
                 log.add('crypto', '%s certificate for %s; /key_show %s METHOD shows its fingerprint',

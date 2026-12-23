@@ -24,6 +24,7 @@ extern "C" {
 }
 
 #include <openssl/asn1.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
@@ -322,18 +323,39 @@ namespace {
         @function x509:sign
         @tparam pkey pkey issuer's private key
         @tparam[opt] digest digest digest to use; nil for ED25519 and ED448
-        @raise openssl error on failure
+        @tparam[opt] table options as pkey:digest_sign takes them, so an RSA
+        key must be given `pad-mode`: "pkcs1" or "pss". Nothing in the
+        certificate records `context-string` or `instance`, so one signed
+        with either never verifies.
+        @raise on a bad option, or openssl error on failure
         */
         {"sign", [](auto const L) {
              auto const x509 = check_x509(L, 1);
              auto const pkey = check_pkey(L, 2);
              EVP_MD const* md = luaL_opt(L, check_digest, 3, nullptr);
 
-             if (0 == X509_sign(x509, pkey, md))
-             {
-                 openssl_failure(L, "X509_sign");
-             }
+             auto& ctx = push_sign_ctx(L, pkey, 4, md);
+             check_success<Owned<EVP_MD_CTX, EVP_MD_CTX_free>>(L, ctx, X509_sign_ctx(x509, ctx), "X509_sign_ctx");
+             Owned<EVP_MD_CTX, EVP_MD_CTX_free>::reset(ctx);
              return 0;
+         }},
+        /***
+        Check the certificate's signature, by the algorithm the certificate
+        names. This checks nothing else: not its dates, names or purpose, nor
+        whether the key is to be trusted.
+        @function x509:verify
+        @tparam pkey pkey issuer's public key
+        @treturn boolean whether pkey's owner signed the certificate: false
+        too for a key of another type, or an algorithm OpenSSL can't verify
+        */
+        {"verify", [](auto const L) {
+             auto const x509 = check_x509(L, 1);
+             auto const pkey = check_pkey(L, 2);
+             auto const success = X509_verify(x509, pkey);
+             // A signature that doesn't verify queues errors too
+             ERR_clear_error();
+             lua_pushboolean(L, 1 == success);
+             return 1;
          }},
         /***
         Digest of the certificate's DER encoding

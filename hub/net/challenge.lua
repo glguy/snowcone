@@ -75,7 +75,7 @@ local function solanum_response(t, user, key)
 
     local input    <const> = table.concat(chunks)
     local envelope <const> = check(mybase64.from_base64(input), 'bad base64 in the challenge from the server')
-    local message  <const> = key:decrypt(envelope, 'oaep')
+    local message  <const> = key:decrypt(envelope, {['pad-mode'] = 'oaep'})
     local digest   <const> = myopenssl.get_digest('sha1'):digest(message)
     return mybase64.to_base64(digest)
 end
@@ -100,7 +100,7 @@ local function hybrid_response(t, user, key)
     local hex <const> = msg[2] or ''
     check(#hex % 2 == 0 and not hex:find '%X', 'bad hex in the challenge from the server')
     local envelope <const> = hex:gsub('..', function(h) return string.char(tonumber(h, 16)) end)
-    local secret <const> = key:decrypt(envelope)
+    local secret <const> = key:decrypt(envelope, {['pad-mode'] = 'pkcs1'})
     return (secret:gsub('.', function(c) return string.format('%02X', string.byte(c)) end))
 end
 

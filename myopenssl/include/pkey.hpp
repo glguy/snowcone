@@ -27,4 +27,10 @@ auto test_pkey(lua_State*, int) -> EVP_PKEY*;
 /// closed".
 auto push_evp_pkey(lua_State*) -> EVP_PKEY*&;
 
+/// Push a context for signing what md digests with pkey, md being null for
+/// the key type's default, with the options at argument options_arg, as
+/// pkey:digest_sign takes them. The box, an Owned<EVP_MD_CTX,
+/// EVP_MD_CTX_free>, owns the context. Drops arguments past options_arg.
+auto push_sign_ctx(lua_State* L, EVP_PKEY* pkey, int options_arg, EVP_MD const* md) -> EVP_MD_CTX*&;
+
 } // namespace myopenssl

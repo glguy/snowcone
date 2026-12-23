@@ -418,6 +418,21 @@ function Bignum:div_mod(divisor) end
 ---@return myopenssl.Bignum
 function Bignum:mod_exp(exponent, modulus) end
 
+--- Options of an operation, by OpenSSL's names for its parameters. An RSA key
+--- must be given `pad-mode`. Which others apply depends on the operation,
+--- the key's type and the version of OpenSSL.
+---@class myopenssl.PkeyOptions
+---@field pad-mode? 'pkcs1'|'oaep'|'pss'|'x931'|'none'
+---@field digest? string|myopenssl.Digest
+---@field mgf1-digest? string|myopenssl.Digest
+---@field oaep-label? string
+---@field saltlen? integer|'digest'|'max'|'auto'
+---@field context-string? string
+---@field instance? string
+---@field deterministic? integer
+---@field nonce-type? integer
+---@field [string] string|integer|myopenssl.Digest
+
 ---@class myopenssl.Pkey
 local Pkey = {}
 
@@ -426,38 +441,49 @@ local Pkey = {}
 function Pkey:export() end
 
 ---@param msg string
+---@param options myopenssl.PkeyOptions|nil
 ---@return string
-function Pkey:sign(msg) end
+function Pkey:sign(msg, options) end
 
 ---@param digest myopenssl.Digest|nil
 ---@param msg string
+---@param options myopenssl.PkeyOptions|nil
 ---@return string
-function Pkey:digest_sign(digest, msg) end
+function Pkey:digest_sign(digest, msg, options) end
 
 ---@param signature string
 ---@param msg string
+---@param options myopenssl.PkeyOptions|nil
 ---@return boolean
-function Pkey:verify(signature, msg) end
+function Pkey:verify(signature, msg, options) end
+
+--- The data an RSA signature signs, or nil when it doesn't verify.
+---@param signature string
+---@param options myopenssl.PkeyOptions|nil
+---@return string|nil
+function Pkey:verify_recover(signature, options) end
 
 ---@param digest myopenssl.Digest|nil
 ---@param signature string
 ---@param msg string
+---@param options myopenssl.PkeyOptions|nil
 ---@return boolean
-function Pkey:digest_verify(digest, signature, msg) end
+function Pkey:digest_verify(digest, signature, msg, options) end
 
 ---@param msg string
----@param padding 'oaep'|nil
+---@param options myopenssl.PkeyOptions|nil
 ---@return string
-function Pkey:decrypt(msg, padding) end
+function Pkey:decrypt(msg, options) end
 
 ---@param msg string
----@param padding 'oaep'|nil
+---@param options myopenssl.PkeyOptions|nil
 ---@return string
-function Pkey:encrypt(msg, padding) end
+function Pkey:encrypt(msg, options) end
 
 ---@param public myopenssl.Pkey
+---@param options myopenssl.PkeyOptions|nil
 ---@return string
-function Pkey:derive(public) end
+function Pkey:derive(public, options) end
 
 ---@param cipher string|nil
 ---@param password string|nil
@@ -493,7 +519,13 @@ function X509:get_pubkey() end
 
 ---@param pkey myopenssl.Pkey
 ---@param digest myopenssl.Digest|nil
-function X509:sign(pkey, digest) end
+---@param options myopenssl.PkeyOptions|nil
+function X509:sign(pkey, digest, options) end
+
+--- Whether pkey's owner signed the certificate. Checks only the signature.
+---@param pkey myopenssl.Pkey
+---@return boolean
+function X509:verify(pkey) end
 
 ---@param digest myopenssl.Digest
 ---@return string
