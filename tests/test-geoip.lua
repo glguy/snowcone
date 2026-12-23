@@ -32,6 +32,10 @@ end
 raises('get_name_by_addr: wrong database edition', country.get_name_by_addr, country, '192.0.2.1')
 raises('get_name_by_addr_v6: wrong database edition', country.get_name_by_addr_v6, country, '2001:db8::1')
 
+-- libGeoIP would take an address to end at a NUL
+raises('contains a NUL byte', country.get_name_by_addr, country, '192.0.2.1\0x')
+raises('contains a NUL byte', country.get_name_by_addr_v6, country, '2001:db8::1\0x')
+
 -- Closing twice is fine; a closed database raises instead of crashing
 getmetatable(country).__close(country)
 getmetatable(country).__close(country)

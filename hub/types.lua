@@ -215,15 +215,17 @@ function snowcone.shutdown() end
 
 -- ncurses ============================================================
 
----@type integer
+-- The terminal's size. nil until snowcone.start_ui, so without a terminal.
+
+---@type integer|nil
 tty_width = 0
----@type integer
+---@type integer|nil
 tty_height = 0
 
 ---@class ncurses.Window
 local Window = {}
 
----@param ... string
+---@param ... string|number
 function Window:waddstr(...) end
 
 ---@param y integer
@@ -254,7 +256,7 @@ function Window:pnoutrefresh(pminrow, pmincol, sminrow, smincol, smaxrow, smaxco
 ---@param smaxcol integer
 function Window:prefresh(pminrow, pmincol, sminrow, smincol, smaxrow, smaxcol) end
 
---- Defined by snowcone.start_ui. A nil window means stdscr.
+--- Defined by snowcone.start_ui, and nil without a terminal. A nil window means stdscr.
 ---@class ncurses.lib
 ---@field COLOR_BLACK integer
 ---@field COLOR_RED integer
@@ -276,91 +278,94 @@ function Window:prefresh(pminrow, pmincol, sminrow, smincol, smaxrow, smaxcol) e
 ---@field WA_ALTCHARSET integer
 ---@field WA_ITALIC integer
 ---@field [string] integer KEY_* codes
-ncurses = {}
+local ncurses_lib = {}
 
 ---@param lines integer
 ---@param columns integer
 ---@param y integer
 ---@param x integer
 ---@return ncurses.Window
-function ncurses.newwin(lines, columns, y, x) end
+function ncurses_lib.newwin(lines, columns, y, x) end
 
 ---@param lines integer
 ---@param columns integer
 ---@return ncurses.Window
-function ncurses.newpad(lines, columns) end
+function ncurses_lib.newpad(lines, columns) end
 
 ---@param win ncurses.Window|nil
 ---@return integer y
 ---@return integer x
-function ncurses.getyx(win) end
+function ncurses_lib.getyx(win) end
 
 ---@param win ncurses.Window|nil
 ---@return integer lines
 ---@return integer columns
-function ncurses.getmaxyx(win) end
+function ncurses_lib.getmaxyx(win) end
 
 --- Colors run from -1 (the default) to COLORS - 1.
 ---@param fore integer|nil
 ---@param back integer|nil
 ---@param win ncurses.Window|nil
-function ncurses.colorset(fore, back, win) end
+function ncurses_lib.colorset(fore, back, win) end
 
 ---@param attrs integer
 ---@param win ncurses.Window|nil
-function ncurses.attron(attrs, win) end
+function ncurses_lib.attron(attrs, win) end
 
 ---@param attrs integer
 ---@param win ncurses.Window|nil
-function ncurses.attroff(attrs, win) end
+function ncurses_lib.attroff(attrs, win) end
 
 ---@param attrs integer
 ---@param pair integer
 ---@param win ncurses.Window|nil
-function ncurses.attrset(attrs, pair, win) end
+function ncurses_lib.attrset(attrs, pair, win) end
 
 ---@param win ncurses.Window|nil
 ---@return integer attrs
 ---@return integer pair
-function ncurses.attrget(win) end
+function ncurses_lib.attrget(win) end
 
 ---@param visibility integer
 ---@return integer previous
-function ncurses.cursset(visibility) end
+function ncurses_lib.cursset(visibility) end
 
 ---@param win ncurses.Window|nil
-function ncurses.erase(win) end
+function ncurses_lib.erase(win) end
 
 ---@param win ncurses.Window|nil
-function ncurses.clear(win) end
+function ncurses_lib.clear(win) end
 
 ---@param win ncurses.Window|nil
-function ncurses.noutrefresh(win) end
+function ncurses_lib.noutrefresh(win) end
 
 --- Copy the window to the terminal at once.
 ---@param win ncurses.Window|nil
-function ncurses.refresh(win) end
+function ncurses_lib.refresh(win) end
 
 --- Move the cursor; raises when (y, x) is outside the window.
 ---@param y integer
 ---@param x integer
 ---@param win ncurses.Window|nil
-function ncurses.move(y, x, win) end
+function ncurses_lib.move(y, x, win) end
 
 --- Write each string at stdscr's cursor, ignoring ncurses errors.
----@param ... string
-function ncurses.addstr(...) end
+---@param ... string|number
+function ncurses_lib.addstr(...) end
 
 --- Move stdscr's cursor and write each string, ignoring ncurses errors;
 --- does nothing when (y, x) is outside stdscr.
 ---@param y integer
 ---@param x integer
----@param ... string
-function ncurses.mvaddstr(y, x, ...) end
+---@param ... string|number
+function ncurses_lib.mvaddstr(y, x, ...) end
 
-function ncurses.doupdate() end
-function ncurses.beep() end
-function ncurses.flash() end
+function ncurses_lib.doupdate() end
+function ncurses_lib.beep() end
+function ncurses_lib.flash() end
+
+---@type ncurses.lib|nil
+ncurses = ncurses_lib
 
 -- myopenssl ==========================================================
 
@@ -654,12 +659,17 @@ function mybase64.from_base64(s, lenient) end
 ---@class mytoml.lib
 mytoml = {}
 
+--- The document as a table. nil and a message when text isn't TOML, or holds
+--- a date, a time or an integer past 64 bits, which are not supported.
 ---@param text string
 ---@param opts {layout: boolean|nil}|nil layout: tables keep how they are written, for format_toml
 ---@return table|nil
 ---@return string|nil error
 function mytoml.parse_toml(text, opts) end
 
+--- The table as TOML, keys sorted. A table with a length is an array, and so
+--- is an empty one, but for the outermost. nil and a message when there is no
+--- way to write it, such as text that isn't UTF-8.
 ---@param value table
 ---@return string|nil text
 ---@return string|nil error
@@ -694,8 +704,43 @@ function GeoipDb:close() end
 
 ---@class mygeoip.lib
 ---@field GEOIP_COUNTRY_EDITION integer
+---@field GEOIP_REGION_EDITION_REV0 integer
+---@field GEOIP_CITY_EDITION_REV0 integer
+---@field GEOIP_ORG_EDITION integer
 ---@field GEOIP_ISP_EDITION integer
+---@field GEOIP_CITY_EDITION_REV1 integer
+---@field GEOIP_REGION_EDITION_REV1 integer
+---@field GEOIP_PROXY_EDITION integer
+---@field GEOIP_ASNUM_EDITION integer
+---@field GEOIP_NETSPEED_EDITION integer
+---@field GEOIP_DOMAIN_EDITION integer
+---@field GEOIP_COUNTRY_EDITION_V6 integer
+---@field GEOIP_LOCATIONA_EDITION integer
+---@field GEOIP_ACCURACYRADIUS_EDITION integer
+---@field GEOIP_CITYCONFIDENCE_EDITION integer
+---@field GEOIP_CITYCONFIDENCEDIST_EDITION integer
+---@field GEOIP_LARGE_COUNTRY_EDITION integer
+---@field GEOIP_LARGE_COUNTRY_EDITION_V6 integer
+---@field GEOIP_CITYCONFIDENCEDIST_ISP_ORG_EDITION integer
+---@field GEOIP_CCM_COUNTRY_EDITION integer
 ---@field GEOIP_ASNUM_EDITION_V6 integer
+---@field GEOIP_ISP_EDITION_V6 integer
+---@field GEOIP_ORG_EDITION_V6 integer
+---@field GEOIP_DOMAIN_EDITION_V6 integer
+---@field GEOIP_LOCATIONA_EDITION_V6 integer
+---@field GEOIP_REGISTRAR_EDITION integer
+---@field GEOIP_REGISTRAR_EDITION_V6 integer
+---@field GEOIP_USERTYPE_EDITION integer
+---@field GEOIP_USERTYPE_EDITION_V6 integer
+---@field GEOIP_CITY_EDITION_REV1_V6 integer
+---@field GEOIP_CITY_EDITION_REV0_V6 integer
+---@field GEOIP_NETSPEED_EDITION_REV1 integer
+---@field GEOIP_NETSPEED_EDITION_REV1_V6 integer
+---@field GEOIP_COUNTRYCONF_EDITION integer
+---@field GEOIP_CITYCONF_EDITION integer
+---@field GEOIP_REGIONCONF_EDITION integer
+---@field GEOIP_POSTALCONF_EDITION integer
+---@field GEOIP_ACCURACYRADIUS_EDITION_V6 integer
 local mygeoip_lib = {}
 
 ---@param edition integer

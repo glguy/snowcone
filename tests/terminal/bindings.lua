@@ -35,7 +35,7 @@ snowcone.start_ui()
 check('the fake has the real names', function()
     local fake = dofile(here .. '/../hub/fake_ncurses.lua')
     local real = {functions = {}, constants = {}, methods = {}}
-    for k, v in pairs(ncurses) do
+    for k, v in pairs(assert(ncurses)) do
         table.insert(type(v) == 'function' and real.functions or real.constants, k)
     end
     local win <close> = ncurses.newwin(1, 1, 0, 0)

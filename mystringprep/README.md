@@ -16,5 +16,5 @@ snowcone also installs the module as the global `mystringprep`, which is
 
 It raises "stringprep failed: ..." when the input is rejected, for example
 for a prohibited character or invalid UTF-8, or when the profile is unknown.
-A string containing a NUL byte is rejected with an argument error, because
+A string or profile containing a NUL byte is rejected with an argument error, because
 libidn takes C strings.

@@ -29,7 +29,8 @@ struct lua_State;
  * * get_name_by_addr_v6(addr): name for an IPv6 address in a V6 edition
  *
  * __close and __gc both free the database; the second call does nothing.
- * A method called on a closed db raises an argument error.
+ * A method called on a closed db, or with an address that contains a NUL
+ * byte, raises an argument error.
  *
  * @param L Lua state
  * @return 1

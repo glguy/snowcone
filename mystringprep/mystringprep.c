@@ -24,7 +24,7 @@ static int push_output(lua_State* const L)
 // Lua: stringprep(str, profile) -> string
 // Prepares str with the named libidn profile (e.g. 'SASLprep', 'trace')
 // with no flags, so unassigned code points are allowed (query semantics).
-// Raises an argument error if str contains a NUL byte, and raises
+// Raises an argument error if either contains a NUL byte, and raises
 // "stringprep failed: <reason>" for any libidn failure, such as a
 // prohibited character, a bidi violation, invalid UTF-8, or an unknown
 // profile.
@@ -32,10 +32,12 @@ static int l_stringprep(lua_State* const L)
 {
     size_t len;
     char const* const str = luaL_checklstring(L, 1, &len);
-    char const* const profile = luaL_checkstring(L, 2);
+    size_t profile_len;
+    char const* const profile = luaL_checklstring(L, 2, &profile_len);
 
-    // libidn takes a C string, so an embedded NUL would truncate the input
+    // libidn takes C strings, so an embedded NUL would truncate them
     luaL_argcheck(L, strlen(str) == len, 1, "contains a NUL byte");
+    luaL_argcheck(L, strlen(profile) == profile_len, 2, "contains a NUL byte");
 
     char* output;
 

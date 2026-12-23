@@ -25,6 +25,11 @@ rejects('execute argument', snowcone.execute, 'echo', {'a\0b'}, noop)
 rejects('connect host', snowcone.connect, {type = 'tcp', host = 'irc.example\0x', port = 6667}, {}, noop)
 rejects('connect path', snowcone.connect, {type = 'unix', path = '/run/irc\0x'}, {}, noop)
 
+if mystringprep then
+    rejects('stringprep text', mystringprep.stringprep, 'a\0b', 'SASLprep')
+    rejects('stringprep profile', mystringprep.stringprep, 'a', 'SASLprep\0x')
+end
+
 -- stdin is binary-safe: cat returns every byte
 snowcone.execute('cat', {}, function(code, out)
     assert(code == 0, 'cat failed')

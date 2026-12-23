@@ -7,6 +7,7 @@
 #include <lua.h>
 
 #include <stdlib.h>
+#include <string.h>
 
 /// Registry name of the metatable for database userdata (a GeoIP* box)
 static char const* db_type_name = "GeoIP*";
@@ -18,6 +19,16 @@ static GeoIP* check_db(lua_State* L)
     GeoIP** geoip = luaL_checkudata(L, 1, db_type_name);
     luaL_argcheck(L, *geoip != NULL, 1, "database is closed");
     return *geoip;
+}
+
+/// The address in argument 2; raises an argument error when it contains a
+/// NUL byte, where libGeoIP would take it to end.
+static char const* check_address(lua_State* L)
+{
+    size_t len;
+    char const* addr = luaL_checklstring(L, 2, &len);
+    luaL_argcheck(L, strlen(addr) == len, 2, "contains a NUL byte");
+    return addr;
 }
 
 /// The editions libGeoIP 1.6.12 looks up names in, by IPv4 address
@@ -91,12 +102,13 @@ static int open_db(lua_State* L)
 
 /// db:get_name_by_addr(addr) --> string|nil: name for a dotted IPv4
 /// address; nil when there is no entry. An unparsable address looks up
-/// 0.0.0.0. Raises on a closed db, or one whose edition has no IPv4 names.
+/// 0.0.0.0. Raises on an address with a NUL, a closed db, or one whose
+/// edition has no IPv4 names.
 static int get_name_by_addr(lua_State* L)
 {
+    char const* addr = check_address(L);
     GeoIP* geoip = check_db_edition(L, "get_name_by_addr", v4_name_editions,
                                     sizeof v4_name_editions / sizeof *v4_name_editions);
-    char const* addr = luaL_checkstring(L, 2);
     GeoIPLookup gl = {0};
     char* org = GeoIP_name_by_addr_gl(geoip, addr, &gl);
     lua_pushstring(L, org);
@@ -105,13 +117,13 @@ static int get_name_by_addr(lua_State* L)
 }
 
 /// db:get_name_by_addr_v6(addr) --> string|nil: name for an IPv6 address;
-/// nil when there is no entry. Raises on a closed db, or one whose edition
-/// has no IPv6 names.
+/// nil when there is no entry. Raises on an address with a NUL, a closed
+/// db, or one whose edition has no IPv6 names.
 static int get_name_by_addr_v6(lua_State* L)
 {
+    char const* addr = check_address(L);
     GeoIP* geoip = check_db_edition(L, "get_name_by_addr_v6", v6_name_editions,
                                     sizeof v6_name_editions / sizeof *v6_name_editions);
-    char const* addr = luaL_checkstring(L, 2);
     GeoIPLookup gl = {0};
     char* org = GeoIP_name_by_addr_v6_gl(geoip, addr, &gl);
     lua_pushstring(L, org);
