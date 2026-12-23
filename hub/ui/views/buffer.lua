@@ -23,11 +23,12 @@
 -- though each is a mention of its buffer) and the message that had made
 -- the buffer unseen when it last came into sight (yellow): switched to,
 -- or seen again after another view or with the terminal focused again.
--- History never makes a buffer unseen. A private message meant for a
--- channel (channel-context, sent with /wmsg) is shown there marked >,
--- after its sender; ours marked <, after its recipient. A reply (the
--- +reply tag) starts with ↩: click it to inspect the message it answers.
--- The inspected message's sender is drawn as a button would be. A
+-- u scrolls to that one, or, scrolled back, to the first that came since.
+-- History never makes a buffer unseen. A private
+-- message meant for a channel (channel-context, sent with /wmsg) is shown
+-- there marked >, after its sender; ours marked <, after its recipient. A
+-- reply (the +reply tag) starts with ↩: click it to inspect the message it
+-- answers. The inspected message's sender is drawn as a button would be. A
 -- channel's buffer shows why the server refused our JOIN, or a change we
 -- asked for there; when it forwards the JOIN elsewhere, both buffers say
 -- so and the view follows.
@@ -411,6 +412,13 @@ local keys = {
     end},
     {key = '[', help = 'inspect the message before', run = function(ctx) step(ctx, true) end},
     {key = ']', help = 'inspect the message after', run = function(ctx) step(ctx, false) end},
+    -- the first that came while scrolled back, else the one marked;
+    -- nothing when there is neither
+    {key = 'u', help = 'scroll to the first unseen message, marked yellow', run = function(ctx)
+        local buffer = current_buffer(ctx)
+        local line = buffer and (buffer.first_unseen or ctx.vs.unseen and ctx.vs.unseen[buffer])
+        if line then ctx.vs.reveal = line.msg end
+    end},
     {key = 'n', help = 'the next buffer', run = function(ctx) step_buffer(ctx, true) end},
     {key = 'p', help = 'the previous buffer', run = function(ctx) step_buffer(ctx, false) end},
     {key = 'j', help = 'jump to a buffer by label', run = function(ctx) control.open_detail('jump', ctx.net, {}) end},

@@ -2077,6 +2077,46 @@ T.case('scrolled back, the shown buffer goes unseen until its newest messages ar
     end
 end)
 
+T.case('u scrolls to the message that made the buffer unseen', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    local vs = control.view_state 'buffer'
+    local buffer = chat.buffer('test', '#chan')
+    HUB.current.routes['ui.draw']()
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :old ' .. i) end
+    HUB.current.routes['ui.draw']()
+    key 'u'
+    HUB.current.routes['ui.draw']()
+    T.eq({vs.scroll, control.detail()}, {0, nil}, 'nothing marked, nothing done')
+
+    control.set_view 'status'
+    HUB.current.routes['ui.draw']()
+    c:recv ':bob!b@h PRIVMSG #chan :first-new'
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :new ' .. i) end
+    control.set_view 'buffer'
+    T.ok(not on_main 'first-new', 'off the screen')
+    T.eq({vs.scroll, buffer.activity}, {0, 0}, 'come to at the newest, seen')
+    vs.filter = 'new 60'
+    key 'u'
+    T.ok(on_main 'first-new', 'on the screen')
+    T.ok(vs.scroll > 0, 'scrolled')
+    T.eq({vs.filter, control.detail()}, {}, 'the filter that hid it cleared, nothing inspected')
+    key 'end'
+    HUB.current.routes['ui.draw']()
+    T.eq(vs.scroll, 0, 'End, back to the newest')
+    key 'u'
+    T.ok(on_main 'first-new', 'and there again: the mark stays')
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :later ' .. i .. ';') end
+    T.ok(not on_main 'later 1;', 'come while scrolled back')
+    key 'u'
+    T.ok(on_main 'later 1;', 'the first of those')
+end)
+
 T.case('a message clicked stays in sight when the pane it opens takes its row', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

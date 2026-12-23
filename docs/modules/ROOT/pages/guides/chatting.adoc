@@ -46,7 +46,7 @@ A buffer keeps its label in the jump pane for as long as it is open. Give one a 
 
 Other people's messages mark their buffer unseen: its name turns yellow in the status bar and the jump pane, and its network shows `{plus}` in the status bar. A _mention_ turns the name magenta, and the network shows `!`. A mention is a channel message matching your xref:config/client.adoc#mentions[mention patterns], or any message sent to you directly. Joins, parts and your own lines mark nothing, and neither does chat history.
 
-When you come to a buffer, a yellow ▸ marks the message that made it unseen, so you can tell where the new messages start. The buffer you are in is marked unseen too while it is scrolled back, since new messages are out of sight; back at the newest (kbd:[End], or a click on its name among the unseen), ▸ marks the first that came. A magenta ▸ marks each message that matches your mention patterns.
+When you come to a buffer, a yellow ▸ marks the message that made it unseen, so you can tell where the new messages start; kbd:[u] scrolls to it. The buffer you are in is marked unseen too while it is scrolled back, since new messages are out of sight; back at the newest (kbd:[End], or a click on its name among the unseen), ▸ marks the first that came. A magenta ▸ marks each message that matches your mention patterns.
 
 While the terminal is in the background, a mention can send a xref:config/client.adoc#notifications[notification], one per buffer until you see it.
 
