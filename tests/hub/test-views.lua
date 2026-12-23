@@ -2700,6 +2700,138 @@ T.case('/client counts the stores and what their entries hold', function()
     T.ok(text:find('\n  test ', 1, true), 'until it holds more than at startup')
 end)
 
+T.case('a log row cut at the edge of the screen ends in ›', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    -- the text starts after the time, the mark, the sender and a space
+    local room = tty_width - 26
+    local function row(text)
+        return ('x'):rep(room - #text) .. text
+    end
+    c:recv(':bob!b@h PRIVMSG #chan :' .. row 'FITS')
+    c:recv(':bob!b@h PRIVMSG #chan :' .. row 'OVER' .. '!')
+    c:recv(':bob!b@h PRIVMSG #chan :' .. ('漢'):rep(room + 1))
+    -- the characters in the screen's last column, but for blanks and the
+    -- divider's
+    local function edge()
+        HUB.current.routes['ui.draw']()
+        local list = {}
+        for y = 0, tty_height - 2 do
+            local cell = (fake_ncurses.screen[y] or {})[tty_width - 1]
+            if cell and not ('·↓ '):find(cell[1], 1, true) then table.insert(list, cell[1]) end
+        end
+        return list
+    end
+    T.eq(edge(), {'S', '›', '›'}, 'one that just fits is whole')
+    T.ok(on_main 'OVE›!', 'over the last cell shown only')
+
+    -- scrolled, the edge is further right
+    local vs = control.view_state 'buffer'
+    vs.hscroll = 1
+    T.eq(edge(), {'!', '漢'}, 'the end in sight: no mark')
+    -- out of range, as after the terminal widens
+    vs.hscroll = 10000
+    T.eq(edge(), {}, 'nothing past the pad')
+    T.eq(vs.hscroll, 550 - tty_width, 'and in range again')
+    vs.hscroll = 0
+
+    HUB.state.config.ui = {theme = 'classic'}
+    T.eq(edge(), {'S', '›', '›'}, 'on the classic theme')
+    HUB.current.routes['ui.draw']()
+    for y = 0, tty_height - 2 do
+        local cell = (fake_ncurses.screen[y] or {})[tty_width - 1]
+        if cell and cell[1] == '›' then T.eq(cell[2], ncurses.COLOR_YELLOW, 'in yellow') end
+    end
+end)
+
+T.case('a log scrolls right only while a row shown is cut, and never by itself', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    local vs = control.view_state 'buffer'
+    local function press(k)
+        HUB.current.routes['ui.draw']()
+        key(k)
+        HUB.current.routes['ui.draw']()
+        return vs.hscroll
+    end
+    local unit = tty_width - 26
+    c:recv ':bob!b@h PRIVMSG #chan :short'
+    T.eq(press 'right', 0, 'nothing to the right')
+
+    c:recv(':bob!b@h PRIVMSG #chan :' .. ('x'):rep(unit) .. 'TAIL')
+    T.eq(press 'right', unit, 'to the rest')
+    T.ok(on_main 'TAIL', 'which is shown')
+    T.eq(press 'right', unit, 'and no further')
+
+    -- the long row leaves the screen
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :filler ' .. i) end
+    HUB.current.routes['ui.draw']()
+    T.ok(not on_main 'TAIL', 'gone')
+    T.eq(vs.hscroll, unit, 'it stays')
+    T.eq(press 'right', unit, 'still nothing to the right')
+    T.eq(press 'pageup', unit, 'nor does scrolling back move it')
+    T.eq(press 'left', 0, 'back')
+end)
+
+T.case('cliconn marks what is cut around its log, and no row for the space it ends in', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local width = tty_width
+    T.cleanup(function()
+        tty_width = width
+        HUB.current.routes['ui.entry'] 'on_resize'
+    end)
+    local function resize(cols)
+        tty_width = cols
+        HUB.current.routes['ui.entry'] 'on_resize'
+        HUB.current.routes['ui.draw']()
+    end
+    local function last_cell(y)
+        local cell = (fake_ncurses.screen[y] or {})[tty_width - 1]
+        return cell and cell[1]
+    end
+    control.set_view 'cliconn'
+    local vs = control.view_state 'cliconn'
+    vs.filter = 'matches nothing'
+    resize(40)
+    T.eq({last_cell(0), last_cell(tty_height - 2)}, {'›', '›'}, 'the heading and the action bar')
+    key 'right'
+    T.ok(vs.hscroll > 0, 'so Right shows the rest, with no entry')
+    vs.hscroll = 0
+    vs.filter = nil
+
+    -- an entry that ends in its server's name
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    T.require 'hub.lib.OrderedMap'.insert(S.users, 'x', {
+        nick = 'n', user = 'u', host = 'h', ip = '192.0.2.1', server = 'xyz.example',
+        mask = 'n!u@h', time = '00:00:00', timestamp = 0, count = 1,
+    })
+    resize(200)
+    local y, x
+    for row = 1, tty_height - 3 do
+        local cells = {}
+        for col = 0, tty_width - 1 do
+            local cell = (fake_ncurses.screen[row] or {})[col]
+            cells[col + 1] = cell and #cell[1] == 1 and cell[1] or ' '
+        end
+        local at = table.concat(cells):find('xyz', 1, true)
+        if at then y, x = row, at - 1 end
+    end
+    T.ok(y, 'the entry is shown')
+    resize(x + 3)
+    T.eq(last_cell(y), 'z', 'whole')
+    resize(x + 2)
+    T.eq(last_cell(y), '›', 'cut')
+end)
+
 T.case('clicks follow a view scrolled sideways', function()
     boot()
     local control = T.require 'hub.ui.control'

@@ -160,22 +160,24 @@ local function make_view(id, title, store, tracker)
         local info_server = manager.servers(net).servers[entry.server] or {}
         local _, server_x = ncurses.getyx(win)
         local server = info_server.alias or scrub(entry.server)
-        win:waddstr(string.format('%-' .. server_cells .. '.' .. server_cells .. 's', server))
+        win:waddstr(string.format('%.' .. server_cells .. 's', server))
         ctx.add_click(y, server_x, server_x + math.min(server_cells, draw.width(server)),
             function() vs.server_filter = entry.server end)
-        win:waddstr ' '
 
-        -- account and gecos
+        -- account and gecos, the spaces before them only with them, so the
+        -- row ends in its text (draw.mark_cut)
         draw.normal(win)
-        if entry.account == '*' then
-            draw.cyan(win)
-            win:waddstr '· '
-        elseif entry.account then
-            draw.cyan(win)
-            win:waddstr(scrub(entry.account) .. ' ')
+        local gecos = entry.gecos ~= '' and entry.gecos or nil
+        if entry.account or gecos then
+            draw.pad_from(win, server_x, server_cells)
         end
-        if entry.gecos then
-            addircstr(win, entry.gecos)
+        if entry.account then
+            draw.cyan(win)
+            win:waddstr(' ', entry.account == '*' and '·' or scrub(entry.account))
+        end
+        if gecos then
+            win:waddstr ' '
+            addircstr(win, gecos)
         end
 
         -- a user a ban disconnected shows the ban; staging belongs to the
@@ -203,6 +205,7 @@ local function make_view(id, title, store, tracker)
             draw.cell('User', mask_cells), ' ', draw.cell(info_headings[shown], info_cells), ' ',
             draw.cell('Srv', server_cells), ' Account, real name')
         draw.normal(win)
+        draw.mark_cut(win, ctx.vs, 0)
     end
 
     return {

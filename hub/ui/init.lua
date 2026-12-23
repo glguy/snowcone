@@ -89,9 +89,12 @@ local function draw_view(view, ctx, at)
         return refresh
     end
     local main_pad = layout.main_pad
+    -- in range before it draws: a log marks its rows cut at the edge
+    local hscroll = math.max(0, math.min(ctx.vs.hscroll or 0, pad_width - tty_width))
+    ctx.vs.hscroll = hscroll
+    ctx.vs.cut = nil
     draw.normal(main_pad)
     view.render(ctx, main_pad)
-    local hscroll = math.max(0, math.min(ctx.vs.hscroll or 0, pad_width - tty_width))
     clicks.place(0, ctx.rows, at, hscroll)
     return function()
         main_pad:pnoutrefresh(0, hscroll, at, 0, tty_height - 2, tty_width - 1)

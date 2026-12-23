@@ -377,7 +377,9 @@ end
 -- Scroll sideways by most of a screen. The detail pane, while it is open,
 -- takes this from the view, though only a wide kind has anything to the
 -- side; the renderer (ui/init.lua, ui/details/init.lua) keeps its scroll
--- in range.
+-- in range. A rolling log goes right only while a row shown is cut there,
+-- and otherwise stays where it is, whatever rows come and go, so it never
+-- moves sideways by itself.
 local function hscroll(direction)
     local vs
     local detail = control.detail()
@@ -387,6 +389,7 @@ local function hscroll(direction)
         vs = detail
     else
         vs = control.view_state(HUB.state.ui.view)
+        if direction > 0 and vs.cut == false then return end
     end
     local unit = math.max(1, tty_width - 26)
     vs.hscroll = math.max(0, math.min(pads.width - tty_width, (vs.hscroll or 0) + direction * unit))

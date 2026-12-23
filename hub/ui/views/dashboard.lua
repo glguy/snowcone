@@ -214,10 +214,10 @@ function M.action_bar(ctx, win, y)
     ctx.add_chip(win, string.format('%-7s', settings.tag or 'no tag'), function(shifted)
         oper.cycle_tag(net, shifted)
     end)
-    ctx.chip_gap(win)
 
     local staged = O.staged
     if staged and staged.action == 'kline' then
+        ctx.chip_gap(win)
         draw.green(win)
         ctx.add_chip(win, 'CANCEL KLINE', function()
             oper.cancel(net)
@@ -238,6 +238,7 @@ function M.action_bar(ctx, win, y)
     end
 
     draw.normal(win)
+    draw.mark_cut(win, vs, y)
 end
 
 return M

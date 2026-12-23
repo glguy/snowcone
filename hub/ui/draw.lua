@@ -407,7 +407,34 @@ local function rotating_window(vs, source, rows, predicate)
     return window, matching
 end
 
---- Draw entries of an OrderedMap as a rotating log. It records the page
+--- Mark row y of a view of a log, just drawn up to the cursor, with › in
+--- the last column the screen shows when it goes on past it. The pad is
+--- wider than the screen, so only the cell under the mark is lost, until
+--- the next frame. vs.cut then tells that there is more to the right.
+--- draw_rotation marks its own; a view does the rows it draws around it.
+---@param win ncurses.Window
+---@param vs hub.ViewState
+---@param y integer
+---@param blanks integer|nil spaces the row ends in, which are nothing more
+function M.mark_cut(win, vs, y, blanks)
+    local edge = (vs.hscroll or 0) + tty_width
+    local _, width = ncurses.getmaxyx(win)
+    if edge >= width then return end -- nothing past the edge
+    local end_y, end_x = ncurses.getyx(win)
+    -- a row wider than the pad ends on a later one
+    if end_y == y and end_x - (blanks or 0) <= edge then return end
+    vs.cut = true
+    win:wmove(y, edge - 1)
+    M.normal(win)
+    -- as the divider: muted, or yellow on the classic theme, whose muted
+    -- is too dark to notice
+    if theme.modern() then M.muted(win) else M.yellow(win) end
+    win:waddstr '›'
+    M.normal(win)
+end
+
+--- Draw entries of an OrderedMap as a rotating log, a row cut at the
+--- screen's edge marked › there. It records the page
 --- size and the scroll limit in vs for the paging keys (ui/keymap.lua).
 ---@param win ncurses.Window
 ---@param vs hub.ViewState scroll is read, and pin maintained here
@@ -417,10 +444,12 @@ end
 ---@param show_entry (fun(entry: table): boolean)|nil selects entries
 ---@param draw_entry fun(win: ncurses.Window, entry: table) draws after the time
 ---@param draw_divider fun(win: ncurses.Window)|nil draws over the divider's
---- ruler, from after the time as draw_entry does, in the ruler's color
+--- ruler, from after the time as draw_entry does, in the ruler's color,
+--- and ends in a space
 function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, draw_divider)
     -- one row is the divider; a page keeps one entry in view
     vs.page = math.max(1, rows - 2)
+    vs.cut = vs.cut or false -- a heading may be cut already
     local window, matching = rotating_window(vs, data, rows, show_entry)
     vs.max_scroll = math.max(0, matching - (rows - 1))
     local last_time
@@ -439,6 +468,7 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
             if draw_divider then
                 win:wmove(y, #last_time)
                 draw_divider(win)
+                M.mark_cut(win, vs, y, 1)
             end
         elseif entry then
             M.normal(win)
@@ -451,6 +481,7 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
             end
             M.normal(win)
             draw_entry(win, entry)
+            M.mark_cut(win, vs, y)
         end
     end
 end

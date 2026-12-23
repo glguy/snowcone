@@ -84,6 +84,7 @@ return {
         draw.white(win)
         win:waddstr '  ◆ spambot'
         draw.normal(win)
+        draw.mark_cut(win, ctx.vs, 0)
 
         local pattern = control.filter(ctx.id)
         local show

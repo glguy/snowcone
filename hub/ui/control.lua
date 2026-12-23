@@ -276,6 +276,7 @@ end
 ---@field hscroll integer
 ---@field page integer|nil rows a page key moves, set by the renderer
 ---@field max_scroll integer|nil set by the renderer
+---@field cut boolean|nil whether the last frame of a view of a rolling log cut a row at the right edge (ui/draw.lua)
 ---@field pin integer|nil entry number that holds a rotating log still (ui/draw.lua)
 ---@field rolling table<hub.OrderedMap, hub.Rotation>|nil what the last frame drew of each map, weak-keyed (ui/draw.lua)
 ---@field realign boolean|nil asks the next frame to lay a rolling log out from the top (ui/draw.lua)
