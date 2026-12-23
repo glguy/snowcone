@@ -10,3 +10,8 @@ updates:
    directory: "/"
    schedule:
      interval: weekly
+ # what builds the handbook
+ - package-ecosystem: "npm"
+   directory: "/docs"
+   schedule:
+     interval: weekly
