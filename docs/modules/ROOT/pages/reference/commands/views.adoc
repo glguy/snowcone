@@ -1,0 +1,5 @@
+= View commands
+
+Each view is also a command that shows it. A view of the current network's can show another network's: `/cliconn@libera`. The xref:start/tour.adoc#views[tour] says what each view is for.
+
+include::partial$generated/commands/views.adoc[]

@@ -1,0 +1,5 @@
+= Client commands
+
+Running snowcone itself: its configuration, plugins and help.
+
+include::partial$generated/commands/client.adoc[]

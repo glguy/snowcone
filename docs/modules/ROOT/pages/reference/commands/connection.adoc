@@ -1,0 +1,5 @@
+= Connection commands
+
+Connecting, disconnecting and talking to the server directly.
+
+include::partial$generated/commands/connection.adoc[]

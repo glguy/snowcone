@@ -25,6 +25,16 @@
 
 .Reference
 * xref:reference/commands.adoc[]
+** xref:reference/commands/client.adoc[]
+** xref:reference/commands/connection.adoc[]
+** xref:reference/commands/queries.adoc[]
+** xref:reference/commands/chat.adoc[]
+** xref:reference/commands/snotice.adoc[]
+** xref:reference/commands/oper.adoc[]
+** xref:reference/commands/admin.adoc[]
+** xref:reference/commands/topology.adoc[]
+** xref:reference/commands/keys.adoc[]
+** xref:reference/commands/views.adoc[]
 * xref:reference/prefilter.adoc[]
 
 .Extending

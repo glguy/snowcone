@@ -1,0 +1,5 @@
+= Key commands
+
+Keys and certificates for SASL, CHALLENGE and client certificates. See xref:config/registering.adoc#keys[Making keys and certificates].
+
+include::partial$generated/commands/keys.adoc[]

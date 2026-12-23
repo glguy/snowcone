@@ -1,0 +1,5 @@
+= Chat commands
+
+Buffers, messages and running a channel. See xref:guides/chatting.adoc[].
+
+include::partial$generated/commands/chat.adoc[]

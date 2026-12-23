@@ -1,0 +1,5 @@
+= Query commands
+
+Questions for the server, whose answers open in the detail pane, most of them as tables you can sort and filter.
+
+include::partial$generated/commands/queries.adoc[]

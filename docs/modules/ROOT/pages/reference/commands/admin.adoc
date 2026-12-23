@@ -1,0 +1,5 @@
+= Server admin commands
+
+Running the servers, for operators with the privileges.
+
+include::partial$generated/commands/admin.adoc[]

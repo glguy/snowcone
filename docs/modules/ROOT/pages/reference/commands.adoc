@@ -1,9 +1,18 @@
 = Commands
 
-Every command snowcone has, by group, as `/help` groups them. `/help` in snowcone lists the commands available where you are, `/help list` shows what this page says of `/list`, and the guides under xref:guides/index.adoc[Using snowcone] show them at work. Plugins add commands of their own, which `/help` lists and this page doesn't.
+Every command snowcone has, by name. Each links to its full entry, with its arguments and often examples, and to the rest of its group. <<usage>> and <<networks>>, below, explain how the entries are written.
+
+In snowcone, `/help` lists the commands available where you are, by the same groups, and `/help list` shows what this handbook says of `/list`. The guides under xref:guides/index.adoc[Using snowcone] show the commands at work. Plugins add commands of their own, which `/help` lists and this page doesn't.
+
+== All commands
+
+include::partial$generated/command-index.adoc[]
+
+== Typing a command
 
 kbd:[/] starts a command. While you type, placeholders show the arguments still to come, and kbd:[Tab] completes command names and many arguments. kbd:[Up] and kbd:[Down] step through the commands you have typed before.
 
+[#usage]
 == Reading a usage
 
 [cols="1,3"]
@@ -31,61 +40,3 @@ A command marked _on a network_ acts on the current network, the one the views s
 The others act on snowcone as a whole.
 
 A command marked as needing a feature is available only on a network that has it; see xref:config/networks.adoc#features[Features]. `/help` leaves out what the current network can't use, and kbd:[M-g] in it shows every feature's commands.
-
-== Client
-
-include::partial$generated/commands/client.adoc[]
-
-== Connection
-
-Connecting, disconnecting and talking to the server directly.
-
-include::partial$generated/commands/connection.adoc[]
-
-== Queries
-
-Questions for the server, whose answers open in the detail pane, most of them as tables you can sort and filter.
-
-include::partial$generated/commands/queries.adoc[]
-
-== Chat
-
-Buffers, messages and running a channel. See xref:guides/chatting.adoc[].
-
-include::partial$generated/commands/chat.adoc[]
-
-== Server notices
-
-Watches, and the query for the connection views. See xref:guides/watching.adoc[].
-
-include::partial$generated/commands/snotice.adoc[]
-
-== Operator
-
-K-Lines and the other bans, the ban workflow's settings, and messages to operators. See xref:guides/banning.adoc[].
-
-include::partial$generated/commands/oper.adoc[]
-
-== Server admin
-
-Running the servers, for operators with the privileges.
-
-include::partial$generated/commands/admin.adoc[]
-
-== Topology
-
-The network's map, its servers' versions and uptimes, and servers being emptied.
-
-include::partial$generated/commands/topology.adoc[]
-
-== Services keys
-
-Keys and certificates for SASL, CHALLENGE and client certificates. See xref:config/registering.adoc#keys[Making keys and certificates].
-
-include::partial$generated/commands/keys.adoc[]
-
-== Views
-
-Each view is also a command that shows it. A view of the current network's can show another network's: `/cliconn@libera`. The xref:start/tour.adoc#views[tour] says what each view is for.
-
-include::partial$generated/commands/views.adoc[]

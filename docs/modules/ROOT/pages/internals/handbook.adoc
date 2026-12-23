@@ -78,16 +78,18 @@ A page links to a setting as `#cfg.PATH` (`+xref:config/networks.adoc#cfg.networ
 
 `gen/commands.lua` starts snowcone without a terminal, using the tests' stand-in for ncurses (`tests/hub/fake_ncurses.lua`) so the UI's commands load too, and with no networks or plugins. It writes the commands in each group `/help` shows, by name, to `partials/generated/commands/GROUP.adoc`. An entry holds the command's usage and help as snowcone has them, whether it acts on a network, the feature it needs, and its `manual` if it has one: more text, examples, options and related commands. All of it is plain text written for the terminal, so they go into the page as they are, not as AsciiDoc.
 
-`reference/commands.adoc` places each group with an include:
+Each group has a page in `reference/commands/`, which places it with an include:
 
 [source,asciidoc]
 ----
 \include::partial$generated/commands/snotice.adoc[]
 ----
 
-More about a command goes in its `manual`, beside it in the code (`hub.CommandManual` in `hub/app.lua`), which `/help NAME` shows too. The tests run every example in one. What only the handbook can use, such as a link to a page, goes in its group's notes file, `partials/command-notes/GROUP.adoc`, in a tag named for the command, `// tag::addwatch[]`. The generator fails on a group no page includes or one included twice, a notes file for no group, and a tag naming no command of its group, so a new group of commands can't be left out.
+More about a command goes in its `manual`, beside it in the code (`hub.CommandManual` in `hub/app.lua`), which `/help NAME` shows too. The tests run every example in one. What only the handbook can use, such as a link to a page, goes in its group's notes file, `partials/command-notes/GROUP.adoc`, in a tag named for the command, `// tag::addwatch[]`. `reference/commands.adoc` is the index: every command by name, with its `help` and links to its entry and its group's page. The generator writes it to `partials/generated/command-index.adoc`, naming each group by its page's title without the word "commands".
 
-A page links to a command as `#cmd.NAME` (`+xref:reference/commands.adoc#cmd.addwatch[]+`) and to a group as `#commands.GROUP`.
+The generator fails on a group no page includes or one included twice, a notes file for no group, and a tag naming no command of its group, so a new group of commands can't be left out.
+
+A page links to a command as `#cmd.NAME` on its group's page (`+xref:reference/commands/snotice.adoc#cmd.addwatch[]+`) and to a group as `#commands.GROUP`.
 
 == Screenshots
 

@@ -1,0 +1,5 @@
+= Server notice commands
+
+Watches, and the query for the connection views. See xref:guides/watching.adoc[].
+
+include::partial$generated/commands/snotice.adoc[]

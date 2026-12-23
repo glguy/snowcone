@@ -1,0 +1,5 @@
+= Operator commands
+
+K-Lines and the other bans, the ban workflow's settings, and messages to operators. See xref:guides/banning.adoc[].
+
+include::partial$generated/commands/oper.adoc[]

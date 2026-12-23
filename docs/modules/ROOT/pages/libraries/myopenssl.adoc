@@ -184,7 +184,7 @@ local again = myopenssl.read_pem(private_pem, true, 'a password')
 
 For an ED25519, X25519, ED448 or X448 key, `key:export().pub` and `key:export().priv` are the raw bytes that `read_raw` takes.
 
-To make a key for yourself rather than in a program, use `/key_new` (xref:reference/commands.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/writing-plugins.adoc#secrets[secret].
+To make a key for yourself rather than in a program, use `/key_new` (xref:reference/commands/keys.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/writing-plugins.adoc#secrets[secret].
 
 == Signing and verifying
 

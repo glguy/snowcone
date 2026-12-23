@@ -1,0 +1,5 @@
+= Topology commands
+
+The network's map, its servers' versions and uptimes, and servers being emptied.
+
+include::partial$generated/commands/topology.adoc[]
