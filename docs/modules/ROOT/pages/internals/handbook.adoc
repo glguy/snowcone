@@ -128,12 +128,12 @@ The generator fails on a scene that raises or logs an error, leaves one of its n
 
 == The examples
 
-The tests run the handbook's Lua, so an example that stops working fails them. `tests/hub/test-handbook.lua` reads the examples from the pages, and a new one is found by itself:
+The tests run the handbook's Lua and load its TOML, so an example that stops working fails them. `tests/hub/test-handbook.lua` reads the examples from the pages, and a new one is found by itself:
 
 * *A library's page* is run as one program, its examples in order. Later ones see the locals of earlier ones.
 * *Each example about plugins* is loaded as a plugin, and then its commands, keys and views are used. One that isn't a whole plugin is given the names the page's examples share, such as `net`.
 * *The views in xref:internals/adding-a-view.adoc[Adding a view]* are drawn in place of one of snowcone's own.
-* *TOML* is only parsed.
+* *TOML* is loaded as a configuration file is, with all of its checks. One that is part of a network is given the rest of one. The examples of the servers file and of secrets are checked as those.
 
 The examples in xref:libraries/ncurses.adoc[Terminal programs with ncurses] run on a real terminal, in `tests-terminal`.
 

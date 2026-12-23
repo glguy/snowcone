@@ -240,6 +240,14 @@ end
 
 -- The settings an example asks for that have no default
 local function settings_for(example)
+    if example.code:find('-- ~/.config/snowcone/plugins/seen.lua', 1, true) then
+        -- the page's configuration for its first plugin
+        for _, toml in ipairs(handbook.read(example.page).toml) do
+            local seen = assert(mytoml.parse_toml(toml.code)).plugins.custom.seen
+            if seen then return seen end
+        end
+        error('no [plugins.custom.seen] on the page', 0)
+    end
     local settings = {}
     if example.code:find 'network *= {' then settings.network = 'test' end
     if example.code:find 'password *= {' then settings.password = 'a password' end
@@ -408,9 +416,68 @@ for _, example in ipairs(runnable(handbook.read(view_page).lua)) do
 end
 
 ------------------------------------------------------------------------
+-- TOML: each example is loaded as a configuration, unless its page is here
+
+local function parse(text)
+    local value, why = mytoml.parse_toml(text)
+    return value or error(why, 0)
+end
+
+-- Load a configuration as starting snowcone does, up to its last check
+local function check_config(raw)
+    local cfg = T.require 'hub.runtime.config'.load({}, raw)
+    for _, entry in ipairs(HUB.current.modules) do
+        local m = entry.module
+        if type(m) == 'table' and m.check_config then m.check_config(cfg) end
+    end
+end
+
+-- The network an example is part of, with what it leaves out
+local function complete(net)
+    net.id = net.id or 'example'
+    net.socket = net.socket or {type = 'tcp', host = 'irc.example', port = 6697}
+    net.identity = net.identity or {nick = 'me'}
+    return net
+end
+
+local function check_example(code)
+    local raw = parse(code)
+    if raw.networks then
+        -- [networks.sasl] follows a [[networks]] that isn't shown
+        if #raw.networks == 0 then raw.networks = {raw.networks} end
+        for _, net in ipairs(raw.networks) do complete(net) end
+    end
+    check_config(raw)
+end
+
+local toml_pages = {
+    ['config/servers-file.adoc'] = function(code)
+        T.require 'hub.lib.schema'.check(T.require 'hub.runtime.config_schema'.servers_file, parse(code), {})
+    end,
+    -- each line is a setting of a credential, and those of one example
+    -- are other ways to write the same one
+    ['config/secrets.adoc'] = function(code)
+        for line in code:gmatch '[^\n]+' do
+            local credential = parse(line)
+            credential.mechanism = credential.key and 'challenge' or 'password'
+            credential.username = 'me'
+            check_config {networks = {complete {oper = {credentials = {credential}}}}}
+        end
+    end,
+    -- not a configuration: its program checks it
+    ['libraries/mytoml.adoc'] = parse,
+}
+
+------------------------------------------------------------------------
 -- Every page
 
-T.case('every Lua example is run, and every TOML one parses', function()
+T.case('every Lua example is run, and every TOML one loads', function()
+    T.boot()
+    -- the example of a socket for SCTP is for Linux
+    local sctp = snowcone.sctp
+    snowcone.sctp = true
+    T.cleanup(function() snowcone.sctp = sctp end)
+
     local problems = {}
     for _, found in ipairs(dir.getallfiles(handbook.pages, '*.adoc')) do
         local name = path.relpath(found, handbook.pages)
@@ -422,11 +489,11 @@ T.case('every Lua example is run, and every TOML one parses', function()
             end
         end
         for _, example in ipairs(runnable(page.toml)) do
-            local ok, why = mytoml.parse_toml(example.code)
+            local ok, why = pcall(toml_pages[name] or check_example, example.code)
             if not ok then table.insert(problems, where(example) .. ': ' .. why) end
         end
     end
-    T.eq(problems, {})
+    T.eq(problems, {}, 'problems')
 end)
 
 T.run()
