@@ -52,6 +52,7 @@ local ircd      <const> = require 'hub.net.ircd'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
+local plural    <const> = require 'hub.lib.plural'
 local task      <const> = require 'hub.runtime.task'
 
 --- A listing: what was asked, and the replies.
@@ -233,10 +234,6 @@ local function folded(irc, name)
     return irc and name and irc_model.fold(irc, name)
 end
 
-local function model(net)
-    return HUB.state.nets[net] and HUB.state.nets[net].irc
-end
-
 --- Gather a listing's replies, without showing them: the listing, or nil
 --- and why not, with the reply that said so when one did.
 ---@param t hub.Task
@@ -252,7 +249,7 @@ local function collect(t, spec)
 
     local first = spec.args[1]
     -- a network without a connection fails with a message from the send
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     local target = folded(irc, spec.target)
     local tests <const> = {
         target = function(name) return target ~= nil and folded(irc, name) == target end,
@@ -388,9 +385,8 @@ local function gather(t, spec)
         t:log(spec.kind, '%s: %s', spec.shown or table.concat(spec.args, ' '), why)
         return
     end
-    local count = #l.messages
-    log.add_detail(t.net, spec.kind, {kind = 'listing', data = l}, '%s: %d %s%s', l.command, count,
-        count == 1 and 'reply' or 'replies', #l.errors > 0 and ', refused' or '')
+    log.add_detail(t.net, spec.kind, {kind = 'listing', data = l}, '%s: %s%s', l.command,
+        plural(#l.messages, 'reply', 'replies'), #l.errors > 0 and ', refused' or '')
     bus.emit('query.listing', {net = t.net, listing = l})
 end
 
@@ -399,7 +395,7 @@ end
 -- mask names none).
 ---@return hub.ListingAbout|nil
 local function by_source(t, server)
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     if irc and server and server:find '%.' and not server:find '[*?]' then
         return {field = 'source', name = irc_model.fold(irc, server), rows = true}
     end
@@ -478,7 +474,7 @@ end
 ---@param t hub.Task
 ---@param target string|nil
 function M.admin(t, target)
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     local labeled = irc ~= nil and irc_model.has_labels(irc)
     gather(t, {kind = 'admin', args = {'ADMIN', target}, target = target, rows = admin_rows,
         ends = target and not labeled and admin_ends or {}, key = 'admin', about = by_source(t, target),
@@ -500,7 +496,7 @@ local etrace_rows <const> = {[N.RPL_ETRACE] = true, [N.RPL_ETRACEFULL] = true}
 local trace_ends <const> = {[N.RPL_ENDOFTRACE] = true}
 
 local function trace_gather(t, spec)
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     spec.key = 'trace'
     spec.ends = trace_ends
     -- for a target, an end naming it; else any
@@ -548,7 +544,7 @@ end
 ---@param t hub.Task
 ---@param channel string
 function M.chantrace(t, channel)
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     local key = folded(irc, channel)
     local function is_channel(name)
         return key ~= nil and name ~= nil and (folded(irc, name) == key or folded(irc, '!' .. name) == key)
@@ -600,7 +596,7 @@ local lusers_ends_hidden <const> = {[N.RPL_GLOBALUSERS] = 'row'}
 function M.lusers(t, server)
     local ends = lusers_ends
     if ircd.hybrid(t.net) then
-        local irc = model(t.net)
+        local irc = irc_model.of(t.net)
         if not (irc and irc.mode.o) then ends = lusers_ends_hidden end
     end
     -- the mask before a server is obsolete, but must be there
@@ -623,7 +619,7 @@ local privs_ends <const> = {
 ---@param t hub.Task
 ---@param nick string|nil
 function M.privs(t, nick)
-    local irc = model(t.net)
+    local irc = irc_model.of(t.net)
     local about
     local name = folded(irc, nick or (irc and irc.nick))
     if name then about = {field = 2, name = name, rows = true} end
@@ -724,7 +720,7 @@ end
 ---@return boolean
 function M.testline_mask(net, mask, channels)
     if ircd.hybrid(net) then return true end
-    local irc = model(net)
+    local irc = irc_model.of(net)
     if channels and irc and irc_model.is_channel_name(irc, mask) then return true end
     local rest = mask:match '^[^!]*!(.*)$' or mask
     return rest ~= '' and rest:match '^[^@]*@(.*)$' ~= ''

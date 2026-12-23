@@ -607,7 +607,7 @@ api.command{
 |`filter` |True for a kind that takes the filter while it is shown, with `api.filter(ctx)`, as for a view. Without it, the filter goes to the view under the pane.
 |===
 
-`ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
+`ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields, but not by the names snowcone gives a pane's: `kind`, `net`, `data`, `scroll`, `hscroll`, `page`, `max_scroll`, `filter`, `expanded`, `sorts` and `awaiting`. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
 
 A kind belongs to one generation, like a view. It is added again on a reload, so an open pane stays open. If the plugin no longer adds it, the pane closes. A name already taken, by a built-in kind or another plugin, is reported as an error and the kind isn't added.
 

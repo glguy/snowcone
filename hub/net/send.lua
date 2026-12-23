@@ -25,6 +25,7 @@ local dispatch   <const> = require 'hub.runtime.dispatch'
 local intent     <const> = require 'hub.net.intent'
 local irc_model  <const> = require 'hub.net.irc'
 local log        <const> = require 'hub.runtime.log'
+local plural     <const> = require 'hub.lib.plural'
 local resources  <const> = require 'hub.runtime.resources'
 local timer      <const> = require 'hub.runtime.timer'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -237,7 +238,7 @@ function M.drop(rec)
     end
     local n = #q.lines
     if n > 0 then
-        log.add_net(rec.id, 'irc', 'dropped %d queued %s', n, n == 1 and 'line' or 'lines')
+        log.add_net(rec.id, 'irc', 'dropped %s', plural(n, 'queued line'))
         dispatch.dirty()
     end
     return n

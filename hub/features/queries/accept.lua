@@ -19,6 +19,7 @@ local common <const> = require 'hub.features.common'
 local bus    <const> = require 'hub.runtime.bus'
 local log    <const> = require 'hub.runtime.log'
 local N      <const> = require 'hub.lib.numerics'
+local plural <const> = require 'hub.lib.plural'
 local task   <const> = require 'hub.runtime.task'
 
 local M = {}
@@ -56,9 +57,8 @@ local function once(t)
             end
         elseif msg.command == N.RPL_ENDOFACCEPT then
             list.at = os.time()
-            local n = #list.nicks
-            log.add_detail(t.net, M.name, {kind = 'accept', data = list}, 'accept list: %d %s', n,
-                n == 1 and 'nick' or 'nicks')
+            log.add_detail(t.net, M.name, {kind = 'accept', data = list}, 'accept list: %s',
+                plural(#list.nicks, 'nick'))
             bus.emit('query.accept', {net = t.net, accept = list})
             return true
         elseif msg[2] == 'ACCEPT' then

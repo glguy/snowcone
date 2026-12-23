@@ -28,6 +28,7 @@ local address_key <const> = require 'hub.lib.address_key'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
 local ircd    <const> = require 'hub.net.ircd'
+local plural      <const> = require 'hub.lib.plural'
 local read    <const> = require 'hub.ui.details.replies.read'
 local replies <const> = require 'hub.ui.details.replies'
 local scrub   <const> = require 'hub.lib.scrub'
@@ -43,8 +44,7 @@ M.events = {
 function M.title(detail)
     ---@type hub.Listing
     local l = detail.data
-    local n = #l.messages
-    return string.format('%s (%d %s)', scrub(l.command), n, n == 1 and 'reply' or 'replies')
+    return string.format('%s (%s)', scrub(l.command), plural(#l.messages, 'reply', 'replies'))
 end
 
 -- Cells ==============================================================
@@ -105,8 +105,7 @@ end
 local function by_fields(meant, fields, relabel)
     local columns = {}
     for _, spec in ipairs(fields) do
-        local label, kind = spec:match '^(.-):(%a+)$'
-        label = label or spec
+        local label, kind = replies.field(spec)
         if label ~= '-' then
             label = relabel and relabel[label] or label
             local formatted = kind == 'text' or kind == 'reasons'
@@ -123,43 +122,29 @@ local function by_fields(meant, fields, relabel)
     table.insert(columns, column(more, 'more', false, true))
 
     return columns, function(msg)
-        local cells, c, i = {}, 1, 2
-        for k, spec in ipairs(fields) do
-            local label, kind = spec:match '^(.-):(%a+)$'
-            label = label or spec
-            local value
-            if kind == 'rest' then
-                -- leave one argument for each field after this one
-                local last = #msg - (#fields - k)
-                value = last >= i and table.concat(msg, ' ', i, last) or nil
-                i = math.max(i, last + 1)
-            else
-                value = msg[i]
-                i = i + 1
-            end
-            if label ~= '-' then
-                value = nonempty(value)
-                if kind == 'reasons' then
-                    -- "reason|oper reason"; hybrid puts spaces about the |
-                    local public, private = (value or ''):match '^(.-)%s*|%s*(.*)$'
-                    if public then
-                        cells[c], cells[c + 1] = nonempty(public), nonempty(private)
-                    else
-                        cells[c] = value
-                    end
-                    c = c + 2
+        local cells, c = {}, 1
+        local rest = replies.each_field(fields, msg, function(_, kind, value)
+            value = nonempty(value)
+            if kind == 'reasons' then
+                -- "reason|oper reason"; hybrid puts spaces about the |
+                local public, private = (value or ''):match '^(.-)%s*|%s*(.*)$'
+                if public then
+                    cells[c], cells[c + 1] = nonempty(public), nonempty(private)
                 else
-                    cells[c] = value and cell_of(meant, kind, value)
-                    local sort_key = value and key_of(kind, value)
-                    if sort_key then
-                        cells.keys = cells.keys or {}
-                        cells.keys[c] = sort_key
-                    end
-                    c = c + 1
+                    cells[c] = value
                 end
+                c = c + 2
+            else
+                cells[c] = value and cell_of(meant, kind, value)
+                local sort_key = value and key_of(kind, value)
+                if sort_key then
+                    cells.keys = cells.keys or {}
+                    cells.keys[c] = sort_key
+                end
+                c = c + 1
             end
-        end
-        if i <= #msg then cells[more] = table.concat(msg, ' ', i) end
+        end)
+        if rest <= #msg then cells[more] = table.concat(msg, ' ', rest) end
         return cells
     end
 end
@@ -379,7 +364,7 @@ function M.runs(ctx, opts)
     if pattern then
         run(1, function(win)
             draw.yellow(win)
-            win:waddstr(string.format('%d of %d %s match', matched, total, total == 1 and 'reply' or 'replies'))
+            win:waddstr(string.format('%d of %s match', matched, plural(total, 'reply', 'replies')))
             draw.normal(win)
         end)
     end

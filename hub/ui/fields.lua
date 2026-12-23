@@ -8,6 +8,7 @@ local clicks    <const> = require 'hub.ui.clicks'
 local clock     <const> = require 'hub.runtime.clock'
 local draw      <const> = require 'hub.ui.draw'
 local irc_model <const> = require 'hub.net.irc'
+local plural    <const> = require 'hub.lib.plural'
 
 local M = {}
 
@@ -95,6 +96,58 @@ end
 function M.when_line(win, line)
     ---@diagnostic disable-next-line: missing-fields M.when reads only these
     M.when(win, {tags = line.msg.tags, timestamp = line.timestamp, time = line.time})
+end
+
+--- The rows of a buffer's pane that say when who it is with last spoke,
+--- and how much of it is unseen, since when.
+---@param win ncurses.Window
+---@param last hub.ChatLine|nil
+---@param buffer hub.ChatBuffer|nil
+function M.activity(win, last, buffer)
+    if last then
+        M.label(win, 'last')
+        M.when_line(win, last)
+        win:waddstr '\n'
+    end
+    if buffer and buffer.activity > 0 then
+        M.label(win, 'unseen')
+        if buffer.mention then draw.magenta(win) else draw.yellow(win) end
+        win:waddstr(plural(buffer.activity, 'message'))
+        draw.normal(win)
+        if buffer.first_unseen then
+            M.key(win, 'from')
+            M.when_line(win, buffer.first_unseen)
+        end
+        if buffer.mention then
+            draw.magenta(win)
+            win:waddstr '  mention'
+            draw.normal(win)
+        end
+        win:waddstr '\n'
+    end
+end
+
+--- Write a sentence's words from the cursor, and end the row, wrapping
+--- under column `column`; a word ends before the last column, which would
+--- move the cursor to the next row. The text is scrubbed already.
+---@param win ncurses.Window
+---@param text string
+---@param column integer
+---@param cols integer
+function M.wrap(win, text, column, cols)
+    local first = true
+    for word in text:gmatch '%S+' do
+        local _, x = ncurses.getyx(win)
+        local len = draw.width(word)
+        if not first and x + 1 + len >= cols then
+            win:waddstr('\n', string.rep(' ', column))
+        elseif not first then
+            win:waddstr ' '
+        end
+        win:waddstr(word)
+        first = false
+    end
+    win:waddstr '\n'
 end
 
 --- Write text with its formatting (a topic, a realname, a reason) at the

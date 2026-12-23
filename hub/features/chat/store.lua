@@ -86,22 +86,13 @@ function M.enabled(net)
     return manager.enabled(net, M.name)
 end
 
---- The protocol model of a network's connection, if any.
----@param net string
----@return hub.Irc|nil
-function M.model(net)
-    local rec = HUB.state.nets[net]
-    return rec and rec.irc
-end
-
 --- Whether a name is a channel's: by the connection's CHANTYPES, or the
 --- default sigils without a connection.
 ---@param net string
 ---@param name string
 ---@return boolean
 function M.is_channel(net, name)
-    local rec = HUB.state.nets[net]
-    return irc_model.is_channel_name(rec and rec.irc, name)
+    return irc_model.is_channel_name(irc_model.of(net), name)
 end
 
 --- A buffer named for a server, which sends WALLOPS and messages to
@@ -139,7 +130,7 @@ end
 --- announced, or the one last announced while it hasn't (between
 --- connections, and while registering), so keys stay the same.
 function M.fold(net, target)
-    local irc = M.model(net)
+    local irc = irc_model.of(net)
     if irc and irc.isupport.CASEMAPPING ~= nil then
         return irc_model.fold(irc, target)
     end

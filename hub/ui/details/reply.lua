@@ -16,6 +16,7 @@ local draw      <const> = require 'hub.ui.draw'
 local ircd          <const> = require 'hub.net.ircd'
 local listing   <const> = require 'hub.ui.details.listing'
 local matching  <const> = require 'hub.lib.matching'
+local plural    <const> = require 'hub.lib.plural'
 local scrub     <const> = require 'hub.lib.scrub'
 
 local M = {kind = 'reply', filter = true, wide = true}
@@ -133,8 +134,7 @@ function M.rows(ctx)
             draw_message(ctx, win, shown[i - head])
         else
             draw.yellow(win)
-            win:waddstr(string.format('%d of %d %s match', #shown, #reply.messages,
-                #reply.messages == 1 and 'message' or 'messages'))
+            win:waddstr(string.format('%d of %s match', #shown, plural(#reply.messages, 'message')))
             draw.normal(win)
         end
     end

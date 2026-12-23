@@ -1374,6 +1374,21 @@ T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', functi
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case("a reply opens over a kind that keeps its own `awaiting`", function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    T.require 'hub.ui.details'.kinds.waiting = {kind = 'waiting', render = function(_, win) win:waddstr 'x' end}
+    for _, value in ipairs {true, 7, 'later'} do
+        control.open_detail('waiting', 'test', {})
+        control.detail().awaiting = value
+        T.command 'whois alice'
+        c:recv ':srv 311 me alice a h.example * :Alice A'
+        c:recv ':srv 318 me alice :End of /WHOIS list.'
+        T.eq(control.detail().kind, 'whois', 'opened over ' .. tostring(value))
+    end
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('a WHOIS opens in the detail pane, and from its status line', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
@@ -1685,6 +1700,21 @@ T.case('a server pane shows its servers file entry and topology, its links openi
     T.ok(detail_text():find('role: primary hub', 1, true), 'the primary hub')
     control.back_detail()
     T.eq(control.detail().data.name, 'alpha.example', 'back')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('a server pane shows what is unseen in its buffer, and a mention', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local buffer = T.require 'hub.features.chat'.open('test', 'a.example')
+    control.open_detail('server', 'test', {name = 'a.example'})
+    T.ok(not detail_text():find('unseen', 1, true), 'nothing unseen')
+    buffer.activity = 2
+    local text = detail_text()
+    T.ok(text:find('unseen: 2 messages', 1, true), text)
+    T.ok(not text:find('mention', 1, true), 'no mention')
+    buffer.mention = true
+    T.ok(detail_text():find('unseen: 2 messages  mention', 1, true), 'a mention')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

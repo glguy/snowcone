@@ -189,7 +189,7 @@ end
 function M.last_speaker(net, target, nicks)
     local buffer = store.enabled(net) and store.buffer(net, target)
     if not buffer then return nil end
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     for line in OrderedMap.each(buffer.lines) do
         local msg = line.msg
         if msg.nick and message_text.is_chat(msg.command) then

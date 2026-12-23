@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include "applib.hpp"
+#include "completion.hpp"
 #include "escape.hpp"
 #include "module.hpp"
 #include "runtime.hpp"
@@ -23,7 +24,6 @@ extern "C" {
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
-#include <exception>
 #include <signal.h>
 #include <unistd.h>
 
@@ -55,23 +55,6 @@ auto panic(lua_State* const L) -> int
     write_escaped(stderr, msg ? std::string_view{msg, len} : "error object is not a string");
     std::fputs(")\n", stderr);
     std::abort();
-}
-
-/// Completion handler for top-level coroutines: an exception that escapes
-/// one is a bug, so let it propagate out of io_context.run().
-auto rethrow(std::exception_ptr const e) -> void
-{
-    if (e)
-    {
-        std::rethrow_exception(e);
-    }
-}
-
-/// Errors that just mean an I/O object was canceled or closed on purpose.
-auto is_stop(boost::system::error_code const& ec) -> bool
-{
-    return ec == boost::asio::error::operation_aborted
-        || ec == boost::asio::error::bad_descriptor;
 }
 
 /// A new Lua state. Only the state's own first allocation can fail, before

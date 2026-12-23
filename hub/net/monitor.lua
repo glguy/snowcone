@@ -129,8 +129,7 @@ end
 ---@param reason string
 ---@param nick string
 function M.release(net, reason, nick)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local wants = irc and irc.monitor_wants
     if not wants then return end
     ---@cast irc -nil

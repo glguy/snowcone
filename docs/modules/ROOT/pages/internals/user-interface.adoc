@@ -53,9 +53,10 @@ A kind is a record:
 |`filter` |It takes the filter while shown, as a view's; without it, the view under the pane does.
 |`wide` |Its rows don't wrap; it scrolls sideways across the pad's width.
 |`events` |Optional map from a topic to `fn(ev)` returning the detail's `net` and `data`; the pane opens the kind on that event.
-|`awaits(detail, kind, net, data)` |Optional: whether a detail of another kind opening by its event follows this one, shown, so ← comes back (the nick pane's [whois] reply).
 |`subscribe(sub)` |Optional: subscribes to more events, as the nick pane follows a nick's changes.
 |===
+
+A pane that asks for something whose reply opens another kind, as the nick pane's [whois] does, sets `awaiting` in its view state to that kind and the id of the task asking, `{kind, task}`. The reply then follows the pane, so ← comes back to it.
 
 Everything a kind draws from a server, a plugin or a file is scrubbed, or drawn with `+irc_formatting+`.
 

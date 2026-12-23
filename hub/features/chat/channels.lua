@@ -15,11 +15,6 @@ local M = {}
 
 local query <const> = common.sender 'chat'
 
-local function model(net)
-    local rec = HUB.state.nets[net]
-    return rec and rec.irc
-end
-
 -- Ask again for all that a snapshot holds
 local function refetch(net, channel)
     query(net, 'MODE', channel.name)
@@ -36,7 +31,7 @@ end
 -- what we ask, and the buffer that keeps it. Nil for a joined channel, or
 -- with no registered connection.
 local function observe(net, name)
-    local irc = model(net)
+    local irc = irc_model.of(net)
     if not irc or HUB.state.nets[net].phase ~= 'connected' or irc_model.get_channel(irc, name) then
         return nil
     end
@@ -53,7 +48,7 @@ end
 function M.channel_info(net, name)
     local observed = observe(net, name)
     if observed then return refetch(net, observed) end
-    local irc = model(net)
+    local irc = irc_model.of(net)
     local channel = irc and irc_model.get_channel(irc, name)
     if channel and not channel.modes then
         query(net, 'MODE', name)
@@ -65,7 +60,7 @@ end
 ---@param net string
 ---@param name string
 function M.refetch_observed(net, name)
-    local irc = model(net)
+    local irc = irc_model.of(net)
     local channel = irc and irc_model.observed_channel(irc, name)
     if channel then refetch(net, channel) end
 end

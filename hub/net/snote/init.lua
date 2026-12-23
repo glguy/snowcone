@@ -38,8 +38,7 @@ local function from_server(msg)
 end
 
 local function to_me(net, target)
-    local rec = net and HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     return irc ~= nil and irc_model.is_me(irc, target)
 end
 

@@ -4,11 +4,11 @@
 -- A renderer is {kind, render(ctx, win), title(detail), modes(ctx),
 -- keys, keypress(ctx, key), filter, wide}, modes, keys and keypress as a
 -- view's (lib/bindings.lua); ctx.vs is the detail record. It may also have
--- awaits and subscribe (see M.subscribe, under Events). One with
--- `filter` set takes the filter (C-s, /filter) while it is shown, and
--- reads it with control.filter(ctx.id), as a view does. A `wide` one draws
--- rows that don't wrap, which Left and Right scroll; the rest wrap at the
--- terminal's width (ctx.cols), as document views do.
+-- subscribe (see M.subscribe, under Events). One with `filter` set takes
+-- the filter (C-s, /filter) while it is shown, and reads it with
+-- control.filter(ctx.id), as a view does. A `wide` one draws rows that
+-- don't wrap, which Left and Right scroll; the rest wrap at the terminal's
+-- width (ctx.cols), as document views do.
 --
 -- A wide kind whose content can be long has rows(ctx) in place of render:
 -- it returns how many rows there are and a function draw(win, i) of the
@@ -21,6 +21,11 @@
 -- A kind may also name the events that open it: `events` maps a topic to
 -- a function of the event that returns the detail's net and data. Private
 -- data doesn't come by event; it opens with dispatch.open_detail.
+--
+-- A pane that asks for something whose reply opens another sets
+-- vs.awaiting to {kind, task}: the kind that will open, and the id of the
+-- task asking, which that detail's data names in its own `task`. The reply
+-- then follows the pane, so ← comes back to it.
 --
 -- A kind that fails to draw is disabled until the next reload (disable_kind)
 -- and the error logged as `origin` when the kind has one (a plugin's), else
@@ -261,19 +266,27 @@ end
 
 -- Events =============================================================
 
---- Open each kind on the events it names: following what the pane shows,
---- for ← to come back to, when that kind awaits it (awaits(detail, kind,
---- net, data), as the nick pane does the WHOIS it asked for). A kind with
---- subscribe(sub) subscribes to more.
+-- Whether a detail opening by event is the reply that the pane shown asked
+-- for (vs.awaiting). If so, the pane stops waiting for it.
+local function answers(shown, kind, net, data)
+    local awaiting = shown and shown.awaiting
+    -- a plugin's kind may keep something else by the name
+    if type(awaiting) ~= 'table' then return false end
+    if awaiting.kind ~= kind or shown.net ~= net or awaiting.task ~= data.task then return false end
+    shown.awaiting = nil
+    return true
+end
+
+--- Open each kind on the events it names. A reply that the pane shown
+--- asked for, such as the nick pane's WHOIS, follows it, so ← comes back;
+--- anything else replaces it. A kind with subscribe(sub) subscribes to more.
 ---@param sub {on: fun(topic: string, fn: fun(ev: table))}
 function M.subscribe(sub)
     for kind, m in pairs(M.kinds) do
         for topic, open in pairs(m.events or {}) do
             sub.on(topic, function(ev)
                 local net, data = open(ev)
-                local shown = control.detail()
-                local shown_kind = shown and M.kinds[shown.kind]
-                if shown_kind and shown_kind.awaits and shown_kind.awaits(shown, kind, net, data) then
+                if answers(control.detail(), kind, net, data) then
                     control.follow_detail(kind, net, data)
                 else
                     control.open_detail(kind, net, data)

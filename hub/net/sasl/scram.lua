@@ -23,6 +23,7 @@ local PBKDF2_ITERATION_MIN = {
 }
 
 local check = require 'hub.lib.check'
+local prepare = require 'hub.net.sasl.prepare'
 
 local xor = myopenssl.xor
 local to_base64 = mybase64.to_base64
@@ -46,11 +47,9 @@ return function(digest_name, authzid, authcid, password, nonce)
     local iteration_min = assert(PBKDF2_ITERATION_MIN[digest_name], 'no iteration limit defined')
     local iteration_max = assert(PBKDF2_ITERATION_MAX[digest_name], 'no iteration limit defined')
 
-    if mystringprep then
-        authcid = mystringprep.stringprep(authcid, 'SASLprep')
-        authzid = authzid and mystringprep.stringprep(authzid, 'SASLprep')
-        password = mystringprep.stringprep(password, 'SASLprep')
-    end
+    authzid = prepare('authzid', authzid)
+    authcid = prepare('authcid', authcid)
+    password = prepare('password', password)
 
     return coroutine.create(function()
         local gs2_header

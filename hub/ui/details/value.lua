@@ -6,6 +6,7 @@
 -- shows as a cycle.
 
 local draw  <const> = require 'hub.ui.draw'
+local plural <const> = require 'hub.lib.plural'
 local scrub <const> = require 'hub.lib.scrub'
 
 local M = {kind = 'value', wide = true}
@@ -110,7 +111,7 @@ local function render_value(ctx, win, v, id, indent, ancestors)
     local open = vs.open[id]
     ctx.add_disclosure(win, open, scrub(safe_tostring(v)), function() vs.open[id] = not open or nil end)
     draw.blue(win)
-    win:waddstr(string.format(' %d %s\n', #keys, #keys == 1 and 'entry' or 'entries'))
+    win:waddstr(' ', plural(#keys, 'entry', 'entries'), '\n')
     draw.normal(win)
     if not open then return end
 

@@ -46,6 +46,7 @@ local cschema     <const> = require 'hub.runtime.config_schema'
 local config_edit <const> = require 'hub.runtime.config_edit'
 local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
+local plural      <const> = require 'hub.lib.plural'
 local schema      <const> = require 'hub.lib.schema'
 local control     <const> = require 'hub.ui.control'
 local draw        <const> = require 'hub.ui.draw'
@@ -428,7 +429,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
     if chosen.type == 'table' and #addable > 0 then
         local list = type(v) == 'table' and v or {}
         draw.blue(win)
-        win:waddstr(string.format('%d %s', #list, #list == 1 and 'entry' or 'entries'))
+        win:waddstr(plural(#list, 'entry', 'entries'))
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
@@ -508,7 +509,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         end
         local list = v
         draw.blue(win)
-        win:waddstr(string.format('%d %s', #list, #list == 1 and 'entry' or 'entries'))
+        win:waddstr(plural(#list, 'entry', 'entries'))
         draw.normal(win)
         unset_chip()
         win:waddstr '\n'
@@ -610,7 +611,7 @@ local function header(ctx, win, v)
     draw.blue(win)
     -- what the changes come to, however many steps they took
     win:waddstr(differences == 0 and 'nothing changed'
-        or string.format('%d %s changed', differences, differences == 1 and 'setting' or 'settings'))
+        or plural(differences, 'setting') .. ' changed')
     draw.normal(win)
     win:waddstr '\n'
     local err = config_edit.error() or v.error

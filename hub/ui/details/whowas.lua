@@ -8,6 +8,7 @@ local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local matching  <const> = require 'hub.lib.matching'
+local plural    <const> = require 'hub.lib.plural'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
 
@@ -22,8 +23,7 @@ M.events = {
 }
 
 function M.title(detail)
-    local n = #detail.data.entries
-    return string.format('whowas %s (%d %s)', scrub(detail.data.nick), n, n == 1 and 'entry' or 'entries')
+    return string.format('whowas %s (%s)', scrub(detail.data.nick), plural(#detail.data.entries, 'entry', 'entries'))
 end
 
 local function text(win, value)
@@ -90,8 +90,7 @@ function M.render(ctx, win)
         ctx.keep_heading(win, false) -- of them all, not the last entry's
         if shown > 0 then win:waddstr '\n' end
         draw.yellow(win)
-        win:waddstr(string.format('%d of %d %s match\n', shown, #w.entries,
-            #w.entries == 1 and 'entry' or 'entries'))
+        win:waddstr(string.format('%d of %s match\n', shown, plural(#w.entries, 'entry', 'entries')))
         draw.normal(win)
     end
 end

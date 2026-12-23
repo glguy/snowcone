@@ -1,5 +1,6 @@
 #include "terminal/terminal.hpp"
 
+#include "completion.hpp"
 #include "module.hpp"
 #include "myncurses.h"
 #include "safecall.hpp"
@@ -21,7 +22,6 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
-#include <exception>
 #include <memory>
 #include <string>
 #include <utility>
@@ -32,23 +32,6 @@ namespace {
 /// Set by open(). Until then there is no terminal state to restore, and
 /// escape sequences would only pollute stdout.
 bool uses_terminal = false;
-
-/// Completion handler for the reader: an exception that escapes it is a
-/// bug, so let it propagate out of io_context.run().
-auto rethrow(std::exception_ptr const e) -> void
-{
-    if (e)
-    {
-        std::rethrow_exception(e);
-    }
-}
-
-/// Errors that just mean an I/O object was canceled or closed on purpose.
-auto is_stop(boost::system::error_code const& ec) -> bool
-{
-    return ec == boost::asio::error::operation_aborted
-        || ec == boost::asio::error::bad_descriptor;
-}
 
 /// A left click: on_mouse(y, x, shifted)
 auto do_mouse(lua_State* const L, int const y, int const x, bool const shifted) -> void

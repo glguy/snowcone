@@ -16,14 +16,14 @@
 --
 -- Detail data: {entry}, the store's entry itself, or the one
 -- oper.find_kline made of the server's reply; the detail keeps
--- awaiting, the id of the task its test started, until that task's
--- listing opens.
+-- awaiting its test's listing (ui/details/init.lua).
 
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local manager   <const> = require 'hub.net.manager'
 local oper      <const> = require 'hub.features.oper'
+local plural    <const> = require 'hub.lib.plural'
 local scrub     <const> = require 'hub.lib.scrub'
 
 local heading <const> = fields.heading
@@ -56,20 +56,6 @@ end
 function M.title(detail)
     local entry = detail.data.entry
     return name_of(entry) .. ' ' .. scrub(entry.mask)
-end
-
---- Whether a detail opening by event follows this one: the listing its
---- test asked for, by its task, so ← comes back here.
----@param detail hub.Detail this one
----@param kind string the kind opening
----@param net string|nil its network
----@param data any its data
----@return boolean
-function M.awaits(detail, kind, net, data)
-    if kind ~= 'listing' or net ~= detail.net or detail.awaiting == nil then return false end
-    if data.task ~= detail.awaiting then return false end
-    detail.awaiting = nil
-    return true
 end
 
 -- A query string for /prefilter: s in quotes, its quotes and backslashes
@@ -109,7 +95,7 @@ local function chips(ctx, win, entry)
 
     local can_test = live and oper.can_test_ban(net, entry.kind)
     ctx.add_chip(win, 'test', function()
-        ctx.vs.awaiting = oper.test_ban(net, entry.kind, entry.mask).id
+        ctx.vs.awaiting = {kind = 'listing', task = oper.test_ban(net, entry.kind, entry.mask).id}
     end, not can_test and 'disabled' or nil)
 
     win:waddstr ' '
@@ -192,8 +178,8 @@ local function hits(ctx, win, entry)
 
     local total = entry.more_hits or 0
     for _, x in ipairs(list) do total = total + x.hit.count end
-    ctx.keep_heading(win, heading(win, string.format('hit %d %s, %d %s', #list, #list == 1 and 'user' or 'users',
-        total, total == 1 and 'time' or 'times')))
+    ctx.keep_heading(win, heading(win, string.format('hit %s, %s',
+        plural(#list, 'user'), plural(total, 'time'))))
     local w = 0
     for _, x in ipairs(list) do w = math.max(w, draw.width(scrub(x.nick))) end
     for _, x in ipairs(list) do
@@ -217,8 +203,8 @@ local function hits(ctx, win, entry)
     end
     if entry.more_hits then
         draw.muted(win)
-        win:waddstr(string.format('  and %d more %s by users not kept by name\n', entry.more_hits,
-            entry.more_hits == 1 and 'hit' or 'hits'))
+        win:waddstr(string.format('  and %s by users not kept by name\n',
+            plural(entry.more_hits, 'more hit')))
         draw.normal(win)
     end
 end

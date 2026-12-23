@@ -141,7 +141,7 @@ M.ctcp_interval = 20
 -- that come to fold alike merge into the one with more messages.
 local function refold(net)
     local C = store.get(net)
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     local casemapping = irc and irc.casemapping or 'rfc1459'
     if (C.casemapping or 'rfc1459') == casemapping then return end
     C.casemapping = casemapping
@@ -189,7 +189,7 @@ local function add(net, target, msg, counts, marks)
     local inbox = store.is_inbox(target)
     local named = inbox and line.peer or target
     if hide.discards(net, named, msg) then return false end
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     local own_join = msg.command == 'JOIN' and irc ~= nil and irc_model.is_me(irc, msg.nick)
     local buffer = opening.open(net, target, msg.tags and msg.tags.time, own_join)
     local id = buffers.msgid(msg)
@@ -547,7 +547,7 @@ end
 
 local function on_message(ev)
     if not store.enabled(ev.net) then return end
-    local irc = store.model(ev.net)
+    local irc = irc_model.of(ev.net)
     if not irc then return end
     if receipt.on_reply(ev.net, irc, ev.msg) then return end
     -- first, while the buffers are as they were before the message
@@ -563,7 +563,7 @@ local function on_sent(ev)
     if not store.enabled(ev.net) then return end
     local msg = ev.msg
     if not message_text.is_chat(msg.command) then return end
-    local irc = store.model(ev.net)
+    local irc = irc_model.of(ev.net)
     if not irc then return end
     typing.on_sent(ev.net, msg)
     receipt.on_sent(ev.net, irc, msg)
@@ -660,8 +660,7 @@ end
 ---@param tag string
 ---@return string|nil
 function M.client_tag_refusal(net, tag)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local name = tag:gsub('^%+', '')
     if not irc then
         return net .. ' is not connected'

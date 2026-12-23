@@ -72,12 +72,6 @@ end
 
 -- Shared parts ======================================================
 
--- The protocol model of the detail's network, nil while it is idle
-local function net_irc(ctx)
-    local rec = ctx.net and HUB.state.nets[ctx.net]
-    return rec and rec.irc
-end
-
 -- What the rate limit did with our line, and its color; nil when it never
 -- held it back
 local function delivery_text(msg)
@@ -227,7 +221,7 @@ end
 -- say: where it came from, the identity behind it, and its role (rank in
 -- the channel it was sent to, bot, oper). Every summary starts with it.
 local function sender(ctx, win, msg)
-    local irc = net_irc(ctx)
+    local irc = irc_model.of(ctx.net)
     local tags = msg.tags
     local ours = msg.source == '>>>'
 
@@ -340,7 +334,7 @@ local function chat_summary(ctx, win, msg)
     if prefix then
         table.insert(sent, {scrub(prefix) .. ' and above only', draw.red})
     end
-    local irc = net_irc(ctx)
+    local irc = irc_model.of(ctx.net)
     local channel = not prefix and not irc_model.is_channel_name(irc, target)
         and irc_model.channel_context_name(irc, msg.tags)
     if channel then
@@ -454,7 +448,7 @@ summaries.WALLOPS = wallops_summary
 summaries.OPERWALL = wallops_summary
 
 function summaries.MODE(ctx, win, msg)
-    local irc = net_irc(ctx)
+    local irc = irc_model.of(ctx.net)
     local target = msg[1] or '?'
     -- the network's model, for a channel's modes
     local chan_irc = irc and irc_model.is_channel_name(irc, target) and irc or nil
@@ -558,25 +552,10 @@ end
 local function reply_summary(ctx, win, msg)
     reply_header(ctx, win, msg)
     local specs = replies.of(ctx.net).fields[msg.command]
-    local i = 2
-    for k, field_spec in ipairs(specs) do
-        local label, kind = field_spec:match '^(.-):(%a+)$'
-        label = label or field_spec
-        local value
-        if kind == 'rest' then
-            -- leave one argument for each field after this one
-            local last = #msg - (#specs - k)
-            value = last >= i and table.concat(msg, ' ', i, last) or nil
-            i = math.max(i, last + 1)
-        else
-            value = msg[i]
-            i = i + 1
-        end
-        if label ~= '-' and value and value ~= '' then
-            reply_field(ctx, win, label, kind, value)
-        end
-    end
-    args_line(ctx, win, msg, i, #msg)
+    local rest = replies.each_field(specs, msg, function(label, kind, value)
+        if value and value ~= '' then reply_field(ctx, win, label, kind, value) end
+    end)
+    args_line(ctx, win, msg, rest, #msg)
 end
 
 -- An auth block (STATS I, or TESTLINE matching no ban), as the network

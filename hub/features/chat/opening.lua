@@ -42,7 +42,7 @@ end
 ---@param net string
 ---@param target string
 function M.watch(net, target)
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     if irc and watches(net, irc, target) then
         monitor.want(net, 'chat', target)
     end
@@ -51,7 +51,7 @@ end
 --- Watch the nick of every private buffer, once registered.
 ---@param net string
 function M.watch_all(net)
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     ---@cast irc -nil registered, so connected
     local nicks = {}
     for _, buffer in pairs(store.get(net).buffers) do
@@ -149,7 +149,7 @@ end
 function M.drop(net, key, target)
     store.get(net).buffers[key] = nil
     -- a channel's snapshot lasts as long as its buffer
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     if irc then irc_model.forget_observed(irc, target) end
     bus.emit('chat.buffer', {net = net, target = target, opened = false})
 end
@@ -162,7 +162,7 @@ end
 function M.joined(net, name)
     local irc = manager.connected(net)
     if irc then return irc_model.get_channel(irc, name) ~= nil end
-    return intent.wants(HUB.state.nets[net], store.model(net), name)
+    return intent.wants(HUB.state.nets[net], irc_model.of(net), name)
 end
 
 --- Part a channel and keep its buffer; our PART coming back drops it
@@ -174,7 +174,7 @@ end
 function M.part(net, target, reason)
     local irc = manager.connected(net)
     if not irc then
-        intent.left(HUB.state.nets[net], store.model(net), target)
+        intent.left(HUB.state.nets[net], irc_model.of(net), target)
     elseif reason and reason ~= '' then
         query(net, 'PART', target, reason)
     else
@@ -187,7 +187,7 @@ end
 function M.close(net, target)
     local C = store.get(net)
     local key = store.fold(net, target)
-    local irc = store.model(net)
+    local irc = irc_model.of(net)
     if irc and irc_model.get_channel(irc, target) then
         -- our PART coming back would reopen the buffer, and so would a
         -- message before it: H.PART drops the buffer again

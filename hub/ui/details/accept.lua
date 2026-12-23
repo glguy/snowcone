@@ -8,6 +8,7 @@
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local matching  <const> = require 'hub.lib.matching'
+local plural    <const> = require 'hub.lib.plural'
 local queries   <const> = require 'hub.features.queries'
 local talk      <const> = require 'hub.ui.talk'
 
@@ -18,8 +19,7 @@ M.events = {
 }
 
 function M.title(detail)
-    local n = #detail.data.nicks
-    return string.format('accept list (%d %s)', n, n == 1 and 'nick' or 'nicks')
+    return string.format('accept list (%s)', plural(#detail.data.nicks, 'nick'))
 end
 
 function M.render(ctx, win)
@@ -27,7 +27,7 @@ function M.render(ctx, win)
     local list = ctx.vs.data
     local pattern = control.filter(ctx.id)
 
-    win:waddstr(string.format('%d %s, as of %s ago ', #list.nicks, #list.nicks == 1 and 'nick' or 'nicks',
+    win:waddstr(string.format('%s, as of %s ago ', plural(#list.nicks, 'nick'),
         draw.duration(os.time() - list.at)))
     ctx.add_chip(win, '↻', function() queries.accept(ctx.net, {}) end)
     win:waddstr '\n'
@@ -45,7 +45,7 @@ function M.render(ctx, win)
     if pattern then
         if shown > 0 then win:waddstr '\n' end
         draw.yellow(win)
-        win:waddstr(string.format('%d of %d %s match\n', shown, #list.nicks, #list.nicks == 1 and 'nick' or 'nicks'))
+        win:waddstr(string.format('%d of %s match\n', shown, plural(#list.nicks, 'nick')))
         draw.normal(win)
     end
 end

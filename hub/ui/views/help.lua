@@ -88,24 +88,6 @@ local function views_row(ctx, win, views)
     win:waddstr '\n'
 end
 
--- Words from the cursor, wrapping under column `indent`; a word ends
--- before the last column, which would move the cursor to the next row
-local function wrap(win, text, indent, cols)
-    local first = true
-    for word in text:gmatch '%S+' do
-        local _, x = ncurses.getyx(win)
-        local len = draw.width(word)
-        if not first and x + 1 + len >= cols then
-            win:waddstr('\n', string.rep(' ', indent))
-        elseif not first then
-            win:waddstr ' '
-        end
-        win:waddstr(word)
-        first = false
-    end
-    win:waddstr '\n'
-end
-
 local function command_row(win, cmd, width, cols)
     local left = '/' .. cmd.name .. (cmd.usage and ' ' .. cmd.usage or '')
     win:waddstr '  '
@@ -131,7 +113,7 @@ local function command_row(win, cmd, width, cols)
     else
         win:waddstr '     '
     end
-    wrap(win, scrub(cmd.help or ''), width + 7, cols)
+    fields.wrap(win, scrub(cmd.help or ''), width + 7, cols)
 end
 
 return {

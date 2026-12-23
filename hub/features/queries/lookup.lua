@@ -62,7 +62,7 @@ end
 ---@return hub.Lookup|nil
 ---@return string|nil # why there is no answer
 return function(t, nick)
-    local irc = HUB.state.nets[t.net] and HUB.state.nets[t.net].irc
+    local irc = irc_model.of(t.net)
     -- a network without a connection fails with a message from the send
     local key = irc and irc_model.fold(irc, nick)
     local function same(n) return n and irc and irc_model.fold(irc, n) == key end

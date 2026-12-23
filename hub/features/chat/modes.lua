@@ -17,15 +17,10 @@ local M = {}
 
 local command <const> = common.net_command(chat.name)
 
-local function model(net)
-    local rec = HUB.state.nets[net]
-    return rec and rec.irc
-end
-
 --- The shown channel, for a command that acts on it. Whether we may is
 --- the server's to say: halfops and opers with override can, unopped.
 function M.shown_channel(ctx)
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     local target = ctx.target
     if not (target and irc and irc_model.is_channel_name(irc, target)) then
         fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
@@ -37,7 +32,7 @@ end
 -- (CHANMODES type A): where q is the owner prefix, a quiet would be an
 -- owner change
 local function check_list(ctx, mode)
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     if not (irc and irc.modes_A:find(mode, 1, true)) then
         fail.raise(string.format('%s has no +%s list (CHANMODES)', ctx.net, mode))
     end
@@ -63,26 +58,12 @@ local function ban_nick(t, channel, nick, change, kick)
     chat.refetch_observed(t.net, channel)
 end
 
--- Set a list mode: a mask as given (an extban too), or a nick's ban mask
-local function ban_command(name, mode, help)
-    return command(name, '$g', 'mask|nick', help, function(ctx, arg)
-        local channel = M.shown_channel(ctx)
-        check_list(ctx, mode)
-        if is_mask(arg) then
-            send.send(ctx.net, 'MODE', channel, '+' .. mode, arg)
-            chat.refetch_observed(ctx.net, channel)
-        else
-            task.spawn(name, {net = ctx.net, owner = chat.name}, ban_nick, channel, arg, '+' .. mode)
-        end
-    end, completion.default_first())
-end
-
 -- Tab on what to unset: the list's masks and the channel's nicks; a list
 -- not yet fetched is asked for, for the next Tab
 local function complete_unset(mode)
     return function(ctx, before, seed)
         if before:find '%S' then return {} end
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         local channel = irc and ctx.target and irc_model.known_channel(irc, ctx.target)
         if not channel then return nil end
         local entries = channel.list_modes[mode]
@@ -101,18 +82,19 @@ local function complete_unset(mode)
     end
 end
 
--- Unset a list mode: a mask as given, or a nick's ban mask
-local function unban_command(name, mode, help)
+-- A command that sets (sign +) or unsets (-) a list mode: on a mask as
+-- given (an extban too), or a nick's ban mask
+local function list_command(name, sign, mode, help)
     return command(name, '$g', 'mask|nick', help, function(ctx, arg)
         local channel = M.shown_channel(ctx)
         check_list(ctx, mode)
         if is_mask(arg) then
-            send.send(ctx.net, 'MODE', channel, '-' .. mode, arg)
+            send.send(ctx.net, 'MODE', channel, sign .. mode, arg)
             chat.refetch_observed(ctx.net, channel)
         else
-            task.spawn(name, {net = ctx.net, owner = chat.name}, ban_nick, channel, arg, '-' .. mode)
+            task.spawn(name, {net = ctx.net, owner = chat.name}, ban_nick, channel, arg, sign .. mode)
         end
-    end, complete_unset(mode))
+    end, sign == '+' and completion.default_first() or complete_unset(mode))
 end
 
 -- Send changes to a channel's modes, in order, in as few MODE lines as
@@ -152,7 +134,7 @@ end
 -- change, but for those already named
 local function complete_prefix(change)
     return function(ctx, before, seed)
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         local channel = irc and ctx.target and irc_model.known_channel(irc, ctx.target)
         if not channel then return nil end
         ---@cast irc -nil the channel came from it
@@ -180,7 +162,7 @@ local function prefix_command(name, change, help, bare)
         local sign, mode = change:sub(1, 1), change:sub(2)
         for nick in args:gmatch '[^ ]+' do table.insert(changes, {sign = sign, flag = mode, arg = nick}) end
         if not changes[1] then return bare(ctx.net, channel) end
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         ---@cast irc -nil shown_channel needs it
         send_changes(ctx.net, irc, channel, changes)
     end, complete_prefix(change))
@@ -218,7 +200,7 @@ local function mode_shape(ctx, rest, slot)
     end
     if not words[1] then return {words = {}, ghosts = {slot[1]}} end
 
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     local shown = {}
     if not irc then
         for i, w in ipairs(words) do shown[i] = {lo = w.lo, hi = w.hi, ok = true} end
@@ -273,7 +255,7 @@ end
 -- for a prefix mode, a list's masks to unset (fetching a list not yet
 -- fetched, for the next Tab), the key to unset
 local function complete_mode(ctx, before, seed)
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     local channel = irc and ctx.target and irc_model.known_channel(irc, ctx.target)
     if not channel then return nil end
     ---@cast irc -nil the channel came from it
@@ -323,7 +305,7 @@ local function mode_command()
         "Change the shown channel's modes, e.g. +nt-s or +k key; with none, or only list modes like +b, show them",
     function(ctx, args)
         local channel = M.shown_channel(ctx)
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         ---@cast irc -nil shown_channel needs it
         local words = {}
         for word in args:gmatch '[^ ]+' do table.insert(words, word) end
@@ -380,14 +362,14 @@ end
 -- Drop a prefix mode of our own, which needs no services
 local function drop_own(change)
     return function(net, channel)
-        send.send(net, 'MODE', channel, change, model(net).nick)
+        send.send(net, 'MODE', channel, change, irc_model.of(net).nick)
     end
 end
 
 M.commands = {
     mode_command(),
-    ban_command('quiet', 'q', 'Quiet a mask, or a nick by its ban mask, in the shown channel'),
-    ban_command('ban', 'b', 'Ban a mask, or a nick by its ban mask, from the shown channel'),
+    list_command('quiet', '+', 'q', 'Quiet a mask, or a nick by its ban mask, in the shown channel'),
+    list_command('ban', '+', 'b', 'Ban a mask, or a nick by its ban mask, from the shown channel'),
     command('kick', '$a $T', 'nick [reason]', 'Kick a nick from the shown channel', function(ctx, nick, reason)
         local channel = M.shown_channel(ctx)
         if reason ~= '' then
@@ -405,8 +387,8 @@ M.commands = {
         if why then fail.raise(why) end
         task.spawn('kickban', {net = ctx.net, owner = chat.name}, ban_nick, channel, nick, '+b', reason)
     end),
-    unban_command('unquiet', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),
-    unban_command('unban', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel'),
+    list_command('unquiet', '-', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),
+    list_command('unban', '-', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel'),
     prefix_command('op', '+o', 'Op nicks in the shown channel, or ourselves through ChanServ',
         from_chanserv 'OP'),
     prefix_command('deop', '-o', 'Deop nicks in the shown channel, or ourselves', drop_own '-o'),

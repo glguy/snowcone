@@ -13,6 +13,7 @@ local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
 local nettrack  <const> = require 'hub.features.snotice.nettrack'
+local plural    <const> = require 'hub.lib.plural'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
 
@@ -63,7 +64,7 @@ local function render_tracker(ctx, win, row, w)
         local n = 0
         for _ in pairs(row.tracker) do n = n + 1 end
         draw.muted(win)
-        win:waddstr(string.format('  %d %s', n, n == 1 and 'range' or 'ranges'))
+        win:waddstr('  ', plural(n, 'range'))
     end
     draw.normal(win)
     win:waddstr '\n'

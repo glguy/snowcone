@@ -28,8 +28,7 @@ end
 ---@param net string
 ---@return fun(word: string): boolean
 function M.names_here(net)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local target = M.target(net)
     if not irc then return function() return false end end
     local folded = target and irc_model.fold(irc, target)
@@ -336,8 +335,7 @@ end
 ---@return hub.ChatBuffer|nil buffer
 ---@return string nick_or_refusal
 function M.whisper_buffer(net, msg)
-    local rec = HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     if not (message_text.is_chat(msg.command) and msg.nick) or (irc and irc_model.is_me(irc, msg.nick)) then
         return nil, 'not a message from someone else'
     end

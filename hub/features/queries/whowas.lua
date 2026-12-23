@@ -8,6 +8,7 @@ local ip_org    <const> = require 'hub.features.queries.ip_org'
 local irc_model <const> = require 'hub.net.irc'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
+local plural    <const> = require 'hub.lib.plural'
 
 --- One past use of a nick. Text is as the server sent it.
 ---@class hub.WhowasEntry
@@ -67,9 +68,9 @@ return function(t, nick, count)
                 if e.ip then e.org, e.asn = ip_org.lookup(e.ip) end
             end
             local last = w.entries[1]
-            log.add_detail(t.net, 'whowas', {kind = 'whowas', data = w}, '%s!%s@%s %s, %d %s',
+            log.add_detail(t.net, 'whowas', {kind = 'whowas', data = w}, '%s!%s@%s %s, %s',
                 last.nick, last.user or '?', last.host or '?', last.signoff or 'signoff unknown',
-                #w.entries, #w.entries == 1 and 'entry' or 'entries')
+                plural(#w.entries, 'entry', 'entries'))
             bus.emit('query.whowas', {net = t.net, whowas = w})
             return true
         end,

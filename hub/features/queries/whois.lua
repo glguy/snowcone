@@ -16,6 +16,7 @@ local ircd      <const> = require 'hub.net.ircd'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
+local plural    <const> = require 'hub.lib.plural'
 local shown_address <const> = require 'hub.lib.shown_address'
 
 --- A WHOIS reply. Text is as the server sent it.
@@ -114,7 +115,7 @@ return function(t, nick, remote)
             if w.account then table.insert(notes, 'account ' .. w.account) end
             if w.operator then table.insert(notes, 'oper ' .. w.operator)
             elseif w.oper_text then table.insert(notes, w.oper_text) end
-            table.insert(notes, #w.channels == 1 and '1 channel' or #w.channels .. ' channels')
+            table.insert(notes, plural(#w.channels, 'channel'))
             if w.away then table.insert(notes, 'away') end
             if w.bot then table.insert(notes, 'bot') end
             log.add_detail(t.net, 'whois', {kind = 'whois', data = w}, '%s!%s@%s %s',

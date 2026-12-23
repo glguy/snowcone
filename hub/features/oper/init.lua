@@ -386,8 +386,7 @@ function M.test_ban(net, kind, mask)
     elseif kind == 'xline' then
         return task.spawn('testgecos', opts, listing.testgecos, mask)
     elseif kind == 'resv' then
-        local rec = HUB.state.nets[net]
-        if not irc_model.is_channel_name(rec and rec.irc, mask) then
+        if not irc_model.is_channel_name(irc_model.of(net), mask) then
             mask = mask .. '!*@*'
         end
         return task.spawn('testline', opts, listing.testline, mask)

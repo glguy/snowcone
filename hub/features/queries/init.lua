@@ -42,11 +42,6 @@ local M = {}
 
 M.name = 'queries'
 
-local function model(net)
-    local rec = HUB.state.nets[net]
-    return rec and rec.irc
-end
-
 -- A command on a network, whatever its features
 ---@param name string
 ---@param spec string
@@ -99,7 +94,7 @@ end
 ---@param net string
 ---@param name string
 function M.services_info(net, name)
-    local irc = model(net)
+    local irc = irc_model.of(net)
     if irc and irc_model.is_channel_name(irc, name) then
         send.send(net, 'PRIVMSG', 'ChanServ', 'INFO ' .. name)
     else
@@ -148,7 +143,7 @@ local function complete_who(ctx, before, seed)
     for word in before:gmatch '[^ ]+' do table.insert(words, word) end
     if #words == 0 then return nil end -- the mask: nicks and channels
     if #words > 1 then return {} end
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     if not irc then return {} end
     local mask = words[1]
     local offered
@@ -178,7 +173,7 @@ local function who_command()
         -- a server without WHOX would answer a format with the plain
         -- reply, not the one asked for, and reads a +flags or -flags
         -- mask as a search whose end the task can't tell
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         if irc and not irc.isupport.WHOX then
             if options and select(2, who.parse_options(options)) then
                 fail.raise(ctx.net .. ' does not support WHOX formats')
@@ -243,7 +238,7 @@ local function list_command()
             .. 'T<n or T>n topic set within or over n minutes ago, as the network offers them '
             .. '(ELIST); without one a server may leave out small channels, which >0 lists',
     function(ctx, rest)
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         if not irc then fail.raise(ctx.net .. ' is not connected') end
         ---@cast irc -nil fail.raise raised otherwise
         if listing_channels(ctx.net) then fail.raise('a LIST is running on ' .. ctx.net) end
@@ -269,6 +264,15 @@ local function server_or_nick(ctx, before, seed)
     return t[1] and t or nil
 end
 
+-- A command that asks a server for the listing of its name
+local function listing_command(name)
+    return command(name, '$g?', '[target]',
+        string.format("The %s of a server or nick's, or ours, shown as a table", name:upper()),
+    function(ctx, target)
+        M.listing(ctx.net, name, target)
+    end, server_or_nick)
+end
+
 -- ETRACE's options, as Solanum reads them
 local etrace_options <const> = {'-full', '-v4', '-v6'}
 
@@ -284,26 +288,11 @@ M.commands = {
     function(ctx, target)
         task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target)
     end, server_or_nick),
-    command('motd', '$g?', '[target]', "The MOTD of a server or nick's, or ours, shown as a table",
-    function(ctx, target)
-        M.listing(ctx.net, 'motd', target)
-    end, server_or_nick),
-    command('info', '$g?', '[target]', "The INFO of a server or nick's, or ours, shown as a table",
-    function(ctx, target)
-        M.listing(ctx.net, 'info', target)
-    end, server_or_nick),
-    command('version', '$g?', '[target]', "The VERSION of a server or nick's, or ours, shown as a table",
-    function(ctx, target)
-        M.listing(ctx.net, 'version', target)
-    end, server_or_nick),
-    command('admin', '$g?', '[target]', "The ADMIN of a server or nick's, or ours, shown as a table",
-    function(ctx, target)
-        M.listing(ctx.net, 'admin', target)
-    end, server_or_nick),
-    command('time', '$g?', '[target]', "The TIME of a server or nick's, or ours, shown as a table",
-    function(ctx, target)
-        M.listing(ctx.net, 'time', target)
-    end, server_or_nick),
+    listing_command 'motd',
+    listing_command 'info',
+    listing_command 'version',
+    listing_command 'admin',
+    listing_command 'time',
     command('lusers', '$g?', '[server]', 'LUSERS: the counts of users, operators, channels and servers',
     function(ctx, server)
         M.listing(ctx.net, 'lusers', server)
@@ -318,7 +307,7 @@ M.commands = {
     command('findforwards', '$g', 'channel', 'FINDFORWARDS: the channels that forward (+f) to a channel',
     function(ctx, channel)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no FINDFORWARDS') end
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         if irc and not irc_model.is_channel_name(irc, channel) then fail.raise('not a channel: ' .. channel) end
         send.send(ctx.net, 'FINDFORWARDS', channel)
     end, completion.default_first()),
@@ -350,7 +339,7 @@ M.commands = {
         "CHANTRACE a channel's users, shown as a table; ! for one we aren't on (operspy)",
     function(ctx, channel)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no CHANTRACE') end
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         if irc and not irc_model.is_channel_name(irc, channel:match '^!(.+)$' or channel) then
             fail.raise('not a channel: ' .. channel)
         end

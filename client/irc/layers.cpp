@@ -63,15 +63,15 @@ auto check_layer_string(lua_State* const L, lua_Integer const n, char const* con
     return true;
 }
 
-/// Raise a Lua error unless the value at the top of the stack is nil/absent
-/// or a list of ALPN protocol names, each a string of 1 to 255 bytes (the
-/// wire format's length byte). Pops the value. Raw access only.
-auto check_layer_alpn(lua_State* const L, lua_Integer const n) -> void
+/// Whether the value at the top of the stack is nil/absent or a list of
+/// strings that each pass `valid`. Pops the value. Raw access only.
+template <typename Valid>
+auto pop_string_list(lua_State* const L, Valid const valid) -> bool
 {
     if (lua_type(L, -1) <= LUA_TNIL)
     {
         lua_pop(L, 1);
-        return;
+        return true;
     }
 
     bool ok = lua_type(L, -1) == LUA_TTABLE;
@@ -92,13 +92,21 @@ auto check_layer_alpn(lua_State* const L, lua_Integer const n) -> void
         for (lua_Integer i = 1; ok && i <= len; i++)
         {
             lua_rawgeti(L, -1, i);
-            auto const name = to_string_view(L, -1);
-            ok = name && not name->empty() && name->size() <= 255;
+            auto const str = to_string_view(L, -1);
+            ok = str && valid(*str);
             lua_pop(L, 1);
         }
     }
     lua_pop(L, 1);
-    if (not ok)
+    return ok;
+}
+
+/// Raise a Lua error unless the value at the top of the stack is nil/absent
+/// or a list of ALPN protocol names, each a string of 1 to 255 bytes (the
+/// wire format's length byte). Pops the value. Raw access only.
+auto check_layer_alpn(lua_State* const L, lua_Integer const n) -> void
+{
+    if (not pop_string_list(L, [](std::string_view const name) { return not name.empty() && name.size() <= 255; }))
     {
         luaL_error(L, "layer %d: 'alpn' must be a list of protocol names of 1 to 255 bytes", static_cast<int>(n));
     }
@@ -184,37 +192,9 @@ auto check_layer_http_string(lua_State* const L, lua_Integer const n, char const
 /// access only.
 auto check_layer_subprotocols(lua_State* const L, lua_Integer const n) -> void
 {
-    if (lua_type(L, -1) <= LUA_TNIL)
-    {
-        lua_pop(L, 1);
-        return;
-    }
-
-    bool ok = lua_type(L, -1) == LUA_TTABLE;
-    if (ok)
-    {
-        auto const len = static_cast<lua_Integer>(lua_rawlen(L, -1));
-
-        // Every key must be part of the sequence
-        lua_Integer keys = 0;
-        lua_pushnil(L);
-        while (0 != lua_next(L, -2))
-        {
-            lua_pop(L, 1);
-            keys++;
-        }
-        ok = keys == len;
-
-        for (lua_Integer i = 1; ok && i <= len; i++)
-        {
-            lua_rawgeti(L, -1, i);
-            auto const name = to_string_view(L, -1);
-            ok = name && (*name == websocket::binary_subprotocol || *name == websocket::text_subprotocol);
-            lua_pop(L, 1);
-        }
-    }
-    lua_pop(L, 1);
-    if (not ok)
+    if (not pop_string_list(L, [](std::string_view const name) {
+            return name == websocket::binary_subprotocol || name == websocket::text_subprotocol;
+        }))
     {
         luaL_error(L, "layer %d: 'subprotocols' must be a list of \"%s\" and \"%s\"",
             static_cast<int>(n), websocket::binary_subprotocol, websocket::text_subprotocol);

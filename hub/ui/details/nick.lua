@@ -16,9 +16,8 @@
 -- →buffer, last, shows the buffer when it isn't on screen already.
 --
 -- Detail data: {name}, the nick, which follows its changes of nick, shown
--- or in the pane's history; the detail keeps awaiting, the kind and the
--- id of the task its [whois], [wii] or [whowas] started, until that
--- task's reply comes.
+-- or in the pane's history; the detail keeps awaiting the reply to its
+-- [whois], [wii] or [whowas] (ui/details/init.lua).
 
 local chat      <const> = require 'hub.features.chat'
 local draw      <const> = require 'hub.ui.draw'
@@ -45,22 +44,6 @@ M.events = {
 
 function M.title(detail)
     return 'nick ' .. scrub(detail.data.name)
-end
-
---- Whether a detail opening by event follows this one: the WHOIS its
---- [whois] or [wii], or the WHOWAS its [whowas], asked for, by its task,
---- so ← comes back here.
----@param detail hub.Detail this one
----@param kind string the kind opening
----@param net string|nil its network
----@param data any its data
----@return boolean
-function M.awaits(detail, kind, net, data)
-    local awaiting = detail.awaiting
-    if awaiting == nil or kind ~= awaiting.kind or net ~= detail.net then return false end
-    if data.task ~= awaiting.task then return false end
-    detail.awaiting = nil
-    return true
 end
 
 -- A nick's pane, shown or to go back to, follows the nick's changes
@@ -150,8 +133,7 @@ end
 function M.render(ctx, win)
     local net = ctx.net
     local name = ctx.vs.data.name
-    local rec = net and HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local chats = net and manager.enabled(net, 'chat')
     local buffer = chats and chat.buffer(net, name) or nil
     local last = newest(net, irc, buffer, name)
@@ -213,28 +195,7 @@ function M.render(ctx, win)
         end
     end
 
-    if last then
-        label(win, 'last')
-        fields.when_line(win, last)
-        win:waddstr '\n'
-    end
-
-    if buffer and buffer.activity > 0 then
-        label(win, 'unseen')
-        if buffer.mention then draw.magenta(win) else draw.yellow(win) end
-        win:waddstr(tostring(buffer.activity), buffer.activity == 1 and ' message' or ' messages')
-        draw.normal(win)
-        if buffer.first_unseen then
-            key(win, 'from')
-            fields.when_line(win, buffer.first_unseen)
-        end
-        if buffer.mention then
-            draw.magenta(win)
-            win:waddstr '  mention'
-            draw.normal(win)
-        end
-        win:waddstr '\n'
-    end
+    fields.activity(win, last, buffer)
 end
 
 return M

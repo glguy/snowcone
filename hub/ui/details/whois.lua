@@ -13,6 +13,7 @@
 
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
+local irc_model <const> = require 'hub.net.irc'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
 
@@ -34,8 +35,7 @@ end
 -- A channel of the reply split into its prefixes (the network's PREFIX
 -- symbols, and ! for one only operspy shows) and its name
 local function prefixes(net, entry)
-    local rec = net and HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local symbols = (irc and irc.prefixes or '@+') .. '!'
     local at = 1
     while at <= #entry and symbols:find(entry:sub(at, at), 1, true) do at = at + 1 end

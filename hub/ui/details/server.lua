@@ -13,8 +13,8 @@
 -- buffer when it isn't on screen already. A linked server's name opens its
 -- own pane.
 --
--- Detail data: {name}; the detail keeps awaiting, the id of the task its
--- last query started, until that task's listing opens.
+-- Detail data: {name}; the detail keeps awaiting its last query's listing
+-- (ui/details/init.lua).
 
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
@@ -28,7 +28,6 @@ local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
 local label   <const> = fields.label
-local key     <const> = fields.key
 local words   <const> = fields.words
 
 local M = {kind = 'server'}
@@ -39,20 +38,6 @@ M.events = {
 
 function M.title(detail)
     return 'server ' .. scrub(detail.data.name)
-end
-
---- Whether a detail opening by event follows this one: the listing its
---- query asked for, by its task, so ← comes back here.
----@param detail hub.Detail this one
----@param kind string the kind opening
----@param net string|nil its network
----@param data any its data
----@return boolean
-function M.awaits(detail, kind, net, data)
-    if kind ~= 'listing' or net ~= detail.net or detail.awaiting == nil then return false end
-    if data.task ~= detail.awaiting then return false end
-    detail.awaiting = nil
-    return true
 end
 
 -- The listings its chips ask the server for (queries.listing), in order
@@ -158,7 +143,7 @@ function M.render(ctx, win)
     for i, chip in ipairs(chips) do
         if i > 1 then ctx.chip_gap(win) end
         ctx.add_chip(win, chip, function()
-            vs.awaiting = queries.listing(net, chip, name).id
+            vs.awaiting = {kind = 'listing', task = queries.listing(net, chip, name).id}
         end, offline)
     end
     if buffer then
@@ -174,24 +159,7 @@ function M.render(ctx, win)
     configured(win, net, name)
     topology(ctx, win, net, name)
 
-    local last = newest(net, buffer, name)
-    if last then
-        label(win, 'last')
-        fields.when_line(win, last)
-        win:waddstr '\n'
-    end
-
-    if buffer and buffer.activity > 0 then
-        label(win, 'unseen')
-        if buffer.mention then draw.magenta(win) else draw.yellow(win) end
-        win:waddstr(tostring(buffer.activity), buffer.activity == 1 and ' message' or ' messages')
-        draw.normal(win)
-        if buffer.first_unseen then
-            key(win, 'from')
-            fields.when_line(win, buffer.first_unseen)
-        end
-        win:waddstr '\n'
-    end
+    fields.activity(win, newest(net, buffer, name), buffer)
 end
 
 return M

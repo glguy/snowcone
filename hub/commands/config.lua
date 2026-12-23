@@ -6,6 +6,7 @@ local config      <const> = require 'hub.runtime.config'
 local config_edit <const> = require 'hub.runtime.config_edit'
 local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
+local plural      <const> = require 'hub.lib.plural'
 local schema      <const> = require 'hub.lib.schema'
 local tablex      <const> = require 'pl.tablex'
 local dispatch    <const> = require 'hub.runtime.dispatch'
@@ -16,8 +17,7 @@ local M = {}
 -- Say what was staged at path, and o, the command-line overrides that
 -- will load in place of it, or of part of it (config_edit.overrides)
 local function staged(what, path, o)
-    local n = #config_edit.changes()
-    log.add('config', '%s; %d %s staged, /config shows them', what, n, n == 1 and 'change' or 'changes')
+    log.add('config', '%s; %s staged, /config shows them', what, plural(#config_edit.changes(), 'change'))
     if o.over[1] then
         log.add('config', 'the command-line override %s loads in place of %s while snowcone runs with it',
             table.concat(o.over, ', '), path)

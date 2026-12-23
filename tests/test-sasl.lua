@@ -116,6 +116,8 @@ do
             {mechanism = 'PLAIN', username = 'u\0evil', password = 'p'},
             {mechanism = 'PLAIN', username = 'u', password = 'p\0q'},
             {mechanism = 'PLAIN', username = 'u', password = 'p', authzid = 'a\0b'},
+            {mechanism = 'SCRAM-SHA-256', username = 'u', password = 'p\0q'},
+            {mechanism = 'EXTERNAL', authzid = 'a\0b'},
         } do
             local ok = run(c, {})
             expect(ok == false, 'NUL rejected')
@@ -128,6 +130,8 @@ do
         for _, c in ipairs{
             {{mechanism = 'PLAIN', password = 'p'}, 'Startup failed: PLAIN missing sasl `username`'},
             {{mechanism = 'PLAIN', username = 'u\0evil', password = 'p'}, 'Startup failed: PLAIN authcid must not contain NUL'},
+            {{mechanism = 'SCRAM-SHA-256', username = 'u\0evil', password = 'p'},
+                'Startup failed: SCRAM-SHA-256 authcid must not contain NUL'},
             {{mechanism = 'NONESUCH'}, 'Startup failed: NONESUCH unknown mechanism'},
         } do
             run(c[1], {})

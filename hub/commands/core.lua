@@ -16,6 +16,7 @@ local log      <const> = require 'hub.runtime.log'
 local manager  <const> = require 'hub.net.manager'
 local oper     <const> = require 'hub.net.oper'
 local own_nick <const> = require 'hub.net.nick'
+local plural     <const> = require 'hub.lib.plural'
 local quote    <const> = require 'hub.commands.quote'
 local irc_model <const> = require 'hub.net.irc'
 local sasl     <const> = require 'hub.net.sasl'
@@ -32,7 +33,7 @@ local function summarize(v)
     if type(v) == 'table' then
         local n = 0
         for _ in next, v do n = n + 1 end
-        return string.format('table (%d %s)', n, n == 1 and 'entry' or 'entries')
+        return string.format('table (%s)', plural(n, 'entry', 'entries'))
     elseif type(v) == 'string' then
         return string.format('%q', #v > 60 and v:sub(1, 60) .. '…' or v)
     end
@@ -306,7 +307,7 @@ M.commands = {
             local n = #report.layers
             if n == 0 then fail.raise('no TLS layer established') end
             log.add_detail(ctx.net, 'certs', {kind = 'certs', data = report},
-                'certificates of %d TLS layer%s', n, n == 1 and '' or 's')
+                'certificates of %s', plural(n, 'TLS layer'))
             bus.emit('net.certs', {net = ctx.net, certs = report})
         end,
     },

@@ -32,6 +32,7 @@ local fields    <const> = require 'hub.ui.fields'
 local irc_model <const> = require 'hub.net.irc'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
+local plural    <const> = require 'hub.lib.plural'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
@@ -192,7 +193,7 @@ local function list_mode(ctx, win, channel, mode, pattern)
     local n = 0
     for _ in pairs(entries) do n = n + 1 end
     local count = pattern and string.format('%d of %d', #sorted, n)
-        or string.format('%d %s', n, n == 1 and 'entry' or 'entries')
+        or plural(n, 'entry', 'entries')
     local vs = ctx.vs
     local open = vs.open_lists and vs.open_lists[mode]
     -- a search shows what it finds, folded or not, so it folds nothing
@@ -274,8 +275,7 @@ end
 
 function M.render(ctx, win)
     local name = ctx.vs.data.name
-    local rec = ctx.net and HUB.state.nets[ctx.net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(ctx.net)
     local channel = irc and irc_model.known_channel(irc, name)
 
     ctx.keep_heading(win, heading(win, scrub(channel and channel.name or name)))

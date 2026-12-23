@@ -22,6 +22,7 @@ local editor    <const> = require 'hub.ui.editor'
 local fail      <const> = require 'hub.lib.fail'
 local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
+local plural    <const> = require 'hub.lib.plural'
 local spell     <const> = require 'hub.runtime.spell'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local log       <const> = require 'hub.runtime.log'
@@ -74,7 +75,7 @@ local function talk_with(say)
     if net then target, tags = talk.destination(net) end
     local over = net and select(2, talk.overflow(net, HUB.state.ui.input.mode, text))
     if over then
-        fail.raise(string.format('not sent: the line is too long by %d %s', over, over == 1 and 'byte' or 'bytes'))
+        fail.raise('not sent: the line is too long by ' .. plural(over, 'byte'))
     end
     if target and text ~= '' then
         ---@cast net -nil there is a target only with a network
@@ -105,8 +106,7 @@ end
 -- view offers (its names())
 local function names_like(seed)
     local net = control.current_net()
-    local rec = net and HUB.state.nets[net]
-    local irc = rec and rec.irc
+    local irc = irc_model.of(net)
     local t = {}
     if not irc then return t end
     ---@cast net -nil there is a model only with a network

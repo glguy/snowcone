@@ -38,6 +38,7 @@ local ip_org    <const> = require 'hub.features.queries.ip_org'
 local irc_model <const> = require 'hub.net.irc'
 local log       <const> = require 'hub.runtime.log'
 local N         <const> = require 'hub.lib.numerics'
+local plural    <const> = require 'hub.lib.plural'
 local shown_address <const> = require 'hub.lib.shown_address'
 local NH        <const> = require 'hub.lib.numerics_hybrid'
 
@@ -149,7 +150,7 @@ end
 ---@param mask string
 ---@param options string|nil
 function M.run(t, mask, options)
-    local irc = HUB.state.nets[t.net] and HUB.state.nets[t.net].irc
+    local irc = irc_model.of(t.net)
     -- a network without a connection fails with a message from the send
     local opers_only, whox, token = M.parse_options(options)
     if irc and not irc.isupport.WHOX then opers_only = opers_only and mask == '0' end
@@ -203,9 +204,8 @@ function M.run(t, mask, options)
                 decode_status(irc, row)
                 if row.ip then row.org, row.asn = ip_org.lookup(row.ip) end
             end
-            local n = #w.rows
-            log.add_detail(t.net, 'who', {kind = 'who', data = w}, 'who %s%s: %d %s%s%s', mask,
-                options and options ~= '' and ' ' .. options or '', n, n == 1 and 'user' or 'users',
+            log.add_detail(t.net, 'who', {kind = 'who', data = w}, 'who %s%s: %s%s%s', mask,
+                options and options ~= '' and ' ' .. options or '', plural(#w.rows, 'user'),
                 opers_only and ' (operators only)' or '', w.truncated and ', truncated' or '')
             bus.emit('query.who', {net = t.net, who = w})
             return true

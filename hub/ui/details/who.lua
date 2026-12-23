@@ -12,6 +12,7 @@
 local address_key <const> = require 'hub.lib.address_key'
 local control <const> = require 'hub.ui.control'
 local draw    <const> = require 'hub.ui.draw'
+local plural      <const> = require 'hub.lib.plural'
 local scrub   <const> = require 'hub.lib.scrub'
 local tables  <const> = require 'hub.ui.table'
 local talk    <const> = require 'hub.ui.talk'
@@ -25,9 +26,8 @@ M.events = {
 function M.title(detail)
     ---@type hub.Who
     local w = detail.data
-    local n = #w.rows
-    return string.format('%s %s%s (%d %s)', w.mask:find '^!' and 'operspy who' or 'who', scrub(w.mask),
-        w.options and ' ' .. scrub(w.options) or '', n, n == 1 and 'user' or 'users')
+    return string.format('%s %s%s (%s)', w.mask:find '^!' and 'operspy who' or 'who', scrub(w.mask),
+        w.options and ' ' .. scrub(w.options) or '', plural(#w.rows, 'user'))
 end
 
 function M.modes(ctx)
@@ -143,8 +143,7 @@ function M.rows(ctx)
             draw.normal(win)
         else
             draw.yellow(win)
-            win:waddstr(string.format('%d of %d %s match', #shown, #w.rows,
-                #w.rows == 1 and 'user' or 'users'))
+            win:waddstr(string.format('%d of %s match', #shown, plural(#w.rows, 'user')))
             draw.normal(win)
         end
     end, function(i)

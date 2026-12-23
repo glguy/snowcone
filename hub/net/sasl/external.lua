@@ -2,10 +2,10 @@
 -- already proves, a TLS client certificate.
 -- https://datatracker.ietf.org/doc/html/rfc4422#appendix-A
 
+local prepare <const> = require 'hub.net.sasl.prepare'
+
 return function(authzid)
-    if mystringprep then
-        authzid = authzid and mystringprep.stringprep(authzid, 'SASLprep')
-    end
+    authzid = prepare('authzid', authzid)
 
     return coroutine.create(function()
         return authzid or ''

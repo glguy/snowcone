@@ -75,24 +75,6 @@ local function sections(ctx)
     return list
 end
 
--- Words from the cursor, wrapping under column `indent`; a word ends
--- before the last column, which would move the cursor to the next row
-local function wrap(win, text, indent, cols)
-    local first = true
-    for word in text:gmatch '%S+' do
-        local _, x = ncurses.getyx(win)
-        local len = draw.width(word)
-        if not first and x + 1 + len >= cols then
-            win:waddstr('\n', string.rep(' ', indent))
-        elseif not first then
-            win:waddstr ' '
-        end
-        win:waddstr(word)
-        first = false
-    end
-    win:waddstr '\n'
-end
-
 function M.render(ctx, win)
     local list = sections(ctx)
     if not list[1] then
@@ -122,7 +104,7 @@ function M.render(ctx, win)
             else
                 win:waddstr(string.rep(' ', column - w + 2))
             end
-            wrap(win, row[2], column + 4, ctx.cols)
+            fields.wrap(win, row[2], column + 4, ctx.cols)
         end
     end
 end

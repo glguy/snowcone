@@ -104,6 +104,14 @@ end
 -- Channel name sigils until ISUPPORT CHANTYPES says otherwise
 local default_chantypes <const> = '&#'
 
+--- A network's model; nil for one without a connection, or no network.
+---@param net string|nil
+---@return hub.Irc|nil
+function M.of(net)
+    local rec = net and HUB.state.nets[net]
+    return rec and rec.irc
+end
+
 ---@return hub.Irc # a new model for a connection that hasn't registered
 function M.new()
     ---@class hub.Irc

@@ -22,11 +22,6 @@ local command <const> = common.net_command(chat.name)
 -- The CTCP requests clients commonly answer
 local ctcp_requests <const> = {'CLIENTINFO', 'FINGER', 'PING', 'SOURCE', 'TIME', 'USERINFO', 'VERSION'}
 
-local function model(net)
-    local rec = HUB.state.nets[net]
-    return rec and rec.irc
-end
-
 -- Tab on /close's target: the network's open buffers, sorted as the
 -- network folds them
 local function complete_buffer(ctx, before, seed)
@@ -47,7 +42,7 @@ end
 -- Tab on /topic with nothing typed yet: the current topic, to edit
 local function complete_topic(ctx, before, seed)
     if before:find '%S' or seed ~= '' then return nil end
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     local channel = irc and ctx.target and irc_model.known_channel(irc, ctx.target)
     if channel and channel.topic and channel.topic ~= '' then
         return {channel.topic}
@@ -58,7 +53,7 @@ end
 -- by default
 local function complete_wmsg(ctx, before, seed)
     if completion.words_before(before) ~= 1 then return nil end
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     local channel = irc and irc_model.get_channel(irc, before:match '%S+')
     if not channel then return {} end
     ---@cast irc -nil the channel came from it
@@ -75,7 +70,7 @@ end
 local function complete_invite(ctx, before, seed)
     local n = completion.words_before(before)
     if n == 0 then return nil end
-    local irc = model(ctx.net)
+    local irc = irc_model.of(ctx.net)
     if n > 1 or not irc then return {} end
     local t = {}
     local starts = chat.name_matcher(ctx.net, seed)
@@ -89,7 +84,7 @@ end
 -- Open the buffer of each of a line's targets (a,b), without its
 -- STATUSMSG prefix (@#chan) or a nick's server (NickServ@services.)
 local function open_targets(net, targets)
-    local irc = model(net)
+    local irc = irc_model.of(net)
     for target in targets:gmatch '[^,]+' do
         local name = target
         if irc then
@@ -136,7 +131,7 @@ M.commands = {
     command('wmsg', '$a $a $t', 'channel nick text',
         "Whisper to a nick: a message shown to them in a channel (channel-context)",
     function(ctx, channel, nick, text)
-        local irc = model(ctx.net) --[[@as hub.Irc]]
+        local irc = irc_model.of(ctx.net) --[[@as hub.Irc]]
         if not irc_model.is_channel_name(irc, channel) then
             fail.raise('not a channel: ' .. channel)
         elseif irc_model.is_channel_name(irc, nick) then
@@ -156,7 +151,7 @@ M.commands = {
         "Show a channel's topic, modes and members",
     function(ctx, target)
         target = target or ctx.target
-        local irc = model(ctx.net)
+        local irc = irc_model.of(ctx.net)
         if not (target and irc and irc_model.is_channel_name(irc, target)) then
             fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
         end
