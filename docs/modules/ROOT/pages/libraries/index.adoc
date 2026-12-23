@@ -1,6 +1,6 @@
 = Libraries
 
-The snowcone program has a set of Lua libraries built in. snowcone's own code is written with them, xref:plugins/writing-plugins.adoc[plugins] can use them, and so can <<your-own-program,a program of your own>> that has nothing to do with IRC. Nothing in them depends on the client.
+The snowcone program has a set of Lua libraries built in. snowcone's own code is written with them, xref:plugins/writing-plugins.adoc[plugins] can use them, and so can <<your-own-program,a program of your own>> that has nothing to do with IRC. Nothing in them depends on the rest of snowcone.
 
 [%header,cols="1m,4"]
 |===

@@ -132,9 +132,9 @@ if api.net(net).registered then join_channels() end   -- usually, on a reload
 |`api.path(ext)` |restarts |Whatever the plugin writes itself.
 |===
 
-`api.state` is the plugin's part of `HUB.state`, and stays there if the plugin is removed from `modules` until the client exits.
+`api.state` is the plugin's part of `HUB.state`, and stays there if the plugin is removed from `modules` until snowcone exits.
 
-`api.save(table)` writes the whole table to `+<directory>/<name>.dat+`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. Only you can read the file (mode 0600), so it can hold secrets. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file can't be read or doesn't parse.
+`api.save(table)` writes the whole table to `+<directory>/<name>.dat+`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. Only the user's own account can read the file (mode 0600), so it can hold secrets. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file can't be read or doesn't parse.
 
 `api.path(ext)` returns `+<directory>/<name>.<ext>+`, for the plugin's own files. The file doesn't have to exist. The GitHub plugin reads `api.path 'events.txt'`.
 
@@ -197,10 +197,10 @@ A command that fails, a file that can't be read and an aborted prompt are the us
 `api.on(topic, fn)` calls `fn(ev)` for each event on a topic. xref:plugins/events.adoc[Event topics] lists every topic and its payload. Events about a network carry `net`, so a plugin that works on one network should check it.
 
 * Events are delivered synchronously, in order of subscription. Plugins subscribe after snowcone's own modules, so by the time a plugin hears an event, features have already handled it.
-* A handler must not block, because the whole client waits for it. To wait for something, start a <<tasks,task>>.
+* A handler must not block, because all of snowcone waits for it. To wait for something, start a <<tasks,task>>.
 * Payloads are live, shared with the rest of snowcone. Read them, and copy what you keep if it might change.
 
-The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `time`, and, for a user's message, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
+The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `time`, and, for a message from someone on IRC, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
 
 To act on messages only from people you trust, check something the server vouches for, such as a cloak in `msg.host`. Anyone on the network can choose their nick.
 
@@ -249,7 +249,7 @@ A spec is words separated by spaces. The arguments must fit it entirely. A word 
 
 A word kind followed by `?`, such as `$g?` or `$i?`, is an optional word: when the line has one more word, it is taken and must fit; when it doesn't, `fn` gets nil in its place. Optional words come last, followed by nothing or by `$R` or `$T`, so a word given always goes to the first optional one: with `+'$g? $i?'+`, `/check eu` gives `'eu', nil` and `/check eu 6697` gives `'eu', 6697`. A required word, a literal, `$r` or `$t` after an optional one is an error when the command is added.
 
-A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As you type the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional or a `$g?` required, is logged when the plugin loads, and the placeholders come from the spec instead.
+A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As the user types the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional or a `$g?` required, is logged when the plugin loads, and the placeholders come from the spec instead.
 
 A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
 
@@ -273,7 +273,7 @@ api.command{
 `api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
 
 [#completion]
-=== Completion and checking as you type
+=== Completion and checking as the user types
 
 kbd:[Tab] on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
 
@@ -353,7 +353,7 @@ Use `net = true` for any command that sends. <<networks,Networks>> describes wha
 |`ircd` |The server software its configuration names, such as `'solanum'`.
 |`phase` |Where its connection is: `'idle'`, `'resolving_secrets'`, `'connecting'`, `'registering'`, `'connected'` or `'closing'`, as `net.state` reports it.
 |`registered` |True once registration has finished, until the connection ends: what sending needs.
-|`nick` |Our nick, while registered; nil otherwise.
+|`nick` |snowcone's nick there, while registered; nil otherwise.
 |`oper` |True while registered and an operator.
 |`casemapping` |The server's CASEMAPPING, or `'rfc1459'`, the IRC default, before the server says.
 |`isupport` |The server's ISUPPORT tokens by name, each a string or true without a value; empty before it sends them.
@@ -616,7 +616,7 @@ A kind whose `render`, `title` or `modes` raises an error is <<errors,disabled u
 
 == Tasks
 
-A task is a coroutine that can wait without blocking the client. Use one for anything that spans time: a conversation with the server, a child process, a periodic job.
+A task is a coroutine that can wait without blocking snowcone. Use one for anything that spans time: a conversation with the server, a child process, a periodic job.
 
 [source,lua]
 ----
@@ -689,10 +689,10 @@ The listener serves plain HTTP/1.1, and stays open until the next reload. Put a 
 
 * *Request:* header names are lower case. A repeated header's values are joined with a comma and a space (a semicolon and a space for `cookie`).
 * *Reply:* `status` is an integer from 200 to 999. `body` is a string. `headers` is a table of strings, without CR, LF or NUL. The server sets `Content-Length` and `Transfer-Encoding` itself.
-* *No reply:* a handler that returns no status, raises an error or gives an invalid reply makes the client get a 500. An error is logged as the plugin's.
+* *No reply:* when a handler returns no status, raises an error or gives an invalid reply, snowcone answers the request with a 500. An error is logged as the plugin's.
 * *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
 
-Handlers run on the client's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:libraries/myopenssl.adoc#digests[Digests] shows how.
+Handlers run on snowcone's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:libraries/myopenssl.adoc#digests[Digests] shows how.
 
 == Connections
 
@@ -719,11 +719,11 @@ end)
 * *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.
 * *Closing:* `conn:close()` closes it, and the handler gets `'END'` with no reason; closing it again does nothing. A reload closes every connection the plugin opened *without* calling the handler, since the code that opened it is gone. Keep what the handler records in `api.state`, so the next load can see what was under way.
 
-The handler runs on the client's main loop and must not block. An error from it is logged as the plugin's, and later events still call it. `/plugins` counts the plugin's open connections. Bad arguments, such as an unknown layer type, raise an error from `api.connect`; any other failure, such as a refused connection, arrives as `'END'`.
+The handler runs on snowcone's main loop and must not block. An error from it is logged as the plugin's, and later events still call it. `/plugins` counts the plugin's open connections. Bad arguments, such as an unknown layer type, raise an error from `api.connect`; any other failure, such as a refused connection, arrives as `'END'`.
 
 == Errors
 
-A plugin's errors stay with that plugin: the rest of the client and other plugins carry on. An error from its start function, a handler, a command, a view, a timer, a task or an HTTP handler goes to the status view, `/status`, like any other error in snowcone: category `error`, as `+plugin <name> <where>: <message>+`, and counted in `/client`.
+A plugin's errors stay with that plugin: the rest of snowcone and other plugins carry on. An error from its start function, a handler, a command, a view, a timer, a task or an HTTP handler goes to the status view, `/status`, like any other error in snowcone: category `error`, as `+plugin <name> <where>: <message>+`, and counted in `/client`.
 
 [%header]
 |===
@@ -747,7 +747,7 @@ Built-in views and kinds fail the same way, and `/reload` is how to try again af
 
 == Beyond the api
 
-Plugins are trusted code. They run in the client's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
+Plugins are trusted code. They run in snowcone's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
 
 xref:libraries/index.adoc[Libraries] describes the ones built in, such as `myopenssl` for digests and signatures and `mytoml` for TOML. For `ncurses`, read xref:plugins/drawing.adoc[Drawing in a view].
 
@@ -835,8 +835,8 @@ ok - /seen says when a nick has not spoken
 1..2
 ----
 
-* `+T.boot_registered+` starts snowcone with the plugin and one network, `test`, already registered with our nick `me`. `features` lists the network's features to turn on, such as `'chat'`.
-* It returns the server's side of the connection. `server:recv(line)` sends the client a line, and `server:take()` returns the lines the client has sent since the last `take`, to check what a plugin sends.
+* `+T.boot_registered+` starts snowcone with the plugin and one network, `test`, already registered with the nick `me`. `features` lists the network's features to turn on, such as `'chat'`.
+* It returns the server's side of the connection. `server:recv(line)` sends snowcone a line, and `server:take()` returns the lines snowcone has sent since the last `take`, to check what a plugin sends.
 * `T.command` runs a command line, without the `/`.
 * `+T.log_lines+` returns the log's lines in a category; `api.log` uses the plugin's name.
 * Each case starts snowcone afresh. An error in the plugin is only logged, as it always is, so check that the `error` category is empty.

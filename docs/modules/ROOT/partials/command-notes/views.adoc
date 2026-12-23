@@ -14,7 +14,7 @@ New channels, flooders and spambots. See xref:guides/watching.adoc#new-channels-
 Recent connections, a row a nick. See xref:guides/watching.adoc#connections-and-exits[Connections and exits].
 // end::cliconn[]
 // tag::client[]
-What the client is doing and holding: the process, tasks, native resources, errors, and how full each store is.
+What snowcone is doing and holding: the process, tasks, native resources, errors, and how full each store is.
 // end::client[]
 // tag::cliexit[]
 Recent exits. See xref:guides/watching.adoc#connections-and-exits[Connections and exits].

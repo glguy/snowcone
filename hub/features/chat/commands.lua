@@ -159,7 +159,7 @@ M.commands = {
         bus.emit('chat.show_channel', {net = ctx.net, target = target})
     end, completion.default_first()),
     command('nickinfo', '$g?', '[nick]',
-        "Show what we know of a nick: its presence, shared channels and last message",
+        "Show what is known of a nick: its presence, shared channels and last message",
     function(ctx, target)
         target = target or ctx.target
         if not target or chat.is_channel(ctx.net, target) or chat.is_server(ctx.net, target) then
@@ -168,7 +168,7 @@ M.commands = {
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
     end, completion.default_first()),
     command('serverinfo', '$g?', '[server]',
-        "Show what we know of a server and ask it for its version, MOTD and more",
+        "Show what is known of a server and ask it for its version, MOTD and more",
     function(ctx, target)
         target = target or ctx.target
         if not (target and chat.is_server_name(ctx.net, target)) then

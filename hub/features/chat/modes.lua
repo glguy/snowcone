@@ -389,12 +389,12 @@ M.commands = {
     end),
     list_command('unquiet', '-', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),
     list_command('unban', '-', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel'),
-    prefix_command('op', '+o', 'Op nicks in the shown channel, or ourselves through ChanServ',
+    prefix_command('op', '+o', 'Op nicks in the shown channel, or yourself through ChanServ',
         from_chanserv 'OP'),
-    prefix_command('deop', '-o', 'Deop nicks in the shown channel, or ourselves', drop_own '-o'),
-    prefix_command('voice', '+v', 'Voice nicks in the shown channel, or ourselves through ChanServ',
+    prefix_command('deop', '-o', 'Deop nicks in the shown channel, or yourself', drop_own '-o'),
+    prefix_command('voice', '+v', 'Voice nicks in the shown channel, or yourself through ChanServ',
         from_chanserv 'VOICE'),
-    prefix_command('devoice', '-v', 'Devoice nicks in the shown channel, or ourselves', drop_own '-v'),
+    prefix_command('devoice', '-v', 'Devoice nicks in the shown channel, or yourself', drop_own '-v'),
 }
 
 return M

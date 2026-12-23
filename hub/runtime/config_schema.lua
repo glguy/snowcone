@@ -413,7 +413,7 @@ M.network = table_ {
     },
     rate_limit   = rate_limit_schema,
     reclaim_nick = {type = 'boolean', default = true,
-                    doc = 'When the wanted nick is taken, or the server changes our nick, watch the wanted one '
+                    doc = 'When the wanted nick is taken, or the server changes your nick, watch the wanted one '
                         .. 'with MONITOR and take it back once it is free.'},
     buffers      = with(array(buffer_schema, 'Channels to join, and settings for the buffers of channels and nicks.'),
                         {name_by = 'name'}),

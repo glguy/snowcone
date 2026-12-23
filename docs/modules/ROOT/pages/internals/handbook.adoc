@@ -46,7 +46,7 @@ GitHub Actions builds the handbook the same way for every pull request and push 
 
 == The configuration reference
 
-`gen/reference.lua` writes one list of settings for each table of settings in `hub/runtime/config_schema.lua`, named by its path, such as `networks.layers.tls`. Each entry holds what the schema knows: whether the setting is required, its type, its default and its one-line `doc`, which the client's config pane shows too.
+`gen/reference.lua` writes one list of settings for each table of settings in `hub/runtime/config_schema.lua`, named by its path, such as `networks.layers.tls`. Each entry holds what the schema knows: whether the setting is required, its type, its default and its one-line `doc`, which snowcone's config pane shows too.
 
 A page places a table with an include, among the prose it writes around it:
 
@@ -76,7 +76,7 @@ A page links to a setting as `#cfg.PATH` (`+xref:config/networks.adoc#cfg.networ
 
 == The command reference
 
-`gen/commands.lua` starts snowcone without a terminal, using the tests' stand-in for ncurses (`tests/hub/fake_ncurses.lua`) so the UI's commands load too, and with no networks or plugins. It writes the commands in each group `/help` shows, by name, to `partials/generated/commands/GROUP.adoc`. An entry holds the command's usage and help as the client has them, whether it acts on a network, and the feature it needs. The usage and help are plain text written for the help view, so they go into the page as they are, not as AsciiDoc.
+`gen/commands.lua` starts snowcone without a terminal, using the tests' stand-in for ncurses (`tests/hub/fake_ncurses.lua`) so the UI's commands load too, and with no networks or plugins. It writes the commands in each group `/help` shows, by name, to `partials/generated/commands/GROUP.adoc`. An entry holds the command's usage and help as snowcone has them, whether it acts on a network, and the feature it needs. The usage and help are plain text written for the help view, so they go into the page as they are, not as AsciiDoc.
 
 `reference/commands.adoc` places each group with an include:
 
@@ -146,7 +146,10 @@ An example on a page the test doesn't know fails it, as does a function that not
 
 == Writing
 
-* The application is snowcone. `hub/` is only the directory its Lua code is in.
-* A setting's one-line purpose belongs in the schema, and a command's in its `help`, where the client shows them. Everything longer belongs in the notes file or the page.
+* The application is snowcone, in lower case even to start a sentence. `hub/` is only the directory its Lua code is in. A _client_ is an IRC or HTTP client, not another name for snowcone.
+* _You_ are the page's reader: who runs snowcone, in Getting started, the guides, the configuration and the reference, and who writes the Lua code, on the pages about plugins and libraries. In Internals, keep to what the code does. Say what you do and what snowcone does, rather than what snowcone supports or lets you do.
+* On the pages about plugins, who runs snowcone is _the user_, and anyone else is someone on IRC, a nick or a sender. In the guides, the _users_ are those of the network.
+* Never write `we`, `our` or `us`, in a page, a setting's `doc` or a command's `help`. A connection's nick, channels and messages are yours in the guides, settings and command help, and snowcone's on the pages about plugins and in Internals. `tests/hub/test-handbook.lua` checks this.
+* A setting's one-line purpose belongs in the schema, and a command's in its `help`, where snowcone shows them. Everything longer belongs in the notes file or the page.
 * Write `\[[` for a literal `[[` in monospace, as in `\[[networks]]`, so AsciiDoc doesn't take it for an anchor.
 * Write a key to press as `+kbd:[C-n]+`, named as snowcone's key listing names it, with a literal `]` as `+kbd:[\]]+`. A key name in code, such as a plugin's `'C-n'`, stays in monospace.

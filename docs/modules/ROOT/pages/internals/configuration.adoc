@@ -7,7 +7,7 @@
 . *Checked whole before anything changes.* A file is validated against `+runtime/config_schema.lua+`, then by each module's `+check_config+` for what only it knows (chat's mentions, buffers and hide rules, snotice's watch patterns), and applied only once all of it passes. A file that fails leaves the running configuration in place and says why.
 . *Only what works loads.* Unknown names (features, backends, profiles, ircds) are refused rather than ignored, and a feature without the features it needs (`+feature_requires+`, see xref:internals/features.adoc#features[Features]) is an error, so every configuration that loads is one that works.
 . *The schema is the one description.* It holds every setting's type, default and one-line purpose. The xref:config/index.adoc[configuration reference] is generated from it, with notes for what a line can't say.
-. *Applied at once, unless that would cut a connection.* A reload applies every change it can to the running client; what can only take effect on a new connection waits for one, and says so.
+. *Applied at once, unless that would cut a connection.* A reload applies every change it can to the running snowcone; what can only take effect on a new connection waits for one, and says so.
 . *Secrets stay where they are configured.* The configuration holds a secret's form, never its value (see xref:internals/runtime.adoc#secrets[Secrets]).
 
 == Loading
@@ -33,6 +33,6 @@ A reload loads the new configuration as above, then applies it per network:
 |Change |Effect
 |New network |Added, and connected if `autoconnect`.
 |Removed network |QUIT, closed, record and feature state dropped.
-|`socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` |A connection keeps those it was started with (`+attempt_cfg+`) through to its end. While the new ones differ the network is marked `+restart_pending+`; `/reconnect` applies them. A changed `identity.nick` replaces a `/nick` at once, as the nick we want, but the connection isn't moved to it.
+|`socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` |A connection keeps those it was started with (`+attempt_cfg+`) through to its end. While the new ones differ the network is marked `+restart_pending+`; `/reconnect` applies them. A changed `identity.nick` replaces a `/nick` at once, as the wanted nick, but the connection isn't moved to it.
 |Anything else |Applies at once. The exception is the automatic OPER of a connection still registering while changed connection settings wait: it uses the `oper` settings the connection was started with, as the new ones may be for another server.
 |===

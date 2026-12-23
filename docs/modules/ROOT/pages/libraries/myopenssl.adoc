@@ -26,7 +26,7 @@ local function hex(s)
 end
 ----
 * *Failures raise errors.* The message names the OpenSSL call that failed, then OpenSSL's reasons, a line each. Use `pcall` around anything that reads what someone else sent, such as `read_pem`. Verifying is the exception: a signature that doesn't match, or isn't one at all, gives `false`.
-* *Everything runs at once, on the client's main loop.* Most calls take well under a millisecond. Making a large RSA key and `pbkdf2` with many iterations can take long enough to notice, and the client waits for them, even in a task.
+* *Everything runs at once, on snowcone's main loop.* Most calls take well under a millisecond. Making a large RSA key and `pbkdf2` with many iterations can take long enough to notice, and snowcone waits for them, even in a task.
 * *Keys, certificates and big numbers can be closed.* The end of its block frees one that is declared as `+local key <close> = ...+`; there is no `close` method. Using it later raises an error. Otherwise it is freed when Lua collects it.
 * *What there is depends on the OpenSSL snowcone was built with.* Newer algorithms and options are marked with the version they need; asking an older one raises an error.
 

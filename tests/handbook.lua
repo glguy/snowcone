@@ -92,4 +92,26 @@ function M.load(examples, env, after)
     return assert(load(M.source(examples, nil, after), '@' .. examples[1].page, 't', env))
 end
 
+--- The prose of a page or notes file, without its code blocks and
+--- monospace, a line at a time.
+---@param filename string
+---@return fun(): integer?, string? the line's number and text
+function M.prose(filename)
+    local next_line = io.lines(filename)
+    local at, fence = 0, nil
+    return function()
+        for line in next_line do
+            at = at + 1
+            if fence then
+                if line == fence then fence = nil end
+            elseif line:find '^%-%-%-%-+$' or line:find '^%.%.%.%.+$' then
+                fence = line
+            elseif not line:find '^//' then
+                return at, (line:gsub('`[^`]*`', ' '))
+            end
+        end
+        assert(not fence, filename .. ': a block has no end')
+    end
+end
+
 return M

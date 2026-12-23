@@ -496,4 +496,71 @@ T.case('every Lua example is run, and every TOML one loads', function()
     T.eq(problems, {}, 'problems')
 end)
 
+------------------------------------------------------------------------
+-- Voice
+
+local first_person = {we = true, us = true, our = true, ours = true, ourselves = true}
+
+-- The first word that makes snowcone or its writers we, or nil. US is the
+-- country.
+local function find_we(text)
+    for word in text:gmatch "%a[%a']*" do
+        local stem = word:match "^%a+"
+        if stem ~= 'US' and (first_person[stem:lower()] or word:lower() == "let's") then return word end
+    end
+end
+
+T.case('we is found as a word only', function()
+    for _, text in ipairs {'We joined', 'a line to us.', "if we're on it", "'ours'", "let's join"} do
+        T.ok(find_we(text), text)
+    end
+    for _, text in ipairs {'the user went', 'a US server', 'your hours', 'it lets you'} do
+        T.eq(find_we(text), nil, text)
+    end
+end)
+
+T.case('the handbook, settings and command help never say we', function()
+    T.boot {ui = true}
+    local problems = {}
+    local function check(at, text)
+        local word = text and find_we(text)
+        if word then table.insert(problems, at .. ': "' .. word .. '"') end
+    end
+
+    local root = path.dirname(handbook.pages)
+    for _, part in ipairs {'pages', 'partials/config-notes', 'partials/command-notes'} do
+        local files = dir.getallfiles(path.join(root, part), '*.adoc')
+        T.ok(#files > 0, part)
+        for _, found in ipairs(files) do
+            for line, text in handbook.prose(found) do
+                check(path.relpath(found, root) .. ':' .. line, text)
+            end
+        end
+    end
+
+    local commands = 0
+    for name, command in pairs(HUB.current.commands) do
+        commands = commands + 1
+        check('/' .. name .. ' help', command.help)
+        check('/' .. name .. ' usage', command.usage)
+    end
+    T.ok(commands > 0, 'commands')
+
+    local seen, docs = {}, 0
+    local function walk(node, at)
+        if type(node) ~= 'table' or seen[node] then return end
+        seen[node] = true
+        if type(node.doc) == 'string' then
+            docs = docs + 1
+            check(at .. ' doc', node.doc)
+        end
+        for key, value in pairs(node) do walk(value, at .. '.' .. tostring(key)) end
+    end
+    walk(T.require 'hub.runtime.config_schema', 'config_schema')
+    T.ok(docs > 0, 'setting docs')
+
+    table.sort(problems)
+    T.eq(problems, {}, 'problems')
+end)
+
 T.run()

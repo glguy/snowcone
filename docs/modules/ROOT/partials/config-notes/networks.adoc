@@ -15,7 +15,7 @@ With `false`, the network waits for `/connect` (as `/connect@id` when no network
 none: lines are never held back
 // end::rate_limit-default[]
 // tag::reclaim_nick[]
-A nick the server holds for a while, or refuses for changing nick too fast, is tried again later. Behind a bouncer, the nick it gives us, and changes made by its other clients, are left alone. The wanted nick is the configured one, or the last given to `/nick`, which later connections register with too until the configured nick changes.
+A nick the server holds for a while, or refuses for changing nick too fast, is tried again later. Behind a bouncer, the nick it gives you, and changes made by its other clients, are left alone. The wanted nick is the configured one, or the last given to `/nick`, which later connections register with too until the configured nick changes.
 // end::reclaim_nick[]
 // tag::snomask-default[]
 `'BFZbcklnsx'`, or `'bcfknrs'` on OFTC hybrid

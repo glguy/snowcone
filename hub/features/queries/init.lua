@@ -267,7 +267,7 @@ end
 -- A command that asks a server for the listing of its name
 local function listing_command(name)
     return command(name, '$g?', '[target]',
-        string.format("The %s of a server or nick's, or ours, shown as a table", name:upper()),
+        string.format("The %s of a server, a nick's server or your own, shown as a table", name:upper()),
     function(ctx, target)
         M.listing(ctx.net, name, target)
     end, server_or_nick)
@@ -278,13 +278,13 @@ local etrace_options <const> = {'-full', '-v4', '-v6'}
 
 M.commands = {
     who_command(),
-    command('stats', '$a $g?', 'letter [server]', "STATS a letter, of a server or ours, shown as tables",
+    command('stats', '$a $g?', 'letter [server]', "STATS a letter, of a server or your own, shown as tables",
     function(ctx, letter, server)
         -- the server takes the first byte, and names it in the end
         if not letter:match '^%g$' then fail.raise('a STATS letter is one ASCII character: ' .. letter) end
         task.spawn('stats', {net = ctx.net, owner = M.name}, listing.stats, letter, server)
     end, common.server_at(1)),
-    command('trace', '$g?', '[target]', 'TRACE a server or nick, or ours, shown as tables',
+    command('trace', '$g?', '[target]', 'TRACE a server or nick, or your server, shown as tables',
     function(ctx, target)
         task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target)
     end, server_or_nick),
@@ -297,7 +297,7 @@ M.commands = {
     function(ctx, server)
         M.listing(ctx.net, 'lusers', server)
     end, common.server_at(0)),
-    command('privs', '$g?', '[nick]', "PRIVS: a nick's operator privileges, or ours, shown as a table",
+    command('privs', '$g?', '[nick]', "PRIVS: a nick's operator privileges, or yours, shown as a table",
     function(ctx, nick)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no PRIVS') end
         task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick)
@@ -336,7 +336,7 @@ M.commands = {
         M.masktrace(ctx.net, mask, gecos ~= '' and gecos or nil)
     end, completion.default_first()),
     command('chantrace', '$g', '[!]channel',
-        "CHANTRACE a channel's users, shown as a table; ! for one we aren't on (operspy)",
+        "CHANTRACE a channel's users, shown as a table; ! for one you aren't on (operspy)",
     function(ctx, channel)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no CHANTRACE') end
         local irc = irc_model.of(ctx.net)
@@ -345,7 +345,7 @@ M.commands = {
         end
         task.spawn('chantrace', {net = ctx.net, owner = M.name}, listing.chantrace, channel)
     end, completion.default_first()),
-    command('etrace', '$g?', '[-full|-v4|-v6|nick]', "ETRACE our server's users, or a nick, shown as a table",
+    command('etrace', '$g?', '[-full|-v4|-v6|nick]', "ETRACE your server's users, or a nick, shown as a table",
     function(ctx, arg)
         task.spawn('etrace', {net = ctx.net, owner = M.name}, listing.etrace, arg)
     end, function(_, before, seed)
@@ -355,7 +355,7 @@ M.commands = {
         return completion.starting(etrace_options, seed)
     end),
     command('accept', '$R', '[[-]nick...]',
-        'Let nicks message us past +g (caller ID), or with - no longer, then show the list; with none, show it',
+        'Let nicks message you past +g (caller ID), or with - no longer, then show the list; with none, show it',
     function(ctx, rest)
         local words = {}
         for word in rest:gmatch '%S+' do

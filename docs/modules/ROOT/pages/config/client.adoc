@@ -1,6 +1,6 @@
 = Client-wide settings
 
-These tables apply to the whole client, whichever network is current.
+These tables apply to all of snowcone, whichever network is current.
 
 == The screen
 

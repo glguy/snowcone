@@ -42,7 +42,7 @@ include::partial$generated/config/networks.socket.unix.adoc[]
 [#sctp]
 === SCTP
 
-An SCTP socket carries IRC as TCP does: one ordered stream each way, with any layers over it. As with TCP, each of the host's addresses is tried in turn, IPv6 and IPv4 interleaved. Snowcone sets up its end of the association with the same timers as solanum's: a heartbeat every 5 seconds, and a retransmission timeout from 1 to 10 seconds.
+An SCTP socket carries IRC as TCP does: one ordered stream each way, with any layers over it. As with TCP, each of the host's addresses is tried in turn, IPv6 and IPv4 interleaved. snowcone sets up its end of the association with the same timers as solanum's: a heartbeat every 5 seconds, and a retransmission timeout from 1 to 10 seconds.
 
 SCTP is supported only on Linux. Elsewhere, a network with `type = 'sctp'` fails to load, as `networks.NAME.socket.type: SCTP is supported only on Linux`.
 

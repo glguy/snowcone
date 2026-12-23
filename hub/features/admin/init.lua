@@ -148,7 +148,7 @@ end
 
 M.commands = {
     module_command('modlist', '$a? $g?', '[pattern] [server]',
-        'MODLIST the modules loaded, whose names match a pattern, of a server or ours, shown as a table',
+        'MODLIST the modules loaded, whose names match a pattern, of a server, or of yours, shown as a table',
     function(ctx, pattern, server)
         if server and server:find '[*?]' then fail.raise('MODLIST asks one server, named in full: ' .. server) end
         task.spawn('modlist', {net = ctx.net, owner = M.name}, listing.modlist, pattern, server)
@@ -166,7 +166,7 @@ M.commands = {
         end
     end, common.server_at(0)),
     admin_command('serverconnect', '$a $a? $g?', 'server [port] [from]',
-        'CONNECT a server to ours, or to the server from; port 0 or none is its connect block\'s',
+        'CONNECT a server to yours, or to the server from; port 0 or none is its connect block\'s',
     function(ctx, server, port, from)
         if port and not math.tointeger(tonumber(port)) then
             -- the server to connect from, with the connect block's port

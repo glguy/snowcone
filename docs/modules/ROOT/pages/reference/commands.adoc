@@ -28,7 +28,7 @@ A command marked _on a network_ acts on the current network, the one the views s
 /connect@libera
 ----
 
-The others act on the client as a whole.
+The others act on snowcone as a whole.
 
 A command marked as needing a feature is available only on a network that has it; see xref:config/networks.adoc#features[Features]. `/help` leaves out what the current network can't use, and kbd:[M-g] in it shows every feature's commands.
 

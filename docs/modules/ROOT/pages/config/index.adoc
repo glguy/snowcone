@@ -16,7 +16,7 @@ A file given with `/reload` or `--config` must be there, and named `*.toml`. Wit
 
 == What it holds
 
-Every connection setting lives in a `\[[networks]]` table, one for each network. The other tables are for the whole client.
+Every connection setting lives in a `\[[networks]]` table, one for each network. The other tables are for all of snowcone.
 
 include::partial$generated/config/file.adoc[]
 

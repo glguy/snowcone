@@ -27,12 +27,12 @@ A document is drawn in full on every frame, up to 4096 rows. What can be longer 
 
 == A document
 
-This view lists the channels we are in on the current network, in a table that sorts and filters:
+This view lists the channels joined on the current network, in a table that sorts and filters:
 
 .hub/ui/views/topics.lua
 [source,lua]
 ----
--- The channels we are in on the current network, with their topics.
+-- The channels joined on the current network, with their topics.
 --
 -- Click a channel for its information, or a heading to sort by it. The
 -- filter matches any column.
@@ -168,7 +168,7 @@ Use the colors of `ui/draw.lua`, with `draw.muted` for what matters least, so th
 
 *The last column.* Writing in the last column of a row moves the cursor to the start of the next. Text that wraps must end a column before `ctx.cols`, or a line break after it leaves an empty row. The wrapping helpers see to it.
 
-== Adding it to the client
+== Adding it to snowcone
 
 . Put the module in `hub/ui/views/` and add it to `+view_modules+` in `hub/ui/init.lua`. It gets a command of its name, listed in `/help` and the xref:reference/commands.adoc[command reference].
 . For kbd:[C-n], kbd:[C-p] and the function keys, add its id to the rotations in `hub/ui/control.lua` (`M.profiles`). Nothing reports a view left out, and not every view belongs there. The `all` rotation has as many views as there are function keys, so one added pushes the last off kbd:[F12].

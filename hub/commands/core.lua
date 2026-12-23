@@ -251,7 +251,7 @@ M.commands = {
         usage = 'modes',
         group = 'connection',
         scope = 'net',
-        help = 'Change our user modes, e.g. +i-w',
+        help = 'Change your user modes, e.g. +i-w',
         fn = function(ctx, args)
             local irc = HUB.state.nets[ctx.net].irc
             if not irc then fail.raise('not connected') end

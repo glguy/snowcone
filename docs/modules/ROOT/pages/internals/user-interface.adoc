@@ -29,13 +29,13 @@ A view module returns a view or a list of them, and may bring `commands` and a `
 * *Networks:* one network is current; net-scoped views and commands use it, and a command names another after its name (`/quote@network`). Choosing another network unscrolls the net-scoped views.
 * *Features:* a view with a `feature` behaves as if absent on a network without it: it leaves the rotation, its command is refused like any feature command, and the UI moves off it when the current network or a reload takes the feature away.
 * *Profiles:* `+[ui] profile+` (`dashboard`, `chat` or `all`) chooses the view rotation. The schema's list and `ui/control.lua`{apos}s rotations are kept in step by a test.
-* *Scopes:* three pages show three scopes of state: `/client` the client, `/session` a network across its connections, `/networks` the overview. `/client` shows counts, never sizes.
+* *Scopes:* three pages show three scopes of state: `/client` snowcone itself, `/session` a network across its connections, `/networks` the overview. `/client` shows counts, never sizes.
 * *Streams* draw with `+draw.draw_rotation+` (principle 6), which records the page size and scroll limit, so every stream scrolls the same way, and marks a row cut at the screen's edge with `›` there; a view marks the rows it draws around its log with `+draw.mark_cut+`. kbd:[Right] scrolls only while a row is marked. A scrolled view pins the number of the newest entry and counts its scroll in the entries it shows, so new entries don't move it. When too few shown entries are left behind the pin to fill the screen, it shows the oldest page instead.
 * *Filters:* a view or detail kind with `filter` takes a pattern filter: PCRE2 when rex_pcre2 is installed, Lua patterns otherwise. `/session`, `/client`, `/plugins`, `/netcount` and `/watches` have none. The connection views also take a structured query (`/prefilter`).
 
 == The detail pane
 
-One pane for the client shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
+One pane for all of snowcone shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
 
 A kind and a document view are drawn and scrolled by the same code, `pads.document` (`ui/pads.lua`), with a `ctx` from `pads.context`. The pane adds its rule and takes at most half the screen; a view gets the rows left.
 
@@ -60,17 +60,17 @@ A pane that asks for something whose reply opens another kind, as the nick pane'
 
 Everything a kind draws from a server, a plugin or a file is scrubbed, or drawn with `+irc_formatting+`.
 
-*A view or the pane.* A view is a place: what a network or the client has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it with its filter and settings as they left them, at its newest entries or its top. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
+*A view or the pane.* A view is a place: what a network or snowcone itself has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it with its filter and settings as they left them, at its newest entries or its top. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
 
 * *An answer* to something sent: a WHO, a WHOIS, a listing, a /quote's reply. It is what the server said then, logged as one line in /status that reopens it, until [DISCARD] drops it.
 * *One item in full*, from a view or an answer: a message, an error, a channel. It may be live, but it is about that one item.
-* *A tool* for the line being typed, the view under it or the client: the buffers to jump to and the formatting palette, which close once used, and the configuration file with its staged changes.
+* *A tool* for the line being typed, the view under it or snowcone itself: the buffers to jump to and the formatting palette, which close once used, and the configuration file with its staged changes.
 * *Something private*, opened with `+dispatch.open_detail+` and held only by the pane (below).
 
 To choose:
 
 * What exists before anyone asks is a view; what comes of asking (a command sent, a click on an item) is a thing in the pane.
-* What there is one of, per network or for the client, is a view; what there can be many of, one each time it is asked for, goes in the pane, and the log holds the rest.
+* What there is one of, per network or for all of snowcone, is a view; what there can be many of, one each time it is asked for, goes in the pane, and the log holds the rest.
 * A view's command only shows it. A command that asks the server something shows the answer in the pane; it doesn't fill a view.
 * Something the user works with alongside a view (a reply to read while typing, a message beside its buffer) goes in the pane, so the view stays in sight.
 * The pane never holds the only copy of a stream: what keeps coming is a view's.
@@ -109,4 +109,4 @@ Talk and command modes take several lines, from a paste or kbd:[M-Enter]: kbd:[E
 
 *Keys.* A key goes to the input mode (a character into the line, then `keymap.input`), the detail pane's kind, the view, and last `keymap.global`; the first to take it ends its way. Each of these is a key map (`lib/bindings.lua`): a list of bindings `+{key, help, run}+`, `key` one key name or a list of them, `label` optional for how a listing shows a range, and `when(ctx)` optional, to pass the key on while it returns false. A binding without `run` only describes, with its `label` and `help`, the keys a view's or kind's `keypress` takes, for those no list can name (the jump pane's labels). A key is bound once per map; a map is checked when a plugin adds it, and the built-in ones by a test. kbd:[?], or kbd:[M-?] while typing, lists the maps that act now in the detail pane (`+ui/key_listing.lua+`), which takes no keys, so all of them still work.
 
-A line in talk mode that is too long for the server to relay whole shows a `+|+` where it would be cut, and beside the mode the bytes the first line, the one kbd:[Enter] sends, is over. kbd:[Enter] leaves it in the input line, unsent: nothing splits a line. The limit counts what the server adds, `:nick!user@host`: our user@host as a message of ours last showed it, or the longest allowed until one has.
+A line in talk mode that is too long for the server to relay whole shows a `+|+` where it would be cut, and beside the mode the bytes the first line, the one kbd:[Enter] sends, is over. kbd:[Enter] leaves it in the input line, unsent: nothing splits a line. The limit counts what the server adds, `:nick!user@host`: snowcone's user@host as a message of its own last showed it, or the longest allowed until one has.
