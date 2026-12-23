@@ -87,7 +87,8 @@ local function render_network(ctx, win, rec, now)
     ctx.keep_heading(win, heading(win, rec.id))
 
     label(win, 'socket')
-    local socket = cfg.socket
+    -- the connection's, which a changed one waits to replace
+    local socket = (rec.attempt_cfg or cfg).socket
     win:waddstr(socket.path and scrub(socket.path) or scrub(socket.host) .. ':' .. socket.port, '\n')
 
     label(win, 'state')

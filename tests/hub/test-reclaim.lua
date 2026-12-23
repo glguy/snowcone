@@ -119,6 +119,22 @@ T.case('/nick declares the wanted nick, here and on later connections', function
     T.eq(rec().intent.nick, nil, 'the configured nick wanted again')
 end)
 
+T.case('a configured nick that changes replaces a /nick on a live connection', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    T.register(c, {isupport = 'CHANTYPES=# MONITOR=100'})
+    T.command 'nick other'
+    c:recv ':me!u@h NICK other'
+    c:take()
+    T.ok(T.reload {config = {networks = {network('test', {identity = {nick = 'new'}})}}}, 'reload')
+    T.eq(T.require 'hub.net.nick'.wanted(rec()), 'new', 'the new nick is wanted, not the one before')
+    T.eq(c:take(), {}, 'but the connection is not moved to it')
+
+    c:recv ':srv 043 other 001AAAAAA :Nick collision, forcing nick change to your unique ID'
+    c:recv ':other!u@h NICK 001AAAAAA'
+    T.eq(c:take(), {'MONITOR + new'}, 'a nick forced on us is left for the new one')
+end)
+
 T.case('the wanted nick is reclaimed when its holder changes nick', function()
     local fake = boot {network('test', {reclaim_nick = true})}
     local c = fake.last()

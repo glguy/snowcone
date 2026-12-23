@@ -55,7 +55,7 @@ max_delay = 300
 
 include::partial$generated/config/networks.reconnect.adoc[]
 
-The delay returns to `min_delay` once a connection has stayed registered for a minute. A server that refuses you as banned (465) is retried after `max_delay` at once, since a ban won't lift soon. A configuration error, such as a nick the server refuses or a pin that doesn't match, stops the retries until you fix it and `/connect`.
+The delay returns to `min_delay` once a connection has stayed registered for a minute. A server that refuses you as banned (465) is retried after `max_delay` at once, since a ban won't lift soon. A configuration error, such as a nick the server refuses or a pin that doesn't match, stops the retries until you fix it and `/connect`. If you fixed it while that attempt was still under way, the corrected settings are tried without `/connect`.
 
 [#rate-limit]
 == Rate limit

@@ -97,10 +97,13 @@ local function await_welcome(t, rec, irc, wanted)
     end
 end
 
-local function oper_up(t, cfg)
+local function oper_up(t, rec)
+    -- oper settings apply at once, but while changed connection settings
+    -- wait this may be another server than the new credentials are for
+    local cfg = rec.restart_pending and rec.attempt_cfg or rec.cfg
     if not oper.first(t, config.automatic_credentials(cfg.oper)) then
         -- learn our modes; also tells whether we're already oper
-        t:send('MODE', HUB.state.nets[t.net].irc.nick)
+        t:send('MODE', rec.irc.nick)
     end
 end
 
@@ -151,7 +154,9 @@ end
 ---@param t hub.Task
 return function(t)
     local rec <const> = HUB.state.nets[t.net]
-    local cfg <const> = rec.cfg
+    -- what the connection was made with, whatever a reload brought since
+    local cfg <const> = rec.attempt_cfg
+    ---@cast cfg -nil an attempt is under way
     local irc <const> = rec.irc
 
     irc_model.configure_caps(irc, cfg.registration.capabilities)
@@ -170,7 +175,7 @@ return function(t)
         return
     end
 
-    local nick  = own_nick.wanted(rec)
+    local nick  = own_nick.registering(rec)
     local user  = cfg.identity.user  or cfg.identity.nick
     local realname = cfg.identity.realname or cfg.identity.nick
 
@@ -207,11 +212,12 @@ return function(t)
     -- start waiting for our nickname: one taken during registration, or
     -- the wanted one when the welcome put us on another. A bouncer
     -- welcomes us on the nick its session has, which is its to keep.
+    local asked = own_nick.registering(rec)
     if irc.recover_nick then
         reclaim.start(rec, irc, irc.recover_nick)
-    elseif not own_nick.on_wanted(rec, irc) and not irc_model.behind_bouncer(irc) then
-        t:log('irc', 'registered as %s, not %s; reclaiming it', irc.nick, own_nick.wanted(rec))
-        reclaim.start(rec, irc, own_nick.wanted(rec))
+    elseif not irc_model.is_me(irc, irc_model.cut_nick(irc, asked)) and not irc_model.behind_bouncer(irc) then
+        t:log('irc', 'registered as %s, not %s; reclaiming it', irc.nick, asked)
+        reclaim.start(rec, irc, asked)
     end
 
     -- before joining, so channels see us away from the start
@@ -221,7 +227,7 @@ return function(t)
     end
 
     -- before joining, in case a channel requires it
-    oper_up(t, cfg)
+    oper_up(t, rec)
 
     join_channels(t, intent.channels(rec, irc))
 end

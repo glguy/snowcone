@@ -33,6 +33,6 @@ A reload loads the new configuration as above, then applies it per network:
 |Change |Effect
 |New network |Added, and connected if `autoconnect`.
 |Removed network |QUIT, closed, record and feature state dropped.
-|`socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` |Kept for the live connection, marked `+restart_pending+`; `/reconnect` applies them.
-|Anything else |Applies at once.
+|`socket`, `layers`, `websocket`, `identity`, `registration`, `sasl` |A connection keeps those it was started with (`+attempt_cfg+`) through to its end. While the new ones differ the network is marked `+restart_pending+`; `/reconnect` applies them. A changed `identity.nick` replaces a `/nick` at once, as the nick we want, but the connection isn't moved to it.
+|Anything else |Applies at once. The exception is the automatic OPER of a connection still registering while changed connection settings wait: it uses the `oper` settings the connection was started with, as the new ones may be for another server.
 |===

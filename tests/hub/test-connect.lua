@@ -597,6 +597,117 @@ T.case('reload applies configuration changes per network', function()
     T.eq(rec('a').restart_pending, false, 'nothing pending')
 end)
 
+T.case('a connection setting changed back leaves nothing pending', function()
+    local fake = boot {network('a')}
+    T.register(fake.last())
+    local other = {socket = {type = 'tcp', host = 'other.test', port = 7000}}
+    T.ok(T.reload {config = {networks = {network('a', other)}}}, 'changed')
+    T.eq(rec('a').restart_pending, true, 'pending')
+    T.ok(T.reload {config = {networks = {network('a', other)}}}, 'reloaded as it is')
+    T.eq(rec('a').restart_pending, true, 'still pending')
+    T.ok(T.reload {config = {networks = {network('a')}}}, 'changed back')
+    T.eq(rec('a').restart_pending, false, 'nothing pending')
+
+    T.ok(T.reload {config = {networks = {network('a', other)}}}, 'changed again')
+    manager().disconnect 'a'
+    fake.last():finish()
+    T.eq({rec('a').phase, rec('a').restart_pending}, {'idle', false}, 'none without a connection')
+end)
+
+T.case('an attempt registers with the configuration it started with', function()
+    local function net(nick, host)
+        return network('a', {
+            socket = {type = 'tcp', host = host, port = 6667},
+            identity = {nick = nick},
+            registration = {password = {command = 'echo', arguments = {'pw-' .. nick}}},
+        })
+    end
+    local fake = boot {net('one', 'old.test')}
+    T.wait_until(function() return fake.last() end, 'connecting')
+    local c = fake.last()
+    T.ok(T.reload {config = {networks = {net('two', 'new.test')}}}, 'reload while connecting')
+    T.eq(rec('a').restart_pending, true, 'the change waits')
+
+    c:con()
+    T.eq(c:take(), {'CAP LS 302', 'PASS pw-one', 'NICK one', 'USER one 0 * one'},
+        'at once, with the secrets prepared, and none meant for the new server')
+    c:recv ':srv CAP * LS :'
+    c:recv ':srv 001 one :Welcome'
+    c:recv ':srv 376 one :End of MOTD'
+    for _, line in ipairs(c:take()) do
+        T.ok(not line:find 'two', 'the new nick is not sought here: ' .. line)
+    end
+
+    manager().reconnect 'a'
+    T.wait_until(function() return fake.last() ~= c end, 'connecting again')
+    T.eq(fake.last().socket.host, 'new.test', 'to the new server')
+    fake.last():con()
+    T.eq(fake.last():take()[2], 'PASS pw-two', 'with its password')
+end)
+
+T.case('settings corrected during an attempt are tried when the old ones fail', function()
+    local function net(nick, extra)
+        local n = network('a', {identity = {nick = nick}})
+        for k, v in pairs(extra or {}) do n[k] = v end
+        return n
+    end
+    local function refuse(c)
+        c:con()
+        c:recv ':srv CAP * LS :'
+        c:recv ':srv 432 * 9bad :Erroneous Nickname'
+    end
+    local fake = boot {net '9bad'}
+    local c = fake.last()
+    T.ok(T.reload {config = {networks = {net 'good'}}}, 'corrected while connecting')
+    refuse(c)
+    T.eq({rec('a').phase, rec('a').target}, {'idle', 'connected'}, 'still wanted')
+    T.ok(rec('a').reconnect_timer, 'reconnecting')
+    HUB.current.routes['net.reconnect']('a', rec('a').attempt)
+    T.ok(fake.last() ~= c, 'a new attempt')
+    fake.last():con()
+    T.eq(fake.last():take()[2], 'NICK good', 'with the corrected nick')
+
+    -- a change that isn't of the connection corrects nothing
+    fake = boot {net '9bad'}
+    c = fake.last()
+    T.ok(T.reload {config = {networks = {net('9bad', {quit_message = 'bye'})}}}, 'reload')
+    refuse(c)
+    T.eq({rec('a').phase, rec('a').target, rec('a').reconnect_timer}, {'idle', 'idle'}, 'stays down')
+
+    -- nor does a correction bring back a network we disconnected
+    boot {net '9bad'}
+    T.ok(T.reload {config = {networks = {net 'good'}}}, 'corrected')
+    manager().disconnect 'a'
+    T.eq({rec('a').phase, rec('a').target, rec('a').reconnect_timer}, {'idle', 'idle'}, 'as asked')
+end)
+
+T.case('automatic OPER sends no credentials meant for a server still to come', function()
+    local function net(host, password)
+        return network('a', {
+            socket = {type = 'tcp', host = host, port = 6667},
+            oper = password and {
+                automatic = {'password'},
+                credentials = {{mechanism = 'password', username = 'op', password = password}},
+            },
+        })
+    end
+    local function opers_with(before, after)
+        local fake = boot {before}
+        local c = fake.last()
+        T.ok(T.reload {config = {networks = {after}}}, 'reload while connecting')
+        c:con()
+        c:recv ':srv CAP * LS :'
+        c:recv ':srv 001 me :Welcome'
+        c:recv ':srv 376 me :End of MOTD'
+        for _, line in ipairs(c:take()) do
+            if line:find '^OPER' then return line end
+        end
+    end
+    T.eq(opers_with(net('old.test', 'old'), net('new.test', 'new')), 'OPER op old', "the attempt's own")
+    T.eq(opers_with(net 'old.test', net('new.test', 'new')), nil, 'none, when it had none')
+    T.eq(opers_with(net('old.test', 'old'), net('old.test', 'new')), 'OPER op new', 'the new ones for the same server')
+end)
+
 T.case('an idle network is removed at once', function()
     local fake = boot {network('a'), network('b', {autoconnect = false})}
     T.eq(#fake.conns, 1, 'b not autoconnected')

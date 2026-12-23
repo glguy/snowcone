@@ -60,6 +60,9 @@ local M = {}
 ---@field id string
 ---@field cfg table network configuration (from state.config, or as a
 --- plugin supplied it)
+---@field attempt_cfg table|nil the network configuration the current attempt
+--- was started with, which its connection and registration go by while cfg
+--- follows reloads; nil when idle
 ---@field owner string|nil the resource owner of the plugin that supplies
 --- the network (M.supply); nil for one the configuration lists
 ---@field declared integer|nil of a supplied network, the generation whose
@@ -76,8 +79,8 @@ local M = {}
 ---@field backoff number seconds, next reconnect delay before jitter
 ---@field reconnect_timer integer|nil resource id while a reconnect is scheduled
 ---@field reconnect_at number|nil when the scheduled reconnect is due
----@field restart_pending boolean|nil connection settings changed under a live
---- connection; /reconnect applies them
+---@field restart_pending boolean|nil the connection settings in cfg differ from
+--- attempt_cfg's; /reconnect applies them. Worked out when cfg changes
 ---@field lag number|nil seconds, from the last PING we sent and its PONG
 ---@field lag_token string|nil the PING argument awaiting its PONG
 ---@field lag_sent number|nil when lag_token was sent
@@ -152,7 +155,6 @@ local function nets()
     return HUB.state.nets
 end
 
--- Drop a network's record once it is removed and idle
 -- Forget a network's sessions, so that the next connection is like the
 -- first: its console, the session a connection would restore, how the
 -- last one went, and (through net.discarded) every feature's state. For
@@ -170,6 +172,7 @@ local function discard(rec, removed)
     bus.emit('net.discarded', {net = rec.id, removed = removed or nil})
 end
 
+-- Drop a network's record once it is removed and idle
 local function remove_record(id)
     discard(nets()[id], true)
     nets()[id] = nil
@@ -364,7 +367,8 @@ end
 ---   local    we ended it (/disconnect, /reconnect, QUIT, shutdown): no
 ---            reconnect of its own
 ---   config   a problem in the configuration (give_up): no reconnect, and
----            the network stays down
+---            the network stays down, unless a reload has changed its
+---            connection settings since the attempt started
 ---   banned   the server refused us with 465: reconnect after the longest
 ---            delay, as a ban won't lift soon
 ---   timeout, stream, server
@@ -385,7 +389,10 @@ local final_kinds <const> = {['local'] = true, config = true}
 function M.finish(id, kind, text)
     local rec = get(id)
     if rec.phase == 'idle' then return end
-    if kind == 'config' and rec.target == 'connected' then
+    -- the configuration at fault may have been replaced since the attempt
+    -- started; then the new one gets its try
+    local replaced = kind == 'config' and rec.restart_pending
+    if kind == 'config' and rec.target == 'connected' and not replaced then
         rec.target = 'idle'
     end
 
@@ -399,6 +406,8 @@ function M.finish(id, kind, text)
 
     local registered_for = rec.registered_at and clock.now() - rec.registered_at
     rec.irc = nil
+    rec.attempt_cfg = nil
+    rec.restart_pending = false
     rec.step = nil
     rec.registered_at = nil
     rec.lag_token = nil
@@ -420,13 +429,14 @@ function M.finish(id, kind, text)
         remove_record(id)
     elseif rec.shelved then
         discard(rec)
-    elseif rec.target == 'connected' and not final_kinds[kind] then
+    elseif rec.target == 'connected' and (replaced or not final_kinds[kind]) then
         schedule_reconnect(rec)
     end
 end
 
 --- End the current attempt for a problem in the configuration, and stay
---- disconnected: it won't fix itself.
+--- disconnected: it won't fix itself. If a reload has changed the
+--- connection settings since the attempt started, those are tried next.
 ---@param id string
 ---@param text string
 function M.give_up(id, text)
@@ -445,9 +455,9 @@ end
 local function connect_body(t, attempt)
     local id = t.net
     local rec = nets()[id]
-    local cfg = rec.cfg
+    local cfg = rec.attempt_cfg
+    ---@cast cfg -nil M.connect set it
 
-    -- rec.cfg may change before the layers connect
     local pins = {}
     for i, layer in ipairs(cfg.layers) do
         if layer.type == 'tls' and layer.pin then
@@ -511,6 +521,7 @@ function M.connect(id)
     cancel_timer(rec, 'reconnect_timer')
     rec.target = 'connected'
     rec.attempt = rec.attempt + 1
+    rec.attempt_cfg = rec.cfg
     rec.established = {}
     rec.transport = nil
     rec.restart_pending = false
@@ -872,17 +883,25 @@ end
 -- Settings that only take effect on a new connection
 local restart_keys <const> = {'socket', 'layers', 'websocket', 'identity', 'registration', 'sasl'}
 
--- Apply a network's new configuration. Everything is read from rec.cfg
--- when used, so features, mention, reconnect and oper settings apply at
--- once; connection settings wait for the next connection.
+-- Whether two configurations of a network differ in those settings
+local function needs_restart(a, b)
+    for _, key in ipairs(restart_keys) do
+        if not tablex.deepcompare(a[key], b[key]) then return true end
+    end
+    return false
+end
+
+-- Apply a network's new configuration. Features, mention, reconnect and
+-- oper settings are read from rec.cfg when used, so they apply at once
+-- (but see oper_up in net/registration.lua);
+-- connection settings are read from rec.attempt_cfg, so they wait for the
+-- next connection.
 local function update_record(rec, net)
     local old = rec.cfg
     if rec.phase ~= 'idle' then
-        for _, key in ipairs(restart_keys) do
-            if not tablex.deepcompare(old[key], net[key]) then
-                rec.restart_pending = true
-            end
-        end
+        -- none on a connection from before a reload of older code
+        rec.attempt_cfg = rec.attempt_cfg or old
+        rec.restart_pending = needs_restart(rec.attempt_cfg, net)
     end
     if old.identity.nick ~= net.identity.nick then
         intent.of(rec).nick = nil -- the configured nick replaces a /nick

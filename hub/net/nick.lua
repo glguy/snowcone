@@ -9,11 +9,21 @@ local send      <const> = require 'hub.net.send'
 local M = {}
 
 --- The nick we want: the last one given to /nick, or else the configured
---- one. A configured nick that changes replaces a /nick.
+--- one. A configured nick that changes replaces a /nick, and is wanted at
+--- once, though a live connection isn't moved to it.
 ---@param rec hub.Network
 ---@return string
 function M.wanted(rec)
     return intent.of(rec).nick or rec.cfg.identity.nick
+end
+
+--- The nick for the attempt under way to register with: the wanted one,
+--- but for a configured nick that changed since it started, which is for
+--- the next.
+---@param rec hub.Network
+---@return string
+function M.registering(rec)
+    return intent.of(rec).nick or (rec.attempt_cfg or rec.cfg).identity.nick
 end
 
 --- Change our nick at the user's word: the nick given, as the server
@@ -25,7 +35,11 @@ function M.declare(net, nick)
     local rec = HUB.state.nets[net]
     local irc = rec.irc
     local wanted = irc and irc_model.cut_nick(irc, nick) or nick
-    intent.of(rec).nick = wanted ~= rec.cfg.identity.nick and wanted or nil
+    -- nothing to remember when this connection and the next want it anyway
+    intent.of(rec).nick = nil
+    if wanted ~= M.wanted(rec) or wanted ~= M.registering(rec) then
+        intent.of(rec).nick = wanted
+    end
     if irc then
         reclaim.stop(rec, irc)
     end
