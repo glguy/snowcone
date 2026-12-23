@@ -195,6 +195,7 @@ function M.run(t, mask, options)
             table.insert(w.rows, row)
         end,
         [N.RPL_ENDOFWHO] = function(msg)
+            ---@cast irc -nil a reply comes only over a connection
             if not ends[irc_model.fold(irc, msg[2] or '')] then
                 w.rows, w.truncated = {}, false -- another WHO's
                 return
@@ -218,6 +219,7 @@ function M.run(t, mask, options)
         [NH.ERR_WHOLIMEXCEED] = function() w.truncated = true end,
         -- "<client> <channel> :No such channel"
         [N.ERR_NOSUCHCHANNEL] = function(msg)
+            ---@cast irc -nil a reply comes only over a connection
             if ends[irc_model.fold(irc, msg[2] or '')] then
                 fail('who %s: no such channel', mask)
                 return true

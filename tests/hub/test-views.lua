@@ -92,6 +92,7 @@ T.case('every view that takes the filter reads it', function()
     local control = T.require 'hub.ui.control'
     local filter = control.filter
     local read
+    ---@diagnostic disable-next-line: duplicate-set-field
     control.filter = function(id)
         read[id] = true
         return filter(id)

@@ -31,7 +31,7 @@ local expected = {}
 for line in io.lines(fixture) do
     if line ~= '' and line:sub(1, 1) ~= '#' then
         local msg = assert(snowcone.parse_irc(line), line)
-        local notice = snote.parse('test', msg)
+        local notice = snote.parse('test', msg --[[@as hub.Message]])
         if notice then
             notice.time = msg.tags.time and msg.tags.time:match 'T(%d%d:%d%d:%d%d)'
         end

@@ -50,6 +50,7 @@ return function(digest_name, authzid, authcid, password, nonce)
     authzid = prepare('authzid', authzid)
     authcid = prepare('authcid', authcid)
     password = prepare('password', password)
+    ---@cast password -nil sasl/init.lua requires one
 
     return coroutine.create(function()
         local gs2_header
