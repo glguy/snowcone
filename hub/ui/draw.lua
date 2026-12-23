@@ -540,4 +540,20 @@ function M.scroll_to(vs, rows, data, show_entry, target)
     return true
 end
 
+--- Scroll a rotating log to an entry as scroll_to does, unless these rows
+--- show it as the log is scrolled now.
+---@param vs hub.ViewState
+---@param rows integer as draw_rotation gets them
+---@param data hub.OrderedMap
+---@param show_entry (fun(entry: table): boolean)|nil as draw_rotation gets it
+---@param target table the entry
+function M.keep_in_sight(vs, rows, data, show_entry, target)
+    local scrolled = vs.scroll > 0
+    local newest = scrolled and math.min(vs.pin or data.n, data.n) or data.n
+    for _, entry in ipairs((collect(data, newest, scrolled and vs.scroll or 0, rows, show_entry))) do
+        if entry == target then return end
+    end
+    M.scroll_to(vs, rows, data, show_entry, function(entry) return entry == target end)
+end
+
 return M

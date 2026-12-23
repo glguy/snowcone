@@ -6,7 +6,9 @@
 -- M-h shows them, and the mode reads `show` meanwhile.
 --
 -- View state: scroll, hscroll, filter, show_snow, reveal (a message to
--- scroll to on the next frame; ui/details/message.lua's →console).
+-- scroll to on the next frame; ui/details/message.lua's →console), keep
+-- (a message clicked, scrolled to on the next frame only if the pane it
+-- opened leaves it no row).
 
 local addircstr     <const> = require 'hub.ui.irc_formatting'
 local command_color <const> = require 'hub.ui.command_color'
@@ -41,6 +43,7 @@ end
 local function render_msg(ctx, win, net, msg)
     local function inspect()
         control.open_detail('message', net, msg)
+        ctx.vs.keep = msg
     end
     -- the inspected message shows its sender as a button would
     local detail = control.detail()
@@ -151,6 +154,9 @@ return {
             ctx.vs.reveal = nil
             draw.scroll_to(ctx.vs, ctx.rows, data, show, function(msg) return msg == reveal end)
         end
+        local keep = ctx.vs.keep
+        ctx.vs.keep = nil
+        if keep then draw.keep_in_sight(ctx.vs, ctx.rows, data, show, keep) end
 
         draw.draw_rotation(win, ctx.vs, 0, ctx.rows, data, show, function(w, msg)
             render_msg(ctx, w, ctx.net, msg)

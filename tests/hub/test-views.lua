@@ -2077,6 +2077,57 @@ T.case('scrolled back, the shown buffer goes unseen until its newest messages ar
     end
 end)
 
+T.case('a message clicked stays in sight when the pane it opens takes its row', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    for i = 1, 60 do c:recv(':bob!b@h PRIVMSG #chan :filler ' .. i .. ';') end
+    talk.set_target('test', '#chan')
+
+    -- the screen row showing text, below the pane's rule when it is open
+    local function row_of(text)
+        HUB.current.routes['ui.draw']()
+        for y = tty_height - 2, 0, -1 do
+            local cells = {}
+            for x = 0, tty_width - 1 do
+                local cell = (fake_ncurses.screen[y] or {})[x]
+                cells[x + 1] = cell and cell[1] or ' '
+            end
+            local row = table.concat(cells)
+            if row:find('×', 1, true) then return nil end
+            if row:find(text, 1, true) then return y end
+        end
+    end
+    local function click(text)
+        HUB.current.routes['ui.entry']('on_mouse', assert(row_of(text), text), 20, false)
+        T.ok(control.detail().data[2]:find(text, 1, true), 'inspected ' .. text)
+    end
+
+    for _, view in ipairs {'buffer', 'console'} do
+        control.set_view(view)
+        local vs = control.view_state(view)
+        local top
+        for i = 60, 1, -1 do
+            if not row_of('filler ' .. i .. ';') then break end
+            top = 'filler ' .. i .. ';'
+        end
+        click 'filler 60;'
+        T.ok(row_of 'filler 60;', view .. ': in sight')
+        T.eq(vs.scroll, 0, view .. ': not scrolled for one the rows left show')
+        key 'esc'
+        click(top)
+        T.ok(row_of(top), view .. ': the oldest shown still in sight')
+        T.ok(vs.scroll > 0, view .. ': scrolled to')
+        local scroll = vs.scroll
+        click(top)
+        T.ok(row_of(top), view .. ': clicked while scrolled')
+        T.eq(vs.scroll, scroll, view .. ': where it was')
+        key 'esc'
+        key 'esc'
+    end
+end)
+
 T.case('▸ marks mentions, and the message that made the buffer unseen when it came into sight', function()
     local c = boot({{name = '#chan', mention = {patterns = {'ping'}}}})
     HUB.state.config.mention = {patterns = {'^me:'}}

@@ -63,6 +63,8 @@
 --              it unseen when it last came into sight, or false
 --   watched    the frame it was last seen in
 --   reveal     a message whose line to scroll to on the next frame
+--   keep       a message clicked, scrolled to on the next frame only if
+--              the pane it opened leaves its line no row
 --
 -- and kept here by ui/talk.lua:
 --
@@ -161,6 +163,7 @@ local function render_line(ctx, win, buffer, line)
     end
     ctx.add_button(win, column, function()
         control.open_detail('message', ctx.net, msg)
+        ctx.vs.keep = msg
     end, not is_inspected(msg))
 
     local label = line.msg.statusmsg or line.context
@@ -470,6 +473,9 @@ return {
         if reveal then
             draw.scroll_to(ctx.vs, ctx.rows, buffer.lines, show, function(line) return line == reveal end)
         end
+        local keep = ctx.vs.keep and chat.line_of(buffer, ctx.vs.keep)
+        ctx.vs.keep = nil
+        if keep then draw.keep_in_sight(ctx.vs, ctx.rows, buffer.lines, show, keep) end
 
         -- the message that made the buffer unseen is taken when the
         -- buffer comes into sight: switched to, or its newest messages seen
