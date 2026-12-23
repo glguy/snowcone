@@ -1,17 +1,20 @@
 -- The GitHub plugin (plugins/github) driven through hub: webhook requests
 -- straight to its httpd handler, IRC through a fake transport, and client
--- commands through the command line. Needs a Lua json module; without one
--- the run exits with 77, which ctest reports as skipped.
+-- commands through the command line. Needs luajson or dkjson;
+-- without either the run exits with 77, which ctest reports as skipped, or
+-- fails with SNOWCONE_REQUIRE_JSON set, as in CI.
 --
 -- Run with:  snowcone tests/hub/test-github.lua
 
-if not pcall(require, 'json') then
-    print('1..0 # SKIP no json module')
+local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
+local T = dofile(here .. '/lib.lua') -- hides what HUB_TEST_HIDE names
+
+if not pcall(require, 'json') and not pcall(require, 'dkjson') then
+    assert(not os.getenv 'SNOWCONE_REQUIRE_JSON', 'SNOWCONE_REQUIRE_JSON: no json or dkjson module')
+    print('1..0 # SKIP no json or dkjson module')
     os.exit(77)
 end
 
-local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
-local T = dofile(here .. '/lib.lua')
 local FakeTransport = dofile(here .. '/fake_transport.lua')
 local fake_ncurses = dofile(here .. '/fake_ncurses.lua')
 local file = require 'pl.file'

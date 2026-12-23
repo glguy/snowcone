@@ -88,7 +88,7 @@ foreach(file ${hub_tests})
     COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/${name}.lua")
   set_tests_properties(hub-${name} PROPERTIES TIMEOUT 30)
 endforeach()
-# the GitHub plugin needs a Lua json module, and skips without one
+# the GitHub plugin needs luajson or dkjson, and skips without either
 set_tests_properties(hub-test-github PROPERTIES SKIP_RETURN_CODE 77)
 # spell checking needs snowcone built with hunspell, and skips without it
 set_tests_properties(hub-test-spell PROPERTIES SKIP_RETURN_CODE 77)

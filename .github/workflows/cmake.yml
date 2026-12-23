@@ -30,7 +30,7 @@ jobs:
         sudo apt update
         sudo apt remove needrestart #refer: https://github.com/actions/runner-images/issues/9937
         sudo apt-get install -y libgeoip-dev lua5.4 liblua5.4-dev libssl-dev lua-geoip lua-penlight libgtest-dev libgmock-dev libidn-dev libhunspell-dev lua-check libboost-dev \
-          libvterm-dev lua-rex-pcre2 lua-json lua-mmdb geoip-database hunspell-en-us curl
+          libvterm-dev lua-rex-pcre2 lua-dkjson lua-mmdb geoip-database hunspell-en-us curl
 
     - name: Configure CMake
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DBUILD_TESTING=${{env.BUILD_TESTING}}
@@ -43,7 +43,9 @@ jobs:
     - name: Load SCTP
       run: sudo modprobe sctp
 
+    # Likewise SNOWCONE_REQUIRE_JSON, for the GitHub plugin's test
     - name: Test
       env:
         SNOWCONE_REQUIRE_SCTP: 1
+        SNOWCONE_REQUIRE_JSON: 1
       run: ctest --test-dir ${{github.workspace}}/build -C ${{env.BUILD_TYPE}} --output-on-failure

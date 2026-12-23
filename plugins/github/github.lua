@@ -27,10 +27,30 @@
 
 local dir = require 'pl.dir'
 local file = require 'pl.file'
-local json = require 'json'
 local path = require 'pl.path'
 local sha256 = myopenssl.get_digest 'sha256'
 local tablex = require 'pl.tablex'
+
+--- Decode a JSON text: null is nil, so an absent field and a null one are
+--- the same, and a bad text raises an error. By luajson ('json') where it is
+--- installed, else dkjson, which is the one Debian has for Lua 5.4.
+--- @type fun(text: string): any
+local decode_json
+do
+    local found, json = pcall(require, 'json')
+    if found then
+        -- its default gives a sentinel for null, which is truthy
+        decode_json = function(text) return json.decode(text, json.decode.simple) end
+    else
+        local dkjson = require 'dkjson'
+        decode_json = function(text)
+            -- nil for null, and no metatables
+            local value, _, err = dkjson.decode(text, 1, nil, nil, nil)
+            if err then error(err, 0) end
+            return value
+        end
+    end
+end
 
 local repo_url = 'https://github.com/Libera-Chat/rutile'
 
@@ -546,9 +566,7 @@ end
 --- @return string body HTTP response body
 --- @return headers headers HTTP response headers
 local function do_notify(authid, delivery, event, raw_body)
-    -- simple mode decodes null as nil, so an absent field and a null one
-    -- are the same (luajson's default gives a sentinel, which is truthy)
-    local body = json.decode(raw_body, json.decode.simple)
+    local body = decode_json(raw_body)
     local full_name = body.repository and body.repository.full_name
                    or body.organization and body.organization.login
     if not full_name then

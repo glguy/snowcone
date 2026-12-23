@@ -100,7 +100,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "lua-penlight")
 # Loaded only where used: regular expression filters (rex_pcre2), IP
 # organizations from GeoLite2 (mmdb), the GitHub plugin (json), a
 # dictionary for spell checking ([spell])
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "lua-rex-pcre2, lua-mmdb, lua-json, hunspell-en-us")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "lua-rex-pcre2, lua-mmdb, lua-dkjson, hunspell-en-us")
 # The version counts commits when cpack runs (cmake/CPackProjectConfig.cmake),
 # and the file name follows it: snowcone_<version>_<arch>.deb
 find_package(Git QUIET)
