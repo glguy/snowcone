@@ -23,6 +23,7 @@ local required = {
     'spambot', 'targetchange', 'create_channel', 'operspy', 'override',
     'toomany', 'badlogin', 'oper', 'grant', 'ungrant', 'modload',
     'modunload', 'shedding_on', 'shedding_off', 'ban_added', 'ban_removed',
+    'filtering_enabled', 'filtering_disabled', 'filtering_loaded', 'rehash_motd', 'rehash_config',
 }
 
 local function boot(features)
@@ -827,6 +828,8 @@ local hybrid_notices = {
      {name = 'kill', server = 'a.example', nick = 'n', from = 'op', reason = 'go away'}},
     {headed 'Received KILL message for n. From op Path: a.example!staff.example!o!op (go away)',
      {name = 'kill', server = 'a.example', nick = 'n', from = 'op', reason = 'go away'}},
+    {headed 'Received KILL message for n. From op Path: a.example!staff.example!o!op go away',
+     {name = 'kill', server = 'a.example', nick = 'n', from = 'op', reason = 'go away'}},
     {headed 'Received KILL message for n. From NickServ Ghost command used by m',
      {name = 'kill', server = 'a.example', nick = 'n', from = 'NickServ', reason = 'Ghost command used by m'}},
     {bare 'b.example was connected for 3600 seconds.  12/34 sendK/recvK.',
@@ -836,6 +839,8 @@ local hybrid_notices = {
     {bare 'New Max Local Clients: 1234',
      {name = 'newmaxlocal', server = 'a.example', clients = 1234}},
     {headed 'Possible Flooder f[~f@h.example] on a.example target: #c',
+     {name = 'flooder', server = 'a.example', nick = 'f', user = '~f', host = 'h.example', target = '#c'}},
+    {bare 'Possible Join Flooder f[~f@h.example] on a.example target: #c',
      {name = 'flooder', server = 'a.example', nick = 'f', user = '~f', host = 'h.example', target = '#c'}},
     {bare 'User s (~s@h.example) trying to join #c is a possible spambot',
      {name = 'spambot', server = 'a.example', nick = 's', user = '~s', host = 'h.example', target = '#c'}},

@@ -55,8 +55,10 @@
 @time=2026-01-02T10:00:45.000Z :gamma.example NOTICE * :*** Notice -- oper1!o@staff/oper1{oper1} enabled user shedding (interval: 30 seconds, reason: maintenance)
 @time=2026-01-02T10:00:46.000Z :gamma.example NOTICE * :*** Notice -- oper1!o@staff/oper1{oper1} disabled user shedding
 @time=2026-01-02T10:00:47.000Z :alpha.example NOTICE * :*** Notice -- Filtering enabled.
+@time=2026-01-02T10:00:47.000Z :alpha.example NOTICE * :*** Notice -- Filtering disabled.
 @time=2026-01-02T10:00:48.000Z :alpha.example NOTICE * :*** Notice -- New filters loaded.
 @time=2026-01-02T10:00:49.000Z :alpha.example NOTICE * :*** Notice -- Got signal SIGHUP, reloading ircd conf. file
+@time=2026-01-02T10:00:49.000Z :alpha.example NOTICE * :*** Notice -- Got signal SIGUSR1, reloading ircd motd file
 @time=2026-01-02T10:00:49.500Z :gamma.example NOTICE me :Added global 1440 min. K-Line [*@192.0.2.10]
 @time=2026-01-02T10:00:49.500Z :gamma.example NOTICE me :Added temporary 30 min. K-Line [~u@192.0.2.12]
 @time=2026-01-02T10:00:49.500Z :gamma.example NOTICE me :Added K-Line [*@192.0.2.11]

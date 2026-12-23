@@ -3,6 +3,5 @@
 Work that the design leaves room for:
 
 * *Bouncer networks as networks of their own:* soju BOUNCER BIND, with a network record pointing at its parent connection.
-* *A table-driven notice parser,* checked against the golden fixtures.
 * *Paging back through chat history* with CHATHISTORY BEFORE when a buffer is scrolled to its start.
 * *State across restarts* (buffers, watches) by saving `HUB.state` parts on quit. Plugins already have it, by hand: `api.save` and `api.load`.

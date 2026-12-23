@@ -6,7 +6,7 @@
 -- Opers appear as nick!user@host{oper}, clients as nick[user@host]. An
 -- address hybrid hides shows as 255.255.255.255.
 
-local address <const> = require 'hub.lib.shown_address'
+local rules <const> = require 'hub.net.snote.rules'
 
 local ban_names <const> = {
     ['K-Line'] = 'kline',
@@ -14,398 +14,88 @@ local ban_names <const> = {
     ['X-Line'] = 'xline',
 }
 
+-- A ban set: its kind names the record
+local function ban_set(r)
+    r.name, r.kind = ban_names[r.kind], nil
+    return r.name ~= nil
+end
+
+-- A split and a join are reported by the server on the near side of the
+-- link
+local function near_side(r) r.server1 = r.server end
+
+-- Shedding names its oper by nick only
+local function oper_is_nick(r) r.oper = r.nick end
+
 -- luacheck: ignore 631
-return function(server, str)
-    do
-        local nick, user, host, ip, class, gecos =
-            string.match(str, '^Client connecting: (%S+) %(([^@ ]+)@([^) ]+)%) %[(%S*)%] {(%S*)} %[(.*)%]$')
-        if nick then
-            return {
-                name = 'connect',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                ip = address(ip),
-                gecos = gecos,
-                class = class,
-            }
-        end
-    end
-
-    do
-        local nick, user, host, reason, ip =
-            string.match(str, '^Client exiting: (%S+) %(([^@ ]+)@([^) ]+)%) %[(.*)%] %[(%S*)%]$')
-        if nick then
-            return {
-                name = 'disconnect',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                reason = reason,
-                ip = address(ip),
-            }
-        end
-    end
-
-    do
-        local old, new, user, host =
-            string.match(str, '^Nick change: From (%S+) to (%S+) %[([^@ ]+)@(%S+)%]$')
-        if old then
-            return {
-                name = 'nick',
-                server = server,
-                old = old,
-                new = new,
-                user = user,
-                host = host,
-            }
-        end
-    end
+return rules {
+    {'connect', '^Client connecting: (%S+) %(([^@ ]+)@([^) ]+)%) %[(%S*)%] {(%S*)} %[(.*)%]$',
+        'nick user host ip:address class gecos'},
+    {'disconnect', '^Client exiting: (%S+) %(([^@ ]+)@([^) ]+)%) %[(.*)%] %[(%S*)%]$',
+        'nick user host reason ip:address'},
+    {'nick', '^Nick change: From (%S+) to (%S+) %[([^@ ]+)@(%S+)%]$', 'old new user host'},
 
     -- "<oper> added temporary <n> min. K-Line for [<mask>] [<reason>]",
     -- and without "temporary <n> min." when permanent
-    do
-        local nick, user, host, oper, rest =
-            string.match(str, '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added (.*)$')
-        if nick then
-            local duration, kind, mask, reason =
-                string.match(rest, '^temporary (%d+) min%. (%S+) for %[(.-)%] %[(.*)%]$')
-            if not duration then
-                kind, mask, reason = string.match(rest, '^(%S+) for %[(.-)%] %[(.*)%]$')
-            end
-            local ban = ban_names[kind]
-            if ban then
-                return {
-                    name = ban,
-                    server = server,
-                    nick = nick,
-                    user = user,
-                    host = host,
-                    oper = oper,
-                    mask = mask,
-                    duration = math.tointeger(duration),
-                    reason = reason,
-                }
-            end
-        end
-    end
+    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added temporary (%d+) min%. (%S+) for %[(.-)%] %[(.*)%]$',
+        'nick user host oper duration:integer kind mask reason', ban_set},
+    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added (%S+) for %[(.-)%] %[(.*)%]$',
+        'nick user host oper kind mask reason', ban_set},
 
     -- "<oper> has placed a [<n> minute ]local RESV on channel: <name> [<reason>]",
     -- and "on nick <name> : [<reason>]"
-    do
-        local nick, user, host, oper, rest =
-            string.match(str, '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a (.*)$')
-        if nick then
-            local duration, mask, reason =
-                string.match(rest, '^(%d+) minute %S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$')
-            if not duration then
-                mask, reason = string.match(rest, '^%S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$')
-            end
-            if mask then
-                return {
-                    name = 'resv',
-                    server = server,
-                    nick = nick,
-                    user = user,
-                    host = host,
-                    oper = oper,
-                    mask = mask,
-                    duration = math.tointeger(duration),
-                    reason = reason,
-                }
-            end
-        end
-    end
+    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a (%d+) minute %S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$',
+        'nick user host oper duration:integer mask reason'},
+    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a %S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$',
+        'nick user host oper mask reason'},
 
-    do
-        local nick, user, host, oper, kind, mask =
-            string.match(str, '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has removed the (%S+) for: %[(.*)%]$')
-        if not nick then
-            nick, user, host, oper, kind, mask =
-                string.match(str, '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has removed the temporary (%S+) for: %[(.*)%]$')
-        end
-        if nick then
-            return {
-                name = 'removed',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                oper = oper,
-                kind = string.lower(kind), -- k-line, d-line, x-line
-                mask = mask,
-            }
-        end
-    end
-
-    do
-        local kind, mask =
-            string.match(str, '^Temporary (%S+) for %[(.*)%] expired$')
-        if kind then
-            return {
-                name = 'expired',
-                server = server,
-                kind = string.lower(kind), -- k-line, d-line, x-line, resv
-                mask = mask,
-            }
-        end
-    end
+    -- kind is k-line, d-line or x-line, and for one that expired, resv too
+    {'removed', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has removed the (%S+) for: %[(.*)%]$',
+        'nick user host oper kind:lower mask'},
+    {'removed', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has removed the temporary (%S+) for: %[(.*)%]$',
+        'nick user host oper kind:lower mask'},
+    {'expired', '^Temporary (%S+) for %[(.*)%] expired$', 'kind:lower mask'},
 
     -- "KLINE <user>@<host> (<reason>) active for <nick>[<user>@<ip>]", and
-    -- "DLINE <user>@<address> ..." and "XLINE <gecos> ..." alike
-    do
-        local kind, mask, nick, user, host =
-            string.match(str, '^(%u)LINE (%S+) %(.*%) active for (%S+)%[([^@ %[]+)@([^%] ]+)%]$')
-        if kind == 'K' then
-            return {
-                name = 'kline_active',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                mask = mask,
-            }
-        elseif kind == 'D' then
-            return {
-                name = 'dline_active',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                mask = mask:match '@(.*)$' or mask, -- the D-Line's address
-            }
-        elseif kind == 'X' then
-            return {
-                name = 'xline_active',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                mask = mask, -- the X-Line's gecos
-            }
-        end
-    end
+    -- "DLINE <user>@<address> ...", whose mask is the address, and
+    -- "XLINE <gecos> ..." alike
+    {'kline_active', '^KLINE (%S+) %(.*%) active for (%S+)%[([^@ %[]+)@([^%] ]+)%]$', 'mask nick user host'},
+    {'dline_active', '^DLINE (%S+) %(.*%) active for (%S+)%[([^@ %[]+)@([^%] ]+)%]$', 'mask nick user host',
+        function(r) r.mask = r.mask:match '@(.*)$' or r.mask end},
+    {'xline_active', '^XLINE (%S+) %(.*%) active for (%S+)%[([^@ %[]+)@([^%] ]+)%]$', 'mask nick user host'},
+    {'rejected', '^X%-line Rejecting %[(.*)%] %[.*%], user (%S+)%[([^@ %[]+)@([^%] ]+)%] %[(%S*)%]$',
+        'mask nick user host ip:address', function(r) r.kind = 'x-line' end},
 
-    do
-        local mask, nick, user, host, ip =
-            string.match(str, '^X%-line Rejecting %[(.*)%] %[.*%], user (%S+)%[([^@ %[]+)@([^%] ]+)%] %[(%S*)%]$')
-        if nick then
-            return {
-                name = 'rejected',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                mask = mask,
-                ip = address(ip),
-                kind = 'x-line',
-            }
-        end
-    end
+    -- by a server or services, then by an oper, whose path is
+    -- server!host!user!nick, then without a path
+    {'kill', '^Received KILL message for ([^. ]+)%. From (%S+) Path: %S+ %((.*)%)$', 'nick from reason'},
+    {'kill', '^Received KILL message for ([^. ]+)%. From (%S+) Path: %S+ (.*)$', 'nick from reason'},
+    {'kill', '^Received KILL message for ([^. ]+)%. From (%S+) (.*)$', 'nick from reason'},
 
-    do
-        local nick, from, reason =
-            string.match(str, '^Received KILL message for ([^. ]+)%. From (%S+) Path: %S+ %((.*)%)$')
-        if not nick then -- by an oper: the path is server!host!user!nick
-            nick, from, reason =
-                string.match(str, '^Received KILL message for ([^. ]+)%. From (%S+) Path: %S+ (.*)$')
-        end
-        if not nick then
-            nick, from, reason =
-                string.match(str, '^Received KILL message for ([^. ]+)%. From (%S+) (.*)$')
-        end
-        if nick then
-            return {
-                name = 'kill',
-                server = server,
-                nick = nick,
-                from = from,
-                reason = reason,
-            }
-        end
-    end
+    -- the same whether an oper dropped the link or it was lost; neither
+    -- gives server IDs or counts
+    {'netsplit', '^(%S+) was connected for %d+ seconds%.  %d+/%d+ sendK/recvK%.$', 'server2', near_side},
+    {'netjoin', '^Link with ([^[ ]+)%S* established: %(.*%) link$', 'server2', near_side},
 
-    -- a split and a join are reported by the server on the near side of
-    -- the link, whether an oper dropped it or it was lost; neither gives
-    -- server IDs or counts
-    do
-        local server2 = string.match(str, '^(%S+) was connected for %d+ seconds%.  %d+/%d+ sendK/recvK%.$')
-        if server2 then
-            return {
-                name = 'netsplit',
-                server = server,
-                server1 = server,
-                server2 = server2,
-            }
-        end
-    end
-
-    do
-        local server2 = string.match(str, '^Link with ([^[ ]+)%S* established: %(.*%) link$')
-        if server2 then
-            return {
-                name = 'netjoin',
-                server = server,
-                server1 = server,
-                server2 = server2,
-            }
-        end
-    end
-
-    do
-        local clients = string.match(str, '^New Max Local Clients: (%d+)$')
-        if clients then
-            return {
-                name = 'newmaxlocal',
-                server = server,
-                clients = math.tointeger(clients),
-            }
-        end
-    end
-
-    do
-        local nick, user, host, target =
-            string.match(str, '^Possible Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$')
-        if not nick then
-            nick, user, host, target =
-                string.match(str, '^Possible Join Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$')
-        end
-        if nick then
-            return {
-                name = 'flooder',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                target = target,
-            }
-        end
-    end
-
-    do
-        local nick, user, host, target =
-            string.match(str, '^User (%S+) %(([^@ ]+)@(%S*)%) trying to join (%S+) is a possible spambot$')
-        if nick then
-            return {
-                name = 'spambot',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                target = target,
-            }
-        end
-    end
-
-    do
-        local nick, user, host, oper =
-            string.match(str, '^(%S+) %(([^@ ]*)@(%S*)%) is now an operator %((.*)%)$')
-        if nick then
-            return {
-                name = 'oper',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                oper = oper,
-            }
-        end
-    end
-
-    do
-        local nick, user, host, oper, token, arg =
-            string.match(str, '^OPERSPY ([^! ]+)!([^@ ]+)@([^{ ]+){([^} ]*)} (%S+) (.*)$')
-        if oper then
-            return {
-                name = 'operspy',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                oper = oper,
-                token = token,
-                arg = arg,
-            }
-        end
-    end
+    {'newmaxlocal', '^New Max Local Clients: (%d+)$', 'clients:integer'},
+    {'flooder', '^Possible Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$', 'nick user host target'},
+    {'flooder', '^Possible Join Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$',
+        'nick user host target'},
+    {'spambot', '^User (%S+) %(([^@ ]+)@(%S*)%) trying to join (%S+) is a possible spambot$',
+        'nick user host target'},
+    {'oper', '^(%S+) %(([^@ ]*)@(%S*)%) is now an operator %((.*)%)$', 'nick user host oper'},
+    {'operspy', '^OPERSPY ([^! ]+)!([^@ ]+)@([^{ ]+){([^} ]*)} (%S+) (.*)$', 'nick user host oper token arg'},
 
     -- "Too many connections from IP (number_per_ip) <nick>[<user>@<ip>] [<ip>] {<class>}",
     -- one per limit, with the limit's setting as the kind
-    do
-        local kind, nick, user, host, ip, class =
-            string.match(str, '^Too many .- %((%S+)%) (%S+)%[([^@ %[]+)@([^%] ]+)%] %[(%S*)%] {(%S*)}$')
-        if not kind then
-            nick, user, host, ip =
-                string.match(str, '^Too many on IP for (%S+)%[([^@ %[]+)@([^%] ]+)%] %((%S*)%)%. %(generic too_many%)$')
-            kind = nick and 'too_many'
-        end
-        if nick then
-            return {
-                name = 'toomany',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                kind = kind,
-                ip = address(ip),
-                class = class,
-            }
-        end
-    end
+    {'toomany', '^Too many .- %((%S+)%) (%S+)%[([^@ %[]+)@([^%] ]+)%] %[(%S*)%] {(%S*)}$',
+        'kind nick user host ip:address class'},
+    {'toomany', '^Too many on IP for (%S+)%[([^@ %[]+)@([^%] ]+)%] %((%S*)%)%. %(generic too_many%)$',
+        'nick user host ip:address', function(r) r.kind = 'too_many' end},
 
-    do
-        local module = string.match(str, '^Module ([^ ]+) %[.*%] loaded at [^ ]+$')
-        if module then
-            return {
-                name = 'modload',
-                server = server,
-                module = module,
-            }
-        end
-    end
-
-    do
-        local module = string.match(str, '^Module ([^ ]+) unloaded$')
-        if module then
-            return {
-                name = 'modunload',
-                server = server,
-                module = module,
-            }
-        end
-    end
-
-    do
-        local nick, user, host, interval, reason =
-            string.match(str, '^User shedding ENABLED by (%S+) %(([^@ ]+)@(%S+)%); interval: (%d+) seconds, opers: %a+, reason: "(.*)"$')
-        if nick then
-            return {
-                name = 'shedding_on',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                oper = nick,
-                interval = tonumber(interval),
-                reason = reason,
-            }
-        end
-    end
-
-    do
-        local nick, user, host =
-            string.match(str, '^User shedding DISABLED by (%S+) %(([^@ ]+)@(%S+)%)$')
-        if nick then
-            return {
-                name = 'shedding_off',
-                server = server,
-                nick = nick,
-                user = user,
-                host = host,
-                oper = nick,
-            }
-        end
-    end
-end
+    {'modload', '^Module ([^ ]+) %[.*%] loaded at [^ ]+$', 'module'},
+    {'modunload', '^Module ([^ ]+) unloaded$', 'module'},
+    {'shedding_on', '^User shedding ENABLED by (%S+) %(([^@ ]+)@(%S+)%); interval: (%d+) seconds, opers: %a+, reason: "(.*)"$',
+        'nick user host interval:integer reason', oper_is_nick},
+    {'shedding_off', '^User shedding DISABLED by (%S+) %(([^@ ]+)@(%S+)%)$', 'nick user host', oper_is_nick},
+}

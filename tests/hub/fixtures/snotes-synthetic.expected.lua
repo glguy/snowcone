@@ -509,12 +509,22 @@ return {
     time = "10:00:47"
   },
   {
+    name = "filtering_disabled",
+    server = "alpha.example",
+    time = "10:00:47"
+  },
+  {
     name = "filtering_loaded",
     server = "alpha.example",
     time = "10:00:48"
   },
   {
     name = "rehash_config",
+    server = "alpha.example",
+    time = "10:00:49"
+  },
+  {
+    name = "rehash_motd",
     server = "alpha.example",
     time = "10:00:49"
   },
