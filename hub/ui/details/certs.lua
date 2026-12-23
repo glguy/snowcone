@@ -83,12 +83,12 @@ function M.render(ctx, win)
     end
 
     for _, layer in ipairs(report.layers) do
-        heading(win, string.format('layers[%d] handshake', layer.layer))
+        ctx.keep_heading(win, heading(win, string.format('layers[%d] handshake', layer.layer)))
         render_handshake(win, layer.handshake)
-        heading(win, string.format('layers[%d] server', layer.layer))
+        ctx.keep_heading(win, heading(win, string.format('layers[%d] server', layer.layer)))
         render_cert(win, layer.server, layer.pin)
         if layer.client then
-            heading(win, string.format('layers[%d] client', layer.layer))
+            ctx.keep_heading(win, heading(win, string.format('layers[%d] client', layer.layer)))
             render_cert(win, layer.client)
         end
     end

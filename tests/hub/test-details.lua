@@ -21,6 +21,16 @@ local function click_status(text)
     HUB.current.routes['ui.entry']('on_mouse', tty_height - 1, utf8.len(bar, 1, at) - 1, false)
 end
 
+-- The text of a row of the screen, its trailing spaces dropped
+local function screen_row(y)
+    local text = {}
+    for x = 0, tty_width - 1 do
+        local cell = (fake_ncurses.screen[y] or {})[x]
+        text[x + 1] = cell and cell[1] or ' '
+    end
+    return (table.concat(text):gsub(' +$', ''))
+end
+
 -- Click the detail pane, as drawn now, on the first `label` in it, `past`
 -- columns into it (none when not given); scrolled to it when it is
 -- below the pane
@@ -31,10 +41,12 @@ local function click_detail(label, past)
         if x then
             local vs = HUB.state.ui.detail
             if y - vs.scroll > vs.page then
-                vs.scroll = y
+                -- one row down, as a kept heading may cover the first
+                vs.scroll = y - 1
                 HUB.current.routes['ui.draw']()
             end
-            HUB.current.routes['ui.entry']('on_mouse', y - vs.scroll, utf8.len(row, 1, x) - 1 + (past or 0), false)
+            local at = y - vs.scroll
+            HUB.current.routes['ui.entry']('on_mouse', at, utf8.len(row, 1, x) - 1 + (past or 0), false)
             return
         end
         y = y + 1
@@ -777,7 +789,7 @@ T.case('a detail kind keeps a heading it marks on the top row, over its one rule
     local clicked = 0
     T.require 'hub.ui.details'.kinds.headed = {kind = 'headed', render = function(ctx, win)
         for i = 0, 39 do
-            -- the second is the first row shown at the very bottom
+            -- the second is the first row under the kept one at the very bottom
             if i == 0 or i == 23 then
                 ctx.keep_heading(win)
                 ctx.add_button(win, 'heading ' .. i, function() clicked = clicked + 1 end)
@@ -790,26 +802,21 @@ T.case('a detail kind keeps a heading it marks on the top row, over its one rule
     control.open_detail('headed', nil, {})
     HUB.current.routes['ui.draw']()
 
-    local function screen(y)
-        local text = {}
-        for x = 0, 99 do
-            local cell = (fake_ncurses.screen[y] or {})[x]
-            text[x + 1] = cell and cell[1] or ' '
-        end
-        return (table.concat(text):gsub(' +$', ''))
-    end
-    key('down')
+    local screen = screen_row
+    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'row 1', 'row 17'}, 'at the top')
     key('down')
     HUB.current.routes['ui.draw']()
-    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'row 2', 'row 18'}, 'kept over the rows')
-    T.ok(screen(18):find('rows 3-19 of 40', 1, true), screen(18))
+    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'row 2', 'row 18'}, 'the first step moves the rows')
+    key('down')
+    HUB.current.routes['ui.draw']()
+    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'row 3', 'row 19'}, 'kept over the rows')
+    T.ok(screen(18):find('rows 4-20 of 40', 1, true), screen(18))
     HUB.current.routes['ui.entry']('on_mouse', 0, 2, false)
     T.eq(clicked, 1, 'and still clicked')
 
     key('end')
     HUB.current.routes['ui.draw']()
-    T.eq({screen(0), screen(16)}, {'heading 23', 'row 39'}, 'in sight by itself')
-    T.eq(screen(17), '', 'the rule not drawn above itself')
+    T.eq({screen(0), screen(1), screen(17)}, {'heading 0', 'heading 23', 'row 39'}, 'in sight by itself')
     T.ok(screen(18):find('rows 24-40 of 40', 1, true), screen(18))
 end)
 
@@ -1164,7 +1171,7 @@ T.case("a table's header stays at the top as its rows scroll under it", function
     T.eq(screen()[0]:match '^%S+', 'nick', 'the header, at the top')
     detail.scroll = 10
     local rows = screen()
-    T.eq({rows[0]:match '^%S+', rows[1]:match '^%S+'}, {'nick', 'user010'}, 'pinned over the users scrolled')
+    T.eq({rows[0]:match '^%S+', rows[1]:match '^%S+'}, {'nick', 'user011'}, 'pinned over the users scrolled')
     detail.scroll = 1e9
     rows = screen()
     local shown = {}
@@ -3180,6 +3187,118 @@ T.case('a required table not set reads so, and a socket is added as one of its k
     T.eq(edit.view().preview.networks[1].socket, {type = 'unix'}, 'added, its type set')
     text = detail_text()
     T.ok(text:find('socket unix [×]', 1, true) and text:find('path required [edit]', 1, true), 'open to fill in: ' .. text)
+end)
+
+T.case('the config pane keeps the row of the open table its first row is in', function()
+    local more = {}
+    for i = 1, 30 do table.insert(more, string.format("\n[[networks.buffers]]\nname = '#c%02d'\n", i)) end
+    config_pane(config_toml .. table.concat(more))
+    local vs = T.require 'hub.ui.control'.detail()
+    vs.open.ui = nil
+    vs.open['networks.test'] = true
+    vs.open['networks.test.buffers'] = true
+    vs.open['networks.test.buffers.3'] = true
+
+    -- the row kept over the first that has `label`, or over the row `after`
+    -- it
+    local function kept(label, after)
+        local y = 0
+        for row in detail_text():gmatch '([^\n]*)\n?' do
+            if row:find(label, 1, true) then break end
+            y = y + 1
+        end
+        local scroll = y + (after or 0) - 1
+        vs.scroll = scroll
+        HUB.current.routes['ui.draw']()
+        T.eq(vs.scroll, scroll, 'far enough from the bottom')
+        return screen_row(0)
+    end
+    T.ok(kept('▸ 2 #c02'):find '▾ buffers 30 entries', "the list's: " .. screen_row(0))
+    T.ok(screen_row(1):find('▸ 2 #c02', 1, true), 'over the row scrolled to: ' .. screen_row(1))
+    T.ok(kept('▾ 3 #c03', 1):find('▾ 3 #c03', 1, true), "the entry's: " .. screen_row(0))
+    T.ok(kept '▸ 4 #c04':find '▾ buffers 30 entries', "the list's again after it: " .. screen_row(0))
+    T.ok(kept '▸ ui':find '^config ', "the file's, in no table: " .. screen_row(0))
+
+    -- what is kept still folds
+    kept '▸ 9 #c09'
+    local x = utf8.len(screen_row(0), 1, (screen_row(0):find '▾')) - 1
+    HUB.current.routes['ui.entry']('on_mouse', 0, x, false)
+    T.eq(vs.open['networks.test.buffers'], nil, 'folded from the kept row')
+end)
+
+T.case('the whowas, certs and ban panes keep the heading of the section scrolled', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local function at_end(kind, data)
+        control.open_detail(kind, 'test', data)
+        HUB.current.routes['ui.draw']()
+        T.ok(control.detail().max_scroll > 0, kind .. ' is long enough')
+        key 'end'
+        HUB.current.routes['ui.draw']()
+        return screen_row(0)
+    end
+
+    local entries = {}
+    for i = 1, 11 do
+        entries[i] = {nick = 'n' .. i, user = 'u', host = 'h', gecos = 'g', ip = '192.0.2.1', server = 's', signoff = 'x'}
+    end
+    -- 5 rows an entry and a blank between: the last rows start in the 8th
+    T.eq(at_end('whowas', {nick = 'n', entries = entries}), 'n8!u@h', 'whowas')
+    HUB.current.routes['ui.entry']('on_mouse', 0, 0, false)
+    T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'n8'}, 'its nick still opens')
+
+    -- the count under a filter is of all the entries, in a pane so short that
+    -- only it is under the top row
+    local height = tty_height
+    tty_height = 7
+    control.set_filter('detail', nil)
+    control.open_detail('whowas', 'test', {nick = 'n', entries = entries})
+    control.set_filter('detail', 'n')
+    HUB.current.routes['ui.draw']()
+    key 'end'
+    HUB.current.routes['ui.draw']()
+    T.eq({screen_row(0), screen_row(1)}, {'', '11 of 11 entries match'}, "not under the last entry's heading")
+    tty_height = height
+
+    local hits = {}
+    for i = 1, 40 do hits[string.format('n%02d', i)] = {count = 1, user = 'u', host = 'h'} end
+    T.eq(at_end('ban', {entry = {kind = 'kline', mask = '*@h', time = 0, hits = hits}}), 'hit 40 users, 40 times', 'ban')
+
+    local layers = {}
+    for i = 1, 12 do layers[i] = {layer = i, handshake = {version = 'TLSv1.3', cipher = 'c'},
+        server = {keys = {'sha256:00'}, text = 'subject\nissuer'}} end
+    T.ok(at_end('certs', {net = 'test', phase = 'connected', layers = layers}):find '^layers%[%d+%] ', 'certs: ' .. screen_row(0))
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('the channel pane keeps the row of the list scrolled, and the key listing its heading', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    c:recv ':srv 005 me CHANMODES=eIbq,k,flj,mnst PREFIX=(ov)@+ :are supported'
+    c:recv ':me!u@h JOIN #chan'
+    for i = 1, 60 do c:recv(string.format(':srv 367 me #chan *!*@h%02d.example op!o@h 1700000000', i)) end
+    c:recv ':srv 368 me #chan :End of Channel Ban List'
+    control.open_detail('channel', 'test', {name = '#chan'})
+    detail_text()
+    local vs = control.detail()
+    vs.scroll = 2
+    HUB.current.routes['ui.draw']()
+    T.eq(screen_row(0), '#chan', 'the channel')
+    vs.open_lists = {b = true}
+    detail_text()
+    vs.scroll = 30
+    HUB.current.routes['ui.draw']()
+    T.ok(screen_row(0):find('bans: ▾ 60 entries', 1, true), 'the list: ' .. detail_text())
+    T.ok(screen_row(1):find('.example', 1, true), 'over its entries')
+
+    control.open_detail('bindings', nil, {})
+    HUB.current.routes['ui.draw']()
+    local first = screen_row(0)
+    T.ok(first:find '^The .* view$', first)
+    key 'end'
+    HUB.current.routes['ui.draw']()
+    T.eq(screen_row(0), 'While typing', 'the map its first row is in; the last is in sight')
+    T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
 T.case('a list not set reads so, and open entries keep their place as others go', function()

@@ -29,10 +29,13 @@ local document_limit <const> = 4096
 ---@field add_chip fun(win: ncurses.Window, label: string, action: fun(), role: hub.ChipRole|nil)
 ---@field add_segments fun(win: ncurses.Window, segments: {label: string, action: fun(), on: boolean|nil}[])
 ---@field chip_gap fun(win: ncurses.Window) the gap between two chips side by side
----@field keep_heading fun(win: ncurses.Window, row: integer|nil) the row at the
+---@field keep_heading fun(win: ncurses.Window, row: integer|false|nil) the row at the
 --- cursor, or `row`, is a heading (a table's, or a section's from
---- fields.heading), kept on the top row while the rows under it scroll;
---- only a document's are kept, drawn by render
+--- fields.heading), kept on the top row while the rows under it scroll. A
+--- row given again is the heading of the rows from the cursor on too, as
+--- after a section nested in its own; false gives the rows from the cursor
+--- on no heading, as for a summary after the last section. Only a
+--- document's are kept, drawn by render
 ---@field fragment fun(win: ncurses.Window, bg: integer|nil)|nil starts a fragment of the
 --- status bar, while a view draws its status (ui/statusbar.lua)
 
@@ -94,8 +97,10 @@ end
 ---@param vs table
 ---@param used integer
 ---@param rows integer
-local function set_paging(vs, used, rows)
-    vs.page = math.max(1, rows - 1)
+---@param pins boolean a kept heading may cover the first row
+local function set_paging(vs, used, rows, pins)
+    -- a page repeats one row of the last
+    vs.page = math.max(1, rows - (pins and 2 or 1))
     vs.max_scroll = math.max(0, used - rows)
     vs.scroll = math.max(0, math.min(vs.scroll, vs.max_scroll))
 end
@@ -117,7 +122,9 @@ end
 --- A record draws it all with render(ctx, win), or only the rows shown
 --- with rows(ctx) (ui/details/init.lua). Once a heading it keeps
 --- (ctx.keep_heading, or the pinned row of rows) has scrolled off, the
---- last of them above the rows shown takes the top row, over the rest.
+--- last of them above the rows shown takes the top row, covering the row
+--- there. That row was in sight a row of scrolling earlier, and so each
+--- row scrolled brings one more into sight at the bottom.
 ---
 --- Returns the frame, and the refresh to do, of the rows shown: the rest
 --- of the screen is blank already.
@@ -134,30 +141,39 @@ function M.document(record, ctx, pad, at)
     vs.hscroll = hscroll
 
     local used, draw_row, pinned
+    -- each {row, from}: the heading of the rows from `from`, or false
     local headings = {}
     if record.rows then
         used, draw_row, pinned = record.rows(ctx)
     else
-        ctx.keep_heading = function(win, row) table.insert(headings, row or (ncurses.getyx(win))) end
+        local marked = {}
+        ctx.keep_heading = function(win, row)
+            local y = ncurses.getyx(win)
+            if row == nil then row = y end
+            table.insert(headings, {row = row, from = (not row or marked[row]) and y or row})
+            if row then marked[row] = true end
+        end
         used = draw_grown(pad, width, limit, function(win)
-            headings = {}
+            headings, marked = {}, {}
             record.render(ctx, win)
         end)
     end
 
-    -- a kept heading leaves one fewer row for the content, which scrolls
-    -- on to show its last row under it
     local rows = math.min(used, limit)
     local can_pin = (pinned or headings[1]) and rows >= 2 and used > rows
-    set_paging(vs, used, can_pin and rows - 1 or rows)
+    set_paging(vs, used, rows, can_pin)
     local top = vs.scroll
 
     local pin -- the heading's row in the pad
     local shown -- rows of content on the screen
     local pad_top, below = top, used
     if draw_row then
-        local draw_pin = can_pin and top > 0 and pinned(top + 1)
-        if draw_pin then pin = 0 end
+        -- of the first row under it
+        local draw_pin = can_pin and top > 0 and pinned(top + 2)
+        if draw_pin then
+            pin = 0
+            top = top + 1
+        end
         pad_top, below = pin and 1 or 0, rows
         shown = math.min(rows - pad_top, used - top)
         -- the rows shown, and two to spare: for the detail pane's rule,
@@ -177,12 +193,17 @@ function M.document(record, ctx, pad, at)
             draw_row(pad, top + 1 + y - pad_top)
         end
     elseif can_pin then
-        for _, y in ipairs(headings) do
-            if y > top then break end
-            pin = y
+        -- that of the first row under it, unless that row is a heading
+        for _, h in ipairs(headings) do
+            if h.from > top + 1 then break end
+            if not h.row or h.row <= top then pin = h.row or nil end
         end
         -- one on the first row shown is in sight already
         if pin == top then pin = nil end
+        if pin then
+            top = top + 1
+            pad_top = top
+        end
     end
 
     local first = pin and at + 1 or at

@@ -14,9 +14,9 @@
 -- it returns how many rows there are and a function draw(win, i) of the
 -- row i, drawn at the cursor, at the start of an empty row; only the rows
 -- shown are drawn, so the content costs nothing past them and has no
--- limit. It may return a third, pinned(i): for the first row shown once
--- scrolled, a function that draws the row to keep above it (a table's
--- header), or nil. That row takes the pane's first row, over the rest.
+-- limit. It may return a third, pinned(i): a function that draws the row
+-- to keep above row i once scrolled (a table's header), or nil. That row
+-- takes the pane's first row, and row i the next.
 --
 -- A kind may also name the events that open it: `events` maps a topic to
 -- a function of the event that returns the detail's net and data. Private

@@ -1,6 +1,7 @@
 -- A ban, unban or kill from the bans view's store in the detail pane:
 -- what it is, who set it and where, how it ended, and the users it hit.
--- It is live: hits and the ban's end show as the notices come.
+-- It is live: hits and the ban's end show as the notices come. The ban,
+-- then how many it hit, stays on the top row while the rest scrolls.
 --
 -- A ban in force has a chip that stages its removal (unkline, undline,
 -- unxline or unresv) and, once staged, CANCEL and the chip that sends
@@ -178,7 +179,7 @@ local function origin(win, entry)
 end
 
 -- The users it hit, most hits first, then by nick
-local function hits(win, entry)
+local function hits(ctx, win, entry)
     local list = {}
     for nick, hit in pairs(entry.hits or {}) do
         table.insert(list, {nick = nick, hit = hit})
@@ -191,8 +192,8 @@ local function hits(win, entry)
 
     local total = entry.more_hits or 0
     for _, x in ipairs(list) do total = total + x.hit.count end
-    heading(win, string.format('hit %d %s, %d %s', #list, #list == 1 and 'user' or 'users',
-        total, total == 1 and 'time' or 'times'))
+    ctx.keep_heading(win, heading(win, string.format('hit %d %s, %d %s', #list, #list == 1 and 'user' or 'users',
+        total, total == 1 and 'time' or 'times')))
     local w = 0
     for _, x in ipairs(list) do w = math.max(w, draw.width(scrub(x.nick))) end
     for _, x in ipairs(list) do
@@ -224,7 +225,7 @@ end
 
 function M.render(ctx, win)
     local entry = ctx.vs.data.entry
-    heading(win, name_of(entry) .. ' ' .. scrub(entry.mask))
+    ctx.keep_heading(win, heading(win, name_of(entry) .. ' ' .. scrub(entry.mask)))
     chips(ctx, win, entry)
 
     if entry.tested then
@@ -251,7 +252,7 @@ function M.render(ctx, win)
         win:waddstr '\n'
     end
 
-    hits(win, entry)
+    hits(ctx, win, entry)
 end
 
 return M

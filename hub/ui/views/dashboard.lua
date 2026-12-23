@@ -56,6 +56,60 @@ function M.draw_load(win, avg)
     win:waddstr ']'
 end
 
+--- An order of rows by key(row), those alike by name.
+---@param key fun(row: table): any
+---@return fun(x: table, y: table): boolean
+function M.by(key)
+    return function(x, y)
+        local a, b = key(x), key(y)
+        return a < b or a == b and x.name < y.name
+    end
+end
+
+--- The orders of a load table's rows, {name, load}, by column.
+M.load_orderings = {
+    name = function(x, y) return x.name < y.name end,
+    load1 = M.by(function(r) return r.load[1] end),
+    load5 = M.by(function(r) return r.load[5] end),
+    load15 = M.by(function(r) return r.load[15] end),
+}
+
+--- Sort rows as the headings clicked say (M.sort_heading): by the view
+--- state's ordering, a column of `orderings` (nil for the name), and
+--- descending.
+---@param rows table[]
+---@param orderings table<string, fun(x: table, y: table): boolean>
+---@param vs hub.ViewState
+function M.sort(rows, orderings, vs)
+    local order = orderings[vs.ordering or 'name'] or orderings.name
+    if vs.descending then
+        local forward = order
+        order = function(x, y) return forward(y, x) end
+    end
+    table.sort(rows, order)
+end
+
+--- A column's heading, a button that sorts by it, padded to its cells
+--- (right-aligned when `right`), then `gap` spaces, the first of them ▲ or
+--- ▼ when the rows are sorted by it.
+function M.sort_heading(ctx, win, text, cells, ordering, gap, right)
+    local vs = ctx.vs
+    local active = ordering == (vs.ordering or 'name')
+    ctx.add_button(win, draw.cell(text, cells, right), function()
+        if active then
+            vs.descending = not vs.descending
+        else
+            vs.ordering = ordering
+            vs.descending = false
+        end
+    end, true)
+    if active then
+        win:waddstr(vs.descending and '▼' or '▲', string.rep(' ', gap - 1))
+    else
+        win:waddstr(string.rep(' ', gap))
+    end
+end
+
 --- A user count, thousands in bold.
 function M.add_population(win, pop)
     if pop then

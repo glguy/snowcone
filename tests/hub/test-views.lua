@@ -937,18 +937,18 @@ T.case('a document view grows to its whole length and pages down from the top', 
     local pad = document_pad()
     T.ok(pad.h > tty_height, 'the pad grew past the screen')
     T.ok(pad.y < pad.h - 1, 'and holds every row')
-    -- its group headings are kept, which takes a row from the page
-    T.eq(vs.max_scroll, pad.y - (tty_height - 2), 'scrolls until the last row shows under a heading')
+    T.eq(vs.max_scroll, pad.y - (tty_height - 1), 'scrolls until the last row shows')
 
     T.ok(not status_bar():find 'scroll', 'no position at the top')
 
     key('pagedown')
+    -- its group headings are kept, which takes a row from the page
     T.eq(vs.scroll, math.min(tty_height - 3, vs.max_scroll), 'PgDn moves down a page less a row')
     T.ok(status_bar():find(string.format('scroll %d/%d', vs.scroll, vs.max_scroll), 1, true), 'position once down')
     HUB.current.routes['ui.draw']()
-    T.eq(pad.top, vs.scroll, 'shown from that row')
+    T.eq(pad.top, vs.scroll + 1, 'shown from the row after, the heading over that one')
     local held = pad.shown[0]
-    T.ok(held < vs.scroll and pad.shown[1] == vs.scroll, 'under a heading from above')
+    T.ok(held < vs.scroll and pad.shown[1] == vs.scroll + 1, 'under a heading from above')
     local text = rows_of(pad)
     T.ok(text[held]:find '^%S' and text[held - 1] == '', 'a group heading, after its blank row: ' .. text[held])
     for _ = 1, 50 do key('pagedown') end
@@ -3012,16 +3012,16 @@ T.case('repeats: a table scrolled under its heading keeps it on the top row', fu
         return pad.shown[0], pad.shown[1]
     end
     T.eq({at(0)}, {0}, 'unscrolled, as it is')
-    T.eq({at(5)}, {0, 5}, 'the nicks heading over the rows from 5')
+    T.eq({at(5)}, {0, 6}, 'the nicks heading over the row scrolled to')
     T.eq(at(h), h, 'the addresses heading on the top row as it comes, nothing over it')
-    T.eq({at(h + 3)}, {h, h + 3}, 'then kept over the addresses')
-    -- the view's rows are all but the status bar's, the first the heading's
-    T.eq(vs.max_scroll + tty_height - 3, last, 'scrolled to the end, the last row shows under the heading')
+    T.eq({at(h + 3)}, {h, h + 4}, 'then kept over the addresses')
+    -- the view's rows are all but the status bar's
+    T.eq(vs.max_scroll + tty_height - 2, last, 'scrolled to the end, the last row shows under the heading')
 
     at(5)
     local _, bx = document_find '→cliconn'
     click(1, bx)
-    T.eq(control.view_state('cliconn').prefilter, "nick '" .. rows_of(pad)[5]:match '%s(n%d%d)%s' .. "'",
+    T.eq(control.view_state('cliconn').prefilter, "nick '" .. rows_of(pad)[6]:match '%s(n%d%d)%s' .. "'",
         'a row under the heading takes its own click')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
@@ -3043,12 +3043,28 @@ T.case('banload: the total, then operators by name, each →bans filtered by it'
     stores.tick()
 
     local yh, _, heading = document_find 'Operator'
-    T.ok(heading:find('Operator       1m    5m   15m Last minute', 1, true), 'the heading: ' .. heading)
+    T.ok(heading:find('Operator   ▲   1m    5m   15m Last minute', 1, true), 'the heading: ' .. heading)
     local yt = document_find 'all K-Lines  0.05'
     local yo = document_find 'op           0.03'
     local yz = document_find 'zed          0.02'
     T.ok(yh < yt and yt < yo and yo < yz, 'the total, then by name')
     T.ok(not document_find 'No operator', 'no empty line')
+
+    -- by a column, and again to reverse; the total stays first
+    local function order()
+        local a, b, total = document_find 'op  ', document_find 'zed  ', document_find 'all K-Lines'
+        T.ok(total < a and total < b, 'the total first')
+        return a < b and 'op zed' or 'zed op'
+    end
+    local _, x1 = document_find '1m'
+    click(yh, x1)
+    T.eq(order(), 'zed op', 'the lower rate first')
+    T.ok(select(3, document_find 'Operator'):find('1m▲', 1, true), 'marked')
+    click(yh, x1)
+    T.eq(order(), 'op zed', 'reversed')
+    T.ok(select(3, document_find 'Operator'):find('1m▼', 1, true), 'marked')
+    click(yh, 1)
+    T.eq(order(), 'op zed', 'by name again')
 
     local _, bx = document_find '→bans'
     click(yz, bx)

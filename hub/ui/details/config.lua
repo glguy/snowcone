@@ -37,6 +37,9 @@
 -- What [add] or +kind adds starts open, to be filled in. [?] shows each
 -- setting's doc under it. diff shows the lines of the file the staged
 -- changes alter.
+--
+-- While the rows of an open table scroll, its own row stays on the top
+-- row, and the header's first while those of none do.
 
 local config      <const> = require 'hub.runtime.config'
 local cschema     <const> = require 'hub.runtime.config_schema'
@@ -62,6 +65,21 @@ local literal <const> = config.literal
 -- The view being drawn, read once for all its rows
 ---@type hub.ConfigView|nil
 local drawing
+
+-- The row kept over the rows being drawn: the open table's they are in, or
+-- the header's
+local kept_row
+
+-- Draw what is under an open table's row, which is kept over it; the rows
+-- after are under the row kept before it
+local function under(ctx, win, row, f)
+    local outer = kept_row
+    kept_row = row
+    ctx.keep_heading(win, row)
+    f()
+    kept_row = outer
+    ctx.keep_heading(win, outer)
+end
 
 local function path_text(keys)
     local parts = {}
@@ -269,6 +287,7 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         and (chosen.fields or #config_edit.addable(chosen) > 0 or value_list(chosen)) then
         fold = {open = open, action = function() vs.open[path] = not open or nil end}
     end
+    local row = ncurses.getyx(win)
     name_cell(ctx, win, name, is_changed, indent, v ~= nil, fold, over[1] ~= nil)
 
     -- x for what /unset takes, a required setting too, to be given again
@@ -322,7 +341,9 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         doc_line(ctx, win, s, indent, over)
         -- a form that is a table shows its own settings
         if type(v) == 'table' and form.fields then
-            render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
+            under(ctx, win, row, function()
+                render_record(ctx, win, form, v, type(base) == 'table' and base or nil, keys, indent + 2)
+            end)
         end
         return
     end
@@ -372,7 +393,9 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         win:waddstr '\n'
         doc_line(ctx, win, s, indent, over)
         if open and type(v) == 'table' then
-            render_record(ctx, win, chosen, v, base, keys, indent + 2)
+            under(ctx, win, row, function()
+                render_record(ctx, win, chosen, v, base, keys, indent + 2)
+            end)
         end
         return
     end
@@ -415,46 +438,53 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         local by = chosen.name_by
         -- each entry against the file's entry it is, wherever it moved
         local match = config_edit.pair_entries(type(base) == 'table' and base or nil, list)
-        for i, entry in ipairs(list) do
-            local key = schema.entry_key(list, by, i)
-            local entry_keys = append(keys, key)
-            local entry_path = path_text(entry_keys)
-            local alternative = nav.choose(elements, entry)
-            local base_entry = match[i] and base[match[i]] or nil
-            -- open by its name, or by its number, which a new entry has
-            -- before it is named
-            local number_path = path_text(append(keys, i))
-            local entry_open = vs.open[entry_path] or vs.open[number_path]
-            -- its marker hung before it, as a setting's is
-            win:waddstr(string.rep(' ', indent))
-            if changed(entry, base_entry) then draw.yellow(win) end
-            local title = scrub(draw.cut(i .. ' ' .. entry_title(entry, alternative), value_cells))
-            ctx.add_disclosure(win, entry_open, title,
-                function()
-                    -- a named one is kept open by name from now on
-                    if number_path ~= entry_path then vs.open[number_path] = nil end
-                    vs.open[entry_path] = not entry_open or nil
-                end)
-            draw.normal(win)
-            win:waddstr ' '
-            -- by number: after one is removed the rest move up
-            -- up and down a place, its open state going with it
-            local function move(to)
-                if stage(config_edit.move, path, i, to) then renumber_open(vs, path, moving(i, to)) end
+        under(ctx, win, row, function()
+            for i, entry in ipairs(list) do
+                local key = schema.entry_key(list, by, i)
+                local entry_keys = append(keys, key)
+                local entry_path = path_text(entry_keys)
+                local alternative = nav.choose(elements, entry)
+                local base_entry = match[i] and base[match[i]] or nil
+                -- open by its name, or by its number, which a new entry has
+                -- before it is named
+                local number_path = path_text(append(keys, i))
+                local entry_open = vs.open[entry_path] or vs.open[number_path]
+                local entry_row = ncurses.getyx(win)
+                -- its marker hung before it, as a setting's is
+                win:waddstr(string.rep(' ', indent))
+                if changed(entry, base_entry) then draw.yellow(win) end
+                local title = scrub(draw.cut(i .. ' ' .. entry_title(entry, alternative), value_cells))
+                ctx.add_disclosure(win, entry_open, title,
+                    function()
+                        -- a named one is kept open by name from now on
+                        if number_path ~= entry_path then vs.open[number_path] = nil end
+                        vs.open[entry_path] = not entry_open or nil
+                    end)
+                draw.normal(win)
+                win:waddstr ' '
+                -- by number: after one is removed the rest move up
+                -- up and down a place, its open state going with it
+                local function move(to)
+                    if stage(config_edit.move, path, i, to) then renumber_open(vs, path, moving(i, to)) end
+                end
+                ctx.add_chip(win, '↑', function() move(i - 1) end, i > 1 and 'neutral' or 'disabled')
+                gap(ctx, win)
+                ctx.add_chip(win, '↓', function() move(i + 1) end, i < #list and 'neutral' or 'disabled')
+                gap(ctx, win)
+                ctx.add_chip(win, '×', function()
+                    if stage(config_edit.unset, path_text(append(keys, i))) then
+                        renumber_open(vs, path, removing(i))
+                    end
+                end, 'danger')
+                win:waddstr '\n'
+                if entry_open and alternative.fields then
+                    under(ctx, win, entry_row, function()
+                        render_record(ctx, win, alternative, entry, base_entry, entry_keys, indent + 4)
+                    end)
+                end
             end
-            ctx.add_chip(win, '↑', function() move(i - 1) end, i > 1 and 'neutral' or 'disabled')
-            gap(ctx, win)
-            ctx.add_chip(win, '↓', function() move(i + 1) end, i < #list and 'neutral' or 'disabled')
-            gap(ctx, win)
-            ctx.add_chip(win, '×', function()
-                if stage(config_edit.unset, path_text(append(keys, i))) then renumber_open(vs, path, removing(i)) end
-            end, 'danger')
-            win:waddstr '\n'
-            if entry_open and alternative.fields then
-                render_record(ctx, win, alternative, entry, base_entry, entry_keys, indent + 4)
-            end
-        end
-        add_chips(indent + 2, #list)
+            add_chips(indent + 2, #list)
+        end)
         return
     end
 
@@ -484,27 +514,29 @@ local function setting(ctx, win, s, name, v, base, keys, indent, required)
         win:waddstr '\n'
         doc_line(ctx, win, s, indent, over)
         if not open then return end
-        for i, item in ipairs(list) do
-            local item_path = path_text(append(keys, i))
+        under(ctx, win, row, function()
+            for i, item in ipairs(list) do
+                local item_path = path_text(append(keys, i))
+                win:waddstr(string.rep(' ', indent + 2))
+                if changed(item, value_at(base, i)) then draw.yellow(win) else draw.green(win) end
+                win:waddstr(scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
+                draw.normal(win)
+                win:waddstr ' '
+                ctx.add_chip(win, 'edit', function() prefill(item_path, literal(item)) end)
+                gap(ctx, win)
+                ctx.add_chip(win, '↑', function() stage(config_edit.move, path, i, i - 1) end,
+                    i > 1 and 'neutral' or 'disabled')
+                gap(ctx, win)
+                ctx.add_chip(win, '↓', function() stage(config_edit.move, path, i, i + 1) end,
+                    i < #list and 'neutral' or 'disabled')
+                gap(ctx, win)
+                ctx.add_chip(win, '×', function() stage(config_edit.unset, item_path) end, 'danger')
+                win:waddstr '\n'
+            end
             win:waddstr(string.rep(' ', indent + 2))
-            if changed(item, value_at(base, i)) then draw.yellow(win) else draw.green(win) end
-            win:waddstr(scrub(draw.cut(i .. ' ' .. literal(item), value_cells)))
-            draw.normal(win)
-            win:waddstr ' '
-            ctx.add_chip(win, 'edit', function() prefill(item_path, literal(item)) end)
-            gap(ctx, win)
-            ctx.add_chip(win, '↑', function() stage(config_edit.move, path, i, i - 1) end,
-                i > 1 and 'neutral' or 'disabled')
-            gap(ctx, win)
-            ctx.add_chip(win, '↓', function() stage(config_edit.move, path, i, i + 1) end,
-                i < #list and 'neutral' or 'disabled')
-            gap(ctx, win)
-            ctx.add_chip(win, '×', function() stage(config_edit.unset, item_path) end, 'danger')
+            add_chip()
             win:waddstr '\n'
-        end
-        win:waddstr(string.rep(' ', indent + 2))
-        add_chip()
-        win:waddstr '\n'
+        end)
         return
     end
 
@@ -619,6 +651,8 @@ function M.render(ctx, win)
     vs.open = vs.open or {ui = true, networks = true}
     local v = config_edit.view()
     drawing = v
+    kept_row = ncurses.getyx(win)
+    ctx.keep_heading(win)
     header(ctx, win, v)
     if not v.preview then return end
     win:waddstr '\n'

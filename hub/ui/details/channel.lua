@@ -19,6 +19,9 @@
 -- removes an entry. The filter (C-s, /filter) shows only the members
 -- and list entries that match, folded or not.
 --
+-- The channel's name, the members' counts and each list's row stay on the
+-- top row while what is under them scrolls.
+--
 -- Detail data: {name}; the detail keeps the open lists in open_lists.
 
 local chat      <const> = require 'hub.features.chat'
@@ -115,6 +118,7 @@ local function members(ctx, win, irc, channel, pattern)
 
     local total = 0
     for _, n in pairs(counts) do total = total + n end
+    ctx.keep_heading(win)
     label(win, 'members')
     win:waddstr(tostring(total))
     for i = 1, #irc.prefixes do
@@ -164,6 +168,7 @@ end
 local function list_mode(ctx, win, channel, mode, pattern)
     local name = channel.name
     local entries = channel.list_modes[mode]
+    ctx.keep_heading(win)
     label(win, list_names[mode] or ('+' .. mode))
     if not entries then
         win:waddstr 'not fetched '
@@ -273,7 +278,7 @@ function M.render(ctx, win)
     local irc = rec and rec.irc
     local channel = irc and irc_model.known_channel(irc, name)
 
-    heading(win, scrub(channel and channel.name or name))
+    ctx.keep_heading(win, heading(win, scrub(channel and channel.name or name)))
     buttons(ctx, win, channel and channel.name or name)
     if not channel then
         if irc then

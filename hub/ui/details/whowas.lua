@@ -1,7 +1,8 @@
 -- A WHOWAS reply (hub.Whowas, features/queries/whowas.lua) in the detail
 -- pane: each past entry the server keeps, newest first, its nick clicked
 -- for its nick pane. The filter (C-s, /filter) shows only the entries
--- with a field that matches.
+-- with a field that matches. An entry's nick!user@host stays on the top
+-- row while its fields scroll.
 
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
@@ -50,8 +51,9 @@ function M.render(ctx, win)
         shown = shown + 1
         -- the nick opens what we know of it; ← comes back here
         local nick = scrub(e.nick)
-        heading(win, string.format('%s!%s@%s', nick, scrub(e.user or '?'), scrub(e.host or '?')),
-            talk.opener(ctx.net, e.nick, true), draw.width(nick))
+        ctx.keep_heading(win, heading(win,
+            string.format('%s!%s@%s', nick, scrub(e.user or '?'), scrub(e.host or '?')),
+            talk.opener(ctx.net, e.nick, true), draw.width(nick)))
 
         label(win, 'gecos')
         fields.text(ctx, win, e.gecos or '')
@@ -85,6 +87,7 @@ function M.render(ctx, win)
         ::continue::
     end
     if pattern then
+        ctx.keep_heading(win, false) -- of them all, not the last entry's
         if shown > 0 then win:waddstr '\n' end
         draw.yellow(win)
         win:waddstr(string.format('%d of %d %s match\n', shown, #w.entries,

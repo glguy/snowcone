@@ -127,6 +127,8 @@ Two more views show rates by name, over the time since snowcone started:
 * banload (`/banload`) shows K-Lines a second by the operator who set them. Its →bans shows the bans view filtered to that operator.
 * spamload (`/spamload`) shows spam filter hits a second by the server that reported them.
 
+Click a column's heading in these to sort by it too. The total stays first.
+
 == New channels, flooders and spambots
 
 The channels view (`/channels`) has a row for each nick the server reported for creating a channel (`*`), for flooding one (`†`), or as a spambot (`◆`). After the nick come the channels, newest last. Past the last five, older channels are only counted. Click a nick or a channel for what is known of it.

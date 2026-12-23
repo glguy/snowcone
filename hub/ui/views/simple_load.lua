@@ -3,14 +3,18 @@
 -- (spamload).
 --
 -- A table under a heading kept on the top row: first the total of every
--- name, then each name, by name, with its 1, 5 and 15 minute averages
+-- name, then each name, by name at first, with its 1, 5 and 15 minute averages
 -- (bold once they span that long) and the last minute, newest first.
+--
+-- Click a column's heading to sort by it, again to reverse; ▲ or ▼
+-- follows the one sorted by. The total stays first.
 --
 -- Clicks: in banload an operator's →bans shows the bans view filtered by
 -- that operator; in spamload a server's name opens its pane
 -- (ui/details/server.lua). The filter matches a name.
 --
--- View state: scroll, filter.
+-- View state: scroll, filter, ordering (a column, nil for the name),
+-- descending.
 
 local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.views.dashboard'
@@ -19,8 +23,7 @@ local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
 
--- The cells draw_load takes: three averages, then the graph in brackets
-local averages_header <const> = string.format('%5s %5s %5s ', '1m', '5m', '15m')
+-- The cells of the graph draw_load draws after the averages, in brackets
 local graph_cells <const> = 62
 
 -- An operator's name, as text, and its →bans
@@ -42,19 +45,18 @@ local function server_name(ctx, win, name, cells)
     draw.pad_from(win, x, cells)
 end
 
--- The names the filter matches, by name, and the cells of the widest
--- name, total or heading
+-- The names the filter matches, as rows {name, load}, and the cells of
+-- the widest name, total or heading
 local function rows_of(tracker, pattern, spec)
-    local names = {}
+    local rows = {}
     local cells = math.max(draw.width(spec.heading), draw.width(spec.total))
-    for name in pairs(tracker.detail) do
+    for name, avg in pairs(tracker.detail) do
         if matching.safematch(name, pattern) then
-            table.insert(names, name)
+            table.insert(rows, {name = name, load = avg})
             cells = math.max(cells, draw.width(scrub(name)))
         end
     end
-    table.sort(names)
-    return names, cells
+    return rows, cells
 end
 
 local function make_view(spec)
@@ -70,12 +72,16 @@ local function make_view(spec)
             local S = dashboard.stores(ctx, win)
             if not S then return end
             local tracker = S.trackers[spec.tracker]
-            local names, cells = rows_of(tracker, control.filter(ctx.id), spec)
+            local rows, cells = rows_of(tracker, control.filter(ctx.id), spec)
+            dashboard.sort(rows, dashboard.load_orderings, ctx.vs)
 
             draw.heading(win)
             ctx.keep_heading(win)
-            win:waddstr(draw.cell(spec.heading, cells), ' ', averages_header,
-                spec.action and draw.cell('Last minute', graph_cells) .. ' Actions' or 'Last minute', '\n')
+            dashboard.sort_heading(ctx, win, spec.heading, cells, 'name', 1)
+            dashboard.sort_heading(ctx, win, '1m', 5, 'load1', 1, true)
+            dashboard.sort_heading(ctx, win, '5m', 5, 'load5', 1, true)
+            dashboard.sort_heading(ctx, win, '15m', 5, 'load15', 1, true)
+            win:waddstr(spec.action and draw.cell('Last minute', graph_cells) .. ' Actions' or 'Last minute', '\n')
             draw.normal(win)
 
             draw.bold(win)
@@ -84,17 +90,17 @@ local function make_view(spec)
             dashboard.draw_load(win, tracker.global)
             win:waddstr '\n'
 
-            for _, name in ipairs(names) do
-                spec.name(ctx, win, name, cells)
+            for _, row in ipairs(rows) do
+                spec.name(ctx, win, row.name, cells)
                 win:waddstr ' '
-                dashboard.draw_load(win, tracker.detail[name])
+                dashboard.draw_load(win, row.load)
                 if spec.action then
                     win:waddstr ' '
-                    spec.action(ctx, win, name)
+                    spec.action(ctx, win, row.name)
                 end
                 win:waddstr '\n'
             end
-            if not names[1] then
+            if not rows[1] then
                 dashboard.empty(ctx, win, spec.empty)
             end
         end,

@@ -4,7 +4,8 @@
 -- (ui/init.lua); each map in its order (lib/bindings.lua). It takes no keys
 -- itself, so the keys it lists keep working while it is shown. ←BACK
 -- returns to the pane it replaced, whose keys come first. C-s filters
--- the keys and what they do.
+-- the keys and what they do. Each map's heading stays on the top row
+-- while its keys scroll.
 --
 -- A detail kind that reads the key maps of ui/keymap.lua, which needs
 -- the other kinds, so it sits beside keymap, above them, and ui/init.lua
@@ -108,7 +109,7 @@ function M.render(ctx, win)
     end
 
     for _, section in ipairs(list) do
-        fields.heading(win, section[1])
+        ctx.keep_heading(win, fields.heading(win, section[1]))
         for _, row in ipairs(section[2]) do
             win:waddstr '  '
             draw.bold(win)

@@ -29,6 +29,7 @@ local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
 local talk      <const> = require 'hub.ui.talk'
+local tablex    <const> = require 'pl.tablex'
 
 local palette <const> = {draw.red, draw.green, draw.yellow, draw.blue, draw.magenta, draw.cyan, draw.white}
 
@@ -111,17 +112,8 @@ local function render_rotation(win, topo, region, addr, str)
 end
 
 local function orderings(topo, info)
-    local function by(key)
-        return function(x, y)
-            local a, b = key(x), key(y)
-            return a < b or a == b and x.name < y.name
-        end
-    end
-    return {
-        name = function(x, y) return x.name < y.name end,
-        load1 = by(function(r) return r.load[1] end),
-        load5 = by(function(r) return r.load[5] end),
-        load15 = by(function(r) return r.load[15] end),
+    local by <const> = dashboard.by
+    return tablex.update({
         region = by(function(r) return (info[r.name] or {}).region or '' end),
         conns = by(function(r) return topo.population[r.name] or -1 end),
         version = function(x, y)
@@ -131,9 +123,8 @@ local function orderings(topo, info)
         end,
         uptime = by(function(r) return topo.uptimes[r.name] or '' end),
         uplink = by(function(r) return topo.upstream[r.name] or '' end),
-    }
+    }, dashboard.load_orderings)
 end
-
 
 -- The cells of the columns after the averages
 local graph_cells <const> = 62
@@ -154,45 +145,24 @@ local function matches(name, info, version, pattern)
     return false
 end
 
--- A column's heading, a button that sorts by it, padded to its cells
--- (right-aligned when `right`), then `gap` spaces, the first of them ▲ or
--- ▼ when the rows are sorted by it
-local function sort_heading(ctx, win, text, cells, ordering, gap, right)
-    local vs = ctx.vs
-    local active = ordering == (vs.ordering or 'name')
-    ctx.add_button(win, draw.cell(text, cells, right), function()
-        if active then
-            vs.descending = not vs.descending
-        else
-            vs.ordering = ordering
-            vs.descending = false
-        end
-    end, true)
-    if active then
-        win:waddstr(vs.descending and '▼' or '▲', string.rep(' ', gap - 1))
-    else
-        win:waddstr(string.rep(' ', gap))
-    end
-end
-
 local function render_heading(ctx, win, spec, cells, has_versions, has_uptimes, has_flags)
     draw.heading(win)
     ctx.keep_heading(win)
-    sort_heading(ctx, win, 'Server', cells.name, 'name', 1)
-    sort_heading(ctx, win, '1m', 5, 'load1', 1, true)
-    sort_heading(ctx, win, '5m', 5, 'load5', 1, true)
-    sort_heading(ctx, win, '15m', 5, 'load15', 1, true)
+    dashboard.sort_heading(ctx, win, 'Server', cells.name, 'name', 1)
+    dashboard.sort_heading(ctx, win, '1m', 5, 'load1', 1, true)
+    dashboard.sort_heading(ctx, win, '5m', 5, 'load5', 1, true)
+    dashboard.sort_heading(ctx, win, '15m', 5, 'load15', 1, true)
     win:waddstr(draw.cell(spec.graph, graph_cells), ' Mn  ')
-    sort_heading(ctx, win, 'Region', cells.region + 3, 'region', 2)
+    dashboard.sort_heading(ctx, win, 'Region', cells.region + 3, 'region', 2)
     win:waddstr 'AF  '
-    sort_heading(ctx, win, 'Conns', 5, 'conns', 2, true)
+    dashboard.sort_heading(ctx, win, 'Conns', 5, 'conns', 2, true)
     -- two spaces before a version or startup, one before the flags
-    sort_heading(ctx, win, 'Up', 2, 'uplink', (has_versions or has_uptimes) and 2 or 1)
+    dashboard.sort_heading(ctx, win, 'Up', 2, 'uplink', (has_versions or has_uptimes) and 2 or 1)
     if has_versions then
-        sort_heading(ctx, win, 'Version', version_cells, 'version', has_uptimes and 2 or 1)
+        dashboard.sort_heading(ctx, win, 'Version', version_cells, 'version', has_uptimes and 2 or 1)
     end
     if has_uptimes then
-        sort_heading(ctx, win, 'Startup', startup_cells, 'uptime', 1)
+        dashboard.sort_heading(ctx, win, 'Startup', startup_cells, 'uptime', 1)
     end
     if has_flags then win:waddstr 'Flags' end
     win:waddstr '\n'
@@ -303,7 +273,6 @@ local function make_view(spec)
             local servers = manager.servers(ctx.net)
             ---@cast servers -nil the stores exist, so the network does
             local tracker = S.trackers[spec.tracker]
-            local vs = ctx.vs
             local pattern = control.filter(ctx.id)
 
             local rows = {}
@@ -322,12 +291,7 @@ local function make_view(spec)
             cells.name = math.max(cells.name, draw.width 'Server')
 
             local by = orderings(topo, servers.servers)
-            local order = by[vs.ordering or 'name'] or by.name
-            if vs.descending then
-                local forward = order
-                order = function(x, y) return forward(y, x) end
-            end
-            table.sort(rows, order)
+            dashboard.sort(rows, by, ctx.vs)
 
             local columns = {
                 has_versions = next(topo.versions) ~= nil,
