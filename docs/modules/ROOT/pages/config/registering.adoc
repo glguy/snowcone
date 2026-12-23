@@ -98,7 +98,7 @@ Each mechanism needs some of a credential's fields:
 |EXTERNAL |nothing; the server uses the TLS client certificate
 |SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-512 |`username`, `password`
 |ECDSA-NIST256P-CHALLENGE |`username`, `key` (PEM)
-|ECDH-X25519-CHALLENGE |`username`, `key`: PEM, or the raw 32-byte private key in base64
+|ECDH-X25519-CHALLENGE |`username`, `key`: PEM, or the raw 32-byte private key in standard base64, with its padding
 |ANONYMOUS |`username` (sent as the trace text)
 |AUTHCOOKIE |`username`, `password`, `authzid`
 |===

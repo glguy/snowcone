@@ -290,6 +290,19 @@ do
         run({mechanism = 'ECDH-X25519-CHALLENGE', username = 'u', key = raw}, {numeric(N.ERR_SASLFAIL)})
         expect(calls[1][1] == 'raw' and calls[1][4] == ('k'):rep(32), 'raw base64 key')
 
+        calls = {}
+        run({mechanism = 'ECDH-X25519-CHALLENGE', username = 'u', key = raw:sub(1, 20) .. '\n  ' .. raw:sub(21) .. '\n'},
+            {numeric(N.ERR_SASLFAIL)})
+        expect(calls[1] and calls[1][4] == ('k'):rep(32), 'raw base64 key over two lines')
+
+        -- URL-safe base64, or a key cut short
+        calls = {}
+        for _, bad in ipairs {(raw:gsub('a', '-', 1)), (raw:gsub('=', ''))} do
+            expect(bad ~= raw, 'a changed key')
+            expect(run({mechanism = 'ECDH-X25519-CHALLENGE', username = 'u', key = bad}, {}) == false, 'bad base64 refused')
+        end
+        expect(#calls == 0, 'no key made from bad base64')
+
         local ok = run({mechanism = 'ECDH-X25519-CHALLENGE', username = 'u'}, {})
         expect(ok == false, 'key is required')
         myopenssl = real_myopenssl
