@@ -488,6 +488,21 @@ T.case('without the admin feature the module commands are refused, and hybrid ha
     T.ok(T.log_lines 'error'[1]:find 'OFTC hybrid has no MODUNLOAD', 'and says why')
 end)
 
+T.case('on OFTC hybrid, /shedding spares operators', function()
+    local c = boot({'snotice', 'oper', 'admin'}, false, 'oftc-hybrid')
+    T.command 'shedding a.example 30 draining for maintenance'
+    T.command 'shedding a.example 30 maintenance'
+    T.command 'shedding a.example off'
+    T.eq(c:take(), {'SHEDDING a.example 30 0 :draining for maintenance', 'SHEDDING a.example 30 0 maintenance',
+        'SHEDDING a.example OFF'}, 'sent')
+    T.eq(T.log_lines 'error', {}, 'none refused')
+    for _, line in ipairs {'shedding a.example 30', 'shedding a.example 1e2 x', 'shedding a.example 0x1E x'} do
+        T.command(line)
+    end
+    T.eq(c:take(), {}, 'nothing sent without a reason, or for a rate the server would misread')
+    T.eq(#T.log_lines 'error', 3, 'and each says why')
+end)
+
 T.case('the ban commands send their lines as the server reads them', function()
     local c = boot({'chat', 'snotice', 'oper'})
     for _, line in ipairs {

@@ -169,6 +169,17 @@ M.commands = {
         fn = function(ctx, message)
             manager.disconnect(ctx.net, message ~= '' and message or nil)
         end,
+        manual = {
+            text = {
+                'The network keeps its buffers and its place in the status bar. /shelve discards them, and '
+                    .. '/reconnect comes straight back.',
+            },
+            examples = {
+                {'/disconnect', "leave with the network's quit_message"},
+                {'/disconnect gone fishing', 'leave with a message of your own'},
+            },
+            see = {'connect', 'reconnect', 'shelve', 'quit'},
+        },
     },
     {
         name = 'shelve',
@@ -180,6 +191,17 @@ M.commands = {
         fn = function(ctx, message)
             manager.shelve(ctx.net, message ~= '' and message or nil)
         end,
+        manual = {
+            text = {
+                'For a network you are done with for now: its messages are gone, and /connect brings the '
+                    .. 'network back without them. To keep them, use /disconnect.',
+            },
+            examples = {
+                {'/shelve', "leave with the network's quit_message"},
+                {'/shelve moving house', 'leave with a message of your own'},
+            },
+            see = {'disconnect', 'connect', 'close'},
+        },
     },
     {
         name = 'reconnect',
@@ -221,6 +243,19 @@ M.commands = {
             end
             quote.labeled(ctx.net, msg)
         end,
+        manual = {
+            text = {
+                'For what no command here does. The line is checked first, and refused when the server '
+                    .. "couldn't read it as you mean it; /raw sends anything.",
+                'As in IRC itself, put a : before a last argument that has spaces.',
+                'On a server without labeled replies (labeled-response), the reply goes to the console view.',
+            },
+            examples = {
+                {'/quote WHOIS alice alice', 'a command and its arguments'},
+                {'/quote PRIVMSG alice :hello there', 'a last argument with spaces'},
+            },
+            see = {'raw', 'console', 'serverhelp'},
+        },
     },
     {
         name = 'raw',
@@ -233,6 +268,16 @@ M.commands = {
             fail.call(send.check_raw, ctx.net, text)
             send.raw(ctx.net, text)
         end,
+        manual = {
+            text = {
+                'For testing a server. The line is not read as IRC, so a mistake in it goes out too, and '
+                    .. 'the reply goes to the console view. Otherwise, use /quote.',
+            },
+            examples = {
+                {'/raw WHOIS alice alice', 'one line'},
+            },
+            see = {'quote', 'console'},
+        },
     },
     {
         name = 'nick',

@@ -110,7 +110,18 @@ M.commands = {
         chat.talk(ctx.net, target)
         bus.emit('chat.focus', {net = ctx.net, target = target})
         if text ~= '' then chat.say(ctx.net, target, text) end
-    end),
+    end, nil, {
+        text = {
+            'Use it for what other clients call /join and /query. It goes to the buffer; /msg sends '
+                .. 'without going there.',
+        },
+        examples = {
+            {'/talk #python', 'join a channel, or go to it'},
+            {'/talk bob', 'open a private conversation'},
+            {'/talk NickServ help', 'open one and send a first message'},
+        },
+        see = {'msg', 'part', 'close'},
+    }),
     command('close', '$g?', '[target]', 'Close a buffer, the shown one by default, parting its channel',
     function(ctx, target)
         target = target or ctx.target
@@ -118,12 +129,36 @@ M.commands = {
             fail.raise('no buffer to close')
         end
         chat.close(ctx.net, target)
-    end, complete_buffer),
+    end, complete_buffer, {
+        text = {
+            'Its messages go with it. A channel is parted, and not joined again on the next connection. '
+                .. 'To leave a channel and keep its messages, use /part.',
+        },
+        examples = {
+            {'/close', 'the buffer shown'},
+            {'/close alice', 'the conversation with alice'},
+        },
+        see = {'part', 'talk', 'shelve'},
+    }),
     -- each opens its targets' buffers, so the line shows there
-    command('msg', '$a $t', 'target text', 'Send a message', function(ctx, target, text)
+    command('msg', '$a $t', 'target text', 'Send a message to a channel or nick', function(ctx, target, text)
         open_targets(ctx.net, target)
         chat.say(ctx.net, target, text)
-    end),
+    end, nil, {
+        text = {
+            'Opens a buffer for the target without going to it; /talk goes there too.',
+            'Several targets go with commas between them and no spaces, as many as the server allows. '
+                .. "A prefix before a channel's name, such as @ for its operators, sends to those members "
+                .. 'only, on a server that offers it (STATUSMSG).',
+        },
+        examples = {
+            {'/msg alice hello', 'a private message'},
+            {'/msg #snowcone hello, everyone', 'a message to a channel'},
+            {'/msg alice,bob lunch?', 'the same message to each'},
+            {'/msg @#snowcone a word, please', "to the channel's operators"},
+        },
+        see = {'talk', 'notice', 'wmsg', 'ctcp'},
+    }),
     command('notice', '$a $t', 'target text', 'Send a notice', function(ctx, target, text)
         open_targets(ctx.net, target)
         chat.notice(ctx.net, target, text)
@@ -166,7 +201,13 @@ M.commands = {
             fail.raise('not a nick: ' .. tostring(target or 'no buffer'))
         end
         bus.emit('chat.show_nick', {net = ctx.net, target = target})
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {'Shows what snowcone has seen for itself. /whois asks the server for more.'},
+        examples = {
+            {'/nickinfo alice', 'one user'},
+        },
+        see = {'whois', 'wii', 'chaninfo'},
+    }),
     command('serverinfo', '$g?', '[server]',
         "Show what is known of a server and ask it for its version, MOTD and more",
     function(ctx, target)
@@ -192,7 +233,17 @@ M.commands = {
         local why = send.too_long(ctx.net, nil, 'PART', channel, reason)
         if why then fail.raise(why) end
         chat.part(ctx.net, channel, reason)
-    end),
+    end, nil, {
+        text = {
+            'The buffer stays, to read; /close parts and drops it too. The channel is not joined again on '
+                .. 'the next connection, until you /talk to it.',
+        },
+        examples = {
+            {'/part', 'leave the channel shown'},
+            {'/part back tomorrow', 'leave it with a reason'},
+        },
+        see = {'close', 'talk', 'disconnect'},
+    }),
     command('invite', '$a $g?', 'nick [channel]', 'Invite a nick to the shown channel, or the one named',
     function(ctx, nick, channel)
         if not channel then
@@ -203,11 +254,21 @@ M.commands = {
         if chat.is_channel(ctx.net, nick) then fail.raise('not a nick: ' .. nick) end
         chat.invite(ctx.net, nick, channel)
     end, complete_invite),
-    command('topic', '$T', '[text]', "Set the shown channel's topic, or clear it", function(ctx, text)
+    command('topic', '$T', '[text]', "Set the shown channel's topic; with no text, clear it", function(ctx, text)
         local channel = modes.shown_channel(ctx)
         send.send_typed(ctx.net, nil, 'TOPIC', channel, text)
         chat.refetch_observed(ctx.net, channel)
-    end, complete_topic),
+    end, complete_topic, {
+        text = {
+            'To read the topic, use /chaninfo: /topic alone clears it.',
+            'To edit it, type /topic and a space, then Tab, which fills in the topic as it is.',
+        },
+        examples = {
+            {'/topic Release 2.0 is out', 'set the topic'},
+            {'/topic', 'clear it'},
+        },
+        see = {'chaninfo', 'mode'},
+    }),
     -- the line, sent or not, is what the next registration sets
     -- (net/intent.lua); before registering, only that
     command('away', '$T', '[message]', 'Go away with a message, or come back', function(ctx, text)

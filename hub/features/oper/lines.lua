@@ -272,7 +272,8 @@ local oper_command <const> = common.net_command('oper')
 ---@param usage string
 ---@param help string
 ---@param g hub.LineGrammar
-local function line_command(name, usage, help, g)
+---@param manual hub.CommandManual
+local function line_command(name, usage, help, g, manual)
     local cmd = oper_command(name, '$r', usage, help, function(ctx, rest)
         local p = parse(ctx.net, g, rest)
         if p.err then fail.raise(p.err) end
@@ -285,7 +286,7 @@ local function line_command(name, usage, help, g)
         end
         if p.reason then table.insert(args, p.reason) end
         send.send_typed(ctx.net, nil, g.command, table.unpack(args))
-    end, completer(g))
+    end, completer(g), manual)
     cmd.shape = shaper(g)
     return cmd
 end
@@ -296,24 +297,114 @@ local function wall_command(name, help)
     end)
 end
 
+-- For the manuals: what the bans' lines have in common
+local duration_row <const> = {'duration', 'minutes, or numbers with m, h, d or w, such as 1d12h; '
+    .. 'OFTC hybrid takes only minutes. Without one, the ban is permanent'}
+local on_row <const> = {'ON server', 'the servers whose names match, such as *.example.net, or * for all'}
+local hidden_row <const> = {'reason|note', "on Solanum, the user isn't shown what follows the |"}
+-- X-Lines and RESVs reach alike without ON (use_propagated_bans)
+local shared_reach <const> = 'Without ON, it reaches your server, or the whole network where the servers '
+    .. 'share bans. Solanum refuses to share one that has no duration.'
+local typed <const> = 'It goes out at once, as typed.'
+
 M.commands = {
     line_command('unkline', 'user@host [ON server]', 'UNKLINE a mask, on a server or the network',
-        {command = 'UNKLINE', target = unkline_target, as_sent = unkline_as_sent}),
+        {command = 'UNKLINE', target = unkline_target, as_sent = unkline_as_sent}, {
+            text = {
+                'The mask is the one the K-Line was set with. A host alone is read as *@host.',
+                "To remove one from the bans view, click it and use its pane's UNKLINE.",
+            },
+            examples = {
+                {'/unkline *@192.0.2.7', 'remove it from your server, or from the network if it is shared'},
+                {'/unkline *@192.0.2.7 ON irc.example.net', 'remove it from one server'},
+            },
+            see = {'kline', 'testkline', 'bans'},
+        }),
     line_command('dline', '[duration] address[/prefix] [ON server] [reason]',
         'D-Line an address or range, on a server or the network, for a duration or for good',
-        {command = 'DLINE', duration = true, target = dline_target, reason = 'optional'}),
+        {command = 'DLINE', duration = true, target = dline_target, reason = 'optional'}, {
+            text = {
+                'Refuses every connection from an address, whoever makes it. ' .. typed,
+                'Without ON, it reaches only your server. OFTC hybrid has no ON for D-Lines.',
+            },
+            examples = {
+                {'/dline 1d 192.0.2.7 flooding', 'an address, for a day, on your server'},
+                {'/dline 1d 192.0.2.7 ON * flooding', 'the same on every server'},
+                {'/dline 2h 2001:db8::/64 ON * flooding|ticket 12', 'a range, with a note for operators'},
+            },
+            sections = {{title = 'Arguments', duration_row, on_row, hidden_row}},
+            see = {'undline', 'testline', 'kline', 'bans'},
+        }),
     line_command('undline', 'address[/prefix] [ON server]', 'UNDLINE an address or range',
-        {command = 'UNDLINE', target = undline_target}),
+        {command = 'UNDLINE', target = undline_target}, {
+            text = {
+                'The address or range is the one the D-Line was set with. Without ON, it is removed '
+                    .. 'only from your server; OFTC hybrid has no ON for D-Lines.',
+            },
+            examples = {
+                {'/undline 192.0.2.7', 'remove it from your server'},
+                {'/undline 192.0.2.7 ON *', 'remove it from every server'},
+            },
+            see = {'dline', 'testline', 'bans'},
+        }),
     line_command('xline', '[duration] realname [ON server] reason',
         'X-Line a realname mask, on a server or the network, for a duration or for good',
-        {command = 'XLINE', duration = true, reason = 'required'}),
+        {command = 'XLINE', duration = true, reason = 'required'}, {
+            text = {'Bans users by their realname. ' .. typed, shared_reach},
+            examples = {
+                {'/xline 1d *free*coins* spam', 'realnames with those words, for a day'},
+                {[[/xline 1d buy\sgold spam]], 'the realname "buy gold"'},
+                {'/xline 1d bot### ON irc.example.net spambots', 'bot and three digits, on one server'},
+            },
+            sections = {
+                {title = 'Arguments', duration_row, on_row},
+                {
+                    title = 'Realname, on Solanum',
+                    {'*, ?', 'any text, and any one character'},
+                    {'@, #', 'any one letter, and any one digit'},
+                    {[[\s]], 'a space, as the realname is typed without any'},
+                    {[[\]], 'before one of these, that character itself'},
+                    {'digits alone', 'taken for a duration: put one before them, or 0 for a permanent ban'},
+                },
+            },
+            see = {'unxline', 'testgecos', 'masktrace', 'bans'},
+        }),
     line_command('unxline', 'realname [ON server]', 'UNXLINE a realname mask',
-        {command = 'UNXLINE'}),
+        {command = 'UNXLINE'}, {
+            text = {'The realname is the mask as the X-Line was set, wildcards and all.'},
+            examples = {
+                {'/unxline *free*coins*', 'remove it from your server, or from the network if it is shared'},
+                {'/unxline *free*coins* ON *', 'remove what each server holds of its own'},
+            },
+            see = {'xline', 'testgecos', 'bans'},
+        }),
     line_command('resv', '[duration] channel|nick [ON server] reason',
         'RESV a channel or nick mask, on a server or the network, for a duration or for good',
-        {command = 'RESV', duration = true, reason = 'required'}),
+        {command = 'RESV', duration = true, reason = 'required'}, {
+            text = {'Keeps a channel or nick from being used. ' .. typed, shared_reach},
+            examples = {
+                {'/resv 1d #badplace spam', 'close a channel, for a day'},
+                {'/resv 1d guest#### spambots', 'nicks of guest and four digits, on Solanum'},
+                {'/resv 1w helpdesk ON * impersonation', 'one nick, on every server'},
+            },
+            sections = {{
+                title = 'Arguments',
+                duration_row,
+                {'channel', 'one channel, by its exact name'},
+                {'nick', "a nick, or a mask; on Solanum with /xline's wildcards"},
+                on_row,
+            }},
+            see = {'unresv', 'testline', 'xline', 'bans'},
+        }),
     line_command('unresv', 'channel|nick [ON server]', 'UNRESV a channel or nick mask',
-        {command = 'UNRESV'}),
+        {command = 'UNRESV'}, {
+            text = {'The channel or nick is as the RESV was set, wildcards and all.'},
+            examples = {
+                {'/unresv #badplace', 'remove it from your server, or from the network if it is shared'},
+                {'/unresv helpdesk ON *', 'remove what each server holds of its own'},
+            },
+            see = {'resv', 'testline', 'bans'},
+        }),
     wall_command('wallops', 'Send a WALLOPS to everyone with +w'),
     wall_command('operwall', 'Send an OPERWALL to the opers with +z'),
 }

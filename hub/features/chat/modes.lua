@@ -155,7 +155,7 @@ end
 
 -- Give (+o) or take (-o) a prefix mode for nicks in the shown channel, in
 -- as few MODE lines as the server's MODES allows; with no nicks, bare()
-local function prefix_command(name, change, help, bare)
+local function prefix_command(name, change, help, bare, manual)
     return command(name, '$R', '[nick...]', help, function(ctx, args)
         local channel = M.shown_channel(ctx)
         local changes = {}
@@ -165,7 +165,7 @@ local function prefix_command(name, change, help, bare)
         local irc = irc_model.of(ctx.net)
         ---@cast irc -nil shown_channel needs it
         send_changes(ctx.net, irc, channel, changes)
-    end, complete_prefix(change))
+    end, complete_prefix(change), manual)
 end
 
 -- The changes a modestring makes, taking args from the first, by the
@@ -302,7 +302,7 @@ end
 -- /mode: changes checked against the network's modes, or the modes shown
 local function mode_command()
     local cmd = command('mode', '$R', '[modes [arg...]]',
-        "Change the shown channel's modes, e.g. +nt-s or +k key; with none, or only list modes like +b, show them",
+        "Change the shown channel's modes; with none, or only list modes such as +b, show them",
     function(ctx, args)
         local channel = M.shown_channel(ctx)
         local irc = irc_model.of(ctx.net)
@@ -346,7 +346,23 @@ local function mode_command()
         end
         send_changes(ctx.net, irc, channel, parsed)
         chat.refetch_observed(ctx.net, channel)
-    end, complete_mode)
+    end, complete_mode, {
+        text = {
+            'The modes go together in the first word, and their arguments follow in the same order. '
+                .. 'The letters are those the network has.',
+            'It changes channels only; /umode changes your own modes.',
+        },
+        examples = {
+            {'/mode', "show the channel's modes, topic and members"},
+            {'/mode +b', 'show its bans'},
+            {'/mode +nt-s', 'set n and t, and unset s'},
+            {'/mode +k secret', 'set a key'},
+            {'/mode +vv alice bob', 'voice two nicks'},
+            {'/mode +v-o alice alice', 'take op from a nick and leave it voiced'},
+            {'/mode +b *!*@192.0.2.7', 'ban a mask'},
+        },
+        see = {'op', 'voice', 'ban', 'quiet', 'chaninfo', 'umode'},
+    })
 
     cmd.shape = mode_shape
     return cmd
@@ -390,11 +406,37 @@ M.commands = {
     list_command('unquiet', '-', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),
     list_command('unban', '-', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel'),
     prefix_command('op', '+o', 'Op nicks in the shown channel, or yourself through ChanServ',
-        from_chanserv 'OP'),
-    prefix_command('deop', '-o', 'Deop nicks in the shown channel, or yourself', drop_own '-o'),
+        from_chanserv 'OP', {
+            text = {'With no nick it asks ChanServ, so the channel must be registered and let you be an op.'},
+            examples = {
+                {'/op alice bob', 'op two nicks'},
+                {'/op', 'ask ChanServ to op you'},
+            },
+            see = {'deop', 'voice', 'mode'},
+        }),
+    prefix_command('deop', '-o', 'Deop nicks in the shown channel, or yourself', drop_own '-o', {
+        examples = {
+            {'/deop alice', 'take op from a nick'},
+            {'/deop', 'drop your own'},
+        },
+        see = {'op', 'devoice', 'mode'},
+    }),
     prefix_command('voice', '+v', 'Voice nicks in the shown channel, or yourself through ChanServ',
-        from_chanserv 'VOICE'),
-    prefix_command('devoice', '-v', 'Devoice nicks in the shown channel, or yourself', drop_own '-v'),
+        from_chanserv 'VOICE', {
+            text = {'With no nick it asks ChanServ, so the channel must be registered and let you have voice.'},
+            examples = {
+                {'/voice alice bob', 'voice two nicks'},
+                {'/voice', 'ask ChanServ to voice you'},
+            },
+            see = {'devoice', 'op', 'mode'},
+        }),
+    prefix_command('devoice', '-v', 'Devoice nicks in the shown channel, or yourself', drop_own '-v', {
+        examples = {
+            {'/devoice alice', 'take voice from a nick'},
+            {'/devoice', 'drop your own'},
+        },
+        see = {'voice', 'deop', 'mode'},
+    }),
 }
 
 return M

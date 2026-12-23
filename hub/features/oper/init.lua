@@ -577,7 +577,20 @@ M.commands = {
             return M.stage_kline(ctx.net, target)
         end
         M.kline_nick(ctx.net, target)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Nothing is sent yet. The cliconn view shows the K-Line in its bottom row, with how many '
+                .. 'users it would hit; click it there to send it, or CANCEL KLINE to drop it.',
+            "A nick is banned by its address, or by its gateway's cloak. The duration, reason and tag "
+                .. 'are those the bottom row shows.',
+        },
+        examples = {
+            {'/kline somebot', 'work out the mask from the nick'},
+            {'/kline *@192.0.2.7', 'this mask, as typed'},
+            {'/kline *@192.0.2.0/24', 'a range of addresses'},
+        },
+        see = {'duration', 'tag', 'unkline', 'masktrace', 'testkline', 'dline'},
+    }),
     oper_command('duration', '$r', 'duration', 'Set the K-Line duration: 4h, 1d, 1w 2d ...', function(ctx, text)
         text = text:gsub(' +', '')
         local n = M.parse_duration(text)
@@ -585,7 +598,18 @@ M.commands = {
             fail.raise('bad duration: ' .. text)
         end
         M.get(ctx.net).settings.duration = text
-    end),
+    end, nil, {
+        text = {
+            'It holds for the K-Lines staged on this network from now on, until changed or snowcone exits. '
+                .. 'The bottom row of the cliconn view shows it; a click there steps through 4h, 1d and 3d.',
+            '/dline, /xline and /resv take a duration of their own instead.',
+        },
+        examples = {
+            {'/duration 4h', 'four hours'},
+            {'/duration 1w 2d', 'nine days'},
+        },
+        see = {'kline', 'tag'},
+    }),
     oper_command('tag', '$g', 'tag', 'Choose a K-Line tag, adding it if new', function(ctx, tag)
         local settings = M.get(ctx.net).settings
         local known = false
@@ -611,17 +635,48 @@ M.commands = {
     function(ctx, mask)
         if not listing.testline_mask(ctx.net, mask, true) then fail.raise('not a mask TESTLINE takes: ' .. mask) end
         task.spawn('testline', {net = ctx.net, owner = M.name}, listing.testline, mask)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Changes nothing. Solanum answers with the first it finds: a D-Line, a K-Line, a RESV on the '
+                .. 'nick, or else the auth block the user would connect through.',
+            'An address or host alone finds only the K-Lines that cover every username: for one on '
+                .. 'bob@192.0.2.7, give the username too. The server looks up no names, so test a user by '
+                .. 'hostname and again by address.',
+        },
+        examples = {
+            {'/testline 192.0.2.7', 'bans on everyone at an address'},
+            {'/testline bob@host.example.net', 'a username and host'},
+            {'/testline alice!bob@192.0.2.7', 'the same, and RESVs on the nick'},
+            {'/testline #badplace', 'whether a channel is reserved'},
+        },
+        see = {'testkline', 'testgecos', 'masktrace'},
+    }),
     oper_command('testkline', '$g', 'mask', 'TESTKLINE a mask: the D-Line or K-Line it matches, shown as a table',
     function(ctx, mask)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no TESTKLINE') end
         if not listing.testline_mask(ctx.net, mask) then fail.raise('not a mask TESTKLINE takes: ' .. mask) end
         task.spawn('testkline', {net = ctx.net, owner = M.name}, listing.testkline, mask)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Changes nothing. It is /testline for bans alone: no RESVs and no auth block. '
+                .. 'OFTC hybrid has only /testline.',
+            'An address or host alone finds only the K-Lines that cover every username: for one on '
+                .. 'bob@192.0.2.7, give the username too.',
+        },
+        examples = {
+            {'/testkline 192.0.2.7', 'bans on everyone at an address'},
+            {'/testkline bob@host.example.net', 'a username and host'},
+        },
+        see = {'testline', 'testgecos', 'unkline', 'undline'},
+    }),
     oper_command('testgecos', '$r', 'realname', 'TESTGECOS a realname: the X-Line it matches, shown as a table',
     function(ctx, realname)
         task.spawn('testgecos', {net = ctx.net, owner = M.name}, listing.testgecos, realname)
-    end),
+    end, nil, {
+        text = {'Changes nothing. Give a realname as a user has it, spaces and all, not a mask.'},
+        examples = {{'/testgecos get free coins here', 'the X-Line that would stop this realname'}},
+        see = {'xline', 'unxline', 'testline'},
+    }),
     oper_command('kill', '$a $T', 'nick [reason]', 'KILL a nick off the network', function(ctx, nick, reason)
         if reason ~= '' then
             send.send_typed(ctx.net, nil, 'KILL', nick, reason)

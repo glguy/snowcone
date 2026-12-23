@@ -492,6 +492,25 @@ M.commands = {
         fn = addwatch,
         shape = watch_shape,
         complete = complete_options,
+        manual = {
+            text = {
+                'Every new connection is checked against the pattern, as /filter checks rows. One that matches '
+                    .. 'is marked in the cliconn view, and counted in the watches view.',
+                'The watch lasts until snowcone exits; /savewatches keeps it.',
+            },
+            examples = {
+                {"/addwatch 'badbot' yellow beep", 'mark it yellow, and ring the bell'},
+                {'/addwatch filter flash', "watch for the cliconn view's filter, and flash the screen"},
+            },
+            sections = {{
+                title = 'Options',
+                {"'pattern'", 'the pattern, in single or double quotes'},
+                {'filter', "the cliconn view's filter as the pattern"},
+                {'color', 'black, red, green, yellow, blue, magenta, cyan or white; red without one'},
+                {'beep, flash', 'ring the bell, or flash the screen, at each match'},
+            }},
+            see = {'watches', 'editwatch', 'delwatch', 'savewatches', 'filter'},
+        },
     },
     {
         name = 'editwatch', spec = '$i $R', scope = 'net', feature = 'snotice',
@@ -505,6 +524,17 @@ M.commands = {
             if not number then return completion.starting(watch_numbers(ctx), seed) end
             return complete_options(ctx, options, seed)
         end,
+        manual = {
+            text = {
+                'Only what you give changes. The watches view shows the numbers, and the options are '
+                    .. 'those of /addwatch.',
+            },
+            examples = {
+                {'/editwatch 1 cyan nobeep', 'another color, and no bell'},
+                {"/editwatch 1 'worsebot'", 'another pattern'},
+            },
+            see = {'watches', 'addwatch', 'delwatch', 'savewatches'},
+        },
     },
     {
         name = 'delwatch', spec = '$i', usage = 'number', scope = 'net', feature = 'snotice',

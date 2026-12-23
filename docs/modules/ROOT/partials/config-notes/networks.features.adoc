@@ -6,7 +6,7 @@ The views are cliconn, cliexit, connload, exitload, bans, channels, netcount, wa
 The K-Line workflow's `/kline`, `/duration`, `/tag` and `/droptag`. Plus `/testline`, `/testkline`, `/testgecos`, `/kill`, `/wallops`, `/operwall`, and bans sent as typed: `/unkline`, `/dline`, `/undline`, `/xline`, `/unxline`, `/resv`, `/unresv`. A staged K-Line is shown and sent from the action bar of cliconn and cliexit. `/oper` doesn't need it.
 // end::oper[]
 // tag::admin[]
-On Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart` (CONNECT, SQUIT, REHASH, DIE, RESTART); and on Solanum `/grant`, `/dehelper` and `/shedding`. Turn it off for operators without these privileges, so the commands don't show.
+On Solanum its modules, with `/modlist` (shown as a table), `/modload`, `/modunload`, `/modreload` and `/modrestart`; and `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie`, `/serverrestart` and `/shedding` (CONNECT, SQUIT, REHASH, DIE, RESTART, SHEDDING); and on Solanum `/grant` and `/dehelper`. Turn it off for operators without these privileges, so the commands don't show.
 // end::admin[]
 // tag::topology[]
 Shedding and drain notices update `/maintenance` as they happen.

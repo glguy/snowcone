@@ -83,8 +83,9 @@ function M.get_state(feature, net)
 end
 
 --- A maker of the feature's commands, which act on a network that has
---- it: make(name, spec, usage, help, fn, complete) is the command record,
---- complete its Tab's candidates, if any.
+--- it: make(name, spec, usage, help, fn, complete, manual) is the command
+--- record, complete its Tab's candidates and manual what more to say of
+--- it, if any.
 ---@param feature string
 function M.net_command(feature)
     ---@param name string
@@ -93,10 +94,11 @@ function M.net_command(feature)
     ---@param help string
     ---@param fn function
     ---@param complete hub.Complete|nil
+    ---@param manual hub.CommandManual|nil
     ---@return table
-    return function(name, spec, usage, help, fn, complete)
+    return function(name, spec, usage, help, fn, complete, manual)
         return {name = name, spec = spec, usage = usage, scope = 'net', feature = feature, help = help, fn = fn,
-            complete = complete}
+            complete = complete, manual = manual}
     end
 end
 

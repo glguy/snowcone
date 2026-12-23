@@ -92,6 +92,8 @@ These go out as soon as you run them, as typed:
 |/kill nick [reason] |disconnect a user
 |===
 
+Where a ban goes depends on `ON`. With it, the ban goes to the servers whose names match, and `ON *` is all of them. Without it, a D-Line reaches only your own server, while an X-Line or RESV reaches the whole network where the servers share bans, and your server elsewhere. Solanum refuses to share a ban that has no duration, and OFTC hybrid has no `ON` for D-Lines. `/help dline` shows the durations and examples.
+
 To check a mask without banning, `/testline`, `/testkline` and `/testgecos` show what the server would match, and `/masktrace` who it would hit.
 
 == On OFTC hybrid

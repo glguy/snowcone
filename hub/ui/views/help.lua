@@ -4,6 +4,9 @@
 -- and help, and net for one that acts on a network. Each group's heading
 -- stays on the top row while its commands scroll.
 --
+-- Clicking a command shows it in full in the detail pane, as /help NAME
+-- does (ui/details/command.lua).
+--
 -- C-s searches names, usage and help as you type; M-g shows the commands
 -- of every feature, not just the current network's.
 --
@@ -11,7 +14,9 @@
 
 local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
+local completion <const> = require 'hub.lib.complete'
 local draw      <const> = require 'hub.ui.draw'
+local fail      <const> = require 'hub.lib.fail'
 local fields    <const> = require 'hub.ui.fields'
 local matching  <const> = require 'hub.lib.matching'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -88,11 +93,11 @@ local function views_row(ctx, win, views)
     win:waddstr '\n'
 end
 
-local function command_row(win, cmd, width, cols)
+local function command_row(ctx, win, cmd, width)
     local left = '/' .. cmd.name .. (cmd.usage and ' ' .. cmd.usage or '')
     win:waddstr '  '
     draw.bold(win)
-    win:waddstr('/', cmd.name)
+    ctx.add_button(win, '/' .. cmd.name, function() control.open_detail('command', nil, {name = cmd.name}) end, true)
     draw.normal(win)
     if cmd.usage then
         draw.blue(win)
@@ -113,11 +118,39 @@ local function command_row(win, cmd, width, cols)
     else
         win:waddstr '     '
     end
-    fields.wrap(win, scrub(cmd.help or ''), width + 7, cols)
+    fields.wrap(win, scrub(cmd.help or ''), width + 7, ctx.cols)
 end
+
+local commands = {
+    {
+        name = 'help',
+        spec = '$g?',
+        usage = '[command]',
+        help = 'List every command, or show one in full',
+        group = 'views',
+        fn = function(_, name)
+            if not name then return control.set_view 'help' end
+            name = name:match '^/(.+)$' or name
+            if not HUB.current.commands[name] then fail.raise('no such command: ' .. name) end
+            control.open_detail('command', nil, {name = name})
+        end,
+        complete = completion.one_of(function()
+            local names = {}
+            for name, cmd in pairs(HUB.current.commands) do
+                if cmdline.available(cmd) then table.insert(names, name) end
+            end
+            return names
+        end),
+        exists = function(_, _, word)
+            return HUB.current.commands[word:match '^/(.+)$' or word] ~= nil
+        end,
+    },
+}
 
 return {
     id = 'help',
+    command = false, -- its own, which takes a command to show
+    commands = commands,
     title = 'help',
     scope = 'global',
     document = true,
@@ -135,7 +168,7 @@ return {
 
     render = function(ctx, win)
         draw.muted(win)
-        win:waddstr '  C-s: search; M-g: all features; /name@net: on another network\n'
+        win:waddstr '  C-s: search; M-g: all features; /name@net: on another network; click one for more\n'
         draw.normal(win)
 
         local pattern = control.filter(ctx.id)
@@ -173,7 +206,7 @@ return {
         for _, group in ipairs(order) do
             ctx.keep_heading(win, fields.heading(win, title_of(group)))
             for _, cmd in ipairs(by_group[group]) do
-                command_row(win, cmd, width, ctx.cols)
+                command_row(ctx, win, cmd, width)
             end
         end
 

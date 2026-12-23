@@ -50,7 +50,7 @@ Keep an eye on the servers::
 With the `topology` feature, snowcone maps the network with MAP and LINKS and shows each server's population, version and uptime, checks your DNS rotations against the servers that should be in them, and follows servers being emptied for maintenance (`/maintenance`). See xref:config/servers-file.adoc[].
 
 Run the servers::
-With the `admin` feature: Solanum's modules (`/modlist`, `/modload`, `/modunload`, `/modreload`, `/modrestart`), `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie` and `/serverrestart`, and Solanum's `/grant`, `/dehelper` and `/shedding`.
+With the `admin` feature: Solanum's modules (`/modlist`, `/modload`, `/modunload`, `/modreload`, `/modrestart`), `/serverconnect`, `/serverquit`, `/serverrehash`, `/serverdie`, `/serverrestart` and `/shedding`, and Solanum's `/grant` and `/dehelper`.
 
 Log in as an operator::
 With a password or CHALLENGE, automatically after each registration, or with `/oper`. See xref:config/registering.adoc#becoming-an-operator[Operator login].

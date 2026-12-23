@@ -6,8 +6,9 @@
 --   routes      [name] = function, targets for trampolines and late calls
 --   subscribe(sub)                   sub.on(topic, fn) on the new bus
 --   commands    sequence of {name, spec, usage, fn, help, scope, feature,
---               group}, and optionally complete, shape and exists for the
---               input line (see add_command below)
+--               group}, and optionally manual, what more to say of it,
+--               and complete, shape and exists for the input line (see
+--               add_command below)
 --   views       sequence of view records (ui/init.lua)
 --   check_config(cfg)                check and complete its part of a loaded
 --                                    configuration; raising fails the load
@@ -81,6 +82,20 @@ local function add_routes(current, name, routes)
     end
 end
 
+--- What a command's help line has no room for. It is plain text: the
+--- detail pane shows it (ui/details/command.lua) and the handbook's
+--- command reference has it (docs/gen/commands.lua). The tests run every
+--- example.
+---@class hub.CommandManual
+---@field text string[]|nil paragraphs
+---@field examples string[][]|nil each a line, with its slash, and what it does
+---@field sections hub.CommandTerms[]|nil such as its options, each with a title
+---@field see string[]|nil names of related commands
+
+--- Terms and what each means: {{'>n', 'more than n users'}, title = ...}
+---@class hub.CommandTerms: string[][]
+---@field title string
+
 local function add_command(current, name, cmd)
     current.command_count = (current.command_count or 0) + 1
     local existing = current.commands[cmd.name]
@@ -131,6 +146,7 @@ local function add_command(current, name, cmd)
         -- not, and asks on every draw
         exists = cmd.exists,
         help = cmd.help,
+        manual = cmd.manual, ---@type hub.CommandManual|nil
         scope = cmd.scope or 'global',
         feature = cmd.feature,
         -- where /help lists it: its feature's group unless it names one

@@ -50,6 +50,7 @@ for _, m in ipairs {
     require 'hub.ui.details.ban',
     require 'hub.ui.details.certs',
     require 'hub.ui.details.channel',
+    require 'hub.ui.details.command',
     require 'hub.ui.details.config',
     require 'hub.ui.details.error',
     require 'hub.ui.details.format',

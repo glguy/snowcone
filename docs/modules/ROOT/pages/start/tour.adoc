@@ -104,7 +104,7 @@ While the pane is open:
 
 == Help
 
-kbd:[?] lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ← returns to what it covered, and the keys go on working while it is open. While typing, where kbd:[?] is text, kbd:[M-?] does the same. `/help` lists every command with its arguments, and kbd:[C-s] searches it.
+kbd:[?] lists the keys that work where you are: those of the pane or view, the global ones, and those of the input line. It opens in the detail pane, where ← returns to what it covered, and the keys go on working while it is open. While typing, where kbd:[?] is text, kbd:[M-?] does the same. `/help` lists every command with its arguments, and kbd:[C-s] searches it. Click a command, or name it as in `/help list`, to see more about it, with examples where it has them.
 
 The guides under xref:guides/index.adoc[Using snowcone] go through each task.
 

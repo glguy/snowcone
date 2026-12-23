@@ -543,6 +543,13 @@ T.case('the handbook, settings and command help never say we', function()
         commands = commands + 1
         check('/' .. name .. ' help', command.help)
         check('/' .. name .. ' usage', command.usage)
+        local manual = command.manual or {}
+        for _, paragraph in ipairs(manual.text or {}) do check('/' .. name .. ' manual', paragraph) end
+        for _, section in ipairs(manual.sections or {}) do
+            check('/' .. name .. ' manual', section.title)
+            for _, row in ipairs(section) do check('/' .. name .. ' manual', row[2]) end
+        end
+        for _, row in ipairs(manual.examples or {}) do check('/' .. name .. ' examples', row[2]) end
     end
     T.ok(commands > 0, 'commands')
 

@@ -30,7 +30,8 @@
 -- OFTC hybrid has CONNECT, SQUIT, DIE and RESTART alike, but only of our
 -- server for the last two, and REHASH of its own options and only ours. It
 -- manages modules with its MODULE command, which these don't cover, and
--- has no GRANT, DEHELPER or SHEDDING.
+-- has no GRANT or DEHELPER. Its SHEDDING (modules/m_shedding.c) takes
+-- whether to shed operators too before the reason, 0 or 1: we send 0.
 
 local common  <const> = require 'hub.features.common'
 local completion <const> = require 'hub.lib.complete'
@@ -48,18 +49,18 @@ local admin_command <const> = common.net_command(M.name)
 
 -- A command Solanum has and hybrid doesn't, refused on hybrid with a hint
 local function solanum_command(hint)
-    return function(name, spec, usage, help, fn, complete)
+    return function(name, spec, usage, help, fn, complete, manual)
         return admin_command(name, spec, usage, help, function(ctx, ...)
             if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no ' .. name:upper() .. hint) end
             return fn(ctx, ...)
-        end, complete)
+        end, complete, manual)
     end
 end
 
 local module_command <const> = solanum_command '; use /quote MODULE'
 local extension_command <const> = solanum_command ''
 
--- SHEDDING's least rate, in seconds (extensions/m_shedding.c)
+-- SHEDDING's least rate, in seconds, on both servers
 local shed_rate_min <const> = 5
 
 local function words_of(rest)
@@ -112,7 +113,37 @@ local function rehash_command()
         if option then table.insert(args, option:upper()) end
         if server then table.insert(args, server) end
         send.send(ctx.net, 'REHASH', table.unpack(args))
-    end, complete_rehash)
+    end, complete_rehash, {
+        text = {
+            'Alone, it rereads the configuration of your server. The server says what it did in a notice.',
+            'A word with a dot or a wildcard is a server, and any other an option.',
+        },
+        examples = {
+            {'/serverrehash', 'the configuration of your server'},
+            {'/serverrehash MOTD', 'its message of the day alone'},
+            {'/serverrehash irc.example.net', 'the configuration of another server'},
+            {'/serverrehash BANS *', 'the bans, on every server'},
+        },
+        sections = {
+            {
+                title = 'Options on Solanum',
+                {'BANS', 'reread the permanent bans'},
+                {'MOTD, OMOTD, HELP', "reread the messages of the day, the operators' and the help files"},
+                {'DNS', "reread the system's resolver configuration"},
+                {'SSLD', 'restart the TLS processes'},
+                {'TKLINES, TDLINES', "remove the server's own temporary K-Lines, or D-Lines"},
+                {'TXLINES, TRESVS', "remove the server's own temporary X-Lines, or RESVs"},
+                {'REJECTCACHE, THROTTLES', 'forget the addresses refused, or slowed down'},
+                {'NICKDELAY', 'forget the nicks held after a split'},
+            },
+            {
+                title = 'Options on OFTC hybrid, for your server only',
+                {'DNS, MOTD, OMOTD', 'as on Solanum'},
+                {'FDLIMIT', 'work out the limit on open files again'},
+            },
+        },
+        see = {'serverrestart', 'modreload', 'motd'},
+    })
 end
 
 -- DIE or RESTART a server, named in full; Solanum takes a remote one as
@@ -186,7 +217,18 @@ M.commands = {
             return common.complete_server(ctx.net, seed)
         end
         return {}
-    end),
+    end, {
+        text = {
+            'This links two servers. To connect snowcone to a network, use /connect.',
+            'The server linking must have a connect block for the other.',
+        },
+        examples = {
+            {'/serverconnect leaf.example.net', 'link it to your server'},
+            {'/serverconnect leaf.example.net hub.example.net', 'link it to that hub'},
+            {'/serverconnect leaf.example.net 6697 hub.example.net', 'the same, by another port'},
+        },
+        see = {'serverquit', 'connect'},
+    }),
     admin_command('serverquit', '$a $T', 'server [reason]', 'SQUIT a server off the network, with a reason',
     function(ctx, server, reason)
         if reason ~= '' then
@@ -204,11 +246,21 @@ M.commands = {
         "GRANT: oper a nick with a privilege set, change its set, or deoper it",
     function(ctx, nick, privset)
         send.send(ctx.net, 'GRANT', nick, privset)
-    end, completion.default_first {'deoper'}),
+    end, completion.default_first {'deoper'}, {
+        text = {
+            "Lasts until the user disconnects or loses operator status. The sets are named in the server's "
+                .. 'configuration; /stats O lists them.',
+        },
+        examples = {
+            {'/grant alice helper', 'make alice an operator with the set helper, or change to it'},
+            {'/grant alice deoper', "take away alice's operator status"},
+        },
+        see = {'privs', 'stats', 'oper'},
+    }),
     extension_command('dehelper', '$a', 'nick', 'DEHELPER: take helper status (+h) from a nick', function(ctx, nick)
         send.send(ctx.net, 'DEHELPER', nick)
     end, completion.default_first()),
-    extension_command('shedding', '$a $a $T', 'server rate|OFF [reason]',
+    admin_command('shedding', '$a $a $T', 'server rate|OFF [reason]',
         'SHEDDING: disconnect a user from a server every rate seconds, for a reason, until OFF',
     function(ctx, server, rate, reason)
         if server:find '[*?]' then fail.raise('SHEDDING names one server in full: ' .. server) end
@@ -216,12 +268,17 @@ M.commands = {
             if reason ~= '' then fail.raise('OFF takes no reason') end
             return send.send(ctx.net, 'SHEDDING', server, 'OFF')
         end
-        local seconds = math.tointeger(tonumber(rate))
+        -- digits alone: the server would read 1e2 as 1, and hybrid shed every 5
+        local seconds = rate:find '^%d+$' and math.tointeger(tonumber(rate))
         if not seconds or seconds < shed_rate_min then
             fail.raise(string.format('a rate is %d seconds or more, or OFF: %s', shed_rate_min, rate))
         end
         if reason == '' then fail.raise('shedding takes a reason') end
-        send.send_typed(ctx.net, nil, 'SHEDDING', server, rate, reason)
+        if ircd.hybrid(ctx.net) then
+            send.send_typed(ctx.net, nil, 'SHEDDING', server, rate, '0', reason)
+        else
+            send.send_typed(ctx.net, nil, 'SHEDDING', server, rate, reason)
+        end
     end, function(ctx, before, seed)
         local n = completion.words_before(before)
         if n == 0 then return common.complete_server(ctx.net, seed) end
@@ -229,7 +286,26 @@ M.commands = {
         -- OFF takes no reason
         if words_of(before)[2]:upper() == 'OFF' then return {} end
         return nil
-    end),
+    end, {
+        text = {
+            'Empties a server slowly, as before maintenance. Solanum spares users exempt from K-Lines, but '
+                .. 'not operators. OFTC hybrid spares operators, but nobody else.',
+            'The reason goes to operators; the users see only "Server closed connection".',
+            'On Solanum it comes from an extension the server must have loaded. To shed operators too on '
+                .. 'OFTC hybrid, use /quote SHEDDING server rate 1 :reason.',
+        },
+        examples = {
+            {'/shedding irc.example.net 30 maintenance', 'disconnect a user every 30 seconds'},
+            {'/shedding irc.example.net OFF', 'stop'},
+        },
+        sections = {{
+            title = 'Arguments',
+            {'server', 'one server, named in full'},
+            {'rate', 'the seconds between users, 5 or more'},
+            {'reason', 'needed to start, and not taken with OFF'},
+        }},
+        see = {'serverdie', 'serverrestart'},
+    }),
 }
 
 return M

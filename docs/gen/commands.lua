@@ -8,8 +8,8 @@
 -- so the UI's commands load too) and no networks or plugins, and writes
 -- one list per group, as /help groups them, to
 -- partials/generated/commands/GROUP.adoc. An entry gives the command's
--- usage, whether it acts on a network, the feature it needs and its
--- help.
+-- usage, whether it acts on a network, the feature it needs, its help
+-- and its manual.
 --
 -- A page links to a command as #cmd.NAME (#cmd.addwatch) and to a group
 -- as #commands.GROUP.
@@ -99,6 +99,43 @@ local ok, err = xpcall(function()
         return text .. '.'
     end
 
+    -- In a table's cell, where a bar would end it
+    local function cell(text)
+        return passthrough((text:gsub('|', '&#124;')))
+    end
+
+    -- A command's manual (hub.CommandManual) between its help and notes,
+    -- and its related commands after them
+    local function add_terms(add, title, rows)
+        add('')
+        add('.' .. title)
+        add('[caption="",cols="2,3"]')
+        add('|===')
+        for _, row in ipairs(rows) do
+            add(string.format('|%s |%s', cell('<code>' .. html(row[1]) .. '</code>'), cell(html(row[2]))))
+        end
+        add('|===')
+    end
+
+    local function add_manual(add, manual)
+        for _, paragraph in ipairs(manual.text or {}) do
+            add('')
+            add(passthrough(html(paragraph)))
+        end
+        if manual.examples then add_terms(add, 'Examples', manual.examples) end
+        for _, section in ipairs(manual.sections or {}) do add_terms(add, section.title, section) end
+    end
+
+    local function add_related(add, manual)
+        if not manual.see then return end
+        local links = {}
+        for _, name in ipairs(manual.see) do
+            table.insert(links, string.format('xref:reference/commands.adoc#cmd.%s[`/%s`]', name, name))
+        end
+        add('')
+        add('See also ' .. table.concat(links, ', ') .. '.')
+    end
+
     local function read_tags(group)
         local text = file.read(notes_dir .. '/' .. group .. '.adoc')
         local tags = {}
@@ -139,10 +176,13 @@ local ok, err = xpcall(function()
                 add('')
             end
             add(passthrough(html(sentence(cmd.help or ''))))
+            local manual = cmd.manual or {}
+            add_manual(add, manual)
             if tags[cmd.name] then
                 add('')
                 add(string.format('include::partial$command-notes/%s.adoc[tag=%s]', group, cmd.name))
             end
+            add_related(add, manual)
             add('--')
         end
         assert(file.write(out .. '/' .. group .. '.adoc', table.concat(lines, '\n') .. '\n'))

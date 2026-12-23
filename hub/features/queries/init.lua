@@ -49,10 +49,11 @@ M.name = 'queries'
 ---@param help string
 ---@param fn function
 ---@param complete hub.Complete|nil
+---@param manual hub.CommandManual|nil
 ---@return table
-local function command(name, spec, usage, help, fn, complete)
+local function command(name, spec, usage, help, fn, complete, manual)
     return {name = name, spec = spec, usage = usage, scope = 'net', group = M.name, help = help, fn = fn,
-        complete = complete}
+        complete = complete, manual = manual}
 end
 
 --- Change the accept list, each word a nick to add or -nick to take off,
@@ -182,7 +183,38 @@ local function who_command()
             end
         end
         task.spawn('who', {net = ctx.net, owner = M.name}, who.run, mask, options)
-    end, complete_who)
+    end, complete_who, {
+        text = {
+            'A mask is matched against the nick, username, host, server and realname. Invisible users are '
+                .. "left out unless you share a channel; an operator's !mask finds them (operspy).",
+            'A server may stop at a limit, and then the reply says so.',
+        },
+        examples = {
+            {'/who #snowcone', 'the users in a channel'},
+            {'/who *.example.net', 'users from those hosts, or on those servers'},
+            {'/who 0 o', "the network's operators"},
+            {'/who #snowcone %nuhar', 'choose the columns: nick, username, host, account, realname'},
+            {'/who *.example.net o%ns', 'operators only, by nick and server'},
+        },
+        sections = {
+            {
+                title = 'Masks',
+                {'#channel, nick', 'that channel, or that user'},
+                {'*, ?', 'in a mask, any text, and any one character'},
+                {'0', 'everyone'},
+                {'*', 'alone, on Solanum: only the first channel you are in'},
+            },
+            {
+                title = 'Columns after %, where the server has WHOX',
+                {'n u h r', 'nick, username, host, realname'},
+                {'i a s', 'IP address, account, server'},
+                {'c f o', 'a channel, status (away, operator, op or voice), op level'},
+                {'l d', 'idle seconds, hops away'},
+                {'t', 'a token of up to 3 characters you give after a comma: %tna,42'},
+            },
+        },
+        see = {'whois', 'scan', 'masktrace', 'chantrace'},
+    })
 end
 
 -- SCAN's options, as Solanum reads them, each true when it takes a value
@@ -197,8 +229,7 @@ end
 
 local function scan_command()
     return command('scan', '$a $R', '+modes[-modes] [option...]',
-        'SCAN UMODES: the users with modes and without others, shown as a table; options are no-list, '
-            .. 'global (operspy, with a list), list-max n and mask nick!user@host',
+        'SCAN UMODES: the users with some user modes and without others, shown as a table',
     function(ctx, modes, rest)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no SCAN') end
         if not modes:find '^[+-]' then fail.raise('modes start with + or -: ' .. modes) end
@@ -223,7 +254,26 @@ local function scan_command()
             i = i + 1
         end
         task.spawn('scan', {net = ctx.net, owner = M.name}, listing.scan, args)
-    end, complete_scan)
+    end, complete_scan, {
+        text = {
+            'Finds the users of your server who have every mode after + and none of those after -. '
+                .. 'It needs operator access, and OFTC hybrid has no SCAN.',
+        },
+        sections = {{
+            title = 'Options',
+            {'global', 'search the whole network; listing its users takes operspy'},
+            {'no-list', 'only count them'},
+            {'list-max n', 'list at most n, in place of 500; 0 lists them all'},
+            {'mask nick!user@host', 'only those the mask matches'},
+        }},
+        examples = {
+            {'/scan +o', 'the operators on your server'},
+            {'/scan -i', 'users who are not invisible'},
+            {'/scan +o global no-list', 'how many operators the network has'},
+            {'/scan +i-w mask *!*@*.example.net', 'invisible, without wallops, from those hosts'},
+        },
+        see = {'who', 'masktrace', 'etrace'},
+    })
 end
 
 -- A LIST running on a network: another would stop it, and list nothing
@@ -233,10 +283,7 @@ end
 
 local function list_command()
     return command('list', '$R', '[filter...]',
-        'LIST the channels, shown as a table; filters: #mask or *mask*, !mask to leave out, '
-            .. '>n or <n users, C<n or C>n created within or over n minutes ago, '
-            .. 'T<n or T>n topic set within or over n minutes ago, as the network offers them '
-            .. '(ELIST); without one a server may leave out small channels, which >0 lists',
+        'LIST the channels, shown as a table; filters go by name, users or age',
     function(ctx, rest)
         local irc = irc_model.of(ctx.net)
         if not irc then fail.raise(ctx.net .. ' is not connected') end
@@ -246,7 +293,29 @@ local function list_command()
         for w in rest:gmatch '[^%s,]+' do table.insert(words, w) end
         local filter = list.parse(ctx.net, irc, words)
         task.spawn('list', {net = ctx.net, owner = M.name}, listing.list, filter)
-    end)
+    end, nil, {
+        text = {
+            'Without a filter, a server may leave out its smallest channels; >0 lists those too.',
+            'A channel must pass every filter. They go in any order, one of each kind, and a network '
+                .. 'takes the kinds its ELIST names.',
+        },
+        sections = {{
+            title = 'Filters',
+            {'#channel', 'that channel alone'},
+            {'*mask*', 'names that match: * is any text and ? any one character'},
+            {'!*mask*', "names that don't match"},
+            {'>n, <n', 'more, or fewer, than n users'},
+            {'C<n, C>n', 'created less, or more, than n minutes ago'},
+            {'T<n, T>n', 'topic set less, or more, than n minutes ago'},
+        }},
+        examples = {
+            {'/list >100', 'channels with more than 100 users'},
+            {'/list *linux* >10', 'names with linux in them, and more than 10 users'},
+            {'/list #python* !*-ops', 'names starting with #python, but not ending with -ops'},
+            {'/list C<60', 'channels created in the last hour'},
+        },
+        see = {'chaninfo', 'findforwards'},
+    })
 end
 
 function M.subscribe(sub)
@@ -319,10 +388,27 @@ M.commands = {
     end, completion.nothing),
     command('whois', '$g', 'nick', 'WHOIS a nick, shown in the detail pane', function(ctx, nick)
         M.whois(ctx.net, nick)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Asks your own server, which may leave out the idle time of a user on another; /wii asks '
+                .. "the user's server. /nickinfo shows what snowcone knows without asking.",
+        },
+        examples = {
+            {'/whois alice', 'one user'},
+            {'/whois !alice', 'with the channels hidden from you too, for an operator (operspy)'},
+        },
+        see = {'wii', 'nickinfo', 'whowas', 'who'},
+    }),
     command('wii', '$a', 'nick', 'WHOIS a nick on its server (with idle time)', function(ctx, nick)
         M.whois(ctx.net, nick, true)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            "As /whois, but answered by the user's own server, which knows how long they have been idle. "
+                .. 'It takes longer when that server is far away.',
+        },
+        examples = {{'/wii alice', 'the same as /quote WHOIS alice alice'}},
+        see = {'whois', 'nickinfo', 'whowas'},
+    }),
     command('whowas', '$a $i?', 'nick [count]', 'WHOWAS a nick, at most count entries',
     function(ctx, nick, count)
         if count and count < 1 then fail.raise('count must be a positive number: ' .. count) end
@@ -364,7 +450,18 @@ M.commands = {
             table.insert(words, word)
         end
         M.accept(ctx.net, words)
-    end),
+    end, nil, {
+        text = {
+            'With user mode g set (/umode +g), the server holds back private messages from anyone not on '
+                .. 'this list. It keeps the list only while you are connected, and drops a user who leaves.',
+        },
+        examples = {
+            {'/accept alice', 'let alice message you'},
+            {'/accept bob -alice', 'add bob and take off alice'},
+            {'/accept', 'show the list'},
+        },
+        see = {'umode'},
+    }),
 }
 
 return M
