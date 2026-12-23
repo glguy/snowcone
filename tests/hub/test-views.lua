@@ -1864,7 +1864,8 @@ T.case('hide rules leave messages out of the buffer view until M-h shows them th
 
     -- the detail pane names the rule
     local hidden
-    for msg in T.require 'hub.lib.OrderedMap'.each(buffer.messages) do
+    for line in T.require 'hub.lib.OrderedMap'.each(buffer.lines) do
+        local msg = line.msg
         if (msg[2] or ''):find '192.0.2.1' then hidden = msg end
     end
     control.open_detail('message', 'test', hidden)
@@ -1961,7 +1962,7 @@ T.case('▸ marks mentions, and the message that made the buffer unseen when it 
     local chat = T.require 'hub.features.chat'
     T.ok(chat.buffer('test', 'bob').mention, 'a private message is a mention of its buffer')
     local history = chat.find(chat.buffer('test', '#chan'), 'h1')
-    T.ok(history and history.history, 'the history is in the buffer, as history')
+    T.ok(history and history.msg.replayed, 'the history is in the buffer, as history')
 
     -- the messages the main pad shows that are marked, by their text
     local function marked(target)
@@ -2018,12 +2019,15 @@ end)
 T.case('our messages show whether the server confirmed them', function()
     boot()
     local draw = T.require 'hub.ui.draw'
-    local function shown(msg) return (draw.outbound(msg)) end
-    T.eq({shown {}, shown {receipt = 'awaiting'}, shown {receipt = 'received'}},
+    local function shown(receipt, delivery)
+        local msg = {delivery = delivery} --[[@as any]]
+        return (draw.outbound(msg, receipt))
+    end
+    T.eq({shown(), shown 'awaiting', shown 'received'},
         {'>>>', '>>>', '>>>'}, 'plain while awaiting and once received')
-    T.eq({shown {receipt = 'rejected'}, shown {receipt = 'unknown'}},
+    T.eq({shown 'rejected', shown 'unknown'},
         {'refused >>>', 'unconfirmed >>>'}, 'marked otherwise')
-    T.eq(shown {delivery = {state = 'queued'}, receipt = 'awaiting'}, 'queued >>>', 'the queue comes first')
+    T.eq(shown('awaiting', {state = 'queued'}), 'queued >>>', 'the queue comes first')
 end)
 
 T.case('^C and signals quit, then shut down; nothing draws after', function()

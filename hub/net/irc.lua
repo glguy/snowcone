@@ -16,6 +16,7 @@
 
 local bus     <const> = require 'hub.runtime.bus'
 local casemap <const> = require 'hub.lib.casemap'
+local message_text <const> = require 'hub.lib.message_text'
 
 local M = {}
 
@@ -915,6 +916,17 @@ function M.split_statusmsg(irc, target)
     return prefix, target
 end
 
+--- Record the STATUSMSG prefix of a PRIVMSG or NOTICE's target on the
+--- message, while the connection can tell what is one. A list of targets
+--- has none of its own.
+---@param irc hub.Irc|nil
+---@param msg hub.Message
+function M.note_statusmsg(irc, msg)
+    if irc and message_text.is_chat(msg.command) and msg[1] and not msg[1]:find(',', 1, true) then
+        msg.statusmsg = M.split_statusmsg(irc, msg[1])
+    end
+end
+
 --- The name a target's buffer goes by: a nick addressed at its server
 --- (NickServ@services.) is that nick, as its replies come from it. A
 --- channel's name is kept whole.
@@ -945,8 +957,8 @@ function M.channel_context(irc, target, tags)
 end
 
 --- The channel a channel-context tag names, joined or not; nil without
---- one naming a channel.
----@param irc hub.Irc
+--- one naming a channel. Without a connection, by the default sigils.
+---@param irc hub.Irc|nil
 ---@param tags table<string, string|true>|nil
 ---@return string|nil
 function M.channel_context_name(irc, tags)

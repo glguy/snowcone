@@ -371,6 +371,7 @@ local function send(how, net, tags, cmd, ...)
         end
         intent.sent(rec, cmd, args)
     end
+    irc_model.note_statusmsg(rec.irc, msg)
     M.record(rec, msg)
     bus.emit('irc.sent', {net = net, msg = msg})
     dispatch.dirty()

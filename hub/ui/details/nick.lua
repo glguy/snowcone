@@ -83,7 +83,8 @@ end
 -- connected we don't know our nick, so only one from the nick itself
 local function newest(net, irc, buffer, name)
     local name_key = chat.fold(net, name)
-    return buffer and OrderedMap.find(buffer.messages, function(msg)
+    return buffer and OrderedMap.find(buffer.lines, function(line)
+        local msg = line.msg
         if msg.nick == nil or not message_text.is_chat(msg.command) then
             return false
         end
@@ -153,7 +154,7 @@ function M.render(ctx, win)
     local irc = rec and rec.irc
     local chats = net and manager.enabled(net, 'chat')
     local buffer = chats and chat.buffer(net, name) or nil
-    local msg = newest(net, irc, buffer, name)
+    local last = newest(net, irc, buffer, name)
 
     heading(win, scrub(buffer and buffer.name or name))
 
@@ -212,9 +213,9 @@ function M.render(ctx, win)
         end
     end
 
-    if msg then
+    if last then
         label(win, 'last')
-        fields.when(win, msg)
+        fields.when_line(win, last)
         win:waddstr '\n'
     end
 
@@ -225,7 +226,7 @@ function M.render(ctx, win)
         draw.normal(win)
         if buffer.first_unseen then
             key(win, 'from')
-            fields.when(win, buffer.first_unseen)
+            fields.when_line(win, buffer.first_unseen)
         end
         if buffer.mention then
             draw.magenta(win)

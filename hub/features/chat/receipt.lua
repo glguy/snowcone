@@ -1,9 +1,9 @@
 -- Our own PRIVMSG and NOTICE lines in chat's buffers, and their receipt.
 --
 -- With labeled-response (net/send.lua labels chat lines) our message in a
--- buffer has msg.receipt: 'awaiting' until the reply, then 'received' on
+-- buffer has line.receipt: 'awaiting' until the reply, then 'received' on
 -- its echo (whose msgid and time it takes) or ACK, 'rejected' on an error
--- (msg.rejection holds its text), or 'unknown' if the reply never settled
+-- (line.rejection holds its text), or 'unknown' if the reply never settled
 -- it. The echo itself isn't shown again. Without labeled-response, an
 -- error refusing a line (ERR_CANNOTSENDTOCHAN) still marks it 'rejected'.
 --
@@ -23,25 +23,26 @@ local M = {}
 -- (colors stripped, say): our copy takes its parameters and tags, keeping
 -- its own source so it is still drawn as ours
 local function received(entry, echo)
-    local msg = entry.msg
-    if msg.receipt ~= 'awaiting' then return end
-    msg.receipt = 'received'
+    local line = entry.line
+    if line.receipt ~= 'awaiting' then return end
+    line.receipt = 'received'
     if not echo then return end
+    local msg = line.msg
     for i = 1, math.max(#msg, #echo) do
         msg[i] = echo[i]
     end
     msg.tags = echo.tags
     local id = echo.tags and echo.tags.msgid
     if id and entry.buffer then
-        OrderedMap.rekey(entry.buffer.messages, msg, id)
+        OrderedMap.rekey(entry.buffer.lines, line, id)
     end
 end
 
 local function rejected(entry, reason)
-    local msg = entry.msg
-    if msg.receipt ~= 'awaiting' then return end
-    msg.receipt = 'rejected'
-    msg.rejection = reason
+    local line = entry.line
+    if line.receipt ~= 'awaiting' then return end
+    line.receipt = 'rejected'
+    line.rejection = reason
 end
 
 -- A reply refusing the line: an error numeric (4xx, 5xx, or one of the
@@ -60,8 +61,8 @@ end
 -- The reply is over: what it didn't settle stays unknown
 local function settle(C, label)
     for _, entry in pairs(C.pending[label]) do
-        if entry.msg.receipt == 'awaiting' then
-            entry.msg.receipt = 'unknown'
+        if entry.line.receipt == 'awaiting' then
+            entry.line.receipt = 'unknown'
         end
     end
     C.pending[label] = nil
@@ -123,11 +124,10 @@ function M.on_refusal(net, irc, msg)
     if msg.tags.label or batch and batch.label then return end -- on_reply's
     local buffer = msg[2] and store.buffer(net, msg[2])
     if not buffer then return end
-    local messages = buffer.messages
-    for k = OrderedMap.last(messages), OrderedMap.first(messages), -1 do
-        local line = OrderedMap.get(messages, k)
-        local state = line.delivery and line.delivery.state
-        if line.source == '>>>' and message_text.is_chat(line.command)
+    for line in OrderedMap.each(buffer.lines) do
+        local ours = line.msg
+        local state = ours.delivery and ours.delivery.state
+        if ours.source == '>>>' and message_text.is_chat(ours.command)
         and line.receipt == nil and state ~= 'queued' and state ~= 'dropped'
         then
             line.receipt = 'rejected'
@@ -156,29 +156,31 @@ function M.on_sent(net, irc, msg)
         local context = not prefix and irc_model.channel_context(irc, name, msg.tags)
         local buffer = store.buffer(net, context or irc_model.target_name(irc, name))
         local copy = msg
-        -- the console keeps the line as sent, and each target's echo
+        -- the console keeps the message as sent, and each target's echo
         -- brings its own msgid and text; each buffer's copy names only
         -- its own target
-        if prefix or context or label or #targets > 1 then
+        if label or #targets > 1 then
             ---@diagnostic disable-next-line: missing-fields filled in below
             copy = {} --[[@as hub.Message]]
             for k, v in pairs(msg) do copy[k] = v end
             copy.tags = {}
             for k, v in pairs(msg.tags) do copy.tags[k] = v end
-            copy.statusmsg = prefix
-            copy.context = context and '<' or nil
             copy[1] = target
+            copy.statusmsg = prefix
         end
         if irc_model.is_channel_name(irc, name) and irc.nick then
             copy.member_modes = irc_model.member_modes(irc, name, irc.nick)
         end
+        local line = buffers.line(copy, {
+            context = context and '<' or nil,
+            receipt = label and 'awaiting' or nil,
+        })
         if label then
-            copy.receipt = 'awaiting'
             -- without a buffer it is still awaited, so its echo is known
-            entries[store.fold(net, target)] = {msg = copy, buffer = buffer}
+            entries[store.fold(net, target)] = {line = line, buffer = buffer}
         end
         if buffer then
-            buffers.insert(net, buffer, copy)
+            buffers.insert(net, buffer, line)
         end
     end
     if label then

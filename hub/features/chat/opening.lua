@@ -69,34 +69,35 @@ local function take_from_inbox(net, buffer)
     if not inbox then return end
     local key = store.fold(net, buffer.name)
     local moved, kept = {}, {}
-    for msg in OrderedMap.reveach(inbox.messages) do
-        local theirs = msg.peer and store.fold(net, msg.peer) == key
-        table.insert(theirs and moved or kept, msg)
+    for line in OrderedMap.reveach(inbox.lines) do
+        local theirs = line.peer and store.fold(net, line.peer) == key
+        table.insert(theirs and moved or kept, line)
     end
     if #moved == 0 then return end
 
     buffers.clear(inbox)
-    for _, msg in ipairs(kept) do buffers.insert(net, inbox, msg) end
+    for _, line in ipairs(kept) do buffers.insert(net, inbox, line) end
     local counted = inbox.counted or {}
-    for _, msg in ipairs(moved) do
-        msg.peer = nil
-        buffers.insert(net, buffer, msg)
-        local kind = counted[msg]
+    for _, line in ipairs(moved) do
+        line.peer = nil
+        line.hide = nil -- decided again for its new buffer
+        buffers.insert(net, buffer, line)
+        local kind = counted[line]
         if kind then
-            counted[msg] = nil
+            counted[line] = nil
             buffer.activity = buffer.activity + 1
             if kind == 'mention' then buffer.mention = true end
-            buffer.first_unseen = buffer.first_unseen or msg
+            buffer.first_unseen = buffer.first_unseen or line
         end
     end
     -- what stays unseen in the inbox, counted again from what it holds:
     -- unseen messages a flood pushed out of it no longer count
     inbox.activity, inbox.mention, inbox.first_unseen = 0, false, nil
-    for _, msg in ipairs(kept) do
-        local kind = counted[msg]
+    for _, line in ipairs(kept) do
+        local kind = counted[line]
         if kind then
             inbox.activity = inbox.activity + 1
-            inbox.first_unseen = inbox.first_unseen or msg
+            inbox.first_unseen = inbox.first_unseen or line
             if kind == 'mention' then inbox.mention = true end
         end
     end
@@ -119,7 +120,7 @@ function M.open(net, target, before, unpaced)
         buffer.name = target
         return buffer
     end
-    buffer = {name = target, messages = OrderedMap.new(store.buffer_size), activity = 0, mention = false}
+    buffer = {name = target, lines = OrderedMap.new(store.buffer_size), activity = 0, mention = false}
     C.buffers[key] = buffer
     -- what came before the message that opened it, or the latest; a flood
     -- of new senders gets a few such requests, not one each

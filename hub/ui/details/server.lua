@@ -61,7 +61,8 @@ local chips <const> = {'motd', 'info', 'lusers', 'version', 'admin', 'time'}
 -- The newest message the server sent to the buffer
 local function newest(net, buffer, name)
     local name_key = chat.fold(net, name)
-    return buffer and OrderedMap.find(buffer.messages, function(msg)
+    return buffer and OrderedMap.find(buffer.lines, function(line)
+        local msg = line.msg
         return msg.nick == nil and msg.source ~= nil and chat.fold(net, msg.source) == name_key
     end)
 end
@@ -173,10 +174,10 @@ function M.render(ctx, win)
     configured(win, net, name)
     topology(ctx, win, net, name)
 
-    local msg = newest(net, buffer, name)
-    if msg then
+    local last = newest(net, buffer, name)
+    if last then
         label(win, 'last')
-        fields.when(win, msg)
+        fields.when_line(win, last)
         win:waddstr '\n'
     end
 
@@ -187,7 +188,7 @@ function M.render(ctx, win)
         draw.normal(win)
         if buffer.first_unseen then
             key(win, 'from')
-            fields.when(win, buffer.first_unseen)
+            fields.when_line(win, buffer.first_unseen)
         end
         win:waddstr '\n'
     end

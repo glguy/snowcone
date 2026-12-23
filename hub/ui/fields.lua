@@ -89,6 +89,14 @@ function M.when(win, msg)
     win:waddstr(draw.duration(age))
 end
 
+--- When a chat buffer's line came, as M.when: its history has no arrival.
+---@param win ncurses.Window
+---@param line hub.ChatLine
+function M.when_line(win, line)
+    ---@diagnostic disable-next-line: missing-fields M.when reads only these
+    M.when(win, {tags = line.msg.tags, timestamp = line.timestamp, time = line.time})
+end
+
 --- Write text with its formatting (a topic, a realname, a reason) at the
 --- cursor, wrapping at spaces under the value column, or under column
 --- `column` for labels of another width.

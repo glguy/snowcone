@@ -16,11 +16,12 @@
 --
 -- State, state.features.chat[net] (hub.ChatState, chat/store.lua):
 --
---   buffers    [folded target] = hub.ChatBuffer: name, messages (an
---              OrderedMap keyed by msgid when there is one), activity
---              (unseen messages), mention, first_unseen, typing
---              (chat/typing.lua) and hide (chat/hide.lua)
---   pending    [label] = {[folded target] = {msg, buffer}}: our labeled
+--   buffers    [folded target] = hub.ChatBuffer: name, lines (an
+--              OrderedMap of hub.ChatLine, a message and what chat makes
+--              of it, keyed by msgid when there is one), activity
+--              (unseen messages), mention, first_unseen and typing
+--              (chat/typing.lua)
+--   pending    [label] = {[folded target] = {line, buffer}}: our labeled
 --              PRIVMSG and NOTICE lines awaiting the server's reply
 --              (chat/receipt.lua)
 --   closing    [folded channel] = true: channels /close parted, whose
@@ -32,12 +33,12 @@
 --
 -- Routing: channel messages go to the channel's buffer, private ones to
 -- a buffer named for the other side when it has one, else to the inbox
--- (store.inbox), where each names its sender (msg.peer) until a buffer
+-- (store.inbox), where each names its sender (line.peer) until a buffer
 -- for the sender opens and takes it (chat/opening.lua). Only our doing
 -- opens a nick's buffer, or its [[networks.buffers]] entry: a stranger's
 -- message asks for no history or MONITOR. A private message with the
 -- channel-context tag naming a channel we are in goes to that channel's
--- buffer, marked msg.context: '>' from the sender to us, '<' from us to
+-- buffer, marked line.context: '>' from the sender to us, '<' from us to
 -- the recipient (/wmsg sends one). Membership and identity changes go to
 -- the channels they concern and the user's private buffer. Hidden
 -- messages never count as activity or mentions.
@@ -47,7 +48,7 @@
 -- configured settings ([[networks.buffers]], chat/config.lua) may give it
 -- its own mention patterns or regexes, which in a private buffer replace
 -- that rule, and with activity = false leave its messages other than
--- mentions seen. A message is marked msg.mention only when its text
+-- mentions seen. A line is marked line.mention only when its text
 -- matches, so a private buffer doesn't have every message marked.
 --
 -- Sending: replies to CTCP requests (paced, except to staff), CHATHISTORY
@@ -113,6 +114,7 @@ M.joined = opening.joined
 M.look = buffers.look
 M.dismiss = buffers.dismiss
 M.find = buffers.find
+M.line_of = buffers.line_of
 M.newest = buffers.newest
 M.holder = buffers.holder
 M.next_buffer = buffers.next_buffer
@@ -120,7 +122,6 @@ M.unseen = buffers.unseen
 M.last_speaker = buffers.last_speaker
 
 M.hidden = hide.hidden
-M.hide_decision = hide.decision
 
 M.typing = typing.list
 
@@ -152,7 +153,7 @@ local function refold(net)
         local other = merged[key]
         if other then
             local keep, gone = other, buffer
-            if OrderedMap.size(buffer.messages) > OrderedMap.size(other.messages) then
+            if OrderedMap.size(buffer.lines) > OrderedMap.size(other.lines) then
                 keep, gone = buffer, other
             end
             keep.activity = keep.activity + gone.activity
@@ -171,16 +172,22 @@ local function refold(net)
 end
 
 -- Place a message in a buffer, opening it if need be, unless the hide
--- rules discard it; false when they do. `matched`: its text matched
--- mention settings, which marks the message itself; a private message
--- can be a mention without that, by being to us. Our own JOIN asks for
--- its channel's history unpaced.
+-- rules discard it; false when they do. `marks` are more of its line's
+-- fields (hub.ChatLine): with `mention`, its text matched mention
+-- settings, which marks the line itself. `counts` is 'mention' for one
+-- that mentions us, as a private message can without that by being to us,
+-- 'activity' for one that only counts as unseen, and nil for the rest.
+-- Our own JOIN asks for its channel's history unpaced.
 -- The inbox's messages go by their sender's settings and hide rules,
 -- and it keeps which of them count, for them to go with the message to
 -- the sender's buffer.
-local function add(net, target, msg, mention, activity, matched)
+---@param counts 'mention'|'activity'|nil
+---@param marks table|nil
+local function add(net, target, msg, counts, marks)
+    local mention, activity = counts == 'mention', counts ~= nil
+    local line = buffers.line(msg, marks)
     local inbox = store.is_inbox(target)
-    local named = inbox and msg.peer or target
+    local named = inbox and line.peer or target
     if hide.discards(net, named, msg) then return false end
     local irc = store.model(net)
     local own_join = msg.command == 'JOIN' and irc ~= nil and irc_model.is_me(irc, msg.nick)
@@ -188,12 +195,13 @@ local function add(net, target, msg, mention, activity, matched)
     local id = buffers.msgid(msg)
     -- a message the buffer already has, from history or a bouncer
     if id and buffers.find(buffer, id) then return true end
-    buffers.insert(net, buffer, msg)
+    buffers.insert(net, buffer, line)
     -- a hidden message never counts; a buffer configured with activity =
     -- false is unseen only by mentions
-    local hidden = hide.hidden(buffer, msg)
+    local hidden = hide.hidden(line)
     if hidden then
         mention, activity = false, false
+        line.mention = nil
     elseif activity and not mention then
         local settings = config.settings(net, named)
         if settings and settings.activity == false then activity = false end
@@ -201,18 +209,15 @@ local function add(net, target, msg, mention, activity, matched)
     if mention then
         buffer.mention = true
     end
-    if matched and not hidden then
-        msg.mention = true
-    end
     if activity then
         buffer.activity = buffer.activity + 1
         if inbox then
             buffer.counted = buffer.counted or setmetatable({}, {__mode = 'k'})
-            buffer.counted[msg] = mention and 'mention' or 'activity'
+            buffer.counted[line] = mention and 'mention' or 'activity'
         end
     end
     if (mention or activity) and not buffer.first_unseen then
-        buffer.first_unseen = msg
+        buffer.first_unseen = line
     end
     bus.emit('chat.message', {net = net, target = target, msg = msg, mention = mention,
         activity = activity, hidden = hidden})
@@ -233,26 +238,26 @@ end
 -- message to us goes to the inbox while its sender has no buffer; an
 -- oper's broadcast to a mask doesn't. False when the hide rules discard
 -- it.
-local function route_chat(net, irc, target, text, msg)
+local function route_chat(net, irc, statusmsg, target, text, msg)
     local nick = msg.nick
     -- mentions are matched on the text without formatting, as hide rules
     -- and filters are (lib/message_text.lua)
     local plain = message_text.plain(text)
-    local context = not msg.statusmsg and irc_model.channel_context(irc, target, msg.tags)
+    local context = not statusmsg and irc_model.channel_context(irc, target, msg.tags)
     -- ours, relayed by a bouncer from another client, echoed or replayed:
     -- never a mention, never unseen
     if nick and irc_model.is_me(irc, nick) then
         if context then
-            msg.context = '<'
-            return add(net, context, msg, false, false)
+            return add(net, context, msg, nil, {context = '<'})
         end
         -- to a nick at its server, in the nick's buffer, where its replies go
-        return add(net, irc_model.target_name(irc, target), msg, false, false)
+        return add(net, irc_model.target_name(irc, target), msg)
     end
 
     if irc_model.is_channel_name(irc, target) then
         local matched = config.matches(config.mention(net, target), plain)
-        return add(net, target, msg, matched, true, matched)
+        return add(net, target, msg, matched and 'mention' or 'activity',
+            {mention = matched or nil})
     end
 
     -- to us, to a broadcast mask ($$*.net), or to a nick we just left: in
@@ -276,12 +281,16 @@ local function route_chat(net, irc, target, text, msg)
                 mention = irc_model.is_me(irc, target)
             end
         end
-        if buffer == context then msg.context = '>' end
+        local counts = mention and 'mention' or 'activity'
+        local marks = {
+            context = buffer == context and '>' or nil,
+            mention = matched or nil,
+        }
         if buffer == nick and irc_model.is_me(irc, target) and unsolicited(net, nick) then
-            msg.peer = nick
-            return add(net, store.inbox, msg, mention, true, matched)
+            marks.peer = nick
+            return add(net, store.inbox, msg, counts, marks)
         end
-        return add(net, buffer, msg, mention, true, matched)
+        return add(net, buffer, msg, counts, marks)
     end
     return true
 end
@@ -289,13 +298,13 @@ end
 -- Add a membership change to the buffers of the channels it concerns
 local function to_channels(net, names, msg)
     for _, name in ipairs(names) do
-        add(net, name, msg, false, false)
+        add(net, name, msg)
     end
 end
 
 local function to_user(net, nick, msg)
     if nick and store.buffer(net, nick) then
-        add(net, nick, msg, false, false)
+        add(net, nick, msg)
     end
 end
 
@@ -339,11 +348,10 @@ end
 function H.PRIVMSG(net, irc, msg)
     local prefix, target = irc_model.split_statusmsg(irc, msg[1])
     local text = msg[2]
-    msg.statusmsg = prefix
 
     -- the request first, so a buffer the sender has shows our reply
     -- after it
-    local kept = route_chat(net, irc, target, text, msg)
+    local kept = route_chat(net, irc, prefix, target, text, msg)
 
     -- answer only CTCP requests sent to us, not to a channel, and none
     -- the hide rules discard
@@ -357,14 +365,13 @@ function H.NOTICE(net, irc, msg)
     -- server notices belong to the snotice feature (net/snote marks them)
     if msg[1] == '*' or msg.snote then return end
     local prefix, target = irc_model.split_statusmsg(irc, msg[1])
-    msg.statusmsg = prefix
-    route_chat(net, irc, target, msg[2], msg)
+    route_chat(net, irc, prefix, target, msg[2], msg)
 end
 
 function H.WALLOPS(net, _, msg)
     local sender = msg.nick or msg.source
     if sender then
-        add(net, sender, msg, false, true)
+        add(net, sender, msg, 'activity')
     end
 end
 H.OPERWALL = H.WALLOPS
@@ -373,7 +380,7 @@ function H.JOIN(net, irc, msg)
     if irc_model.is_me(irc, msg.nick) then
         store.get(net).closing[store.fold(net, msg[1])] = nil
     end
-    add(net, msg[1], msg, false, false)
+    add(net, msg[1], msg)
 end
 
 function H.PART(net, irc, msg)
@@ -385,16 +392,16 @@ function H.PART(net, irc, msg)
         if buffer then opening.drop(net, key, buffer.name) end
         return
     end
-    add(net, msg[1], msg, false, false)
+    add(net, msg[1], msg)
 end
 
-function H.KICK(net, _, msg) add(net, msg[1], msg, false, false) end
+function H.KICK(net, _, msg) add(net, msg[1], msg) end
 
-function H.TOPIC(net, _, msg) add(net, msg[1], msg, false, false) end
+function H.TOPIC(net, _, msg) add(net, msg[1], msg) end
 
 function H.MODE(net, irc, msg)
     if irc_model.is_channel_name(irc, msg[1]) then
-        add(net, msg[1], msg, false, false)
+        add(net, msg[1], msg)
     end
 end
 
@@ -410,8 +417,8 @@ local function rename_peer(net, from, to)
     local inbox = store.buffer(net, store.inbox)
     if not inbox then return end
     local key = store.fold(net, from)
-    for msg in OrderedMap.each(inbox.messages) do
-        if msg.peer and store.fold(net, msg.peer) == key then msg.peer = to end
+    for line in OrderedMap.each(inbox.lines) do
+        if line.peer and store.fold(net, line.peer) == key then line.peer = to end
     end
 end
 
@@ -425,7 +432,9 @@ function H.NICK(net, _, msg)
         local new = store.fold(net, msg[1])
         if new ~= old and C.buffers[new] then
             -- a buffer for the new nick exists: keep both, unrenamed
-            if not hide.discards(net, buffer.name, msg) then buffers.insert(net, buffer, msg) end
+            if not hide.discards(net, buffer.name, msg) then
+                buffers.insert(net, buffer, buffers.line(msg))
+            end
             return
         end
         buffer.name = msg[1]
@@ -436,7 +445,7 @@ function H.NICK(net, _, msg)
             monitor.release(net, 'chat', msg.nick)
             opening.watch(net, msg[1])
         end
-        add(net, msg[1], msg, false, false)
+        add(net, msg[1], msg)
         -- what names the buffer elsewhere (the UI's shown buffer, notify)
         -- follows it
         bus.emit('chat.rename', {net = net, from = msg.nick, to = msg[1]})
@@ -465,7 +474,7 @@ M.invite_replies = invite_replies
 local function to_named_channel(net, irc, msg, i)
     local channel = msg[i]
     if channel and irc_model.is_channel_name(irc, channel) and store.buffer(net, channel) then
-        add(net, channel, msg, false, false)
+        add(net, channel, msg)
     end
 end
 
@@ -502,7 +511,7 @@ local function invite_task(t, label, channel)
     if not (reply and store.enabled(t.net)) then return end
     for _, msg in ipairs(reply) do
         if invite_replies[msg.command] and store.buffer(t.net, channel) then
-            add(t.net, channel, msg, false, false)
+            add(t.net, channel, msg)
         end
     end
 end
@@ -527,7 +536,7 @@ H[N.ERR_LINKCHANNEL] = function(net, irc, msg)
     local from, to = msg[2], msg[3]
     if not (from and to) then return end
     channel_error(net, irc, msg)
-    add(net, to, msg, false, false)
+    add(net, to, msg)
     bus.emit('chat.forward', {net = net, from = from, to = to})
 end
 

@@ -85,24 +85,34 @@ function M.msgid(msg)
     return msg.tags and msg.tags.msgid
 end
 
---- Put a message in a buffer. It is keyed by its msgid; ours, until its
---- echo brings one, by itself. Others are reached only by iteration. The hide rules classify
---- it first (chat/hide.lua), since the map asks the view's predicate
---- whether it is shown as it goes in, and the buffer keeps where the
---- newest hidden one is, how many were hidden since the newest shown
---- one, and how many were shown since, for the view's divider to tell
---- without searching.
+--- A line for a buffer: a message, and what chat makes of it.
+---@param msg hub.Message
+---@param marks table|nil more of the line's fields (hub.ChatLine)
+---@return hub.ChatLine
+function M.line(msg, marks)
+    local line = {msg = msg, time = msg.time, timestamp = msg.timestamp}
+    for k, v in pairs(marks or {}) do line[k] = v end
+    return line
+end
+
+--- Put a line in a buffer. It is keyed by its msgid; ours, until its
+--- echo brings one, by itself. Others are reached only by iteration. The
+--- hide rules classify it first (chat/hide.lua), since the map asks the
+--- view's predicate whether it is shown as it goes in, and the buffer
+--- keeps where the newest hidden one is, how many were hidden since the
+--- newest shown one, and how many were shown since, for the view's divider
+--- to tell without searching.
 ---@param net string
 ---@param buffer hub.ChatBuffer
----@param msg hub.Message
-function M.insert(net, buffer, msg)
-    hide.classify(net, buffer, msg)
-    ---@type string|hub.Message|nil
-    local key = M.msgid(msg)
-    if key == nil and msg.receipt == 'awaiting' then key = msg end
-    OrderedMap.insert(buffer.messages, key, msg)
-    if hide.hidden(buffer, msg) then
-        buffer.newest_hidden = OrderedMap.last(buffer.messages)
+---@param line hub.ChatLine
+function M.insert(net, buffer, line)
+    hide.classify(net, buffer, line)
+    ---@type string|hub.ChatLine|nil
+    local key = M.msgid(line.msg)
+    if key == nil and line.receipt == 'awaiting' then key = line end
+    OrderedMap.insert(buffer.lines, key, line)
+    if hide.hidden(line) then
+        buffer.newest_hidden = OrderedMap.last(buffer.lines)
         buffer.hidden_run = (buffer.hidden_run or 0) + 1
         buffer.shown_since_hidden = 0
     else
@@ -111,53 +121,63 @@ function M.insert(net, buffer, msg)
     end
 end
 
---- Empty a buffer's messages, to put them in again in order.
+--- Empty a buffer of its lines, to put them in again in order.
 ---@param buffer hub.ChatBuffer
 function M.clear(buffer)
-    OrderedMap.reset(buffer.messages)
+    OrderedMap.reset(buffer.lines)
     buffer.newest_hidden, buffer.hidden_run, buffer.shown_since_hidden = nil, nil, nil
 end
 
---- The message with a msgid in a buffer, while the buffer holds it.
+--- The line with a msgid in a buffer, while the buffer holds it.
 ---@param buffer hub.ChatBuffer
 ---@param id string
----@return hub.Message|nil
+---@return hub.ChatLine|nil
 function M.find(buffer, id)
-    return OrderedMap.lookup(buffer.messages, id)
+    return OrderedMap.lookup(buffer.lines, id)
 end
 
---- The newest message in a buffer.
+--- The newest line in a buffer.
 ---@param buffer hub.ChatBuffer
----@return hub.Message|nil
+---@return hub.ChatLine|nil
 function M.newest(buffer)
-    return (OrderedMap.get(buffer.messages, OrderedMap.last(buffer.messages)))
+    return (OrderedMap.get(buffer.lines, OrderedMap.last(buffer.lines)))
 end
 
--- Whether a buffer holds a message: by its msgid when it has one, else
--- by searching
-local function holds(buffer, msg)
+--- The line holding a message in a buffer, or nil: by its msgid when it
+--- has one, else by searching.
+---@param buffer hub.ChatBuffer
+---@param msg hub.Message
+---@return hub.ChatLine|nil
+function M.line_of(buffer, msg)
     local id = M.msgid(msg)
-    if id and M.find(buffer, id) == msg then return true end
-    return OrderedMap.find(buffer.messages, function(other) return other == msg end) ~= nil
+    local line = id and M.find(buffer, id)
+    if line and line.msg == msg then return line end
+    return OrderedMap.find(buffer.lines, function(other) return other.msg == msg end)
 end
 
 --- A buffer of a network that holds a message: the one named `prefer`
---- when it does, else the first by name. Nil when none does.
+--- when it does, else the first by name; and its line there. Nil when
+--- none does.
 ---@param net string
 ---@param msg hub.Message
 ---@param prefer string|nil
 ---@return hub.ChatBuffer|nil
+---@return hub.ChatLine|nil
 function M.holder(net, msg, prefer)
     if not store.enabled(net) then return nil end
     local preferred = prefer and store.buffer(net, prefer)
-    if preferred and holds(preferred, msg) then return preferred end
-    local best, best_key
+    if preferred then
+        local line = M.line_of(preferred, msg)
+        if line then return preferred, line end
+    end
+    local best, best_key, best_line
     for key, buffer in pairs(store.get(net).buffers) do
-        if buffer ~= preferred and (not best_key or key < best_key) and holds(buffer, msg) then
-            best, best_key = buffer, key
+        if buffer ~= preferred and (not best_key or key < best_key) then
+            local line = M.line_of(buffer, msg)
+            if line then best, best_key, best_line = buffer, key, line end
         end
     end
-    return best
+    return best, best_line
 end
 
 --- Whom of some nicks spoke last in a buffer, not counting us.
@@ -170,7 +190,8 @@ function M.last_speaker(net, target, nicks)
     local buffer = store.enabled(net) and store.buffer(net, target)
     if not buffer then return nil end
     local irc = store.model(net)
-    for msg in OrderedMap.each(buffer.messages) do
+    for line in OrderedMap.each(buffer.lines) do
+        local msg = line.msg
         if msg.nick and message_text.is_chat(msg.command) then
             local found = nicks[store.fold(net, msg.nick)]
             if found and not (irc and irc_model.is_me(irc, msg.nick)) then return found end

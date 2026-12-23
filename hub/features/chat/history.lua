@@ -8,7 +8,7 @@
 -- everything when a buffer opens and between the old and new messages
 -- after a reconnect. Messages a buffer already has are skipped.
 -- A private message a channel's history holds for its channel-context
--- tag is marked as it is live (msg.context).
+-- tag is marked as it is live (line.context).
 
 local buffers    <const> = require 'hub.features.chat.buffers'
 local common     <const> = require 'hub.features.common'
@@ -44,8 +44,9 @@ end
 -- The server time of the newest message that has one: our own lines,
 -- unconfirmed without labeled-response, have none
 local function newest_time(buffer)
-    for msg in OrderedMap.each(buffer.messages) do
-        local time = msg.tags and msg.tags.time
+    for line in OrderedMap.each(buffer.lines) do
+        local tags = line.msg.tags
+        local time = tags and tags.time
         if time then return time end
     end
 end
@@ -82,15 +83,15 @@ end
 --- msgid and time.
 ---@param net string
 ---@param buffer hub.ChatBuffer
----@param messages hub.Message[]
+---@param lines hub.ChatLine[]
 ---@param since number|nil clock.now() at registration
 ---@param irc hub.Irc|nil to know our nick
-function M.merge(net, buffer, messages, since, irc)
+function M.merge(net, buffer, lines, since, irc)
     local older, newer, seen = {}, {}, {}
     local unconfirmed = {}
-    for msg in OrderedMap.reveach(buffer.messages) do
-        local ts = msg.timestamp
-        table.insert(since and ts and ts >= since and newer or older, msg)
+    for line in OrderedMap.reveach(buffer.lines) do
+        local msg, ts = line.msg, line.timestamp
+        table.insert(since and ts and ts >= since and newer or older, line)
         seen[message_key(msg)] = true
         if msg.source == '>>>' and not (msg.tags and msg.tags.msgid) then
             local key = own_key(msg)
@@ -98,30 +99,28 @@ function M.merge(net, buffer, messages, since, irc)
             table.insert(unconfirmed[key], msg)
         end
     end
-    for _, msg in ipairs(messages) do
+    for _, line in ipairs(lines) do
+        local msg = line.msg
         local key = message_key(msg)
         local mine = irc and msg.nick and irc_model.is_me(irc, msg.nick) and unconfirmed[own_key(msg)]
         if hide.discards(net, buffer.name, msg) then
             -- the hide rules discard it from history, as when it arrives
             seen[key] = true
         elseif mine and #mine > 0 then
-            local line = table.remove(mine, 1)
-            line.tags = line.tags or {}
-            line.tags.msgid = msg.tags.msgid
-            line.tags.time = line.tags.time or msg.tags.time
+            local ours = table.remove(mine, 1)
+            ours.tags = ours.tags or {}
+            ours.tags.msgid = msg.tags.msgid
+            ours.tags.time = ours.tags.time or msg.tags.time
             seen[key] = true
         elseif not seen[key] then
             seen[key] = true
-            msg.history = true
-            -- drawn as old, not as just received
-            msg.timestamp = nil
-            table.insert(older, msg)
+            table.insert(older, line)
         end
     end
     buffers.clear(buffer)
     for _, list in ipairs {older, newer} do
-        for _, msg in ipairs(list) do
-            buffers.insert(net, buffer, msg)
+        for _, line in ipairs(list) do
+            buffers.insert(net, buffer, line)
         end
     end
 end
@@ -135,9 +134,12 @@ function M.on_batch(ev)
     local buffer = not store.is_inbox(name) and store.buffer(ev.net, name)
     if not (irc and buffer) then return end
     local key = store.fold(ev.net, buffer.name)
-    for _, msg in ipairs(ev.messages) do
+    local lines = {}
+    for i, msg in ipairs(ev.messages) do
+        local line = buffers.line(msg)
+        line.timestamp = nil -- drawn as old, not as just received
+        lines[i] = line
         if message_text.is_chat(msg.command) then
-            msg.statusmsg = irc_model.split_statusmsg(irc, msg[1])
             -- a private message the server keeps with the channel it was
             -- shown in (channel-context) is marked as it was live: >
             -- from its sender, < from us. The tag is compared with the
@@ -145,11 +147,11 @@ function M.on_batch(ev)
             local context = not msg.statusmsg and msg[1] and not irc_model.is_channel_name(irc, msg[1])
                 and irc_model.channel_context_name(irc, msg.tags)
             if context and store.fold(ev.net, context) == key then
-                msg.context = msg.nick and irc_model.is_me(irc, msg.nick) and '<' or '>'
+                line.context = msg.nick and irc_model.is_me(irc, msg.nick) and '<' or '>'
             end
         end
     end
-    M.merge(ev.net, buffer, ev.messages, rec.registered_at, irc)
+    M.merge(ev.net, buffer, lines, rec.registered_at, irc)
 end
 
 return M

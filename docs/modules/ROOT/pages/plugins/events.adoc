@@ -82,7 +82,7 @@ From the `chat` feature. `target` is a buffer's name: a channel, or a nick for a
 |`chat.forward` |`net`, `from`, `to` |The server sent us to channel `to` when we joined `from` (470).
 |===
 
-`chat.message` is for every line a buffer gets, not only what people say: joins, parts, topics, modes and our own messages too, so check `msg.command`. Chat history merged into a buffer has no event here; it comes as <<messages,`irc.batch`>>. To answer people, `irc.message` is usually the better choice. A private message without a buffer of its own goes to the inbox, where `target` is `'\*inbox*'` and `msg.peer` is the sender.
+`chat.message` is for every line a buffer gets, not only what people say: joins, parts, topics, modes and our own messages too, so check `msg.command`. Chat history merged into a buffer has no event here; it comes as <<messages,`irc.batch`>>. To answer people, `irc.message` is usually the better choice. A private message without a buffer of its own goes to the inbox, where `target` is `'\*inbox*'` and `msg.nick` is the sender.
 
 * `mention` is true for a line that mentions us, and for a private message to us, unless its buffer has mention patterns of its own and none match.
 * `activity` is true for a line that counts as unseen activity in its buffer.

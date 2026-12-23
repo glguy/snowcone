@@ -53,7 +53,7 @@ T.case('the message detail shows its message in its buffer or the console', func
     c:recv ':carol!c@h PRIVMSG me :elsewhere'
     talk.set_target('test', 'carol')
     control.set_view 'channels'
-    local msg = chat.find(chat.buffer('test', '#chan'), 'target')
+    local msg = chat.find(chat.buffer('test', '#chan'), 'target').msg
     control.open_detail('message', 'test', msg)
 
     local entry = HUB.current.routes['ui.entry']
@@ -96,7 +96,7 @@ T.case("a message summary's sender nick and channel open their panes, with ← b
     local chat = T.require 'hub.features.chat'
     c:recv ':me!u@h JOIN #chan'
     c:recv '@msgid=m1 :alice!a@h.example PRIVMSG #chan :hello'
-    local msg = chat.find(chat.buffer('test', '#chan'), 'm1')
+    local msg = chat.find(chat.buffer('test', '#chan'), 'm1').msg
     control.open_detail('message', 'test', msg)
     -- the address after the nick isn't the nick's
     click_detail('from: alice', #'from: alice ')
@@ -119,7 +119,7 @@ T.case("a message summary's sender nick and channel open their panes, with ← b
     -- a private message's target, a nick, opens its nick pane
     T.require 'hub.features.chat'.open('test', 'alice')
     c:recv '@msgid=m2 :alice!a@h.example PRIVMSG me :psst'
-    local private = chat.find(chat.buffer('test', 'alice'), 'm2')
+    local private = chat.find(chat.buffer('test', 'alice'), 'm2').msg
     control.open_detail('message', 'test', private)
     click_detail('message to me', #'message to ')
     T.eq({control.detail().kind, control.detail().data.name}, {'nick', 'me'}, 'the nick pane')
@@ -137,7 +137,7 @@ T.case("summaries name channels and nicks to click: KICK, MODE's members, JOIN, 
     c:recv '@msgid=m :op!o@h MODE #chan +ob carol *!*@x'
     local buffer = chat.buffer('test', '#chan')
     local function opens(msgid, label, past)
-        control.open_detail('message', 'test', chat.find(buffer, msgid))
+        control.open_detail('message', 'test', chat.find(buffer, msgid).msg)
         click_detail(label, past)
         local detail = control.detail()
         local got = {detail.kind, detail.data.name}
@@ -279,7 +279,7 @@ T.case('a reply names the message it answers and shows its text; →parent opens
     c:recv '@msgid=r2;+reply=gone :carol!c@h PRIVMSG #chan :about something old'
     local buffer = chat.buffer('test', '#chan')
 
-    control.open_detail('message', 'test', chat.find(buffer, 'r1'))
+    control.open_detail('message', 'test', chat.find(buffer, 'r1').msg)
     HUB.current.routes['ui.draw']()
     local rows = rows_of(detail_pad())
     T.ok(has_row(rows, '^reply to: action from alice$'), 'names the parent')
@@ -291,15 +291,15 @@ T.case('a reply names the message it answers and shows its text; →parent opens
     local detail = control.detail()
     T.eq({detail.kind, detail.data.name}, {'nick', 'alice'}, 'the nick opens its pane')
     control.back_detail()
-    T.ok(control.detail().data == chat.find(buffer, 'r1'), 'back to the reply')
+    T.ok(control.detail().data == chat.find(buffer, 'r1').msg, 'back to the reply')
 
     T.ok(rows_of(detail_pad())[0]:find('→parent', 1, true), 'a jump to the parent')
     click_detail('→parent', 1)
-    T.ok(control.detail().data == chat.find(buffer, 'q1'), 'opens the parent')
+    T.ok(control.detail().data == chat.find(buffer, 'q1').msg, 'opens the parent')
     control.back_detail()
-    T.ok(control.detail().data == chat.find(buffer, 'r1'), 'back again')
+    T.ok(control.detail().data == chat.find(buffer, 'r1').msg, 'back again')
 
-    control.open_detail('message', 'test', chat.find(buffer, 'r2'))
+    control.open_detail('message', 'test', chat.find(buffer, 'r2').msg)
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
     T.ok(has_row(rows, '^reply to: an earlier message, not in #chan$'), 'one it does not hold')
@@ -429,7 +429,7 @@ T.case('the message detail sums up a chat line', function()
     local message = T.require 'hub.ui.details.message'
 
     control.set_view 'status'
-    control.open_detail('message', 'test', OrderedMap.lookup(buffer.messages, 'm1'))
+    control.open_detail('message', 'test', OrderedMap.lookup(buffer.lines, 'm1').msg)
     HUB.current.routes['ui.draw']()
     local rows = rows_of(detail_pad())
     for _, want in ipairs {
@@ -443,7 +443,7 @@ T.case('the message detail sums up a chat line', function()
     end
     T.ok(not has_row(rows, 'msgid'), 'without its other tags')
 
-    control.open_detail('message', 'test', chat.newest(buffer))
+    control.open_detail('message', 'test', chat.newest(buffer).msg)
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
     for _, want in ipairs {
@@ -479,7 +479,7 @@ T.case('the message detail sums up a topic change with the topic it replaced', f
     local message = T.require 'hub.ui.details.message'
 
     control.set_view 'status'
-    control.open_detail('message', 'test', chat.newest(buffer))
+    control.open_detail('message', 'test', chat.newest(buffer).msg)
     HUB.current.routes['ui.draw']()
     ---@diagnostic disable-next-line: param-type-mismatch
     T.eq(message.level(control.detail()), 'summary', 'opens at the summary')
@@ -497,7 +497,7 @@ T.case('the message detail sums up a topic change with the topic it replaced', f
     end
 
     c:recv ':bob!b@h TOPIC #c :'
-    control.open_detail('message', 'test', chat.newest(buffer))
+    control.open_detail('message', 'test', chat.newest(buffer).msg)
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
     T.ok(has_row(rows, '^   topic: cleared$'), 'cleared')
@@ -507,12 +507,56 @@ T.case('the message detail sums up a topic change with the topic it replaced', f
     -- a channel whose topic we never learned
     c:recv ':me!u@h JOIN #d'
     c:recv ':carol!c@h TOPIC #d :first'
-    control.open_detail('message', 'test', chat.newest(chat.buffer('test', '#d')))
+    control.open_detail('message', 'test', chat.newest(chat.buffer('test', '#d')).msg)
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
     T.ok(has_row(rows, '^  before: not known$'), 'not known')
     T.ok(not has_row(rows, 'was set'), 'nor who set it')
     T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('the message detail says the same of a message once its buffer is closed and the network is down', function()
+    local c = boot()
+    local irc = HUB.state.nets.test.irc --[[@as hub.Irc]]
+    irc.caps_enabled['batch'] = true
+    c:recv ':me!u@h JOIN #c'
+    c:recv ':alice!a@h PRIVMSG @#c :ops only'
+    c:recv '@+draft/channel-context=#c :alice!a@h PRIVMSG me :psst'
+    c:recv ':srv BATCH +h chathistory #c'
+    c:recv '@batch=h;time=2026-01-01T00:00:00.000Z :alice!a@h PRIVMSG #c :old news'
+    c:recv ':srv BATCH -h'
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local chat = T.require 'hub.features.chat'
+    local control = T.require 'hub.ui.control'
+    local wants = {
+        ['ops only'] = {'^    sent: message to #c, @ and above only, at '},
+        psst = {'^    sent: message to me, privately, in #c, at '},
+        ['old news'] = {'^    sent: message to #c, at .*, from history$'},
+    }
+    local function check(when)
+        for text, rows in pairs(wants) do
+            local msg = OrderedMap.find(HUB.state.nets.test.console, function(m) return m[2] == text end)
+            control.open_detail('message', 'test', msg)
+            HUB.current.routes['ui.draw']()
+            local shown = rows_of(detail_pad())
+            for _, want in ipairs(rows) do
+                T.ok(has_row(shown, want), when .. ': ' .. want)
+            end
+            -- ranks are only told while connected
+            if text == 'old news' and HUB.state.nets.test.irc then
+                T.ok(has_row(shown, '^    role: rank unknown, from history'), when .. ': rank')
+            end
+        end
+    end
+    control.set_view 'status'
+    check 'in its buffer'
+    chat.close('test', '#c')
+    T.eq(chat.buffer('test', '#c'), nil, 'closed')
+    check 'buffer closed'
+    T.require 'hub.net.manager'.disconnect 'test'
+    c:finish()
+    T.eq(HUB.state.nets.test.irc, nil, 'down')
+    check 'network down'
 end)
 
 T.case('the message detail sums up joins, parts, kicks, quits, nicks, modes and replies', function()
@@ -534,7 +578,7 @@ T.case('the message detail sums up joins, parts, kicks, quits, nicks, modes and 
             local log = HUB.state.nets.test.console
             msg = OrderedMap.get(log, OrderedMap.last(log))
         else
-            msg = chat.newest(chat.buffer('test', '#c'))
+            msg = chat.newest(chat.buffer('test', '#c')).msg
         end
         control.open_detail('message', 'test', msg)
         HUB.current.routes['ui.draw']()
@@ -2292,6 +2336,21 @@ T.case('the filter searches a /quote reply live, and leaves the view alone', fun
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case("a sent message's pane still says it was rejected once its buffer closes", function()
+    local c = boot()
+    local control, chat = T.require 'hub.ui.control', T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN #c'
+    T.require 'hub.net.send'.send('test', 'PRIVMSG', '#c', 'hi')
+    control.open_detail('message', 'test', chat.newest(chat.buffer('test', '#c')).msg)
+    c:recv ':srv 404 me #c :Cannot send to nick/channel'
+    local rejected = 'delivery: rejected: Cannot send to nick/channel'
+    T.ok(detail_text():find(rejected, 1, true), detail_text())
+    c:recv ':me!u@h PART #c'
+    T.command 'close #c'
+    T.eq(chat.buffer('test', '#c'), nil, 'closed')
+    T.ok(detail_text():find(rejected, 1, true), detail_text())
+end)
+
 T.case('the filter shows the /whowas entries with a field that matches', function()
     boot()
     local control = T.require 'hub.ui.control'
@@ -2710,7 +2769,7 @@ T.case('channel information for a channel we are not in is a snapshot', function
     -- a refusal shows in the buffer
     c:recv ':srv 482 me #ext :You are not a channel operator'
     local OrderedMap = T.require 'hub.lib.OrderedMap'
-    T.ok(OrderedMap.size(chat.buffer('test', '#ext').messages) > 0, 'refused, in the buffer')
+    T.ok(OrderedMap.size(chat.buffer('test', '#ext').lines) > 0, 'refused, in the buffer')
 
     -- closing the buffer forgets it and sends no PART
     chat.close('test', '#ext')

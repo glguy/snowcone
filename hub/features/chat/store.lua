@@ -14,7 +14,7 @@ M.buffer_size = 1000
 --- A network's chat, state.features.chat[net].
 ---@class hub.ChatState
 ---@field buffers table<string, hub.ChatBuffer> by folded target
----@field pending table<string, table<string, {msg: hub.Message, buffer: hub.ChatBuffer|nil}>>
+---@field pending table<string, table<string, {line: hub.ChatLine, buffer: hub.ChatBuffer|nil}>>
 --- by label, then by folded target; for the current connection
 ---@field closing table<string, true> channels /close parted, by folded name;
 --- for the current connection
@@ -37,25 +37,47 @@ end
 
 ---@class hub.ChatBuffer
 ---@field name string the target, as last seen
----@field messages hub.OrderedMap keyed by msgid, when there is one
+---@field lines hub.OrderedMap of hub.ChatLine, keyed by msgid, when there is one
 ---@field activity integer messages since it was last seen
 ---@field mention boolean
----@field first_unseen hub.Message|nil the message that made it unseen:
+---@field first_unseen hub.ChatLine|nil the line that made it unseen:
 --- the first to count as activity or a mention since it was last seen
 --- (dismissing a buffer's unseen messages keeps it: chat/buffers.lua M.dismiss)
 ---@field typing table<string, hub.ChatTyping>|nil by folded nick; nil
 --- while nobody is typing there (chat/typing.lua)
----@field newest_hidden integer|nil the number in messages of the newest
+---@field newest_hidden integer|nil the number in lines of the newest
 --- hidden message, which may have left the map since
 ---@field hidden_run integer|nil how many messages in a row were hidden
 --- since the newest shown one
 ---@field shown_since_hidden integer|nil how many shown messages came
 --- after the newest hidden one
----@field hide table<hub.Message, hub.HideDecision|false>|nil how each
---- message was classified (chat/hide.lua), weak-keyed; nil until one is
----@field counted table<hub.Message, 'mention'|'activity'>|nil the inbox's:
---- its messages that counted since it was last seen, which go with them
---- to their sender's buffer; weak-keyed
+---@field counted table<hub.ChatLine, 'mention'|'activity'>|nil the inbox's:
+--- its lines that counted since it was last seen, which go with them
+--- to their sender's buffer; weak-keyed, and apart from the lines so that
+--- seeing the buffer forgets them all at once
+
+--- A message in a buffer, with what chat makes of it there. The message
+--- is as the connection received or sent it: the network's console holds
+--- the same one, and a QUIT or NICK is in several buffers, so what is
+--- chat's or one buffer's goes here, and what stays true of it without
+--- the buffer goes on the message. Made by chat/buffers.lua M.line.
+---@class hub.ChatLine
+---@field msg hub.Message
+---@field time string the message's
+---@field timestamp number|nil the message's; nil for history, so it is
+--- drawn as old and not as just received
+---@field context '>'|'<'|nil of a private PRIVMSG or NOTICE shown in the
+--- channel its channel-context tag names: '>' to us, '<' from us
+---@field peer string|nil in the inbox, a private message's sender by their
+--- current nick: the buffer it moves to when one opens
+---@field mention true|nil its text matched the mention settings when it
+--- arrived; not every private message to us, though each is a mention of
+--- its buffer
+---@field receipt 'awaiting'|'received'|'rejected'|'unknown'|nil of a line
+--- of ours, by the server's reply (chat/receipt.lua)
+---@field rejection string|nil the error text when rejected
+---@field hide hub.HideDecision|false|nil how the hide rules classified it
+--- (chat/hide.lua), false when none did; nil until it is put in a buffer
 
 --- Whether a network has chat.
 ---@param net string
@@ -93,7 +115,7 @@ end
 
 --- The buffer of private messages from senders without a buffer of
 --- their own; a name no nick, channel or server has. Its messages each
---- name their sender in msg.peer.
+--- name their sender in line.peer.
 M.inbox = '*inbox*'
 
 --- Whether a name is the inbox's, in any case.

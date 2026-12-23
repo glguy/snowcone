@@ -138,7 +138,7 @@ local function store_rows()
         local chat = common.get_state('chat', id)
         if chat then
             local messages = 0
-            for _, buffer in pairs(chat.buffers) do messages = messages + OrderedMap.size(buffer.messages) end
+            for _, buffer in pairs(chat.buffers) do messages = messages + OrderedMap.size(buffer.lines) end
             local pending = 0
             for _, entries in pairs(chat.pending) do pending = pending + count(entries) end
             row(id, 'chat', 'buffers', count(chat.buffers), 'messages', messages,

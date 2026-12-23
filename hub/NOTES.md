@@ -258,9 +258,13 @@ what someone might otherwise undo, not the history of what changed.
   (which isn't shown) replaces its text and tags with the server's, which
   may have edited it and which give it a msgid and server time; ACK
   confirms it, an error refuses it, and a connection that ends first
-  leaves it unconfirmed. A labeled line, or one with several targets or a
-  statusmsg one, is copied per buffer, so the console keeps the line as
-  sent and each echo updates only its own copy. CTCP replies belong to
+  leaves it unconfirmed. A labeled line, or one with several targets,
+  is copied per buffer, so the console keeps the line as sent and each
+  echo updates only its own copy. What chat makes of a message goes on its
+  line in the buffer (`hub.ChatLine`), never on the message, which the
+  console and other buffers share; what stays true without the buffer,
+  such as `statusmsg` and `replayed`, net puts on the message. CTCP
+  replies belong to
   chat, so a network without `chat` doesn't answer them. Staff are always
   answered; others share a small budget per network and get no reply
   while a reply would have to wait, so requests can't use up the rate

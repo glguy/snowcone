@@ -99,7 +99,8 @@ local M = {}
 ---@field console hub.OrderedMap recent raw messages, both directions
 ---@field sendq hub.SendQueue|nil lines held back by the rate limit (net/send.lua)
 
---- An inbound message, as handlers and events see it.
+--- An inbound message, as handlers and events see it. What chat makes of
+--- one in a buffer is its line's (hub.ChatLine, features/chat/store.lua).
 ---@class hub.Message: snowcone.Message
 ---@field time string HH:MM:SS, from the server-time tag when present
 ---@field timestamp number clock.now() on arrival
@@ -109,29 +110,16 @@ local M = {}
 ---@field channels string[]|nil channels a QUIT or NICK affected (net/handlers.lua)
 ---@field delivery {state: 'queued'|'sent'|'dropped', delay: number|nil}|nil
 --- of a sent message held by the rate limit (net/send.lua)
----@field receipt 'awaiting'|'received'|'rejected'|'unknown'|nil of our labeled chat
---- line in a buffer, by the server's reply (features/chat)
----@field rejection string|nil the error text when rejected
+---@field statusmsg string|nil of a PRIVMSG or NOTICE to one target, the
+--- STATUSMSG prefix the target has, the members it went to
+---@field replayed true|nil it tells of the past, from a replay batch
+--- (net/batch.lua), so what it says of its sender then isn't known
 ---@field topic_before {topic: string|nil, who: string|nil, time: number|nil}|nil
 --- of a TOPIC, the channel's topic before it and who set it when, as far
 --- as we knew: nil fields when we never learned them (net/handlers.lua)
 ---@field snote string|false|nil the text of a server notice without its
 --- header, or false for another message; nil until recorded on arrival
 --- (net/snote)
----@field statusmsg string|nil of a PRIVMSG or NOTICE, the STATUSMSG prefix
---- its target had, the members it went to (features/chat)
----@field context '>'|'<'|nil of a private PRIVMSG or NOTICE shown in the
---- channel its channel-context tag names: '>' to us, '<' from us
---- (features/chat)
----@field peer string|nil of a private message in the chat inbox, its
---- sender by their current nick: the buffer it moves to when one opens
---- (features/chat)
----@field mention true|nil of a line in a chat buffer whose text matched
---- the mention settings when it arrived; not every private message to us,
---- though each is a mention of its buffer (features/chat)
----@field history true|nil of a line in a chat buffer that came from chat
---- history rather than live, so what it says of its sender then isn't known
---- (features/chat)
 ---@field member_modes table<string, true>|nil of a message a user sent to a
 --- channel (PRIVMSG, NOTICE, TOPIC, KICK, MODE, PART), the sender's prefix
 --- modes there just before it took effect (net/handlers.lua); of our own
@@ -732,6 +720,7 @@ function events.MSG(rec, msg, flush)
 
     local id = rec.id
     local irc = rec.irc
+    irc_model.note_statusmsg(irc, msg)
     send.record(rec, msg)
     rec.liveness = msg.timestamp
     dispatch.dirty()
@@ -739,6 +728,7 @@ function events.MSG(rec, msg, flush)
     -- BATCH lines are always handled, so nested batches open and close;
     -- replayed messages stop here and reach only irc.batch (net/batch.lua)
     local open = batch.collect(irc, msg)
+    msg.replayed = open and open.replay or nil
     local closed
     if msg.command == 'BATCH' then
         closed = batch.BATCH(id, irc, msg)

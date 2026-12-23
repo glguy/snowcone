@@ -25,7 +25,8 @@ end
 
 local function texts(buffer)
     local list = {}
-    for msg in T.require 'hub.lib.OrderedMap'.reveach(buffer.messages) do
+    for line in T.require 'hub.lib.OrderedMap'.reveach(buffer.lines) do
+        local msg = line.msg
         table.insert(list, tostring(msg.command) .. ' ' .. table.concat(msg, ' '))
     end
     return list
@@ -95,8 +96,9 @@ T.case('without labeled-response, a refusal marks our newest line there', functi
     local buffer = chat.buffer('test', '#m')
     local function receipts()
         local list = {}
-        for msg in T.require 'hub.lib.OrderedMap'.reveach(buffer.messages) do
-            if msg.source == '>>>' then table.insert(list, msg.receipt or '-') end
+        for line in T.require 'hub.lib.OrderedMap'.reveach(buffer.lines) do
+            local msg = line.msg
+            if msg.source == '>>>' then table.insert(list, line.receipt or '-') end
         end
         return list
     end
@@ -286,8 +288,9 @@ T.case('hide rules classify messages as they reach each buffer', function()
     local function hidden(name)
         local buffer = chat.buffer('test', name)
         local list = {}
-        for msg in T.require 'hub.lib.OrderedMap'.reveach(buffer.messages) do
-            if chat.hidden(buffer, msg) then table.insert(list, tostring(msg.command) .. ' ' .. (msg[2] or msg[1] or '')) end
+        for line in T.require 'hub.lib.OrderedMap'.reveach(buffer.lines) do
+            local msg = line.msg
+            if chat.hidden(line) then table.insert(list, tostring(msg.command) .. ' ' .. (msg[2] or msg[1] or '')) end
         end
         return list
     end
@@ -321,13 +324,13 @@ T.case('hide rules classify messages as they reach each buffer', function()
     local function last(name)
         local buffer = chat.buffer('test', name)
         ---@diagnostic disable-next-line: param-type-mismatch
-        return chat.hidden(buffer, chat.newest(buffer))
+        return chat.hidden(chat.newest(buffer))
     end
     T.eq({last '#small', last '#other'}, {false, true}, "a show rule in #small, the built-in rule in #other")
     local quit = chat.newest(chat.buffer('test', '#other'))
-    ---@cast quit hub.Message
-    T.eq(chat.hide_decision(chat.buffer('test', '#other'), quit).rule, 'built-in', 'decided by')
-    T.eq(chat.hide_decision(chat.buffer('test', '#small'), quit).rule, #hide - 1, 'by position')
+    ---@cast quit hub.ChatLine
+    T.eq(quit.hide.rule, 'built-in', 'decided by')
+    T.eq(chat.newest(chat.buffer('test', '#small')).hide.rule, #hide - 1, 'by position')
 
     -- what we send matches no rule
     chat.say('test', '#other', 'from me')
@@ -357,7 +360,7 @@ T.case('a hide rule names a numeric by its digits', function()
     c:recv ':srv 474 me #c :Cannot join channel (+b) - you are banned'
     local buffer = chat.buffer('test', '#c')
     ---@diagnostic disable-next-line: param-type-mismatch
-    T.eq(chat.hidden(buffer, chat.newest(buffer)), true, 'matched')
+    T.eq(chat.hidden(chat.newest(buffer)), true, 'matched')
 end)
 
 T.case('discard rules keep messages out of buffers, history and replies', function()
@@ -408,7 +411,7 @@ T.case('statusmsg, echo and membership changes', function()
     c:recv ':alice!a@h JOIN #c'
     c:recv ':alice!a@h PRIVMSG @#c :ops only'
     local msg = chat.newest(chat.buffer('test', '#c'))
-    T.eq(msg.statusmsg, '@', 'statusmsg prefix')
+    T.eq(msg.msg.statusmsg, '@', 'statusmsg prefix')
 
     chat.say('test', '#c', 'from me')
     T.eq(texts(chat.buffer('test', '#c'))[4], 'PRIVMSG #c from me', 'echoed')
@@ -431,6 +434,33 @@ T.case('statusmsg, echo and membership changes', function()
     T.eq(texts(renamed)[4], 'QUIT bye', 'and in the private buffer')
 end)
 
+T.case('what chat makes of a message is on its line, not the message the console shares', function()
+    local c, chat = boot({mention = {patterns = {'me'}}})
+    c:recv ':me!u@h JOIN #c'
+    -- without labels, the console's message is the buffer's
+    chat.say('test', '#c', 'refused')
+    c:recv ':srv 404 me #c :Cannot send to nick/channel'
+    c:recv ':alice!a@h PRIVMSG @#c :me: ops only'
+    c:recv ':alice!a@h PRIVMSG me :to the inbox'
+
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local console = HUB.state.nets.test.console
+    local lines = {}
+    for _, name in ipairs {'#c', chat.inbox} do
+        for line in OrderedMap.reveach(chat.buffer('test', name).lines) do
+            if line.msg.command == 'PRIVMSG' then table.insert(lines, line) end
+        end
+    end
+    T.eq({lines[1].receipt, lines[2].mention, lines[3].peer},
+        {'rejected', true, 'alice'}, 'on the lines')
+    for _, line in ipairs(lines) do
+        T.ok(OrderedMap.find(console, function(msg) return msg == line.msg end), 'the message is shared')
+        for _, mark in ipairs {'receipt', 'rejection', 'mention', 'peer', 'context', 'hide'} do
+            T.eq(line.msg[mark], nil, mark .. ' is not on the message')
+        end
+    end
+end)
+
 T.case('channel lines keep the modes their sender had then', function()
     local c, chat = boot()
     c:recv ':me!u@h JOIN #c'
@@ -441,15 +471,15 @@ T.case('channel lines keep the modes their sender had then', function()
     c:recv ':srv MODE #c -v+o alice alice'
     c:recv ':alice!a@h PRIVMSG #c :opped'
     local after = chat.newest(chat.buffer('test', '#c'))
-    T.eq({before.member_modes, after.member_modes}, {{v = true}, {o = true}}, 'as of each line')
+    T.eq({before.msg.member_modes, after.msg.member_modes}, {{v = true}, {o = true}}, 'as of each line')
     c:recv ':bob!b@h PRIVMSG #c :plain'
-    T.eq(chat.newest(chat.buffer('test', '#c')).member_modes, {}, 'a member without modes')
+    T.eq(chat.newest(chat.buffer('test', '#c')).msg.member_modes, {}, 'a member without modes')
     c:recv ':eve!e@h PRIVMSG #c :from outside'
-    T.eq(chat.newest(chat.buffer('test', '#c')).member_modes, nil, 'not a member')
+    T.eq(chat.newest(chat.buffer('test', '#c')).msg.member_modes, nil, 'not a member')
     c:recv ':alice!a@h PRIVMSG me :private'
-    T.eq(chat.newest(chat.buffer('test', chat.inbox)).member_modes, nil, 'not in a channel')
+    T.eq(chat.newest(chat.buffer('test', chat.inbox)).msg.member_modes, nil, 'not in a channel')
     chat.say('test', '#c', 'mine')
-    T.eq(chat.newest(chat.buffer('test', '#c')).member_modes, {o = true}, 'ours when sent')
+    T.eq(chat.newest(chat.buffer('test', '#c')).msg.member_modes, {o = true}, 'ours when sent')
 end)
 
 T.case('what a user sends a channel keeps their modes from before it took effect', function()
@@ -459,17 +489,17 @@ T.case('what a user sends a channel keeps their modes from before it took effect
     c:recv ':srv 366 me #c :End of /NAMES list.'
     local function newest() return chat.newest(chat.buffer('test', '#c')) end
     c:recv ':alice!a@h TOPIC #c :hi'
-    T.eq(newest().member_modes, {o = true}, 'TOPIC')
+    T.eq(newest().msg.member_modes, {o = true}, 'TOPIC')
     c:recv ':alice!a@h MODE #c -o alice'
-    T.eq(newest().member_modes, {o = true}, 'MODE, as before the change')
+    T.eq(newest().msg.member_modes, {o = true}, 'MODE, as before the change')
     c:recv ':bob!b@h KICK #c carol :bye'
-    T.eq(newest().member_modes, {v = true}, 'KICK')
+    T.eq(newest().msg.member_modes, {v = true}, 'KICK')
     c:recv ':bob!b@h PART #c :gone'
-    T.eq(newest().member_modes, {v = true}, 'PART, as before leaving')
+    T.eq(newest().msg.member_modes, {v = true}, 'PART, as before leaving')
     c:recv ':alice!a@h NOTICE +#c :voiced only'
-    T.eq(newest().member_modes, {}, 'behind a STATUSMSG prefix')
+    T.eq(newest().msg.member_modes, {}, 'behind a STATUSMSG prefix')
     c:recv ':dave!d@h JOIN #c'
-    T.eq(newest().member_modes, nil, 'not JOIN')
+    T.eq(newest().msg.member_modes, nil, 'not JOIN')
 end)
 
 T.case('typing is tracked in buffers until it lapses or ends', function()
@@ -666,12 +696,12 @@ T.case('every buffer a queued line went to shows its delivery', function()
     chat.say('test', '#a,@#b', 'both')
     local a = chat.newest(chat.buffer('test', '#a'))
     local b = chat.newest(chat.buffer('test', '#b'))
-    T.eq({a[2], b[2], b.statusmsg}, {'both', 'both', '@'}, 'in both buffers')
-    T.eq({a[1], b[1]}, {'#a', '@#b'}, 'each naming its own target')
-    T.eq(a.delivery, {state = 'queued'}, 'queued')
-    T.ok(a.delivery == b.delivery, 'the statusmsg copy shares the delivery')
+    T.eq({a.msg[2], b.msg[2], b.msg.statusmsg}, {'both', 'both', '@'}, 'in both buffers')
+    T.eq({a.msg[1], b.msg[1]}, {'#a', '@#b'}, 'each naming its own target')
+    T.eq(a.msg.delivery, {state = 'queued'}, 'queued')
+    T.ok(a.msg.delivery == b.msg.delivery, 'the statusmsg copy shares the delivery')
     c:finish 'reset'
-    T.eq(b.delivery.state, 'dropped', 'both dropped together')
+    T.eq(b.msg.delivery.state, 'dropped', 'both dropped together')
 end)
 
 T.case('history goes before the message that opened the buffer', function()
@@ -701,7 +731,7 @@ T.case('messages are found by msgid, and one already held is not added again', f
     c:recv '@batch=h1;msgid=m0 :bob!b@h PRIVMSG me :history'
     c:recv ':srv BATCH -h1'
     local buffer = chat.buffer('test', 'bob')
-    T.eq({chat.find(buffer, 'm0')[2], chat.find(buffer, 'm1')[2]}, {'history', 'live'}, 'both found')
+    T.eq({chat.find(buffer, 'm0').msg[2], chat.find(buffer, 'm1').msg[2]}, {'history', 'live'}, 'both found')
     T.eq(chat.find(buffer, 'M1'), nil, 'msgids are not folded')
 
     c:recv '@msgid=m1 :bob!b@h PRIVMSG me :live'
@@ -727,7 +757,7 @@ T.case('a private message with channel-context shows in the channel', function()
     local a = chat.buffer('test', '#a')
     c:recv '@+draft/channel-context=#a :alice!a@h PRIVMSG me :psst'
     local msg = chat.newest(a)
-    T.eq({msg[2], msg.context, msg.statusmsg}, {'psst', '>', nil}, 'in #a, marked')
+    T.eq({msg.msg[2], msg.context, msg.msg.statusmsg}, {'psst', '>', nil}, 'in #a, marked')
     T.eq(chat.buffer('test', 'alice'), nil, 'no private buffer')
     T.eq({a.mention, a.activity}, {true, 1}, 'a mention, as a private message is')
 
@@ -737,21 +767,21 @@ T.case('a private message with channel-context shows in the channel', function()
     T.eq(texts(chat.buffer('test', chat.inbox)), {'PRIVMSG me away'}, 'a channel we are not in: privately')
     c:recv '@+draft/channel-context=#a :alice!a@h PRIVMSG #b :odd'
     local odd = chat.newest(chat.buffer('test', '#b'))
-    T.eq({odd[2], odd.context}, {'odd', nil}, 'to a channel: in that channel')
+    T.eq({odd.msg[2], odd.context}, {'odd', nil}, 'to a channel: in that channel')
 
     -- ours, from /wmsg, whatever is shown
     T.command('wmsg #a bob hello', 'test', 'alice')
     T.eq(c:take(), {'@+channel-context=#a;label=sc1 PRIVMSG bob hello'}, 'tagged')
     local mine = chat.newest(a)
-    T.eq({mine[1], mine[2], mine.context, mine.receipt}, {'bob', 'hello', '<', 'awaiting'}, 'in #a, marked')
+    T.eq({mine.msg[1], mine.msg[2], mine.context, mine.receipt}, {'bob', 'hello', '<', 'awaiting'}, 'in #a, marked')
     T.eq(chat.buffer('test', 'bob'), nil, 'no private buffer')
     c:recv '@label=sc1;msgid=m1;+channel-context=#a :me!u@h PRIVMSG bob :hello'
-    T.eq({mine.receipt, mine.tags.msgid}, {'received', 'm1'}, 'its echo confirms it')
+    T.eq({mine.receipt, mine.msg.tags.msgid}, {'received', 'm1'}, 'its echo confirms it')
     T.ok(chat.find(a, 'm1') == mine, 'found by its msgid')
 
     -- ours from another client, relayed
     c:recv '@msgid=m2;+draft/channel-context=#a :me!u@h PRIVMSG bob :relayed'
-    T.eq({chat.newest(a)[2], chat.newest(a).context}, {'relayed', '<'}, 'in #a, marked')
+    T.eq({chat.newest(a).msg[2], chat.newest(a).context}, {'relayed', '<'}, 'in #a, marked')
 
     T.command('wmsg bob alice hi', 'test', '#a')
     T.command('wmsg #a #b hi', 'test', '#a')
@@ -776,8 +806,9 @@ T.case("a channel's history marks the private messages shown in it", function()
     c:recv '@batch=h;msgid=4 :alice!a@h PRIVMSG #a :plain'
     c:recv ':srv BATCH -h'
     local marks = {}
-    for msg in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#a').messages) do
-        if msg.command == 'PRIVMSG' then table.insert(marks, msg[2] .. ' ' .. tostring(msg.context)) end
+    for line in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#a').lines) do
+        local msg = line.msg
+        if msg.command == 'PRIVMSG' then table.insert(marks, msg[2] .. ' ' .. tostring(line.context)) end
     end
     T.eq(marks, {'psst >', 'hi <', 'other nil', 'plain nil'}, 'marked as live')
 end)
@@ -824,7 +855,7 @@ T.case('an echo confirms our message and gives it its msgid', function()
 
     c:recv '@label=sc1;msgid=m1;time=2026-01-01T00:00:00.000Z :me!u@h PRIVMSG #a :hello'
     T.eq(texts(a), {'JOIN #a', 'PRIVMSG #a hello'}, 'the echo is not shown again')
-    T.eq({mine.receipt, mine.tags.msgid, mine.tags.time}, {'received', 'm1', '2026-01-01T00:00:00.000Z'}, 'received')
+    T.eq({mine.receipt, mine.msg.tags.msgid, mine.msg.tags.time}, {'received', 'm1', '2026-01-01T00:00:00.000Z'}, 'received')
     T.ok(chat.find(a, 'm1') == mine, 'found by its msgid')
     T.eq(chat.get('test').pending, {}, 'settled')
 
@@ -844,9 +875,9 @@ T.case('the buffer shows the echo as the server edited it; the console what was 
     chat.say('test', '#a', '\x0304red\x03 text')
     c:recv '@label=sc1;msgid=m1;account=me :me!u@h PRIVMSG #a :red text'
     local mine = chat.newest(chat.buffer('test', '#a'))
-    T.eq({mine[2], mine.tags.account, mine.source}, {'red text', 'me', '>>>'}, 'the echo, still drawn as ours')
+    T.eq({mine.msg[2], mine.msg.tags.account, mine.msg.source}, {'red text', 'me', '>>>'}, 'the echo, still drawn as ours')
     T.eq(sent[1][2], '\x0304red\x03 text', 'the sent line is unchanged')
-    T.ok(sent[1] ~= mine, 'a copy')
+    T.ok(sent[1] ~= mine.msg, 'a copy')
 end)
 
 T.case('ACK confirms, an error refuses, and a lost connection leaves it unknown', function()
@@ -880,7 +911,7 @@ T.case('an away reply in a labeled reply only informs', function()
     c:recv '@batch=r;msgid=m1 :me!u@h PRIVMSG bob :hi'
     c:recv ':srv BATCH -r'
     local mine = chat.newest(chat.buffer('test', 'bob'))
-    T.eq({mine.receipt, mine.tags.msgid}, {'received', 'm1'}, 'received, with its msgid')
+    T.eq({mine.receipt, mine.msg.tags.msgid}, {'received', 'm1'}, 'received, with its msgid')
 end)
 
 T.case("an INVITE's labeled replies naming only the nick show in the channel", function()
@@ -941,7 +972,7 @@ T.case('each target of a line gets its own echo', function()
     local a, b = chat.newest(chat.buffer('test', '#a')), chat.newest(chat.buffer('test', '#b'))
     T.eq({a.receipt, b.receipt}, {'received', 'received'}, 'both received')
     c:recv ':srv BATCH -r'
-    T.eq({a.tags.msgid, b.tags.msgid, b.statusmsg}, {'ma', 'mb', '@'}, 'each its own msgid')
+    T.eq({a.msg.tags.msgid, b.msg.tags.msgid, b.msg.statusmsg}, {'ma', 'mb', '@'}, 'each its own msgid')
     T.eq(#texts(chat.buffer('test', '#b')), 2, 'no echo shown')
     T.eq(chat.get('test').pending, {}, 'settled by the end of the batch')
 end)
@@ -1035,9 +1066,9 @@ T.case("opening a sender's buffer takes their messages from the inbox, unseen as
     T.eq(c:take(), {'CHATHISTORY LATEST Robert * 50', 'MONITOR + Robert'}, 'history and MONITOR once opened')
     local robert = chat.buffer('test', 'robert')
     T.eq(texts(robert), {'PRIVMSG me one', 'PRIVMSG me two', 'NOTICE me three'}, 'in order, across the nick change')
-    T.eq(chat.find(robert, '1')[2], 'one', 'found by msgid')
+    T.eq(chat.find(robert, '1').msg[2], 'one', 'found by msgid')
     T.eq(texts(inbox), {'PRIVMSG me hi'}, 'the others stay')
-    T.eq({robert.activity, robert.mention, robert.first_unseen[2]}, {1, true, 'three'}, 'what was unseen still is')
+    T.eq({robert.activity, robert.mention, robert.first_unseen.msg[2]}, {1, true, 'three'}, 'what was unseen still is')
     T.eq({inbox.activity, inbox.mention, inbox.first_unseen}, {0, false, nil}, 'and no longer in the inbox')
 
     c:recv ':alice!a@h PRIVMSG me :again'
@@ -1076,7 +1107,7 @@ T.case('what stays unseen in the inbox is counted from what it still holds', fun
     T.eq({#texts(inbox), inbox.activity, inbox.mention}, {3, 4, true}, 'carol pushed out, still counted')
     chat.talk('test', 'alice')
     T.eq(texts(inbox), {'PRIVMSG me \x01VERSION\x01'}, 'dave stays')
-    T.eq({inbox.activity, inbox.mention, inbox.first_unseen and inbox.first_unseen.nick}, {1, false, 'dave'},
+    T.eq({inbox.activity, inbox.mention, inbox.first_unseen and inbox.first_unseen.msg.nick}, {1, false, 'dave'},
         'only what it holds counts: no mention left')
     local alice = chat.buffer('test', 'alice')
     T.eq({alice.activity, alice.mention}, {2, true}, "alice's went with them")
@@ -1089,7 +1120,7 @@ T.case("the inbox goes by its senders' hide rules and buffer entries", function(
     T.eq(chat.buffer('test', chat.inbox), nil, 'discarded by the rule naming its sender')
     c:recv ':quiet!q@h PRIVMSG me :shh'
     local inbox = chat.buffer('test', chat.inbox)
-    T.eq(chat.hidden(inbox, chat.newest(inbox) --[[@as hub.Message]]), true, 'hidden by the rule naming its sender')
+    T.eq(chat.hidden(chat.newest(inbox) --[[@as hub.ChatLine]]), true, 'hidden by the rule naming its sender')
     T.eq(inbox.activity, 0, 'and not counted')
     c:recv ':NickServ!s@services. NOTICE me :You are now identified'
     T.eq(texts(chat.buffer('test', 'NickServ')), {'NOTICE me You are now identified'}, 'an entry opens its buffer')
@@ -1248,7 +1279,8 @@ T.case('history absorbs our unconfirmed lines instead of repeating them', functi
     c:recv '@batch=h1;time=2026-01-01T00:00:04.000Z;msgid=m3 :me!u@h PRIVMSG #c :hi'
     c:recv ':srv BATCH -h1'
     local lines = {}
-    for msg in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#c').messages) do
+    for line in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#c').lines) do
+        local msg = line.msg
         if msg.command == 'PRIVMSG' then table.insert(lines, (msg.tags.msgid or '-') .. ' ' .. msg[2]) end
     end
     T.eq(lines, {'m3 hi', 'a1 before', 'm1 hi', 'm2 hi'}, 'each of ours once, the third from history')
@@ -1281,9 +1313,10 @@ T.case('history after a reconnect goes between old and new messages', function()
     c:recv ':srv BATCH -h1'
     T.eq(texts(chat.buffer('test', '#c')),
         {'JOIN #c', 'PRIVMSG #c before', 'PRIVMSG #c missed', 'PRIVMSG #c after'}, 'in place')
-    for msg in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#c').messages) do
-        T.eq(msg.timestamp == nil, msg[2] == 'missed', 'only history is drawn as old: ' .. tostring(msg[2]))
-        T.eq(msg.history, msg[2] == 'missed' or nil, 'and marked as history: ' .. tostring(msg[2]))
+    for line in T.require 'hub.lib.OrderedMap'.reveach(chat.buffer('test', '#c').lines) do
+        local msg = line.msg
+        T.eq(line.timestamp == nil, msg[2] == 'missed', 'only history is drawn as old: ' .. tostring(msg[2]))
+        T.eq(msg.replayed, msg[2] == 'missed' or nil, 'and marked as history: ' .. tostring(msg[2]))
     end
 end)
 
@@ -1297,7 +1330,7 @@ T.case('history and MONITOR after registration', function()
     chat.open('test', '#t')
     T.require 'hub.features.chat.buffers'.insert('test', chat.buffer('test', '#t'),
         ---@diagnostic disable-next-line: missing-fields
-        {command = 'PRIVMSG', tags = {time = '2026-01-01T00:00:09.000Z'}, '#t', 'last seen'})
+        {msg = {command = 'PRIVMSG', tags = {time = '2026-01-01T00:00:09.000Z'}, '#t', 'last seen'}})
     local c = fake.last()
     local sent = T.register(c, {caps = 'draft/chathistory', isupport = 'MONITOR=100'})
     local tablex = T.require 'pl.tablex'

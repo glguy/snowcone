@@ -58,10 +58,10 @@
 --
 --   scroll, hscroll
 --   showing    buffers showing their hidden messages, weak-keyed
---   unseen     the shown buffer, weak-keyed, to the message that had made
+--   unseen     the shown buffer, weak-keyed, to the line that had made
 --              it unseen when it last came into sight, or false
 --   watched    the frame it was last seen in
---   reveal     a message to scroll to on the next frame
+--   reveal     a message whose line to scroll to on the next frame
 --
 -- and kept here by ui/talk.lua:
 --
@@ -94,26 +94,27 @@ local active_shown <const> = 4
 
 -- Inspect the message with msgid `id`, scrolled to (see reveal)
 local function jump(ctx, buffer, id)
-    local msg = chat.find(buffer, id)
-    if not msg then
+    local line = chat.find(buffer, id)
+    if not line then
         log.add('error', 'the message replied to is not in this buffer')
         return
     end
-    control.open_detail('message', ctx.net, msg)
-    ctx.vs.reveal = msg
+    control.open_detail('message', ctx.net, line.msg)
+    ctx.vs.reveal = line.msg
 end
 
 -- A message's sender as its column shows it, right-aligned: the source's
 -- nick, ours as draw.outbound names it, with its color setter, and ours
 -- shown in a channel (channel-context) whom it went to
-local function sender_column(msg)
+local function sender_column(line)
+    local msg = line.msg
     local source = msg.nick or draw.source_name(msg.source or '?')
     local color
     if source == '>>>' then
-        source, color = draw.outbound(msg)
+        source, color = draw.outbound(msg, line.receipt)
     end
     -- in place of >>> or our nick
-    if msg.context == '<' then
+    if line.context == '<' then
         source = (source:match '^(.-)>>>$' or '') .. (msg[1] or '?')
     end
     return draw.cell(scrub(source), 16, true), color
@@ -126,19 +127,20 @@ local function is_inspected(msg)
     return detail and detail.data == msg or false
 end
 
-local function render_msg(ctx, win, buffer, msg)
+local function render_line(ctx, win, buffer, line)
+    local msg = line.msg
     local command = msg.command
-    local column, outbound = sender_column(msg)
+    local column, outbound = sender_column(line)
     local action = command == 'PRIVMSG' and message_text.action(msg[2] or '')
 
     -- between the time and the sender, ▸ marks a mention in magenta, and
     -- in yellow the message that had made the buffer unseen when it came
     -- into sight
     local first_unseen = ctx.vs.unseen and ctx.vs.unseen[buffer]
-    if msg.mention then
+    if line.mention then
         draw.magenta(win)
         win:waddstr '▸'
-    elseif msg == first_unseen then
+    elseif line == first_unseen then
         draw.yellow(win)
         win:waddstr '▸'
     else
@@ -160,7 +162,7 @@ local function render_msg(ctx, win, buffer, msg)
         control.open_detail('message', ctx.net, msg)
     end, not is_inspected(msg))
 
-    local label = msg.statusmsg or msg.context
+    local label = line.msg.statusmsg or line.context
     if label then
         draw.red(win)
         win:waddstr(scrub(label))
@@ -181,25 +183,26 @@ end
 -- Longest a hidden message's text gets on the divider, in characters
 local divider_text_limit <const> = 100
 
--- The newest hidden message, and how many more were hidden since the
+-- The newest hidden line, and how many more were hidden since the
 -- newest shown one, as the buffer keeps them (chat/buffers.lua), while
 -- it would still be on screen were it shown: fewer shown messages came
 -- after it than the `rows` the screen holds. Nil otherwise.
 local function newest_hidden(buffer, rows)
     if (buffer.shown_since_hidden or 0) >= rows then return nil end
     local n = buffer.newest_hidden
-    local msg = n and OrderedMap.get(buffer.messages, n)
-    if msg then return msg, math.max(0, (buffer.hidden_run or 0) - 1) end
+    local line = n and OrderedMap.get(buffer.lines, n)
+    if line then return line, math.max(0, (buffer.hidden_run or 0) - 1) end
 end
 
 -- Draw on the divider the newest hidden message: its sender, what
 -- happened, and +N for the others hidden since the newest shown message.
--- Its sender inspects it. Laid out as render_msg lays out a message:
+-- Its sender inspects it. Laid out as render_line lays out a message:
 -- the sender right-aligned in its column, the text where theirs starts.
 local function hidden_divider(ctx, buffer)
     -- one row is the divider
-    local msg, more = newest_hidden(buffer, ctx.rows - 1)
-    if not msg then return nil end
+    local line, more = newest_hidden(buffer, ctx.rows - 1)
+    if not line then return nil end
+    local msg = line.msg
     return function(win)
         local attrs, pair = ncurses.attrget(win)
         local verb, rest = message_line.plain(msg)
@@ -207,7 +210,7 @@ local function hidden_divider(ctx, buffer)
         rest = draw.cut(rest, divider_text_limit + 1)
         -- the marker's column, then the sender's, the ruler showing in its
         -- padding up to a space before the name
-        local column = sender_column(msg)
+        local column = sender_column(line)
         local pad = #column:match '^ *'
         local y, x = ncurses.getyx(win)
         win:wmove(y, x + pad)
@@ -287,15 +290,15 @@ local function step_buffer(ctx, forward)
     talk.set_target(net, names[index][2])
 end
 
--- Which of a buffer's messages the view shows, nil for all: a filter
+-- Which of a buffer's lines the view shows, nil for all: a filter
 -- searches every message, hidden or not
 local function shown_filter(ctx, buffer)
     if hiding(ctx, buffer) then
-        return function(msg) return not chat.hidden(buffer, msg) end
+        return function(line) return not chat.hidden(line) end
     end
     local pattern = control.filter(ctx.id)
     if pattern then
-        return function(msg) return matching.safematch(haystack(msg), pattern) end
+        return function(line) return matching.safematch(haystack(line.msg), pattern) end
     end
 end
 
@@ -315,10 +318,10 @@ local function step(ctx, older)
     local detail = control.detail()
     local inspected = detail and detail.kind == 'message' and detail.data or nil
     local list, at = {}, nil
-    for msg in OrderedMap.each(buffer.messages) do
-        if not show or show(msg) then
-            table.insert(list, msg)
-            if msg == inspected then at = #list end
+    for line in OrderedMap.each(buffer.lines) do
+        if not show or show(line) then
+            table.insert(list, line.msg)
+            if line.msg == inspected then at = #list end
         end
     end
     local pick
@@ -342,7 +345,7 @@ local function inspected_here(ctx)
     local detail = control.detail()
     local msg = buffer and detail and detail.kind == 'message' and detail.data
     ---@cast buffer -nil there is a message only with a buffer
-    if msg and chat.holder(ctx.net, msg, buffer.name) == buffer then return msg end
+    if msg and chat.line_of(buffer, msg) then return msg end
 end
 
 -- Whether the shown buffer takes lines: not a server's or the inbox,
@@ -477,21 +480,21 @@ return {
 
         -- a message to bring into view clears what would hide it
         local show = shown_filter(ctx, buffer)
-        local reveal = ctx.vs.reveal
+        local reveal = ctx.vs.reveal and chat.line_of(buffer, ctx.vs.reveal)
+        ctx.vs.reveal = nil
         if reveal and show and not show(reveal) then
             control.set_filter(ctx.id, nil)
-            if chat.hidden(buffer, reveal) then showing(ctx.vs)[buffer] = true end
+            if chat.hidden(reveal) then showing(ctx.vs)[buffer] = true end
             show = shown_filter(ctx, buffer)
         end
         if reveal then
-            ctx.vs.reveal = nil
-            draw.scroll_to(ctx.vs, ctx.rows, buffer.messages, show, function(msg) return msg == reveal end)
+            draw.scroll_to(ctx.vs, ctx.rows, buffer.lines, show, function(line) return line == reveal end)
         end
         -- while the hide rules hide messages (no filter, not showing
         -- them), the divider tells the newest of them
         local divider = hiding(ctx, buffer) and hidden_divider(ctx, buffer) or nil
-        draw.draw_rotation(win, ctx.vs, 0, ctx.rows, buffer.messages, show, function(w, msg)
-            render_msg(ctx, w, buffer, msg)
+        draw.draw_rotation(win, ctx.vs, 0, ctx.rows, buffer.lines, show, function(w, line)
+            render_line(ctx, w, buffer, line)
         end, divider)
     end,
 

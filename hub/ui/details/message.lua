@@ -38,6 +38,13 @@ local talk        <const> = require 'hub.ui.talk'
 
 local M = {kind = 'message'}
 
+--- What the levels draw with: the pane's context, with the line of the
+--- message in the buffer that holds it, for what chat makes of it there.
+--- The detail keeps the line, for when the buffer closes or drops it; nil
+--- when no buffer has held it while the pane was open.
+---@class hub.MessageContext: hub.ViewContext
+---@field line hub.ChatLine|nil
+
 local escapes <const> = {
     ['"'] = '\\"',
     ['\\'] = '\\\\',
@@ -83,11 +90,12 @@ local function delivery_text(msg)
 end
 
 -- The server's receipt of our labeled line, and its color; nil without one
-local function receipt_text(msg)
-    local receipt = msg.receipt
+local function receipt_text(line)
+    local receipt = line and line.receipt
     if not receipt then return nil end
+    ---@cast line -nil it has a receipt
     local color = receipt == 'received' and draw.green or receipt == 'rejected' and draw.red or draw.yellow
-    if msg.rejection then return receipt .. ': ' .. scrub(msg.rejection), color end
+    if line.rejection then return receipt .. ': ' .. scrub(line.rejection), color end
     return receipt, color
 end
 
@@ -162,7 +170,7 @@ end
 -- Parts that say when a message was sent, after `parts`
 local function stamped(parts, msg)
     table.insert(parts, {'at ' .. scrub(msg.tags.time or msg.time or '?')})
-    if msg.history then
+    if msg.replayed then
         table.insert(parts, {'from history', draw.yellow})
     end
     return parts
@@ -185,7 +193,7 @@ end
 
 -- The sender's prefix modes in a channel as of the message, read out
 local function rank_text(irc, msg)
-    if msg.history then return 'rank unknown, from history' end
+    if msg.replayed then return 'rank unknown, from history' end
     local modes = msg.member_modes
     if not modes then return 'not a member' end
     local prefixes, letters = {}, {}
@@ -299,7 +307,8 @@ local function parent_of(net, msg)
     local id = tag_value(msg.tags, '+reply')
     if not id then return nil end
     local buffer = net and chat.holder(net, msg, talk.target(net))
-    local parent = buffer and chat.find(buffer, id)
+    local answered = buffer and chat.find(buffer, id)
+    local parent = answered and answered.msg
     if parent and not message_text.is_chat(parent.command) then parent = nil end
     return parent, buffer
 end
@@ -331,16 +340,17 @@ local function chat_summary(ctx, win, msg)
     if prefix then
         table.insert(sent, {scrub(prefix) .. ' and above only', draw.red})
     end
-    if msg.context then
-        local channel = tag_value(msg.tags, irc_model.channel_context_tag)
-            or tag_value(msg.tags, '+draft/channel-context') or '?'
+    local irc = net_irc(ctx)
+    local channel = not prefix and not irc_model.is_channel_name(irc, target)
+        and irc_model.channel_context_name(irc, msg.tags)
+    if channel then
         table.insert(sent, named(net, {'privately, in ', {channel}}, draw.red))
     end
     line(ctx, win, 'sent', stamped(sent, msg))
     if tag_value(msg.tags, '+reply') then replied_to(ctx, win, msg) end
 
     local fate = {}
-    for _, part in ipairs {{delivery_text(msg)}, {receipt_text(msg)}} do
+    for _, part in ipairs {{delivery_text(msg)}, {receipt_text(ctx.line)}} do
         if part[1] then table.insert(fate, part) end
     end
     line(ctx, win, 'delivery', fate)
@@ -426,7 +436,8 @@ end
 
 -- The source holds the old user@host, which `from` shows
 function summaries.CHGHOST(ctx, win, msg)
-    line(ctx, win, 'host', stamped({{'now ' .. scrub(msg[1] or '?') .. '@' .. scrub(msg[2] or '?'), draw.bold}}, msg))
+    local now = 'now ' .. scrub(msg[1] or '?') .. '@' .. scrub(msg[2] or '?')
+    line(ctx, win, 'host', stamped({{now, draw.bold}}, msg))
 end
 
 function summaries.SETNAME(ctx, win, msg)
@@ -624,7 +635,7 @@ local function message_level(ctx, win, msg, show_raw)
         win:waddstr(scrub(msg.source), '\n')
     end
 
-    for _, row in ipairs {{'delivery', delivery_text(msg)}, {'receipt', receipt_text(msg)}} do
+    for _, row in ipairs {{'delivery', delivery_text(msg)}, {'receipt', receipt_text(ctx.line)}} do
         if row[2] then
             fields.label(win, row[1])
             if row[3] then row[3](win) end
@@ -689,7 +700,11 @@ function M.render(ctx, win)
 
     -- the jumps, which leave the levels as they are
     local net = ctx.net
-    local buffer = net and chat.holder(net, msg, talk.target(net))
+    local buffer, held
+    if net then buffer, held = chat.holder(net, msg, talk.target(net)) end
+    ---@cast ctx hub.MessageContext
+    detail.line = held or detail.line
+    ctx.line = detail.line
     if buffer then
         local name = buffer.name
         ctx.add_button(win, '→buffer', function()
@@ -716,7 +731,7 @@ function M.render(ctx, win)
         end, true)
     end
     win:waddstr '\n'
-    local decision = buffer and chat.hide_decision(buffer, msg)
+    local decision = held and held.hide
     if decision then
         ---@cast buffer -nil
         draw.yellow(win)

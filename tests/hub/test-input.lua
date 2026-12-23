@@ -580,8 +580,8 @@ T.case('@ and + toggle sending the next line to STATUSMSG, per buffer', function
     local buffer = chat.buffer('test', '#chan')
     ---@cast buffer -nil joined above
     local OrderedMap = T.require 'hub.lib.OrderedMap'
-    local echo = OrderedMap.get(buffer.messages, OrderedMap.last(buffer.messages))
-    T.eq(echo.statusmsg, '@', 'shown in the channel, marked')
+    local echo = OrderedMap.get(buffer.lines, OrderedMap.last(buffer.lines))
+    T.eq(echo.msg.statusmsg, '@', 'shown in the channel, marked')
     T.eq(talk.statusmsg 'test', nil, 'for that line only')
     T.ok(not status_bar():find('@#chan', 1, true), 'and the name is plain again')
 
@@ -651,7 +651,7 @@ T.case('a whisper and a reply go out with their tags, for one line', function()
     local chat = T.require 'hub.features.chat'
     talk.set_target('test', '#chan')
     control.set_view 'buffer'
-    local question = chat.find(chat.buffer('test', '#chan'), 'm1')
+    local question = chat.find(chat.buffer('test', '#chan'), 'm1').msg
 
     talk.set_reply('test', question)
     T.ok(status_bar():find('#chan ↩ alice', 1, true), 'shown after the name: ' .. status_bar())

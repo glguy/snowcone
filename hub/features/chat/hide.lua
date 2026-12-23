@@ -4,7 +4,7 @@
 -- history too. The console still shows what is discarded.
 --
 -- A message is classified once, as it is placed in a buffer, and the
--- result is kept with the buffer, since a QUIT or NICK is the same
+-- result is kept on its line there, since a QUIT or NICK is the same
 -- message in every buffer it reaches and a rule naming a buffer can
 -- hide it in one and not another. A reload changes how later messages
 -- are classified, not the ones already kept.
@@ -210,49 +210,33 @@ function M.discards(net, target, msg)
     return rule ~= nil and rule.action == 'discard'
 end
 
---- Classify a message placed in a buffer, unless it already was there.
+--- Classify a line placed in a buffer, unless it already was there.
 --- A discarding rule hides what reaches a buffer all the same, as a
 --- message can when its buffer was renamed since chat asked.
 ---@param net string
 ---@param buffer hub.ChatBuffer
----@param msg hub.Message
-function M.classify(net, buffer, msg)
-    local decided = buffer.hide
-    if not decided then
-        decided = setmetatable({}, {__mode = 'k'})
-        buffer.hide = decided
-    end
-    if decided[msg] ~= nil then return end
+---@param line hub.ChatLine
+function M.classify(net, buffer, line)
+    if line.hide ~= nil then return end
     -- in the inbox, rules naming a buffer go by the sender's
-    local target = store.is_inbox(buffer.name) and msg.peer or buffer.name
-    local rule, i = first_rule(net, target, msg)
+    local target = store.is_inbox(buffer.name) and line.peer or buffer.name
+    local rule, i = first_rule(net, target, line.msg)
     ---@type hub.HideDecision|false
     local decision = false
     if rule then
         ---@cast i integer
         decision = {hidden = rule.action ~= 'show', rule = i}
-    elseif i ~= 'ours' and M.presence[msg.command] then
+    elseif i ~= 'ours' and M.presence[line.msg.command] then
         decision = built_in
     end
-    decided[msg] = decision
+    line.hide = decision
 end
 
---- How a message was classified in a buffer, or nil when no rule
---- decided.
----@param buffer hub.ChatBuffer
----@param msg hub.Message
----@return hub.HideDecision|nil
-function M.decision(buffer, msg)
-    return buffer.hide and buffer.hide[msg] or nil
-end
-
---- Whether a message is hidden in a buffer.
----@param buffer hub.ChatBuffer
----@param msg hub.Message
+--- Whether the hide rules hide a line in its buffer.
+---@param line hub.ChatLine
 ---@return boolean
-function M.hidden(buffer, msg)
-    local decision = M.decision(buffer, msg)
-    return decision ~= nil and decision.hidden
+function M.hidden(line)
+    return line.hide and line.hide.hidden or false
 end
 
 return M
