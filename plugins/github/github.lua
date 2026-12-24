@@ -369,35 +369,24 @@ local function run_branch(body, run)
     return run.head_branch
 end
 
---- Set x_target, x_commit_id and x_action for a check suite or workflow
---- run: the PR or branch it ran for, its commit, and its state
+--- The PR or branch a check suite or workflow run ran for
 --- @param body table event payload
 --- @param run table its check_suite or workflow_run
-local function describe_run(body, run)
+--- @return string
+local function run_target(body, run)
     local top_pr = run.pull_requests[1]
+    if top_pr then return interpolate(top_pr, 'PR #{#.number}') end
     local branch = run_branch(body, run)
-    body.x_commit_id = format_commit_id(run.head_sha)
-    if top_pr then
-        body.x_target = interpolate(top_pr, "PR #{#.number}")
-    elseif branch then
-        body.x_target = '\x0302' .. interpolate({branch = branch}, '{.branch}') .. '\x0f'
-    else
-        body.x_target = 'commit'
-    end
-
-    if body.action == 'completed' then
-        body.x_action = format_conclusion(run.conclusion)
-    else
-        body.x_action = format_action(body.action)
-    end
+    if branch then return interpolate({branch = branch}, '\x0302{.branch}\x0f') end
+    return 'commit'
 end
 
---- What an announcement starts with, unless the project's show_repo is off
-local repo_prefix = '[{.repository.owner.login}/\x02{.repository.name}\x02] '
+--- What a delivery's announcement starts with, unless the project's
+--- show_repo is off; of a repository
+local repo_prefix = '[{.owner.login}/\x02{.name}\x02] '
 
--- do_notify sets x_prefix, to repo_prefix or nothing
-local common_prefix = '{#.x_prefix}'
-local action_prefix = common_prefix .. '\x02{.sender.login}\x02 {#.x_action} '
+--- What someone did, of values with who and action
+local action_prefix = '\x02{.who}\x02 {#.action} '
 
 --- A commit's summary: the first line of its message
 --- @param commit table
@@ -407,13 +396,13 @@ local function commit_summary(commit)
 end
 
 --- Who wrote a pushed commit, when that isn't who pushed it
---- @param body table push event payload
+--- @param pusher string
 --- @param commit table
 --- @return string
-local function commit_credit(body, commit)
+local function commit_credit(pusher, commit)
     -- the username is absent when GitHub knows no account for the email
     local author = commit.author.username or commit.author.name
-    if author:lower() == body.sender.login:lower() then return '' end
+    if author:lower() == pusher:lower() then return '' end
     return interpolate({author = author}, ' (by {.author})')
 end
 
@@ -445,7 +434,7 @@ end
 
 --- How to word an action on an issue or PR that its name alone doesn't
 --- explain: the action to show, and format strings to put before and
---- after the issue or PR. With a detail, they can use it as x_detail; an
+--- after the issue or PR. With a detail, they can use it as detail; an
 --- event lacking it is worded by its action's name.
 --- @class github.Wording
 --- @field action string
@@ -463,36 +452,34 @@ end
 
 --- @type table<string, github.Wording>
 local wordings = {
-    labeled = {action = 'labeled', after = ' as \x02{.x_detail}\x02', detail = label_name},
-    unlabeled = {action = 'removed', before = 'label \x02{.x_detail}\x02 from ', detail = label_name},
-    assigned = {action = 'assigned', after = ' to \x02{.x_detail}\x02', detail = assignee_name},
-    unassigned = {action = 'unassigned', before = '\x02{.x_detail}\x02 from ', detail = assignee_name},
-    milestoned = {action = 'added', after = ' to milestone \x02{.x_detail}\x02', detail = milestone_name},
-    demilestoned = {action = 'removed', after = ' from milestone \x02{.x_detail}\x02', detail = milestone_name},
+    labeled = {action = 'labeled', after = ' as \x02{.detail}\x02', detail = label_name},
+    unlabeled = {action = 'removed', before = 'label \x02{.detail}\x02 from ', detail = label_name},
+    assigned = {action = 'assigned', after = ' to \x02{.detail}\x02', detail = assignee_name},
+    unassigned = {action = 'unassigned', before = '\x02{.detail}\x02 from ', detail = assignee_name},
+    milestoned = {action = 'added', after = ' to milestone \x02{.detail}\x02', detail = milestone_name},
+    demilestoned = {action = 'removed', after = ' from milestone \x02{.detail}\x02', detail = milestone_name},
     review_requested = {
-        action = 'requested review', before = 'from \x02{.x_detail}\x02 on ', detail = reviewer_name,
+        action = 'requested review', before = 'from \x02{.detail}\x02 on ', detail = reviewer_name,
     },
     review_request_removed = {
-        action = 'removed', before = 'review request for \x02{.x_detail}\x02 on ', detail = reviewer_name,
+        action = 'removed', before = 'review request for \x02{.detail}\x02 on ', detail = reviewer_name,
     },
     synchronize = {action = 'pushed', before = 'to '},
     ready_for_review = {action = 'marked', after = ' ready for review'},
     converted_to_draft = {action = 'converted', after = ' to draft'},
 }
 
---- Word the event's action on an issue or PR, setting x_action and x_detail
+--- Word the event's action on an issue or PR
 --- @param body table event payload
 --- @param subject string the issue or PR, as a format string
 --- @return string format who did what to it
+--- @return table values what format takes, for the caller to add to
 local function describe_action(body, subject)
     local wording = wordings[body.action]
-    if wording and wording.detail then
-        body.x_detail = wording.detail(body)
-        if not body.x_detail then wording = nil end
-    end
-    if not wording then wording = {action = body.action} end
-    body.x_action = format_action(wording.action)
-    return action_prefix .. (wording.before or '') .. subject .. (wording.after or '')
+    local detail = wording and wording.detail and wording.detail(body)
+    if not wording or wording.detail and not detail then wording = {action = body.action} end
+    return action_prefix .. (wording.before or '') .. subject .. (wording.after or ''),
+        {who = body.sender.login, action = format_action(wording.action), detail = detail}
 end
 
 --- How to word a submitted review, by its state: the action, and what
@@ -505,43 +492,38 @@ local review_wordings = {
 
 --- Announce a comment, created or otherwise changed
 --- @param body table event payload, with a comment
---- @param on string what the comment is on, as a format string
+--- @param on string what the comment is on, formatted
 --- @return string[]
 local function comment_messages(body, on)
-    local what
-    if body.action == 'created' then
-        body.x_action = format_action('commented')
-        what = 'on '
-    else
-        body.x_action = format_action(body.action)
-        what = 'comment on '
-    end
-    body.x_excerpt = excerpt(body.comment.body)
-    return {interpolate(body,
-        action_prefix .. what .. on .. ': {.x_excerpt} - {#.comment.html_url}')}
+    local created = body.action == 'created'
+    return {interpolate({
+        who = body.sender.login,
+        action = format_action(created and 'commented' or body.action),
+        what = created and 'on ' or 'comment on ',
+        on = on,
+        excerpt = excerpt(body.comment.body),
+        url = body.comment.html_url,
+    }, action_prefix .. '{#.what}{#.on}: {.excerpt} - {#.url}')}
 end
 
---- The conclusions that mean failing. The others, such as cancelled and
---- skipped, don't.
-local failing_conclusions = Set{'failure', 'timed_out', 'startup_failure'}
-
---- Announce a check suite or workflow run, if the project's ci setting
---- calls for it
+--- Announce a check suite or workflow run
 --- @param body table event payload
---- @param project table
 --- @param run table its check_suite or workflow_run
---- @param name string its name, as a format string
---- @param link string what ends the announcement, as a format string
---- @return string[]?
-local function run_messages(body, project, run, name, link)
-    if get_setting(project, 'ci') == 'failures'
-        and not (body.action == 'completed' and failing_conclusions[run.conclusion]) then return end
-    describe_run(body, run)
-    return {interpolate(body, common_prefix .. name .. ' for {#.x_target} {#.x_commit_id}: {#.x_action}' .. link)}
+--- @param what string which one, formatted
+--- @return string
+local function run_message(body, run, what)
+    return interpolate({
+        what = what,
+        target = run_target(body, run),
+        commit = format_commit_id(run.head_sha),
+        state = body.action == 'completed' and format_conclusion(run.conclusion) or format_action(body.action),
+    }, '{#.what} for {#.target} {#.commit}: {#.state}')
 end
 
---- Functions for generating an announcement message for each supported event type
---- @type table<string, fun(body: table, project: table): string[]?>
+--- Functions for generating an announcement's lines for each supported
+--- event type, or nil for a payload with nothing to announce. They only
+--- read the payload; announce puts the repository's name before the first.
+--- @type table<string, fun(body: table): string[]?>
 local formatters = {
     push = function(body)
         if not body.head_commit then
@@ -557,98 +539,198 @@ local formatters = {
             target = 'tag ' .. target
         end
 
+        local who = body.sender.login
         local n = #body.commits
-        -- a tag, or a new branch at an existing commit, brings no commits
-        body.x_n = n == 0 and '' or n == 1 and '1 commit to ' or n .. ' commits to '
-        body.x_target = target
-        body.x_after = format_commit_id(body.after)
-        body.x_action = format_action(body.forced and 'force pushed' or 'pushed')
-        body.x_summary = commit_summary(n > 0 and body.commits[n] or body.head_commit)
-        body.x_credit = n > 0 and commit_credit(body, body.commits[n]) or ''
-        -- a force push also drops commits, which only the comparison shows
-        body.x_url = n == 1 and not body.forced and body.commits[1].url or body.compare
-
-        local messages = {interpolate(body,
-            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary}{#.x_credit} - {#.x_url}')}
+        local messages = {interpolate({
+            who = who,
+            action = format_action(body.forced and 'force pushed' or 'pushed'),
+            -- a tag, or a new branch at an existing commit, brings no commits
+            count = n == 0 and '' or n == 1 and '1 commit to ' or n .. ' commits to ',
+            target = target,
+            after = format_commit_id(body.after),
+            summary = commit_summary(n > 0 and body.commits[n] or body.head_commit),
+            credit = n > 0 and commit_credit(who, body.commits[n]) or '',
+            -- a force push also drops commits, which only the comparison shows
+            url = n == 1 and not body.forced and body.commits[1].url or body.compare,
+        }, action_prefix .. '{#.count}\x0302{.target}\x0f {#.after}: {.summary}{#.credit} - {#.url}')}
         for i = n-1, 1, -1 do
-            local repl = {
-                x_id = format_commit_id(body.commits[i].id),
-                x_summary = commit_summary(body.commits[i]),
-                x_credit = commit_credit(body, body.commits[i]),
-            }
-            table.insert(messages, interpolate(repl, '... {#.x_id}: {.x_summary}{#.x_credit}'))
+            local commit = body.commits[i]
+            table.insert(messages, interpolate({
+                id = format_commit_id(commit.id),
+                summary = commit_summary(commit),
+                credit = commit_credit(who, commit),
+            }, '... {#.id}: {.summary}{#.credit}'))
         end
         return messages
     end,
 
     issue_comment = function(body)
-        body.x_kind = body.issue.pull_request and 'PR' or 'issue' -- PRs are a special kind of issue.
-        return comment_messages(body, '{#.x_kind} #{#.issue.number} ({.issue.title})')
+        local kind = body.issue.pull_request and 'PR' or 'issue' -- PRs are a special kind of issue.
+        return comment_messages(body, kind .. interpolate(body.issue, ' #{#.number} ({.title})'))
     end,
 
     commit_comment = function(body)
-        body.x_commit_id = format_commit_id(body.comment.commit_id)
-        return comment_messages(body, 'commit {#.x_commit_id}')
+        return comment_messages(body, 'commit ' .. format_commit_id(body.comment.commit_id))
     end,
 
     pull_request_review_comment = function(body)
-        return comment_messages(body, 'PR #{#.pull_request.number} ({.pull_request.title})')
+        return comment_messages(body, interpolate(body.pull_request, 'PR #{#.number} ({.title})'))
     end,
 
     issues = function(body)
-        local what = describe_action(body, 'issue #{#.issue.number}')
+        local format, values = describe_action(body, 'issue #{#.issue.number}')
+        values.issue = body.issue
         local reason = body.action == 'closed' and body.issue.state_reason
         if reason == 'completed' then
-            body.x_action = format_action('resolved')
+            values.action = format_action('resolved')
         elseif reason then
-            body.x_reason = reason:gsub('_', ' ')
-            what = what .. ' as {.x_reason}'
+            values.reason = reason:gsub('_', ' ')
+            format = format .. ' as {.reason}'
         end
-        return {interpolate(body, what .. ': \x02{.issue.title}\x02 - {#.issue.html_url}')}
+        return {interpolate(values, format .. ': \x02{.issue.title}\x02 - {#.issue.html_url}')}
     end,
 
     pull_request_review = function(body)
-        local wording = body.action == 'submitted' and review_wordings[body.review.state]
+        local review = body.review
+        local wording = body.action == 'submitted' and review_wordings[review.state]
             or {body.action, 'review on '}
-        body.x_action = format_action(wording[1])
-        body.x_excerpt = body.review.body and excerpt(body.review.body)
-        return {interpolate(body,
-            action_prefix .. wording[2] .. 'PR #{#.pull_request.number} \z
-            ({.pull_request.title})' .. (body.x_excerpt and ': {.x_excerpt}' or '') .. ' \z
-            - {#.review.html_url}')}
+        return {interpolate({
+            who = body.sender.login,
+            action = format_action(wording[1]),
+            on = wording[2],
+            pr = body.pull_request,
+            excerpt = review.body and excerpt(review.body),
+            url = review.html_url,
+        }, action_prefix .. '{#.on}PR #{#.pr.number} ({.pr.title})'
+            .. (review.body and ': {.excerpt}' or '') .. ' - {#.url}')}
     end,
 
     pull_request = function(body)
+        local pr = body.pull_request
         local opened = body.action == 'opened'
-        local draft = opened and body.pull_request.draft
-        local what = describe_action(body, (draft and 'draft ' or '') .. 'PR #{#.pull_request.number}')
-        if body.action == 'closed' and body.pull_request.merged then
-            body.x_action = format_action('merged')
+        local format, values = describe_action(body, (opened and pr.draft and 'draft ' or '') .. 'PR #{#.pr.number}')
+        values.pr = pr
+        if body.action == 'closed' and pr.merged then
+            values.action = format_action('merged')
         end
-        local size = opened and ' (+{#.pull_request.additions} -{#.pull_request.deletions} \z
-            into \x0302{.pull_request.base.ref}\x0f)' or ''
-        return {interpolate(body,
-            what .. ': {.pull_request.title}' .. size .. ' - {#.pull_request.html_url}')}
+        local size = opened and ' (+{#.pr.additions} -{#.pr.deletions} into \x0302{.pr.base.ref}\x0f)' or ''
+        return {interpolate(values, format .. ': {.pr.title}' .. size .. ' - {#.pr.html_url}')}
     end,
 
-    check_suite = function(body, project)
-        return run_messages(body, project, body.check_suite,
-            'Check suite \x02{.check_suite.app.name}\x02', '')
+    check_suite = function(body)
+        local suite = body.check_suite
+        return {run_message(body, suite, interpolate(suite.app, 'Check suite \x02{.name}\x02'))}
     end,
 
-    workflow_run = function(body, project)
-        return run_messages(body, project, body.workflow_run,
-            'Workflow \x02{.workflow_run.name}\x02', ' - {#.workflow_run.html_url}')
+    workflow_run = function(body)
+        local run = body.workflow_run
+        return {run_message(body, run, interpolate(run, 'Workflow \x02{.name}\x02')) .. ' - ' .. run.html_url}
     end,
 
     -- Special event for r10k deployments
     deploy = function(body)
         local _, count = body.environment:gsub("%S+", "")
-        body.x_count = count > 1 and (count .. " environments") or "1 environment"
-        return {interpolate(body,
-            common_prefix .. '{#.x_count} \x02\x0302deployed\x0f: \x02{.environment}\x02')}
+        return {interpolate({
+            count = count > 1 and (count .. " environments") or "1 environment",
+            environment = body.environment,
+        }, '{#.count} \x02\x0302deployed\x0f: \x02{.environment}\x02')}
     end,
 }
+
+--#endregion
+--#region DELIVERIES
+
+--- A webhook delivery, on its way to being announced
+--- @class github.Delivery
+--- @field event string as GitHub names it, without an action
+--- @field name string <event> or <event>:<action>
+--- @field repo string the repository's full name, or the organization's
+--- @field project table? the project of that name, if there is one
+--- @field body table the payload, never changed
+
+--- Read a delivery
+--- @param event string Event name
+--- @param raw_body string JSON encoded object
+--- @return github.Delivery? # nil when it is of no repository or organization
+local function read_delivery(event, raw_body)
+    local body = decode_json(raw_body)
+    local repo = body.repository and body.repository.full_name
+              or body.organization and body.organization.login
+    if not repo then return end
+    return {
+        event = event,
+        name = body.action and event .. ':' .. body.action or event,
+        repo = repo,
+        project = config.projects[repo],
+        body = body,
+    }
+end
+
+--- The conclusions that mean failing. The others, such as cancelled and
+--- skipped, don't.
+local failing_conclusions = Set{'failure', 'timed_out', 'startup_failure'}
+
+--- Whether a project's ci setting leaves out a check suite or workflow run
+--- @param project table
+--- @param body table event payload; one of another event is never left out
+--- @return boolean
+local function ci_leaves_out(project, body)
+    local run = body.check_suite or body.workflow_run
+    return run ~= nil and get_setting(project, 'ci') == 'failures'
+        and not (body.action == 'completed' and failing_conclusions[run.conclusion])
+end
+
+--- Decide whether to announce a delivery, by its project's events and
+--- settings and the mutes, logging why not
+--- @param delivery github.Delivery
+--- @return boolean
+local function is_wanted(delivery)
+    local project = delivery.project
+    if not (project and get_setting(project, 'enabled') and project.events[delivery.name])
+        or ci_leaves_out(project, delivery.body)
+    then
+        api.log('Ignoring %s %s', delivery.repo, delivery.name)
+        return false
+    end
+
+    if not formatters[delivery.event] then
+        api.log('Error: No formatter for enabled event: %s', delivery.event)
+        return false
+    end
+
+    prune_mutes()
+    for mute_id, mute in pairs(config.mutes) do
+        if match_rule(mute.rule, delivery.name, delivery.body) then
+            api.log('Skipping %s %s due to mute %d', delivery.repo, delivery.name, mute_id)
+            return false
+        end
+    end
+    return true
+end
+
+--- Format a wanted delivery and send it to its project's channel
+--- @param delivery github.Delivery
+local function announce(delivery)
+    local project = delivery.project
+    ---@cast project -nil is_wanted checked
+    local messages = formatters[delivery.event](delivery.body)
+    if not messages then
+        api.log('Ignoring %s %s', delivery.repo, delivery.name)
+        return
+    end
+    if get_setting(project, 'show_repo') then
+        messages[1] = interpolate(delivery.body.repository, repo_prefix) .. messages[1]
+    end
+
+    for i = 1, math.min(get_setting(project, 'push_limit'), #messages) do
+        local ok, err = api.try(send, 'NOTICE', project.channel, messages[i])
+        if not ok then
+            api.log('Announcement to %s failed: %s', project.channel, err)
+            break
+        end
+    end
+    api.log('Announcing %s %s %s', delivery.repo, delivery.name, project.channel)
+end
 
 --#endregion
 --#region HTTP LOGIC
@@ -690,7 +772,7 @@ end
 
 --#endregion
 
---- Process a raw JSON body as a GitHub notification.
+--- Answer a signed delivery, announcing it if it is wanted
 --- @param authid string Authentication identifier
 --- @param event string Event name
 --- @param raw_body string JSON encoded object
@@ -698,59 +780,15 @@ end
 --- @return string body HTTP response body
 --- @return headers headers HTTP response headers
 local function do_notify(authid, event, raw_body)
-    local body = decode_json(raw_body)
-    local full_name = body.repository and body.repository.full_name
-                   or body.organization and body.organization.login
-    if not full_name then
+    local delivery = read_delivery(event, raw_body)
+    if not delivery then
         api.log('Ignoring %s: no repository or organization', event)
         return reply_no_content()
     end
-    local project = config.projects[full_name]
-
-    if project and not project.authorized[authid] then
+    if delivery.project and not delivery.project.authorized[authid] then
         return reply_forbidden()
     end
-
-    -- <event> or <event>:<action>
-    local full_event = event
-    if body.action then
-        full_event = full_event .. ':' .. body.action
-    end
-
-    -- If a message is called for, store it here
-    local messages
-    if project and get_setting(project, 'enabled') and project.events[full_event] then
-        local formatter = formatters[event]
-        if not formatter then
-            api.log('Error: No formatter for enabled event: %s', event)
-            return reply_no_content()
-        end
-
-        prune_mutes()
-        for mute_id, mute in pairs(config.mutes) do
-            if match_rule(mute.rule, full_event, body) then
-                api.log('Skipping %s %s due to mute %d', full_name, full_event, mute_id)
-                return reply_no_content()
-            end
-        end
-
-        body.x_prefix = get_setting(project, 'show_repo') and interpolate(body, repo_prefix) or ''
-        messages = formatter(body, project)
-    end
-
-    if messages then
-        local n = math.min(get_setting(project, 'push_limit'), #messages)
-        for i = 1, n do
-            local ok, err = api.try(send, 'NOTICE', project.channel, messages[i])
-            if not ok then
-                api.log('Announcement to %s failed: %s', project.channel, err)
-                break
-            end
-        end
-        api.log('Announcing %s %s %s', full_name, full_event, project.channel)
-    else
-        api.log('Ignoring %s %s', full_name, full_event)
-    end
+    if is_wanted(delivery) then announce(delivery) end
     return reply_no_content()
 end
 
