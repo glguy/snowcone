@@ -29,7 +29,7 @@ The network's raw IRC traffic. Server notices and PING, PONG and AWAY are hidden
 Exits a second per server, with the network's topology. See xref:guides/watching.adoc#rates[Rates].
 // end::exitload[]
 // tag::help[]
-The list has every command, by group, with its usage. kbd:[C-s] searches it, and a click on a command shows it in full in the detail pane, as `/help list` does for `/list`.
+The list has every command, by group, with its usage. A click on a command shows it in full in the detail pane, as `/help list` does for `/list`. kbd:[C-s] searches the list and those full pages: a command found only by its page has the line that matched under it.
 // end::help[]
 // tag::netcount[]
 Users per address range, from the servers file. See xref:guides/watching.adoc#address-ranges[Address ranges].

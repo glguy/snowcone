@@ -7,8 +7,9 @@
 -- Clicking a command shows it in full in the detail pane, as /help NAME
 -- does (ui/details/command.lua).
 --
--- C-s searches names, usage and help as you type; M-g shows the commands
--- of every feature, not just the current network's.
+-- C-s searches names, usage, help and manuals as you type; a command
+-- found only by its manual shows the line that matched under it. M-g
+-- shows the commands of every feature, not just the current network's.
 --
 -- View state: scroll, filter, all (every feature's commands).
 
@@ -45,17 +46,46 @@ local function title_of(group)
     return (group:gsub('^%l', string.upper))
 end
 
--- What the search matches: the name, usage and help, and the group
+-- What the search matches first, all of it shown in the list: the name,
+-- usage and help, and the group
 local function haystack(cmd)
     return table.concat({cmd.name, cmd.usage or '', cmd.help or '', title_of(cmd.group or '')}, ' ')
 end
 
--- The commands to show, by group, each group in order
+-- The first line of a command's manual that the pattern matches, or nil.
+-- Its related commands don't count: they have manuals of their own.
+---@param manual hub.CommandManual|nil
+---@param pattern string
+---@return string|nil
+local function manual_match(manual, pattern)
+    if not manual then return nil end
+    for _, paragraph in ipairs(manual.text or {}) do
+        if matching.safematch(paragraph, pattern) then return paragraph end
+    end
+    local function in_rows(rows)
+        for _, row in ipairs(rows) do
+            local line = row[1] .. ' ' .. row[2]
+            if matching.safematch(line, pattern) then return line end
+        end
+    end
+    local found = in_rows(manual.examples or {})
+    for _, section in ipairs(manual.sections or {}) do
+        found = found or matching.safematch(section.title, pattern) and section.title or in_rows(section)
+    end
+    return found or nil
+end
+
+-- The commands to show, by group, each group in order; and the lines of
+-- their manuals that matched, by command, for those found by nothing else
 local function gather(ctx, pattern)
-    local by_group = {}
+    local by_group, matched = {}, {}
     for _, cmd in pairs(HUB.current.commands) do
-        if (ctx.vs.all or cmdline.available(cmd))
-        and (not pattern or matching.safematch(haystack(cmd), pattern)) then
+        local shown = ctx.vs.all or cmdline.available(cmd)
+        if shown and pattern and not matching.safematch(haystack(cmd), pattern) then
+            matched[cmd] = manual_match(cmd.manual, pattern)
+            shown = matched[cmd] ~= nil
+        end
+        if shown then
             local group = cmd.group or 'other'
             local list = by_group[group]
             if not list then
@@ -68,7 +98,7 @@ local function gather(ctx, pattern)
     for _, list in pairs(by_group) do
         table.sort(list, function(a, b) return a.order < b.order end)
     end
-    return by_group
+    return by_group, matched
 end
 
 -- The views as a row of names that show them, by name, wrapping under an
@@ -93,7 +123,9 @@ local function views_row(ctx, win, views)
     win:waddstr '\n'
 end
 
-local function command_row(ctx, win, cmd, width)
+-- A command's row, and under it the line of its manual that matched, if
+-- that is what found it
+local function command_row(ctx, win, cmd, width, matched)
     local left = '/' .. cmd.name .. (cmd.usage and ' ' .. cmd.usage or '')
     win:waddstr '  '
     draw.bold(win)
@@ -119,6 +151,12 @@ local function command_row(ctx, win, cmd, width)
         win:waddstr '     '
     end
     fields.wrap(win, scrub(cmd.help or ''), width + 7, ctx.cols)
+    if matched then
+        draw.muted(win)
+        win:waddstr(string.rep(' ', width + 7))
+        fields.wrap(win, '… ' .. scrub(matched), width + 9, ctx.cols)
+        draw.normal(win)
+    end
 end
 
 local commands = {
@@ -172,7 +210,7 @@ return {
         draw.normal(win)
 
         local pattern = control.filter(ctx.id)
-        local by_group = gather(ctx, pattern)
+        local by_group, matched = gather(ctx, pattern)
 
         local any_views = by_group.views ~= nil
         if any_views then
@@ -206,7 +244,7 @@ return {
         for _, group in ipairs(order) do
             ctx.keep_heading(win, fields.heading(win, title_of(group)))
             for _, cmd in ipairs(by_group[group]) do
-                command_row(ctx, win, cmd, width)
+                command_row(ctx, win, cmd, width, matched[cmd])
             end
         end
 

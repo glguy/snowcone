@@ -235,6 +235,33 @@ T.case('every command draws in the pane, at any width', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('/help searches manuals, and shows the line that matched', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    T.require 'hub.ui.cmdline'.execute 'help'
+    local function search(pattern)
+        control.set_filter('help', pattern)
+        HUB.current.routes['ui.draw']()
+        local pad
+        for _, win in ipairs(V.fake_ncurses.windows) do
+            if win.kind == 'newpad' and win.h > 1 then pad = win end
+        end
+        local rows = V.rows_of(pad)
+        return (table.concat(rows, ' ', 0, #rows):gsub('%s+', ' '))
+    end
+    local text = search 'permanent, d-lines'
+    T.ok(text:find('/stats letter', 1, true), 'found by a row of a section')
+    T.ok(text:find('… d, D temporary, or permanent, D-Lines', 1, true), 'which shows: ' .. text)
+    T.ok(search 'd, d temporary, or':find('/stats letter', 1, true), 'by the row as it shows')
+    T.ok(search 'smallest channels':find('/list ', 1, true), 'by its text')
+    T.ok(search 'names with linux':find('… /list *linux* >10 names with linux', 1, true), 'by an example')
+    T.ok(search 'letters on solanum':find('… Letters on Solanum', 1, true), 'by the title of a section')
+    text = search 'STATS a letter'
+    T.ok(text:find('/stats letter', 1, true) and not text:find('…', 1, true), 'nothing more when the list shows it')
+    T.ok(search 'nothing says this':find('No command matches', 1, true), 'none')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('a click on a command in /help opens it', function()
     boot()
     local control = T.require 'hub.ui.control'

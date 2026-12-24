@@ -112,7 +112,7 @@ Every field is optional, and they show in this order:
 |`see` |The names of related commands, without the `/`, to click. They can be snowcone's or another plugin's.
 |===
 
-It is all plain text, shown as written. A pane shows about 18 rows on a terminal of 40, so put what matters first. An unknown field, or one that doesn't hold what it should, is an error at the call.
+It is all plain text, shown as written, and kbd:[C-s] in `/help` searches everything but `see`. A pane shows about 18 rows on a terminal of 40, so put what matters first. An unknown field, or one that doesn't hold what it should, is an error at the call.
 
 [#completion]
 == Completion and checking as the user types
