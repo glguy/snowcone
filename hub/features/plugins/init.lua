@@ -14,7 +14,7 @@
 -- api:
 --   api.name, api.state (persistent: state.features.plugins[name])
 --   api.on(topic, fn)                subscribe to an event
---   api.command{name, spec, fn, help, usage, net, complete, exists}
+--   api.command{name, spec, fn, help, usage, net, complete, exists, manual}
 --             a command: fn(ctx, ...) as for built-in commands, spec ''
 --             unless given; usage such as 'nick [count]'; net = true makes
 --             it act on a network (ctx.net, /x@net); complete(ctx, before,
@@ -22,7 +22,8 @@
 --             built-in's complete, words the words before it, those not
 --             starting with seed left out; exists(ctx, i, word, earlier)
 --             whether word i names something there is, the input line
---             showing it red when not
+--             showing it red when not; manual is what /help NAME says
+--             past the help line (hub.CommandManual, app.lua)
 --   api.view(id, {title, render, keys, keypress, status, modes,
 --                 terminal_title, scope, document, filter})
 --   api.show_view(id)                show a view, the plugin's or another
@@ -113,6 +114,7 @@ local log       <const> = require 'hub.runtime.log'
 local luadata   <const> = require 'hub.lib.luadata'
 local matching  <const> = require 'hub.lib.matching'
 local manager   <const> = require 'hub.net.manager'
+local manual_problem <const> = require 'hub.lib.command_manual'
 local notify    <const> = require 'hub.features.notify'
 local mkcommand <const> = require 'hub.lib.mkcommand'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
@@ -357,7 +359,7 @@ end
 -- api.command's options, and the type of each
 local command_keys <const> = {
     name = 'string', spec = 'string', fn = 'function', help = 'string', usage = 'string',
-    net = 'boolean', complete = 'function', exists = 'function',
+    net = 'boolean', complete = 'function', exists = 'function', manual = 'table',
 }
 
 -- A command's reply as lines: nothing, a string, or a list of strings
@@ -419,6 +421,8 @@ local function make_api(name, entry, current)
             if type(v) ~= want then error(string.format('api.command: %s is a %s, not a %s', k, want, type(v)), 2) end
         end
         if c.name == nil or c.fn == nil then error('api.command: name and fn are required', 2) end
+        local bad_manual = c.manual and manual_problem(c.manual)
+        if bad_manual then error('api.command: manual: ' .. bad_manual, 2) end
         local command, spec, fn, complete, exists = c.name, c.spec or '', c.fn, c.complete, c.exists
         local what = 'command ' .. command
         local run = guarded(name, what, function(...) return reply_lines((fn(...))) end, 'pass')
@@ -439,6 +443,8 @@ local function make_api(name, entry, current)
                 return starting(ctx.net, seed, complete(ctx, before, seed, words))
             end),
             exists = exists and exists_hook(name, what, exists),
+            -- a copy, as checked, whatever the plugin does with its own
+            manual = c.manual and tablex.deepcopy(c.manual),
         })
     end
 

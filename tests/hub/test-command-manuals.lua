@@ -7,6 +7,9 @@ local here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'
 local T = dofile(here .. '/lib.lua')
 local V = dofile(here .. '/viewlib.lua')(T, here)
 
+local dir = require 'pl.dir'
+local file = require 'pl.file'
+local path = require 'pl.path'
 local pretty = require 'pl.pretty'
 local tablex = require 'pl.tablex'
 
@@ -49,30 +52,15 @@ local function manuals()
     return names
 end
 
-local manual_fields <const> = {text = true, sections = true, examples = true, see = true}
-
 T.case('manuals are well formed, and name commands that exist', function()
     boot()
+    local manual_problem = T.require 'hub.lib.command_manual'
     local problems = {}
     for _, name in ipairs(manuals()) do
         local manual = HUB.current.commands[name].manual
         local function problem(what) table.insert(problems, '/' .. name .. ': ' .. what) end
-        local function check_rows(what, rows)
-            if not rows[1] then problem(what .. ' is empty') end
-            for _, row in ipairs(rows) do
-                if #row ~= 2 or type(row[1]) ~= 'string' or type(row[2]) ~= 'string' then
-                    problem(what .. ' has a row that is not two strings')
-                end
-            end
-        end
-        for field in pairs(manual) do
-            if not manual_fields[field] then problem('no such field: ' .. tostring(field)) end
-        end
-        for _, section in ipairs(manual.sections or {}) do
-            if type(section.title) ~= 'string' then problem 'a section has no title' end
-            check_rows(tostring(section.title), section)
-        end
-        if manual.examples then check_rows('examples', manual.examples) end
+        local why = manual_problem(manual)
+        if why then problem(why) end
         for _, row in ipairs(manual.examples or {}) do
             if row[1]:match '^/([^ @]+)' ~= name then problem('an example of another command: ' .. row[1]) end
         end
@@ -81,6 +69,30 @@ T.case('manuals are well formed, and name commands that exist', function()
         end
     end
     T.eq(problems, {}, 'problems')
+end)
+
+T.case('a malformed manual is told by what is wrong with it', function()
+    boot()
+    local manual_problem = T.require 'hub.lib.command_manual'
+    T.eq(manual_problem {}, nil, 'nothing is needed')
+    T.eq(manual_problem {text = {'a'}, examples = {{'/x', 'y'}}, sections = {{title = 'T', {'a', 'b'}}}, see = {'x'}},
+        nil, 'each field')
+    for _, case in ipairs {
+        {{txt = {'a'}}, 'no such field: txt'},
+        {{text = 'a'}, 'text is a list, not a string'},
+        {{text = {}}, 'text is empty'},
+        {{text = {'a', 3}}, 'text 2 is not text'},
+        {{text = {'a', more = 'b'}}, 'text is a list, with no more'},
+        {{examples = {'/x'}}, "examples 1 is not {'term', 'what it means'}"},
+        {{examples = {{'/x', 'y', 'z'}}}, "examples 1 is not {'term', 'what it means'}"},
+        {{sections = {{{'a', 'b'}}}}, 'sections 1 has no title'},
+        {{sections = {{title = 'T'}}}, 'sections 1 is empty'},
+        {{sections = {{title = 'T', {'a'}}}}, "sections 1 1 is not {'term', 'what it means'}"},
+        {{sections = {'T'}}, 'sections 1 is a list, not a string'},
+        {{see = {'/x'}}, "see 1 is not a command's name, without its slash"},
+    } do
+        T.eq(manual_problem(case[1]), case[2], case[2])
+    end
 end)
 
 T.case('every example runs, and sends, shows or changes something', function()
@@ -143,6 +155,37 @@ T.case('/help NAME shows a command in the detail pane', function()
     T.eq(control.detail().data, {name = 'msg'}, 'and changes nothing')
 
     T.eq(T.complete_args('help ', 'lis', 'test'), {'list'}, 'Tab completes the name')
+end)
+
+T.case("a plugin's command shows its manual, as it was when added", function()
+    local directory = os.tmpname()
+    os.remove(directory)
+    assert(path.mkdir(directory))
+    T.cleanup(function() dir.rmtree(directory) end)
+    assert(file.write(path.join(directory, 'events.lua'), [[
+        return function(api)
+            local manual = {
+                text = {'Events are those\27 announced.'},
+                examples = {{'/events snowcone', 'those of one project'}},
+                sections = {{title = 'Kinds', {'push', 'commits'}}},
+                see = {'plugins', 'unloaded'},
+            }
+            api.command{name = 'events', spec = '$g', usage = 'repo', fn = function() end, manual = manual}
+            manual.text[1] = nil
+            manual.sections = 3
+        end
+    ]]))
+    T.boot_registered {ui = true, config = {plugins = {directory = directory, modules = {'events'}}}}
+    T.command 'help events'
+    local text = V.detail_text()
+    for _, want in ipairs {'/events repo', 'from plugin events', 'Events are those\u{241b} announced.',
+        '/events snowcone', 'those of one project', 'Kinds', 'push', 'commits', 'See also', '/plugins', '/unloaded'} do
+        T.ok(text:find(want, 1, true), want)
+    end
+    -- one of a plugin that isn't loaded, say
+    T.require 'hub.ui.control'.follow_detail('command', nil, {name = 'unloaded'})
+    T.ok(V.detail_text():find('no command unloaded', 1, true), 'a related command that is not there says so')
+    T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
 T.case('every command draws in the pane, at any width', function()

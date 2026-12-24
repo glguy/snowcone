@@ -7,7 +7,7 @@ A plugin's commands are typed, completed and checked in the input line as snowco
 // not run: a form to fill in
 [source,lua]
 ----
-api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
+api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ..., manual = ...}
 ----
 
 `api.command` takes one table. Only `name` and `fn` are required:
@@ -23,6 +23,7 @@ api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
 |`net` |True for a <<network-commands,network command>>.
 |`complete` |The <<completion,candidates>> kbd:[Tab] offers for its arguments.
 |`exists` |Whether an argument names something there is, for the input line.
+|`manual` |What <<manual,`/help` followed by the command's name>> shows besides `help` and `usage`.
 |===
 
 An option `api.command` doesn't know, such as a misspelled one, or one of the wrong type is an error at the call.
@@ -70,6 +71,48 @@ api.command{
 ----
 
 `api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
+
+[#manual]
+== A page of help
+
+`/help` lists a command on one line, with its `help`. `/help events`, or a click on the command there, opens the detail pane with the command in full: its usage, its `help` and its `manual`, for what one line has no room for. Without a manual, it shows the rest.
+
+[source,lua]
+----
+api.command{
+    name = 'events', spec = '$g? $g?', usage = '[repo] [action]',
+    help = 'List or change the events a project announces',
+    fn = show_events,
+    manual = {
+        text = {
+            'Without a project, this lists them all.',
+        },
+        examples = {
+            {'/events', 'every project and its events'},
+            {'/events snowcone', 'the events of one project'},
+        },
+        sections = {{
+            title = 'Actions',
+            {'list', 'show the events, as when no action is given'},
+            {'clear', 'announce none'},
+        }},
+        see = {'plugins'},
+    },
+}
+----
+
+Every field is optional, and they show in this order:
+
+[%header]
+|===
+|Field |Holds
+|`text` |A list of paragraphs.
+|`examples` |A list of command lines, each with what it does.
+|`sections` |A list of tables, such as the command's options: each has a `title` and rows of a term and what it means.
+|`see` |The names of related commands, without the `/`, to click. They can be snowcone's or another plugin's.
+|===
+
+It is all plain text, shown as written. A pane shows about 18 rows on a terminal of 40, so put what matters first. An unknown field, or one that doesn't hold what it should, is an error at the call.
 
 [#completion]
 == Completion and checking as the user types

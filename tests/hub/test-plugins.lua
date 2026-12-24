@@ -912,6 +912,7 @@ return function(api)
         {name = 'oddest', fn = nothing, compete = function() end},
         {spec = '$g', fn = nothing},
         {name = 'nofn'},
+        {name = 'oddmanual', fn = nothing, manual = {text = 'x'}},
     } do
         local ok, err = pcall(api.command, c)
         table.insert(HUB.test_refused, ok and 'taken' or err)
@@ -955,6 +956,7 @@ end
             'api.command: not an option: compete',
             'api.command: name and fn are required',
             'api.command: name and fn are required',
+            'api.command: manual: text is a list, not a string',
             positional = 'api.command takes a table: api.command{name = ..., fn = ...}',
         }, 'options of the wrong type, unknown ones, and missing name or fn are refused, at the call')
 

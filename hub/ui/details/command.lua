@@ -47,7 +47,7 @@ function M.render(ctx, win)
     local cmd = HUB.current.commands[name]
     if not cmd then
         draw.muted(win)
-        win:waddstr('no command ', scrub(name), ' any more\n')
+        win:waddstr('no command ', scrub(name), '\n')
         draw.normal(win)
         return
     end
@@ -89,14 +89,14 @@ function M.render(ctx, win)
         terms(ctx, win, manual.examples)
     end
     for _, section in ipairs(manual.sections or {}) do
-        fields.heading(win, section.title)
+        fields.heading(win, scrub(section.title))
         terms(ctx, win, section)
     end
     if manual.see then
         fields.heading(win, 'See also')
         win:waddstr '  '
         for i, other in ipairs(manual.see) do
-            local text = '/' .. other
+            local text = '/' .. scrub(other)
             local _, x = ncurses.getyx(win)
             -- a name ends before the last column
             if i > 1 and x + 2 + #text >= ctx.cols then

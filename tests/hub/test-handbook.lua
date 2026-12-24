@@ -201,7 +201,7 @@ local calls = {
 }
 
 -- What commands are given, by the placeholders of their usage
-local arguments = {nick = 'alice', repo = 'snowcone', server = 'irc.example'}
+local arguments = {nick = 'alice', repo = 'snowcone', server = 'irc.example', action = 'list'}
 
 -- The page whose first example is the seen plugin, which others use
 local first_page = 'plugins/writing-plugins.adoc'
@@ -352,6 +352,9 @@ local function run_plugin(example, page)
             T.sleep(5)
             draw()
             check('/' .. name)
+            T.command('help ' .. name)
+            draw()
+            check('/help ' .. name)
         end
     end
     if page.check then page.check(T.log_lines 'example') end

@@ -84,7 +84,8 @@ end
 
 --- What a command's help line has no room for. It is plain text: the
 --- detail pane shows it (ui/details/command.lua) and the handbook's
---- command reference has it (docs/gen/commands.lua). The tests run every
+--- command reference has it (docs/gen/commands.lua). A plugin gives one to
+--- api.command, which checks it (lib/command_manual). The tests run every
 --- example.
 ---@class hub.CommandManual
 ---@field text string[]|nil paragraphs
