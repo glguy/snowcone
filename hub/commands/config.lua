@@ -250,6 +250,18 @@ M.commands = {
                 dispatch.open_detail('config', nil, {})
             end
         end,
+        manual = {
+            text = {
+                '/set and /unset, and clicks in the pane this opens, only stage changes. Nothing is written, and '
+                    .. 'nothing running changes, until you save, which also reloads the configuration.',
+            },
+            examples = {
+                {'/config', 'the file with the staged changes in it, to look over or change'},
+                {'/config save', 'write them to the file and reload it'},
+                {'/config discard', 'drop them'},
+            },
+            see = {'set', 'unset', 'reload'},
+        },
     },
     {
         name = 'set', spec = '$g $r', usage = 'KEY.PATH value', group = 'client',
@@ -261,6 +273,34 @@ M.commands = {
             staged('set ' .. path, path, config_edit.overrides(path))
         end,
         complete = complete_set,
+        manual = {
+            text = {
+                'The change waits until /config save writes it to the file. Tab completes the path a key at a '
+                    .. 'time, then offers the value set now, the default and the words the setting takes.',
+            },
+            examples = {
+                {'/set ui.theme classic', 'one setting'},
+                {'/set networks.libera.quit_message Back soon', "a network's, by its id"},
+                {'/set networks.libera.reclaim_nick false', 'on or off is true or false'},
+                {'/set mention.patterns.+ snowcone', 'one more in a list'},
+            },
+            sections = {
+                {
+                    title = 'Paths',
+                    {'networks.libera', 'the entry of a list by its name or id'},
+                    {'networks.libera.layers.2', 'by its number, from 1'},
+                    {'networks.libera.layers.+', 'a new entry, at the end'},
+                    {'networks.libera.layers.$', 'the last entry, as to fill in the one just added'},
+                },
+                {
+                    title = 'Values',
+                    {'true, 30, [1, 2]', 'as in the TOML file'},
+                    {'Back soon', 'anything else is text, with no need for quotes'},
+                    {"'30'", 'quotes keep a number, true or false as text'},
+                },
+            },
+            see = {'unset', 'config'},
+        },
     },
     {
         name = 'unset', spec = '$g', usage = 'KEY.PATH', group = 'client',
@@ -272,6 +312,17 @@ M.commands = {
             staged('unset ' .. path, path, o)
         end,
         complete = complete_unset,
+        manual = {
+            text = {
+                'The setting goes back to its default once /config save writes the change to the file. A list '
+                    .. 'entry goes whole, and those after it move up a number.',
+            },
+            examples = {
+                {'/unset networks.libera.quit_message', 'one setting'},
+                {'/unset mention.patterns.$', 'the last entry of a list'},
+            },
+            see = {'set', 'config'},
+        },
     },
 }
 

@@ -84,7 +84,7 @@ end
 
 -- A command that sets (sign +) or unsets (-) a list mode: on a mask as
 -- given (an extban too), or a nick's ban mask
-local function list_command(name, sign, mode, help)
+local function list_command(name, sign, mode, help, manual)
     return command(name, '$g', 'mask|nick', help, function(ctx, arg)
         local channel = M.shown_channel(ctx)
         check_list(ctx, mode)
@@ -94,7 +94,7 @@ local function list_command(name, sign, mode, help)
         else
             task.spawn(name, {net = ctx.net, owner = chat.name}, ban_nick, channel, arg, sign .. mode)
         end
-    end, sign == '+' and completion.default_first() or complete_unset(mode))
+    end, sign == '+' and completion.default_first() or complete_unset(mode), manual)
 end
 
 -- Send changes to a channel's modes, in order, in as few MODE lines as
@@ -382,10 +382,40 @@ local function drop_own(change)
     end
 end
 
+-- How /quiet and /ban read what they are given, which /unquiet and
+-- /unban read the same way
+local mask_text <const> = 'Anything with !, @ or $ in it is a mask and goes to the server as you typed it. Anything '
+    .. 'else is a nick: snowcone looks the user up and makes the mask from their host if it is a cloak, or '
+    .. 'else from their address, with their username if ident vouched for it.'
+
 M.commands = {
     mode_command(),
-    list_command('quiet', '+', 'q', 'Quiet a mask, or a nick by its ban mask, in the shown channel'),
-    list_command('ban', '+', 'b', 'Ban a mask, or a nick by its ban mask, from the shown channel'),
+    list_command('quiet', '+', 'q', 'Quiet a mask, or a nick by its ban mask, in the shown channel', {
+        text = {
+            'Someone quieted may stay in the channel but not speak there, unless they have voice or op. A '
+                .. 'network without a +q list refuses it.',
+            mask_text,
+        },
+        examples = {
+            {'/quiet alice', 'a nick, by the mask of their address or cloak'},
+            {'/quiet *!*@192.0.2.7', 'a mask'},
+            {'/quiet $~a', 'everyone not logged in to an account, on Solanum'},
+        },
+        see = {'unquiet', 'ban', 'voice', 'mode'},
+    }),
+    list_command('ban', '+', 'b', 'Ban a mask, or a nick by its ban mask, from the shown channel', {
+        text = {
+            'A ban keeps people from joining and, on Solanum, from speaking without voice or op. It does not '
+                .. 'remove anyone already there; /kickban does.',
+            mask_text,
+        },
+        examples = {
+            {'/ban alice', 'a nick, by the mask of their address or cloak'},
+            {'/ban *!*@192.0.2.7', 'a mask'},
+            {'/ban $a:alice', 'an account, whatever its nick or address, on Solanum'},
+        },
+        see = {'unban', 'kickban', 'quiet', 'mode'},
+    }),
     command('kick', '$a $T', 'nick [reason]', 'Kick a nick from the shown channel', function(ctx, nick, reason)
         local channel = M.shown_channel(ctx)
         if reason ~= '' then
@@ -402,9 +432,36 @@ M.commands = {
         local why = send.too_long(ctx.net, nil, 'KICK', channel, nick, reason)
         if why then fail.raise(why) end
         task.spawn('kickban', {net = ctx.net, owner = chat.name}, ban_nick, channel, nick, '+b', reason)
-    end),
-    list_command('unquiet', '-', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel'),
-    list_command('unban', '-', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel'),
+    end, nil, {
+        text = {'Bans the mask /ban would use for the nick, then kicks them. It takes a nick, not a mask.'},
+        examples = {
+            {'/kickban alice', 'without a reason'},
+            {'/kickban alice please stop', 'with one, which the channel sees'},
+        },
+        see = {'ban', 'kick', 'unban', 'quiet'},
+    }),
+    list_command('unquiet', '-', 'q', 'Unquiet a mask, or a nick by its ban mask, in the shown channel', {
+        text = {
+            'The mask must be the one on the list; Tab offers those, and /mode +q shows them. A nick removes '
+                .. 'only the mask /quiet would set for them now, so a quiet set another way stays.',
+        },
+        examples = {
+            {'/unquiet *!*@192.0.2.7', 'a mask on the list'},
+            {'/unquiet alice', 'a nick, by the mask of their address or cloak'},
+        },
+        see = {'quiet', 'unban', 'mode'},
+    }),
+    list_command('unban', '-', 'b', 'Unban a mask, or a nick by its ban mask, from the shown channel', {
+        text = {
+            'The mask must be the one on the list; Tab offers those, and /mode +b shows them. A nick removes '
+                .. 'only the mask /ban would set for them now, so a ban set another way stays.',
+        },
+        examples = {
+            {'/unban *!*@192.0.2.7', 'a mask on the list'},
+            {'/unban alice', 'a nick, by the mask of their address or cloak'},
+        },
+        see = {'ban', 'unquiet', 'mode'},
+    }),
     prefix_command('op', '+o', 'Op nicks in the shown channel, or yourself through ChanServ',
         from_chanserv 'OP', {
             text = {'With no nick it asks ChanServ, so the channel must be registered and let you be an op.'},

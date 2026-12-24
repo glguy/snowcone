@@ -13,6 +13,24 @@ local path = require 'pl.path'
 local pretty = require 'pl.pretty'
 local tablex = require 'pl.tablex'
 
+local config_file <const> = os.tmpname()
+local config_text <const> = [=[
+[mention]
+patterns = ['hub']
+
+[[networks]]
+id = 'libera'
+quit_message = 'bye'
+
+[networks.socket]
+type = 'tcp'
+host = 'irc.example.net'
+port = 6697
+
+[networks.identity]
+nick = 'me'
+]=]
+
 -- A network as the examples suppose it: we are an operator there, and in
 -- #snowcone, shown, with alice and bob; alice has a conversation open,
 -- cliconn a filter, and the network a watch
@@ -26,18 +44,30 @@ local function boot()
     T.command('talk #snowcone', 'test')
     T.command("addwatch 'spam'", 'test')
     T.require 'hub.ui.control'.set_filter('cliconn', 'badbot')
+    T.require 'hub.ui.control'.set_filter(T.require 'hub.ui.control'.current_view().id, 'snow')
+    -- a configuration file, with a change staged: made to be edited, not
+    -- the one running
+    file.write(config_file, config_text)
+    T.cleanup(function() os.remove(config_file) end)
+    HUB.state.config.file = config_file
+    T.require 'hub.runtime.config_edit'.discard()
+    T.require 'hub.runtime.config_edit'.set('networks.libera.autoconnect', true)
     T.require 'hub.ui.control'.close_detail()
     c:take()
     return c
 end
 
 -- What a command may change without sending or showing anything: the
--- K-Line settings, the watches and the buffers
+-- K-Line settings, the watches, the buffers, the filter, and the
+-- configuration file and what is staged for it
 local function settings()
     return pretty.write {
         T.require 'hub.features.oper'.get('test').settings,
         T.require 'hub.features.snotice.stores'.get('test').watches,
         tablex.keys(T.require 'hub.features.chat.store'.get('test').buffers),
+        T.require 'hub.ui.control'.filter(T.require 'hub.ui.control'.current_view().id) or false,
+        T.require 'hub.runtime.config_edit'.changes(),
+        file.read(config_file),
     }
 end
 

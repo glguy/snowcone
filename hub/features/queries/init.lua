@@ -345,6 +345,78 @@ end
 -- ETRACE's options, as Solanum reads them
 local etrace_options <const> = {'-full', '-v4', '-v6'}
 
+-- The letters are those of Solanum's modules/m_stats.c and OFTC hybrid's
+---@type hub.CommandManual
+local stats_manual <const> = {
+    text = {
+        'Each server software has letters of its own, and a server may keep more of them for operators than '
+            .. 'these lists say. The case matters where both are listed.',
+        'After l or L a nick may go in place of the server.',
+    },
+    examples = {
+        {'/stats u', 'how long your server has been up'},
+        {'/stats p', 'the operators online'},
+        {'/stats P irc.example.net', 'the ports of another server'},
+        {'/stats l alice', "one user's connection"},
+    },
+    sections = {
+        {
+            title = 'Letters on Solanum',
+            {'u', 'how long the server has been up'},
+            {'p', 'the operators online'},
+            {'v', 'the servers linked to it'},
+            {'?', 'the same, with their queues and traffic'},
+            {'l, L', 'connections, with their queues and traffic, by hostname or address'},
+            {'P', 'the ports it listens on'},
+            {'i', 'auth blocks: who may connect, and as what class'},
+            {'y', 'connection classes'},
+            {'o', 'operator blocks'},
+            {'c', 'connect blocks: the servers it may link to'},
+            {'k, K', 'temporary, or permanent, K-Lines'},
+            {'n', 'DNS blacklists'},
+            {'m', 'how often each command was used'},
+        },
+        {
+            title = 'For operators',
+            {'g', 'K-Lines set on the whole network'},
+            {'d, D', 'temporary, or permanent, D-Lines'},
+            {'e', 'addresses exempt from D-Lines'},
+            {'x, X', 'temporary and network-wide, or permanent, X-Lines'},
+            {'q, Q', 'temporary and network-wide, or permanent, RESVs'},
+            {'O', 'privilege sets'},
+            {'C', 'capabilities of clients and servers'},
+            {'s', 'secure blocks'},
+            {'r', 'CPU time and other resources used'},
+            {'t', 'counts of connections and traffic'},
+            {'z', 'memory'},
+        },
+        {
+            title = 'For server admins',
+            {'A', 'the DNS servers it asks'},
+            {'b', 'nicks held after a netsplit'},
+            {'B', 'hash tables'},
+            {'E', 'timed events'},
+            {'f', 'open file descriptors'},
+            {'S', 'TLS helper processes'},
+        },
+        {
+            title = 'Different on OFTC hybrid, which has no b, B, s or S',
+            {'C', 'connect blocks, as c'},
+            {'O', 'operator blocks, as o'},
+            {'g, G', 'pending, or active, G-Lines'},
+            {'V', 'rules for the G-Lines it refuses'},
+            {'h', 'hooks, for admins'},
+            {'H', 'hub and leaf rules'},
+            {'n', 'connection counts by address and range'},
+            {'q', 'all the RESVs'},
+            {'U', 'shared blocks'},
+            {'x', 'all the X-Lines'},
+            {'Z', 'compressed links'},
+        },
+    },
+    see = {'trace', 'privs', 'lusers', 'testline'},
+}
+
 M.commands = {
     who_command(),
     command('stats', '$a $g?', 'letter [server]', "STATS a letter, of a server or your own, shown as tables",
@@ -352,11 +424,23 @@ M.commands = {
         -- the server takes the first byte, and names it in the end
         if not letter:match '^%g$' then fail.raise('a STATS letter is one ASCII character: ' .. letter) end
         task.spawn('stats', {net = ctx.net, owner = M.name}, listing.stats, letter, server)
-    end, common.server_at(1)),
+    end, common.server_at(1), stats_manual),
     command('trace', '$g?', '[target]', 'TRACE a server or nick, or your server, shown as tables',
     function(ctx, target)
         task.spawn('trace', {net = ctx.net, owner = M.name}, listing.trace, target)
-    end, server_or_nick),
+    end, server_or_nick, {
+        text = {
+            'A server answers with the servers linked to it, its operators and, for an operator, its users. '
+                .. 'A nick gives one user, with their connection class. For either, each server on the way '
+                .. 'adds a row, which shows the path there.',
+        },
+        examples = {
+            {'/trace', 'your own server'},
+            {'/trace irc.example.net', 'another server, and the path to it'},
+            {'/trace alice', 'one user, and the path to their server'},
+        },
+        see = {'etrace', 'masktrace', 'chantrace', 'whois'},
+    }),
     listing_command 'motd',
     listing_command 'info',
     listing_command 'version',
@@ -370,7 +454,17 @@ M.commands = {
     function(ctx, nick)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no PRIVS') end
         task.spawn('privs', {net = ctx.net, owner = M.name}, listing.privs, nick)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            "Anyone may ask for their own. To see another user's you need the oper:privs privilege. OFTC "
+                .. 'hybrid has no PRIVS.',
+        },
+        examples = {
+            {'/privs', 'your own'},
+            {'/privs alice', "another operator's"},
+        },
+        see = {'grant', 'oper', 'stats'},
+    }),
     scan_command(),
     list_command(),
     command('findforwards', '$g', 'channel', 'FINDFORWARDS: the channels that forward (+f) to a channel',
@@ -379,7 +473,14 @@ M.commands = {
         local irc = irc_model.of(ctx.net)
         if irc and not irc_model.is_channel_name(irc, channel) then fail.raise('not a channel: ' .. channel) end
         send.send(ctx.net, 'FINDFORWARDS', channel)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Takes op in the channel, or operator access. It finds the channels whose +f names this one, but not '
+                .. 'bans that forward here. The answer is a notice from the server. OFTC hybrid has no FINDFORWARDS.',
+        },
+        examples = {{'/findforwards #snowcone', 'the channels that send people to #snowcone'}},
+        see = {'mode', 'chaninfo', 'list'},
+    }),
     -- /help is ours
     -- the server's topics are its own
     command('serverhelp', '$g?', '[topic]', "The server's HELP on a topic, or its index, shown as a table",
@@ -413,14 +514,38 @@ M.commands = {
     function(ctx, nick, count)
         if count and count < 1 then fail.raise('count must be a positive number: ' .. count) end
         M.whowas(ctx.net, nick, count)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Shows who used a nick lately, each with their address, realname and server, for those who have '
+                .. 'left or changed nick. A server remembers only so many, so an old one may be gone.',
+        },
+        examples = {
+            {'/whowas alice', 'everyone the server remembers'},
+            {'/whowas alice 3', 'the last three'},
+        },
+        see = {'whois', 'nickinfo', 'who'},
+    }),
     command('masktrace', '$a $R', '[nick!]user@host [realname]',
         'MASKTRACE the users a mask matches, shown as a table',
     function(ctx, mask, gecos)
         if ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid has no MASKTRACE') end
         if not listing.masktrace_mask(mask) then fail.raise('not a [nick!]user@host mask: ' .. mask) end
         M.masktrace(ctx.net, mask, gecos ~= '' and gecos or nil)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            'Finds users on the whole network, with the server each is on. It needs operator access, and '
+                .. 'OFTC hybrid has no MASKTRACE.',
+            'In the mask, * is any text and ? any one character, and the host may also be an address or a '
+                .. 'range. A realname after it must match too, and takes the wildcards of an X-Line.',
+        },
+        examples = {
+            {'/masktrace *@192.0.2.0/24', 'everyone in a range'},
+            {'/masktrace *!~web@*', 'everyone with a username'},
+            {'/masktrace guest*!*@*.example.net', 'by nick and host'},
+            {'/masktrace *@* *free*money*', 'by realname'},
+        },
+        see = {'who', 'scan', 'etrace', 'xline'},
+    }),
     command('chantrace', '$g', '[!]channel',
         "CHANTRACE a channel's users, shown as a table; ! for one you aren't on (operspy)",
     function(ctx, channel)
@@ -430,7 +555,18 @@ M.commands = {
             fail.raise('not a channel: ' .. channel)
         end
         task.spawn('chantrace', {net = ctx.net, owner = M.name}, listing.chantrace, channel)
-    end, completion.default_first()),
+    end, completion.default_first(), {
+        text = {
+            "Shows each user's server, address and realname. You must be in the channel, or have operspy "
+                .. 'and put ! before its name, which the network may report to other operators. OFTC hybrid has '
+                .. 'no CHANTRACE.',
+        },
+        examples = {
+            {'/chantrace #snowcone', 'a channel you are in'},
+            {'/chantrace !#badplace', 'one you are not in (operspy)'},
+        },
+        see = {'chaninfo', 'masktrace', 'who'},
+    }),
     command('etrace', '$g?', '[-full|-v4|-v6|nick]', "ETRACE your server's users, or a nick, shown as a table",
     function(ctx, arg)
         task.spawn('etrace', {net = ctx.net, owner = M.name}, listing.etrace, arg)
@@ -439,7 +575,24 @@ M.commands = {
         if before:find '%S' then return {} end
         if seed:sub(1, 1) ~= '-' then return nil end
         return completion.starting(etrace_options, seed)
-    end),
+    end, {
+        text = {
+            'Shows the class, address and realname of each user of your own server. It needs operator access. '
+                .. 'On Solanum a nick may be on any server; OFTC hybrid shows nothing for one on another. '
+                .. 'For users across the network, use /masktrace.',
+        },
+        examples = {
+            {'/etrace', "your server's users"},
+            {'/etrace -v6', 'only those connected over IPv6'},
+            {'/etrace alice', 'one user'},
+        },
+        sections = {{
+            title = 'Options',
+            {'-full', "add the parts of each user's USER line that the server otherwise ignores"},
+            {'-v4, -v6', 'only users connected over IPv4, or over IPv6, on Solanum'},
+        }},
+        see = {'masktrace', 'chantrace', 'trace', 'scan'},
+    }),
     command('accept', '$R', '[[-]nick...]',
         'Let nicks message you past +g (caller ID), or with - no longer, then show the list; with none, show it',
     function(ctx, rest)

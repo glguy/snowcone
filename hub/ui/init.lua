@@ -378,6 +378,20 @@ M.commands = {
         fn = function(_, pattern)
             control.set_filter(details.filter_target(), pattern)
         end,
+        manual = {
+            text = {
+                'The pattern is matched anywhere in a line: a PCRE2 regular expression when snowcone has rex_pcre2, '
+                    .. 'and a Lua pattern otherwise. Without a capital letter in it, case does not '
+                    .. 'matter. It stays with the view, or with the detail pane if one is open.',
+                'C-s does the same as you type.',
+            },
+            examples = {
+                {'/filter example', 'lines with example in them'},
+                {'/filter ^alice', 'lines that start with alice'},
+                {'/filter', 'every line again'},
+            },
+            see = {'prefilter', 'help'},
+        },
     },
     {
         name = 'profile',
