@@ -1,6 +1,7 @@
 -- The buffers of a network to jump to, in the detail pane (j in the
 -- buffer view). Each has a label, 0-9, a-z, then A-Z: typing it, or
--- clicking the buffer, shows that buffer and closes the pane. A buffer
+-- clicking the buffer, shows that buffer and leaves the pane, back to
+-- what it showed before, if anything. A buffer
 -- keeps its label while it exists, across renames, so closing another
 -- doesn't move it; a new buffer takes the first free one, and past 62
 -- there are none, but a click still works. A buffer configured with a
@@ -84,7 +85,7 @@ local function entries(net)
 end
 
 local function jump(net, name)
-    control.close_detail()
+    control.leave_detail()
     control.set_current_net(net)
     talk.visit(net, name)
     control.set_view 'buffer'

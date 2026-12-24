@@ -22,11 +22,6 @@
 -- a function of the event that returns the detail's net and data. Private
 -- data doesn't come by event; it opens with dispatch.open_detail.
 --
--- A pane that asks for something whose reply opens another sets
--- vs.awaiting to {kind, task}: the kind that will open, and the id of the
--- task asking, which that detail's data names in its own `task`. The reply
--- then follows the pane, so ← comes back to it.
---
 -- A kind that fails to draw is disabled until the next reload (disable_kind)
 -- and the error logged as `origin` when the kind has one (a plugin's), else
 -- as its name.
@@ -205,7 +200,7 @@ end
 --- content, up to half the screen and scrolled by the paging keys
 --- (sideways too, for a `wide` kind, whose rows don't wrap), over a rule
 --- (a band on the modern theme) with a close button, a back button when
---- it followed a click from what it showed, DISCARD when a log line holds
+--- it showed something before, DISCARD when a log line holds
 --- it, its title, its modes, its filter and the rows shown. Returns the
 --- rows it takes, and the refresh to do.
 ---@param detail hub.Detail
@@ -267,31 +262,15 @@ end
 
 -- Events =============================================================
 
--- Whether a detail opening by event is the reply that the pane shown asked
--- for (vs.awaiting). If so, the pane stops waiting for it.
-local function answers(shown, kind, net, data)
-    local awaiting = shown and shown.awaiting
-    -- a plugin's kind may keep something else by the name
-    if type(awaiting) ~= 'table' then return false end
-    if awaiting.kind ~= kind or shown.net ~= net or awaiting.task ~= data.task then return false end
-    shown.awaiting = nil
-    return true
-end
-
---- Open each kind on the events it names. A reply that the pane shown
---- asked for, such as the nick pane's WHOIS, follows it, so ← comes back;
---- anything else replaces it. A kind with subscribe(sub) subscribes to more.
+--- Open each kind on the events it names. A kind with subscribe(sub)
+--- subscribes to more.
 ---@param sub {on: fun(topic: string, fn: fun(ev: table))}
 function M.subscribe(sub)
     for kind, m in pairs(M.kinds) do
         for topic, open in pairs(m.events or {}) do
             sub.on(topic, function(ev)
                 local net, data = open(ev)
-                if answers(control.detail(), kind, net, data) then
-                    control.follow_detail(kind, net, data)
-                else
-                    control.open_detail(kind, net, data)
-                end
+                control.open_detail(kind, net, data)
             end)
         end
         if m.subscribe then m.subscribe(sub) end

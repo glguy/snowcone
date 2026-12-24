@@ -95,7 +95,7 @@ The global `ncurses` exists only with a terminal, so a plugin should touch it on
 
 == The detail pane
 
-The detail pane shows one thing in full above the current view. `+api.open_detail(kind, net, data)+` replaces what it shows:
+The detail pane shows one thing in full above the current view. `+api.open_detail(kind, net, data)+` opens something in it, and ← returns to what it showed before:
 
 [source,lua]
 ----
@@ -117,7 +117,7 @@ The pane's other kinds exist for snowcone's own commands, and their data may cha
 
 `+api.open_detail+` raises an error for an unknown kind, and does nothing without a UI. The data isn't checked when it's opened: a kind that can't draw what it was given is xref:plugins/errors-and-testing.adoc#errors[disabled until the next reload], with the error in `/status` as `+detail <kind>+`.
 
-Opening the pane emits no event and writes no log line, so only the pane holds `data`, until it shows something else. A reload keeps it open, so keep `data` to plain values that still make sense after one.
+Opening the pane emits no event and writes no log line, so only the pane holds `data`, until it closes: while something else is shown, ← may still return to it. Opening the same thing again, the same `data` or a table with equal fields, adds nothing to go back to. A reload keeps it open, so keep `data` to plain values that still make sense after one.
 
 === Your own kinds
 
@@ -157,7 +157,7 @@ api.command{
 |`filter` |True for a kind that takes the filter while it is shown, with `api.filter(ctx)`, as for a view. Without it, the filter goes to the view under the pane.
 |===
 
-`ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields, but not by the names snowcone gives a pane's: `kind`, `net`, `data`, `scroll`, `hscroll`, `page`, `max_scroll`, `filter`, `expanded`, `sorts` and `awaiting`. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
+`ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields, but not by the names snowcone gives a pane's: `kind`, `net`, `data`, `scroll`, `hscroll`, `page`, `max_scroll`, `filter`, `expanded` and `sorts`. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
 
 A kind belongs to one generation, like a view. It is added again on a reload, so an open pane stays open. If the plugin no longer adds it, the pane closes. A name already taken, by a built-in kind or another plugin, is reported as an error and the kind isn't added.
 

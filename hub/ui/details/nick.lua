@@ -16,8 +16,7 @@
 -- →buffer, last, shows the buffer when it isn't on screen already.
 --
 -- Detail data: {name}, the nick, which follows its changes of nick, shown
--- or in the pane's history; the detail keeps awaiting the reply to its
--- [whois], [wii] or [whowas] (ui/details/init.lua).
+-- or in the pane's history.
 
 local chat      <const> = require 'hub.features.chat'
 local draw      <const> = require 'hub.ui.draw'
@@ -126,7 +125,7 @@ local function shared(ctx, win, irc, nick)
         if irc.prefix_to_mode[text:sub(1, 1)] then draw.yellow(w) end
     end, function(i)
         -- a channel opens its information; ← comes back
-        return talk.opener(ctx.net, list[i].name, true)
+        return talk.opener(ctx.net, list[i].name)
     end)
 end
 
@@ -140,22 +139,21 @@ function M.render(ctx, win)
 
     heading(win, scrub(buffer and buffer.name or name))
 
-    -- [whois], [wii] and [whowas], their reply followed so ← comes back;
+    -- [whois], [wii] and [whowas], whose reply opens over this;
     -- [nickserv], whose reply comes as NickServ's notices; [kline],
     -- staged as by /kline; then the private buffer's state as one
     -- control, [open|close], the one it is in lit
-    local vs = ctx.vs
     local offline = not manager.connected(net) and 'disabled' or nil
     ctx.add_chip(win, 'whois', function()
-        vs.awaiting = {kind = 'whois', task = queries.whois(net, name).id}
+        queries.whois(net, name)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'wii', function()
-        vs.awaiting = {kind = 'whois', task = queries.whois(net, name, true).id}
+        queries.whois(net, name, true)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'whowas', function()
-        vs.awaiting = {kind = 'whowas', task = queries.whowas(net, name).id}
+        queries.whowas(net, name)
     end, offline)
     ctx.chip_gap(win)
     ctx.add_chip(win, 'nickserv', function()

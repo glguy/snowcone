@@ -213,7 +213,7 @@ T.case("a plugin's command shows its manual, as it was when added", function()
         T.ok(text:find(want, 1, true), want)
     end
     -- one of a plugin that isn't loaded, say
-    T.require 'hub.ui.control'.follow_detail('command', nil, {name = 'unloaded'})
+    T.require 'hub.ui.control'.open_detail('command', nil, {name = 'unloaded'})
     T.ok(V.detail_text():find('no command unloaded', 1, true), 'a related command that is not there says so')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)

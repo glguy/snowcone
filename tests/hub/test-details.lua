@@ -1452,18 +1452,77 @@ T.case('addresses sort by value, IPv4 before IPv6, in a WHO and a trace', functi
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
-T.case("a reply opens over a kind that keeps its own `awaiting`", function()
+T.case('whatever opens in the pane, back returns to what it showed', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
-    T.require 'hub.ui.details'.kinds.waiting = {kind = 'waiting', render = function(_, win) win:waddstr 'x' end}
-    for _, value in ipairs {true, 7, 'later'} do
-        control.open_detail('waiting', 'test', {})
-        control.detail().awaiting = value
-        T.command 'whois alice'
-        c:recv ':srv 311 me alice a h.example * :Alice A'
-        c:recv ':srv 318 me alice :End of /WHOIS list.'
-        T.eq(control.detail().kind, 'whois', 'opened over ' .. tostring(value))
+    local cmdline = T.require 'hub.ui.cmdline'
+    local function name() return control.detail().data.name end
+
+    -- a command over a command, and a reply nothing in the pane asked for
+    cmdline.execute 'nickinfo alice'
+    T.eq(control.can_go_back(), false, 'the first has nothing before it')
+    cmdline.execute 'whois bob'
+    cmdline.execute 'help list'
+    c:recv ':srv 311 me bob b h.example * :Bob'
+    c:recv ':srv 318 me bob :End of /WHOIS list.'
+    T.eq(control.detail().kind, 'whois', 'the reply')
+    control.back_detail()
+    T.eq({control.detail().kind, name()}, {'command', 'list'}, 'back to the command')
+    control.detail().scroll = 3
+
+    -- what is shown already adds no step, and starts afresh
+    cmdline.execute 'help list'
+    T.eq(control.detail().scroll, 0, 'afresh')
+    control.back_detail()
+    T.eq({control.detail().kind, name()}, {'nick', 'alice'}, 'one step back')
+    T.eq(control.can_go_back(), false, 'and no further')
+
+    -- the tools go back once done
+    key '?'
+    key '?'
+    T.eq(control.detail().kind, 'nick', '? again')
+    key 'M-p'
+    T.eq(control.detail().kind, 'format', 'the palette')
+    key 'M-p'
+    T.eq(control.detail().kind, 'nick', 'M-p again')
+
+    -- closing forgets the rest
+    cmdline.execute 'help list'
+    control.close_detail()
+    cmdline.execute 'help who'
+    T.eq(control.can_go_back(), false, 'closed, history and all')
+
+    -- and it keeps only so many
+    for i = 1, 50 do control.open_detail('nick', 'test', {name = 'n' .. i}) end
+    local steps = 0
+    while control.can_go_back() do
+        control.back_detail()
+        steps = steps + 1
     end
+    T.eq({steps, name()}, {20, 'n30'}, 'the newest 20')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('stepping through messages and jumping leave no steps back of their own', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    for i = 1, 3 do c:recv(':a!b@c PRIVMSG #chan :m' .. i) end
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    control.open_detail('nick', 'test', {name = 'alice'})
+    key '['
+    key '['
+    T.eq({control.detail().kind, control.detail().data[2]}, {'message', 'm2'}, 'stepped')
+    control.back_detail()
+    T.eq({control.detail().kind, control.can_go_back()}, {'nick', false}, 'past them all')
+
+    -- a jump goes back to the pane as it was
+    key 'j'
+    T.eq(control.detail().kind, 'jump', 'the buffers')
+    key '0'
+    T.eq(control.detail().kind, 'nick', 'jumped')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
@@ -1756,7 +1815,6 @@ T.case('a server pane shows its servers file entry and topology, its links openi
     T.eq(topology.versions['alpha.example'], '2.0', 'topology took it')
     control.back_detail()
     T.eq(control.detail().kind, 'server', 'back')
-    T.eq(control.detail().awaiting, nil, 'awaiting nothing')
 
     -- ADMIN with nothing to say fails, logged, and the pane stays
     click_detail '[admin]'
@@ -2278,9 +2336,6 @@ T.case('a long reply draws the rows shown, all the way to its end', function()
     T.eq(control.can_go_back(), false, 'nothing further back')
     HUB.current.routes['ui.draw']()
     T.ok(not rows_of(pad)[detail.page + 1]:find('←BACK', 1, true), 'so no ←BACK')
-    control.follow_detail('message', 'test', snowcone.parse_irc ':srv PING :x')
-    control.open_detail('message', 'test', snowcone.parse_irc ':srv PING :y')
-    T.eq(control.can_go_back(), false, 'opening from elsewhere starts afresh')
 
     -- a filter counts what it shows below the messages
     control.close_detail()

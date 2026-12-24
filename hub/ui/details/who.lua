@@ -73,10 +73,10 @@ end
 local columns <const> = {
     {letter = 'n', header = 'nick', value = function(r) return r.nick end,
         cell = function(r, nick) return {{nick, color = r.away and draw.yellow or nil, bold = r.oper}} end,
-        click = function(r, net) return talk.opener(net, r.nick, true) end},
+        click = function(r, net) return talk.opener(net, r.nick) end},
     {letter = 'f', header = 'status', value = function(r) return r.status end, cell = status_cell},
     {letter = 'c', header = 'channel', value = function(r) return r.channel end,
-        click = function(r, net) return talk.opener(net, r.channel, true) end},
+        click = function(r, net) return talk.opener(net, r.channel) end},
     {letter = 'u', header = 'user', value = function(r) return r.user end},
     {letter = 'h', header = 'host', value = function(r) return r.host end},
     {letter = 'i', header = 'ip', value = function(r) return r.ip end,

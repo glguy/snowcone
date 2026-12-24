@@ -74,7 +74,7 @@ end
 ---@param net string
 ---@param nick string
 ---@param remote boolean|nil
----@return hub.Task task the task asking, whose id the reply carries (hub.Whois.task)
+---@return hub.Task
 function M.whois(net, nick, remote)
     return task.spawn('whois', {net = net, owner = M.name}, whois, nick, remote or false)
 end
@@ -84,7 +84,7 @@ end
 ---@param net string
 ---@param nick string
 ---@param count integer|nil
----@return hub.Task task the task asking, whose id the reply carries (hub.Whowas.task)
+---@return hub.Task
 function M.whowas(net, nick, count)
     return task.spawn('whowas', {net = net, owner = M.name}, whowas, nick, count)
 end
@@ -105,7 +105,7 @@ end
 
 --- Ask a server for a listing as the command of the same name does: its
 --- MOTD, INFO, LUSERS, VERSION, ADMIN or TIME; all but LUSERS of a nick's
---- server too. The listing that comes names the task (hub.Listing.task).
+--- server too.
 ---@param net string
 ---@param kind 'motd'|'info'|'lusers'|'version'|'admin'|'time'
 ---@param target string|nil ours when nil

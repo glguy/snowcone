@@ -15,8 +15,7 @@
 -- server said of it, as of when it said so.
 --
 -- Detail data: {entry}, the store's entry itself, or the one
--- oper.find_kline made of the server's reply; the detail keeps
--- awaiting its test's listing (ui/details/init.lua).
+-- oper.find_kline made of the server's reply.
 
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
@@ -95,7 +94,7 @@ local function chips(ctx, win, entry)
 
     local can_test = live and oper.can_test_ban(net, entry.kind)
     ctx.add_chip(win, 'test', function()
-        ctx.vs.awaiting = {kind = 'listing', task = oper.test_ban(net, entry.kind, entry.mask).id}
+        oper.test_ban(net, entry.kind, entry.mask)
     end, not can_test and 'disabled' or nil)
 
     win:waddstr ' '

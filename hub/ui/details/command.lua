@@ -105,7 +105,7 @@ function M.render(ctx, win)
                 win:waddstr '  '
             end
             draw.bold(win)
-            ctx.add_button(win, text, function() control.follow_detail('command', nil, {name = other}) end, true)
+            ctx.add_button(win, text, function() control.open_detail('command', nil, {name = other}) end, true)
             draw.normal(win)
         end
         win:waddstr '\n'

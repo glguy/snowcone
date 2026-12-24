@@ -67,7 +67,6 @@ local task      <const> = require 'hub.runtime.task'
 --- user's server where ETRACE gives the class
 ---@field lines hub.ListingLines|nil when the replies are lines of text
 ---@field at integer epoch seconds when the end came
----@field task integer the id of the task that gathered it
 ---@field sort hub.ListingSort|nil how its tables are sorted at first
 
 --- Replies shown as lines of text, in one table: each reply's last
@@ -245,7 +244,7 @@ local function collect(t, spec)
     local command = spec.shown or table.concat(spec.args, ' ')
     ---@type hub.Listing
     local l = {kind = spec.kind, command = command, messages = {}, errors = {}, relabel = spec.relabel,
-        lines = spec.lines, sort = spec.sort, at = os.time(), task = t.id}
+        lines = spec.lines, sort = spec.sort, at = os.time()}
 
     local first = spec.args[1]
     -- a network without a connection fails with a message from the send

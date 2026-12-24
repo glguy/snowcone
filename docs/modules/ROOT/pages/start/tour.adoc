@@ -90,11 +90,11 @@ Click a line marked ▸, a message in a buffer or the console, or a channel, nic
 
 include::partial$generated/screens/detail.adoc[]
 
-The pane is as tall as what it shows, up to half the screen. The band under it has ✕ at the left to close it, ← to go back after a click inside it, its title, and at the right, when a log line holds what it shows, DISCARD, which also drops it from the log lines that hold it. With `[ui] theme = 'classic'`, or on a terminal with fewer than 256 colors, the band is a rule with [CLOSE], ←BACK and [DISCARD].
+The pane is as tall as what it shows, up to half the screen. The band under it has ✕ at the left to close it, ← to go back to what it showed before, its title, and at the right, when a log line holds what it shows, DISCARD, which also drops it from the log lines that hold it. With `[ui] theme = 'classic'`, or on a terminal with fewer than 256 colors, the band is a rule with [CLOSE], ←BACK and [DISCARD].
 
 While the pane is open:
 
-* kbd:[Esc] closes it first, outside an input mode.
+* kbd:[Esc] closes it first, outside an input mode, along with what ← would go back to.
 * The paging keys, and the wheel over the pane, scroll it. kbd:[Left] and kbd:[Right] scroll a wide one.
 * kbd:[C-s] and `/filter` filter the pane instead of the view, when it holds a list.
 * Click a table's column heading to sort by it, again to reverse, and once more for the order it started in. A table's headings stay at the top while its rows scroll.

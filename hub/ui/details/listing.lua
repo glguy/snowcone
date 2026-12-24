@@ -65,7 +65,7 @@ end
 -- The i-th cell as a name, a channel's, nick's or server's, that opens its pane;
 -- ← comes back here
 local function name_click(i)
-    return function(cells, net) return talk.opener(net, cells[i], true) end
+    return function(cells, net) return talk.opener(net, cells[i]) end
 end
 
 local function nonempty(value)

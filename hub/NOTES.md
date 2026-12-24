@@ -298,6 +298,17 @@ what someone might otherwise undo, not the history of what changed.
   is open; if wanting to scroll both becomes common, revisit that. A
   multi-line report goes there, with a one-line summary in the status log
   that reopens it, rather than as several log lines.
+- **Whatever opens in the pane, ← returns to what it showed.** Only a
+  click inside the pane used to, and a click in the view, a command or a
+  reply started afresh, so a WHOIS being read was lost to the next thing
+  opened, and a reply had to be matched to the pane that asked for it.
+  Three things don't add a step back: opening what is shown already,
+  stepping through a buffer's messages, whose keys go back themselves,
+  and leaving a tool (`?`, M-p, `j`), which goes back. Esc and × still
+  close the pane, history and all, so a long one is never in the way. It
+  keeps 20, as a reply can be large.
+- **A list to browse is a view; one thing looked up is a detail,** as
+  `/help` and `/help NAME` are, so looking something up never moves you.
 - **No command shows a private key.** `/key_new` writes one to a file,
   with its public key after it so `/key_show` can read that without the
   password, and `/key_show` reports only the public side, as a log line

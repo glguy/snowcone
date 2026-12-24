@@ -1417,7 +1417,6 @@ T.case('/session opens the pane of a channel clicked', function()
     end
     local detail = control.detail()
     T.eq({detail and detail.kind, detail and detail.data.name}, {'channel', '#chan'}, 'a channel')
-    T.eq(control.can_go_back(), false, 'opened afresh, from a view')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 

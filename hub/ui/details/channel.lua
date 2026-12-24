@@ -142,7 +142,7 @@ local function members(ctx, win, irc, channel, pattern)
         if ranked[i].away then draw.italic(w) end
     end, function(i)
         -- a nick opens what we know of it; ← comes back here
-        return talk.opener(ctx.net, ranked[i].name, true)
+        return talk.opener(ctx.net, ranked[i].name)
     end)
 end
 

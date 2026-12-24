@@ -53,7 +53,7 @@ function M.render(ctx, win)
         local nick = scrub(e.nick)
         ctx.keep_heading(win, heading(win,
             string.format('%s!%s@%s', nick, scrub(e.user or '?'), scrub(e.host or '?')),
-            talk.opener(ctx.net, e.nick, true), draw.width(nick)))
+            talk.opener(ctx.net, e.nick), draw.width(nick)))
 
         label(win, 'gecos')
         fields.text(ctx, win, e.gecos or '')

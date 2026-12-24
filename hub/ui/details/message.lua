@@ -131,7 +131,7 @@ local function named(net, pieces, color)
     for _, piece in ipairs(pieces) do
         if type(piece) == 'table' then
             local shown = scrub(piece[1])
-            local open = talk.opener(net, piece[1], true)
+            local open = talk.opener(net, piece[1])
             if open then table.insert(links, {draw.width(text), draw.width(shown), open}) end
             text = text .. shown
         else
@@ -706,7 +706,7 @@ function M.render(ctx, win)
     local parent = parent_of(net, msg)
     if parent then
         ctx.add_button(win, '→parent', function()
-            control.follow_detail('message', net, parent)
+            control.open_detail('message', net, parent)
         end, true)
     end
     win:waddstr '\n'

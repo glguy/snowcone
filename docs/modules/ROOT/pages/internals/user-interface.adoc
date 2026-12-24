@@ -35,7 +35,7 @@ A view module returns a view or a list of them, and may bring `commands` and a `
 
 == The detail pane
 
-One pane for all of snowcone shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
+One pane for all of snowcone shows one thing in full above the view. `state.ui.detail` is `+{kind, net, data}+`, and doubles as the kind's view state, so it holds the scroll and the kind's own fields; `+detail_back+` is the stack ←BACK returns through: `+control.open_detail+` pushes what the pane showed, whatever opens the next thing, and keeps the newest 20. Opening what is shown already pushes nothing, and neither does `+control.replace_detail+`, for stepping through a list. `+control.leave_detail+` is for a tool that is done: back, or closed when there is nothing to go back to. `ui/details/init.lua` lists the kinds and draws the pane's frame around them.
 
 A kind and a document view are drawn and scrolled by the same code, `pads.document` (`ui/pads.lua`), with a `ctx` from `pads.context`. The pane adds its rule and takes at most half the screen; a view gets the rows left.
 
@@ -56,15 +56,13 @@ A kind is a record:
 |`subscribe(sub)` |Optional: subscribes to more events, as the nick pane follows a nick's changes.
 |===
 
-A pane that asks for something whose reply opens another kind, as the nick pane's [whois] does, sets `awaiting` in its view state to that kind and the id of the task asking, `{kind, task}`. The reply then follows the pane, so ← comes back to it.
-
 Everything a kind draws from a server, a plugin or a file is scrubbed, or drawn with `+irc_formatting+`.
 
 *A view or the pane.* A view is a place: what a network or snowcone itself has all the time, kept up to date whether or not anyone is looking (a stream, a store's counts, a page about a scope). There is one of each, per network when it is net-scoped; the user goes there by its command or the rotation and comes back to it with its filter and settings as they left them, at its newest entries or its top. The pane shows a thing, one the user asked for, over the view they were in, which stays in sight below it. A thing is one of:
 
 * *An answer* to something sent: a WHO, a WHOIS, a listing, a /quote's reply. It is what the server said then, logged as one line in /status that reopens it, until [DISCARD] drops it.
 * *One item in full*, from a view or an answer: a message, an error, a channel. It may be live, but it is about that one item.
-* *A tool* for the line being typed, the view under it or snowcone itself: the buffers to jump to and the formatting palette, which close once used, and the configuration file with its staged changes.
+* *A tool* for the line being typed, the view under it or snowcone itself: the buffers to jump to and the formatting palette, which go back to what the pane showed, or close, once used, and the configuration file with its staged changes.
 * *Something private*, opened with `+dispatch.open_detail+` and held only by the pane (below).
 
 To choose:
@@ -75,7 +73,7 @@ To choose:
 * Something the user works with alongside a view (a reply to read while typing, a message beside its buffer) goes in the pane, so the view stays in sight.
 * The pane never holds the only copy of a stream: what keeps coming is a view's.
 
-*Events or `+dispatch.open_detail+`.* A feature never opens the pane. It logs one line with the detail (`+log.add_detail+`), which reopens it, and emits an event the UI answers by opening it when the user asked for the thing. Plugins hear these events. Anything private opens with `+dispatch.open_detail+` instead, which no subscriber hears, and is held only by the pane: never logged, never in an event, gone once the pane shows something else.
+*Events or `+dispatch.open_detail+`.* A feature never opens the pane. It logs one line with the detail (`+log.add_detail+`), which reopens it, and emits an event the UI answers by opening it when the user asked for the thing. Plugins hear these events. Anything private opens with `+dispatch.open_detail+` instead, which no subscriber hears, and is held only by the pane: never logged, never in an event, gone once the pane closes (until then, ← may return to it).
 
 Code below the UI opens things only through `+dispatch.show_view+` and `+dispatch.open_detail+`. They do nothing without a UI and raise an error for an unknown view or kind. A plugin has them as `+api.show_view+` and `+api.open_detail+`, and adds kinds of its own with `api.detail`, into `details.kinds`, which is the generation's, so they end with it. A plugin's kinds don't open on `events`, which are read when the generation is built; a plugin subscribes and calls `+api.open_detail+` instead.
 

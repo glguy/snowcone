@@ -47,7 +47,6 @@ local shown_address <const> = require 'hub.lib.shown_address'
 ---@field signon integer|nil epoch seconds
 ---@field at integer epoch seconds when the reply came
 ---@field operspy boolean asked as !nick; channels only operspy shows start with !
----@field task integer the id of the task that asked
 
 return function(t, nick, remote)
     local target = nick:match '^!(.+)$'
@@ -56,7 +55,7 @@ return function(t, nick, remote)
 
     ---@type hub.Whois
     local w = {nick = target, channels = {}, specials = {}, helpop = false, bot = false, secure = false,
-        at = os.time(), operspy = operspy, task = t.id}
+        at = os.time(), operspy = operspy}
 
     local function fail(fmt, ...)
         t:log('whois', fmt, ...)

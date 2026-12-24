@@ -96,6 +96,6 @@ return {
         heading = 'Server',
         total = 'all filter hits',
         empty = 'No server has reported a filter hit',
-        click = function(name, net) return talk.opener(net, name, true) end,
+        click = function(name, net) return talk.opener(net, name) end,
     },
 }

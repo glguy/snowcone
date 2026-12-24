@@ -339,7 +339,9 @@ local function step(ctx, older)
     -- found only with a message inspected
     ---@diagnostic disable-next-line: need-check-nil
     local level = at and detail.level
-    control.open_detail('message', ctx.net, pick)
+    -- ← leaves the messages stepped through, not each in turn
+    local open = at and control.replace_detail or control.open_detail
+    open('message', ctx.net, pick)
     control.detail().level = level
     ctx.vs.reveal = pick
 end

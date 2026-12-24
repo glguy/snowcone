@@ -161,7 +161,7 @@ local function columns_of(spec)
             value = function(row) return row.name end,
             -- before the first dot
             cell = function(row, name) return {{name:match '^[^.]*', color = row.color}} end,
-            click = function(row, net) return talk.opener(net, row.name, true) end,
+            click = function(row, net) return talk.opener(net, row.name) end,
         },
         one, five, fifteen, graph,
         address_column('Mn', function() return 'MAIN', 'MAIN' end),

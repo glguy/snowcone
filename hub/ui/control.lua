@@ -53,8 +53,8 @@ M.profiles = {
 ---@field current_net string|nil the network chosen for net-scoped views
 ---@field profile_configured string|nil ui.profile from configuration, last applied
 ---@field detail hub.Detail|nil shown in the detail pane
----@field detail_back hub.Detail[]|nil what the detail pane showed before it
---- followed a click to what it shows, newest last, for [BACK]
+---@field detail_back hub.Detail[]|nil what the detail pane showed before what
+--- it shows, newest last, for [BACK]
 
 function M.init_state(S)
     local ui = S.ui or {}
@@ -409,28 +409,53 @@ end
 ---@field net string|nil the network it is about
 ---@field data any what the renderer shows
 
---- Show something in the detail pane, replacing what it showed, with
+-- How many details [BACK] can return through: a pane left open while
+-- replies come would otherwise keep them all
+local back_limit <const> = 20
+
+-- Whether a detail shows this already: the same data, or a table of the
+-- same fields, such as the {name} of a nick or a command
+local function shows(detail, kind, net, data)
+    if detail.kind ~= kind or detail.net ~= net then return false end
+    local shown = detail.data
+    if rawequal(shown, data) then return true end
+    if type(shown) ~= 'table' or type(data) ~= 'table' then return false end
+    for k, v in next, shown do
+        if not rawequal(v, rawget(data, k)) then return false end
+    end
+    for k in next, data do
+        if rawget(shown, k) == nil then return false end
+    end
+    return true
+end
+
+--- Show something in the detail pane in place of what it shows, which
+--- [BACK] doesn't return to: for stepping through a list.
+---@param kind string
+---@param net string|nil
+---@param data any
+function M.replace_detail(kind, net, data)
+    HUB.state.ui.detail = {kind = kind, net = net, data = data, scroll = 0, hscroll = 0}
+    dispatch.dirty()
+end
+
+--- Show something in the detail pane. [BACK] returns to what the pane
+--- showed, as it was left, whatever opened this: a click, a command or a
+--- reply. Opening what it shows already starts that afresh, and adds
 --- nothing to go back to.
 ---@param kind string
 ---@param net string|nil
 ---@param data any
 function M.open_detail(kind, net, data)
-    HUB.state.ui.detail = {kind = kind, net = net, data = data, scroll = 0, hscroll = 0}
-    HUB.state.ui.detail_back = nil
-    dispatch.dirty()
-end
-
---- Show something a click in the detail pane leads to; [BACK] returns
---- to what the pane showed, as it was left.
----@param kind string
----@param net string|nil
----@param data any
-function M.follow_detail(kind, net, data)
     local ui = HUB.state.ui
-    local back = ui.detail_back or {}
-    if ui.detail then table.insert(back, ui.detail) end
-    M.open_detail(kind, net, data)
-    ui.detail_back = back[1] and back or nil
+    local detail = ui.detail
+    if detail and not shows(detail, kind, net, data) then
+        local back = ui.detail_back or {}
+        ui.detail_back = back
+        table.insert(back, detail)
+        if #back > back_limit then table.remove(back, 1) end
+    end
+    M.replace_detail(kind, net, data)
 end
 
 --- Whether the detail pane has something to go back to.
@@ -439,7 +464,7 @@ function M.can_go_back()
     return HUB.state.ui.detail_back ~= nil
 end
 
---- Show again what the detail pane showed before it followed a click.
+--- Show again what the detail pane showed before.
 function M.back_detail()
     local ui = HUB.state.ui
     local back = ui.detail_back
@@ -453,6 +478,12 @@ function M.close_detail()
     HUB.state.ui.detail = nil
     HUB.state.ui.detail_back = nil
     dispatch.dirty()
+end
+
+--- Leave what the detail pane shows, done with it: back to what it
+--- showed before, or closed when that is nothing.
+function M.leave_detail()
+    if M.can_go_back() then M.back_detail() else M.close_detail() end
 end
 
 ---@return hub.Detail|nil

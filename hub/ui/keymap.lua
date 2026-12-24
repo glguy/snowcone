@@ -465,11 +465,12 @@ local function previous_buffer()
     end
 end
 
--- The formatting palette, for the line being typed
+-- The formatting palette, for the line being typed; again, back to what
+-- the pane showed
 local function palette()
     local detail = control.detail()
     if detail and detail.kind == 'format' then
-        control.close_detail()
+        control.leave_detail()
     else
         control.open_detail('format', nil, {})
     end
@@ -480,9 +481,9 @@ end
 local function key_listing()
     local detail = control.detail()
     if detail and detail.kind == 'bindings' then
-        if control.can_go_back() then control.back_detail() else control.close_detail() end
+        control.leave_detail()
     else
-        control.follow_detail('bindings', nil, {replaced = detail and detail.kind})
+        control.open_detail('bindings', nil, {replaced = detail and detail.kind})
     end
 end
 

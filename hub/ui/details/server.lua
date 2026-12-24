@@ -13,8 +13,7 @@
 -- buffer when it isn't on screen already. A linked server's name opens its
 -- own pane.
 --
--- Detail data: {name}; the detail keeps awaiting its last query's listing
--- (ui/details/init.lua).
+-- Detail data: {name}.
 
 local chat      <const> = require 'hub.features.chat'
 local common    <const> = require 'hub.features.common'
@@ -105,7 +104,7 @@ local function topology(ctx, win, net, name)
         for i, server in ipairs(list) do texts[i] = scrub(server) end
         label(win, 'links')
         words(ctx, win, 'links', texts, nil, function(i)
-            return talk.opener(net, list[i], true)
+            return talk.opener(net, list[i])
         end)
     end
 
@@ -135,7 +134,6 @@ function M.render(ctx, win)
     local name = ctx.vs.data.name
     local chats = net and manager.enabled(net, 'chat')
     local buffer = chats and chat.buffer(net, name) or nil
-    local vs = ctx.vs
 
     heading(win, scrub(name))
 
@@ -143,7 +141,7 @@ function M.render(ctx, win)
     for i, chip in ipairs(chips) do
         if i > 1 then ctx.chip_gap(win) end
         ctx.add_chip(win, chip, function()
-            vs.awaiting = {kind = 'listing', task = queries.listing(net, chip, name).id}
+            queries.listing(net, chip, name)
         end, offline)
     end
     if buffer then

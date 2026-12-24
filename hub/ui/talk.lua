@@ -53,67 +53,57 @@ function M.on_screen(net, name)
 end
 
 --- Show a channel's information in the detail pane, asking the server for
---- what it lacks, as /chaninfo does. `follow` keeps what the pane showed,
---- for its ← to come back to (control.follow_detail).
+--- what it lacks, as /chaninfo does.
 ---@param net string
 ---@param name string
----@param follow boolean|nil
-function M.show_channel(net, name, follow)
+function M.show_channel(net, name)
     chat.channel_info(net, name)
-    local open = follow and control.follow_detail or control.open_detail
-    open('channel', net, {name = name})
+    control.open_detail('channel', net, {name = name})
 end
 
---- Show what we know of a nick in the detail pane, as /nickinfo does;
---- `follow` as for show_channel.
+--- Show what we know of a nick in the detail pane, as /nickinfo does.
 ---@param net string
 ---@param name string
----@param follow boolean|nil
-function M.show_nick(net, name, follow)
-    local open = follow and control.follow_detail or control.open_detail
-    open('nick', net, {name = name})
+function M.show_nick(net, name)
+    control.open_detail('nick', net, {name = name})
 end
 
 --- Show what we know of a server in the detail pane, as /serverinfo
---- does; `follow` as for show_channel.
+--- does.
 ---@param net string
 ---@param name string
----@param follow boolean|nil
-function M.show_server(net, name, follow)
-    local open = follow and control.follow_detail or control.open_detail
-    open('server', net, {name = name})
+function M.show_server(net, name)
+    control.open_detail('server', net, {name = name})
 end
 
 --- What clicking a name does: a channel's opens its information, a
---- server's what we know of it, a nick's what we know of it, following
---- what the pane showed when `follow`; nil for a broadcast mask
---- ($$*.example), for no name ('', '*' or '?'), for the inbox, or
+--- server's what we know of it, a nick's what we know of it; nil for a
+--- broadcast mask ($$*.example), for no name ('', '*' or '?'), for the inbox, or
 --- without chat.
 ---@param net string|nil
 ---@param name string|nil
----@param follow boolean|nil
 ---@return fun()|nil
-function M.opener(net, name, follow)
+function M.opener(net, name)
     if not (net and name and manager.enabled(net, 'chat')) then return nil end
     if name == '' or name == '*' or name == '?' or chat.is_inbox(name) then return nil end
     if chat.is_channel(net, name) then
-        return function() M.show_channel(net, name, follow) end
+        return function() M.show_channel(net, name) end
     elseif chat.is_server_name(net, name) then
-        return function() M.show_server(net, name, follow) end
+        return function() M.show_server(net, name) end
     elseif not chat.is_server(net, name) then
-        return function() M.show_nick(net, name, follow) end
+        return function() M.show_nick(net, name) end
     end
 end
 
---- Draw a name at the cursor, scrubbed, clicked for its pane (opener,
---- following what the pane showed) when it has one.
+--- Draw a name at the cursor, scrubbed, clicked for its pane (opener)
+--- when it has one.
 ---@param ctx hub.ViewContext
 ---@param win ncurses.Window
 ---@param net string|nil
 ---@param name string
 ---@param shown string|nil what to draw in its place (with a prefix)
 function M.draw_name(ctx, win, net, name, shown)
-    local open = M.opener(net, name, true)
+    local open = M.opener(net, name)
     local _, x1 = ncurses.getyx(win)
     win:waddstr(shown or scrub(name))
     if open then

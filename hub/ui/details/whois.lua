@@ -53,7 +53,7 @@ function M.render(ctx, win)
     -- the nick opens what we know of it; ← comes back here
     local nick = scrub(w.nick)
     heading(win, string.format('%s!%s@%s', nick, scrub(w.user or '?'), scrub(w.host or '?')),
-        talk.opener(ctx.net, w.nick, true), draw.width(nick))
+        talk.opener(ctx.net, w.nick), draw.width(nick))
 
     label(win, 'gecos')
     fields.text(ctx, win, w.gecos or '')
@@ -130,7 +130,7 @@ function M.render(ctx, win)
         elseif prefix ~= '' then draw.yellow(win_) end
     end, function(i)
         -- a channel opens its information; ← comes back here
-        return talk.opener(net, split[i][2], true)
+        return talk.opener(net, split[i][2])
     end)
 
     -- the last activity and the signon, each a time and how long before
