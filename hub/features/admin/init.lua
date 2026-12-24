@@ -220,12 +220,13 @@ M.commands = {
     end, {
         text = {
             'This links two servers. To connect snowcone to a network, use /connect.',
-            'The server linking must have a connect block for the other.',
+            'The server linking must have a connect block for the other. Port 0 is the port in that block.',
         },
         examples = {
             {'/serverconnect leaf.example.net', 'link it to your server'},
-            {'/serverconnect leaf.example.net hub.example.net', 'link it to that hub'},
-            {'/serverconnect leaf.example.net 6697 hub.example.net', 'the same, by another port'},
+            {'/serverconnect leaf.example.net 0 hub.example.net', 'link it to that hub'},
+            {'/serverconnect leaf.example.net hub.example.net', 'the same: the 0 is sent for you'},
+            {'/serverconnect leaf.example.net 6697 hub.example.net', 'link them by another port'},
         },
         see = {'serverquit', 'connect'},
     }),

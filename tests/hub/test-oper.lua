@@ -452,7 +452,7 @@ T.case('the admin feature sends the server commands as Solanum reads them', func
     local c = boot {'snotice', 'oper', 'admin'}
     for _, line in ipairs {
         'serverconnect a.example', 'serverconnect a.example 7000', 'serverconnect a.example b.example',
-        'serverconnect a.example 7000 b.example', 'serverquit a.example', 'serverquit a.example going away',
+        'serverconnect a.example 0 b.example', 'serverconnect a.example 7000 b.example', 'serverquit a.example', 'serverquit a.example going away',
         'serverrehash', 'serverrehash motd', 'serverrehash *.example', 'serverrehash bans a.example',
         'serverdie a.example', 'serverrestart a.example', 'grant bob admin', 'grant bob deoper', 'dehelper bob',
         'shedding a.example 30 draining for maintenance', 'shedding a.example off',
@@ -460,6 +460,7 @@ T.case('the admin feature sends the server commands as Solanum reads them', func
         T.command(line)
     end
     T.eq(c:take(), {'CONNECT a.example', 'CONNECT a.example 7000', 'CONNECT a.example 0 b.example',
+        'CONNECT a.example 0 b.example',
         'CONNECT a.example 7000 b.example', 'SQUIT a.example', 'SQUIT a.example :going away',
         'REHASH', 'REHASH MOTD', 'REHASH *.example', 'REHASH BANS a.example',
         'DIE a.example a.example', 'RESTART a.example a.example', 'GRANT bob admin', 'GRANT bob deoper',
