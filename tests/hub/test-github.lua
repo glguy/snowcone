@@ -412,8 +412,8 @@ T.case('check suites name their branch, workflow runs their workflow, deploys co
     T.eq(deliver(listener, 'check_suite', payload {
         action = 'completed',
         check_suite = {
-            head_branch = 'main', head_sha = '0123456789abcdef', conclusion = 'success',
-            pull_requests = array {}, app = {name = 'CI'},
+            id = 1, head_branch = 'main', head_sha = '0123456789abcdef', conclusion = 'success',
+            pull_requests = array {}, app = {id = 5, name = 'CI'},
         },
     }), 204, 'check suite')
     T.eq(plain_all(c:take()), {
@@ -423,7 +423,8 @@ T.case('check suites name their branch, workflow runs their workflow, deploys co
     T.eq(deliver(listener, 'workflow_run', payload {
         action = 'completed',
         workflow_run = {
-            name = 'Build', head_branch = 'main', head_sha = '0123456789abcdef',
+            id = 1, workflow_id = 9, name = 'Build', head_branch = 'main', head_sha = '0123456789abcdef',
+            head_repository = {full_name = REPO, owner = {login = 'Libera-Chat'}},
             conclusion = 'failure', pull_requests = array {{number = 7}},
             html_url = 'https://github.com/Libera-Chat/rutile/actions/runs/1',
         },
@@ -439,6 +440,49 @@ T.case('check suites name their branch, workflow runs their workflow, deploys co
             'NOTICE #rutile :[Libera-Chat/rutile] ' .. case[2] .. ' deployed: ' .. case[1],
         }, case[2])
     end
+end)
+
+T.case('the ci setting picks which runs are announced', function()
+    local c, listener = boot {
+        [REPO] = {
+            channel = '#rutile', authorized = {gh = true},
+            events = {['workflow_run:completed'] = true, ['workflow_run:requested'] = true},
+        },
+    }
+    c:take()
+    local id = 0
+    local function run(conclusion, fields)
+        id = id + 1
+        local body = {
+            id = id, workflow_id = 9, name = 'Build', head_branch = 'main', head_sha = '0123456789abcdef',
+            conclusion = conclusion or json_null, pull_requests = array {}, html_url = 'https://example.test/run',
+            head_repository = {full_name = REPO, owner = {login = 'Libera-Chat'}},
+            head_commit = {message = 'Fix retry\n\nbody'},
+        }
+        for k, v in pairs(fields or {}) do body[k] = v end
+        T.eq(deliver(listener, 'workflow_run', payload {
+            action = conclusion and 'completed' or 'requested', workflow_run = body,
+        }), 204, 'accepted')
+        local lines = plain_all(c:take())
+        T.ok(#lines <= 1, 'at most one line')
+        return lines[1] and lines[1]:match '^NOTICE #rutile :%[Libera%-Chat/rutile%] Workflow Build (.*)$'
+    end
+    T.eq(admin(c, 'set ' .. REPO .. ' ci some'),
+        {'NOTICE alice :bad ci: some, not all or failures'}, 'refused')
+    admin(c, 'set ' .. REPO .. ' ci failures')
+    T.eq(run 'success', nil, 'failures: no success')
+    T.eq(run 'cancelled', nil, 'failures: no cancelled run')
+    T.eq(run(), nil, 'failures: no requested run')
+    T.eq(run 'failure', 'for main 012345678: failure - https://example.test/run', 'failures: a failure')
+    T.eq(run 'timed_out', 'for main 012345678: timed out - https://example.test/run', 'failures: a timeout')
+
+    admin(c, 'set ' .. REPO .. ' ci all')
+    T.eq(run 'success', 'for main 012345678: success - https://example.test/run', 'all: a success')
+    T.eq(run(), 'for main 012345678: requested - https://example.test/run', 'all: a requested run')
+    T.eq(run('failure', {head_repository = {full_name = 'bob/rutile', owner = {login = 'bob'}}}),
+        'for bob:main 012345678: failure - https://example.test/run', "a fork's branch of the same name")
+    T.eq(run('failure', {head_repository = json_null}),
+        'for commit 012345678: failure - https://example.test/run', 'a deleted fork is not us')
 end)
 
 T.case('each kind of event announces as it should', function()
@@ -509,7 +553,10 @@ T.case('each kind of event announces as it should', function()
             issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = 'completed'}})),
         '[Libera-Chat/rutile] glguy resolved issue #3: Bug - https://example.test/i', 'resolved issue')
 
-    local suite = {head_sha = '0123456789abcdef', head_branch = 'main', pull_requests = array {}, app = {name = 'CI'}}
+    local suite = {
+        id = 1, head_sha = '0123456789abcdef', head_branch = 'main', pull_requests = array {},
+        app = {id = 5, name = 'CI'},
+    }
     for conclusion, shown in pairs {
         timed_out = '\x02\x0304timed out\x0f',
         action_required = '\x02action required\x0f',
@@ -637,6 +684,7 @@ T.case('commands in private message', function()
     T.eq(admin(c, 'set ' .. REPO .. ' channel #x'), {'NOTICE alice :no such setting: channel'},
         'only settings, not whatever else a project has')
     T.eq(admin(c, 'settings ' .. REPO), {
+        'NOTICE alice :ci=all - Which check suites and workflow runs to announce: all or failures',
         'NOTICE alice :enabled=on - Announce the project; off keeps its events and settings for later: on or off',
         'NOTICE alice :push_limit=5 - How many lines one push may announce: 1 to 20',
         "NOTICE alice :show_repo=on - Start announcements with the repository's name: on or off",
@@ -875,7 +923,7 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
     T.eq(types[1], 'pull_request', "replay: GitHub's event names")
     for _, event in ipairs(types) do T.ok(not event:find(':', 1, true), 'without actions: ' .. event) end
 
-    T.eq(T.complete_args('gh_set a/b ', ''), {'enabled', 'push_limit', 'show_repo'}, 'settings')
+    T.eq(T.complete_args('gh_set a/b ', ''), {'ci', 'enabled', 'push_limit', 'show_repo'}, 'settings')
     T.eq(T.complete_args('gh_set a/b show_repo ', ''), {'on', 'off'}, "a setting's values")
     T.eq(T.complete_args('gh_set a/b push_limit ', ''), {}, 'none for a number')
     T.eq(T.complete_args('gh_set a/b nope ', ''), {}, 'nor for no setting')

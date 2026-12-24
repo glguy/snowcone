@@ -150,8 +150,27 @@ local function whole_number(default, low, high, help)
     }
 end
 
+--- A setting that is one of some words
+--- @param default string
+--- @param words string[]
+--- @param help string
+--- @return github.Setting
+local function choice(default, words, help)
+    return {
+        help = help, default = default, words = words,
+        expects = table.concat(words, ', ', 1, #words - 1) .. ' or ' .. words[#words],
+        parse = function(word)
+            for _, candidate in ipairs(words) do
+                if word == candidate then return word end
+            end
+        end,
+        show = tostring,
+    }
+end
+
 --- @type table<string, github.Setting>
 local settings = {
+    ci = choice('all', {'all', 'failures'}, 'Which check suites and workflow runs to announce'),
     enabled = switch(true, 'Announce the project; off keeps its events and settings for later'),
     push_limit = whole_number(1, 1, 20, 'How many lines one push may announce'),
     show_repo = switch(true, "Start announcements with the repository's name"),
@@ -236,6 +255,7 @@ local conclusion_colors = {
     success = '03',
     failure = '04',
     ['timed out'] = '04',
+    ['startup failure'] = '04',
 }
 
 --- Render a name from the GitHub API, such as an action, in bold,
@@ -338,17 +358,33 @@ local function prune_mutes()
     if pruned then save() end
 end
 
+--- The branch a check suite or workflow run ran for, as owner:branch when
+--- it is a fork's; nil when GitHub doesn't say whose it is
+--- @param body table event payload
+--- @param run table its check_suite or workflow_run
+--- @return string?
+local function run_branch(body, run)
+    local head = run.head_repository
+    -- only workflow runs have one, but for a fork that was deleted
+    if body.workflow_run and not head then return end
+    if run.head_branch and head and head.full_name ~= body.repository.full_name then
+        return head.owner.login .. ':' .. run.head_branch
+    end
+    return run.head_branch
+end
+
 --- Set x_target, x_commit_id and x_action for a check suite or workflow
 --- run: the PR or branch it ran for, its commit, and its state
 --- @param body table event payload
 --- @param run table its check_suite or workflow_run
 local function describe_run(body, run)
     local top_pr = run.pull_requests[1]
+    local branch = run_branch(body, run)
     body.x_commit_id = format_commit_id(run.head_sha)
     if top_pr then
         body.x_target = interpolate(top_pr, "PR #{#.number}")
-    elseif run.head_branch then
-        body.x_target = '\x0302' .. interpolate(run, '{.head_branch}') .. '\x0f'
+    elseif branch then
+        body.x_target = '\x0302' .. interpolate({branch = branch}, '{.branch}') .. '\x0f'
     else
         body.x_target = 'commit'
     end
@@ -489,8 +525,27 @@ local function comment_messages(body, on)
         action_prefix .. what .. on .. ': {.x_excerpt} - \x0308{#.comment.html_url}')}
 end
 
+--- The conclusions that mean failing. The others, such as cancelled and
+--- skipped, don't.
+local failing_conclusions = Set{'failure', 'timed_out', 'startup_failure'}
+
+--- Announce a check suite or workflow run, if the project's ci setting
+--- calls for it
+--- @param body table event payload
+--- @param project table
+--- @param run table its check_suite or workflow_run
+--- @param name string its name, as a format string
+--- @param link string what ends the announcement, as a format string
+--- @return string[]?
+local function run_messages(body, project, run, name, link)
+    if get_setting(project, 'ci') == 'failures'
+        and not (body.action == 'completed' and failing_conclusions[run.conclusion]) then return end
+    describe_run(body, run)
+    return {interpolate(body, common_prefix .. name .. ' for {#.x_target} {#.x_commit_id}: {#.x_action}' .. link)}
+end
+
 --- Functions for generating an announcement message for each supported event type
---- @type table<string, fun(body: table): string[]?>
+--- @type table<string, fun(body: table, project: table): string[]?>
 local formatters = {
     push = function(body)
         if not body.head_commit then
@@ -580,18 +635,14 @@ local formatters = {
             what .. ': {.pull_request.title}' .. size .. ' - \x0308{#.pull_request.html_url}')}
     end,
 
-    check_suite = function(body)
-        describe_run(body, body.check_suite)
-        return {interpolate(body,
-            common_prefix .. 'Check suite \x02{.check_suite.app.name}\x02 for {#.x_target} \z
-            {#.x_commit_id}: {#.x_action}')}
+    check_suite = function(body, project)
+        return run_messages(body, project, body.check_suite,
+            'Check suite \x02{.check_suite.app.name}\x02', '')
     end,
 
-    workflow_run = function(body)
-        describe_run(body, body.workflow_run)
-        return {interpolate(body,
-            common_prefix .. 'Workflow \x02{.workflow_run.name}\x02 for {#.x_target} \z
-            {#.x_commit_id}: {#.x_action} - \x0308{#.workflow_run.html_url}')}
+    workflow_run = function(body, project)
+        return run_messages(body, project, body.workflow_run,
+            'Workflow \x02{.workflow_run.name}\x02', ' - \x0308{#.workflow_run.html_url}')
     end,
 
     -- Special event for r10k deployments
@@ -727,7 +778,7 @@ local function do_notify(authid, delivery, event, raw_body)
         end
 
         body.x_prefix = get_setting(project, 'show_repo') and interpolate(body, repo_prefix) or ''
-        messages = formatter(body)
+        messages = formatter(body, project)
     end
 
     if messages then
