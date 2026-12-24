@@ -224,10 +224,10 @@ end
 --- purple, and what calls for attention in yellow; with _ as spaces
 local action_colors = {
     merged = '02', assigned = '02', resolved = '02', pushed = '02', approved = '02',
-    created = '03', opened = '03', commented = '03',
+    created = '03', opened = '03', commented = '03', reviewed = '03',
     deleted = '04', closed = '04', removed = '04',
     reopened = '06',
-    ['force pushed'] = '08',
+    ['force pushed'] = '08', ['requested changes'] = '08',
 }
 
 --- IRC colours of a check suite's or workflow run's conclusions, with _
@@ -374,6 +374,103 @@ local function commit_summary(commit)
     return commit.message:match '^%s*([^\r\n]*)'
 end
 
+--- Who wrote a pushed commit, when that isn't who pushed it
+--- @param body table push event payload
+--- @param commit table
+--- @return string
+local function commit_credit(body, commit)
+    -- the username is absent when GitHub knows no account for the email
+    local author = commit.author.username or commit.author.name
+    if author:lower() == body.sender.login:lower() then return '' end
+    return interpolate({author = author}, ' (by {.author})')
+end
+
+--- The part of a comment or review worth quoting: without the lines it
+--- quotes from others or its HTML comments, which GitHub doesn't show.
+--- All of it, when that leaves nothing.
+--- @param text string
+--- @return string
+local function excerpt(text)
+    -- found by hand: a pattern for a whole comment would search to the end
+    -- of the text again for every one left open
+    local parts, pos = {}, 1
+    while true do
+        local open = text:find('<!--', pos, true)
+        local close = open and text:find('-->', open + 4, true)
+        if not close then break end
+        table.insert(parts, text:sub(pos, open - 1))
+        pos = close + 3
+    end
+    table.insert(parts, text:sub(pos))
+
+    local lines = {}
+    for line in table.concat(parts):gmatch '[^\r\n]+' do
+        if not line:match '^%s*>' then table.insert(lines, line) end
+    end
+    local kept = table.concat(lines, '\n')
+    return kept:find '%S' and kept or text
+end
+
+--- How to word an action on an issue or PR that its name alone doesn't
+--- explain: the action to show, and format strings to put before and
+--- after the issue or PR. With a detail, they can use it as x_detail; an
+--- event lacking it is worded by its action's name.
+--- @class github.Wording
+--- @field action string
+--- @field before string?
+--- @field after string?
+--- @field detail (fun(body: table): string?)?
+
+local function label_name(body) return body.label and body.label.name end
+local function assignee_name(body) return body.assignee and body.assignee.login end
+local function milestone_name(body) return body.milestone and body.milestone.title end
+local function reviewer_name(body)
+    return body.requested_reviewer and body.requested_reviewer.login
+        or body.requested_team and body.requested_team.name
+end
+
+--- @type table<string, github.Wording>
+local wordings = {
+    labeled = {action = 'labeled', after = ' as \x02{.x_detail}\x02', detail = label_name},
+    unlabeled = {action = 'removed', before = 'label \x02{.x_detail}\x02 from ', detail = label_name},
+    assigned = {action = 'assigned', after = ' to \x02{.x_detail}\x02', detail = assignee_name},
+    unassigned = {action = 'unassigned', before = '\x02{.x_detail}\x02 from ', detail = assignee_name},
+    milestoned = {action = 'added', after = ' to milestone \x02{.x_detail}\x02', detail = milestone_name},
+    demilestoned = {action = 'removed', after = ' from milestone \x02{.x_detail}\x02', detail = milestone_name},
+    review_requested = {
+        action = 'requested review', before = 'from \x02{.x_detail}\x02 on ', detail = reviewer_name,
+    },
+    review_request_removed = {
+        action = 'removed', before = 'review request for \x02{.x_detail}\x02 on ', detail = reviewer_name,
+    },
+    synchronize = {action = 'pushed', before = 'to '},
+    ready_for_review = {action = 'marked', after = ' ready for review'},
+    converted_to_draft = {action = 'converted', after = ' to draft'},
+}
+
+--- Word the event's action on an issue or PR, setting x_action and x_detail
+--- @param body table event payload
+--- @param subject string the issue or PR, as a format string
+--- @return string format who did what to it
+local function describe_action(body, subject)
+    local wording = wordings[body.action]
+    if wording and wording.detail then
+        body.x_detail = wording.detail(body)
+        if not body.x_detail then wording = nil end
+    end
+    if not wording then wording = {action = body.action} end
+    body.x_action = format_action(wording.action)
+    return action_prefix .. (wording.before or '') .. subject .. (wording.after or '')
+end
+
+--- How to word a submitted review, by its state: the action, and what
+--- goes between it and the PR
+local review_wordings = {
+    approved = {'approved', ''},
+    changes_requested = {'requested changes', 'on '},
+    commented = {'reviewed', ''},
+}
+
 --- Announce a comment, created or otherwise changed
 --- @param body table event payload, with a comment
 --- @param on string what the comment is on, as a format string
@@ -387,8 +484,9 @@ local function comment_messages(body, on)
         body.x_action = format_action(body.action)
         what = 'comment on '
     end
+    body.x_excerpt = excerpt(body.comment.body)
     return {interpolate(body,
-        action_prefix .. what .. on .. ': {.comment.body} - \x0308{#.comment.html_url}')}
+        action_prefix .. what .. on .. ': {.x_excerpt} - \x0308{#.comment.html_url}')}
 end
 
 --- Functions for generating an announcement message for each supported event type
@@ -415,15 +513,19 @@ local formatters = {
         body.x_after = format_commit_id(body.after)
         body.x_action = format_action(body.forced and 'force pushed' or 'pushed')
         body.x_summary = commit_summary(n > 0 and body.commits[n] or body.head_commit)
+        body.x_credit = n > 0 and commit_credit(body, body.commits[n]) or ''
+        -- a force push also drops commits, which only the comparison shows
+        body.x_url = n == 1 and not body.forced and body.commits[1].url or body.compare
 
         local messages = {interpolate(body,
-            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary} - \x0308{#.compare}')}
+            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary}{#.x_credit} - \x0308{#.x_url}')}
         for i = n-1, 1, -1 do
             local repl = {
                 x_id = format_commit_id(body.commits[i].id),
                 x_summary = commit_summary(body.commits[i]),
+                x_credit = commit_credit(body, body.commits[i]),
             }
-            table.insert(messages, interpolate(repl, '... {#.x_id}: {.x_summary}'))
+            table.insert(messages, interpolate(repl, '... {#.x_id}: {.x_summary}{#.x_credit}'))
         end
         return messages
     end,
@@ -443,26 +545,39 @@ local formatters = {
     end,
 
     issues = function(body)
-        local resolved = body.action == 'closed' and body.issue.state_reason == 'completed'
-        body.x_action = format_action(resolved and 'resolved' or body.action)
-        return {interpolate(body,
-            action_prefix .. 'issue #{#.issue.number}: \x02{.issue.title}\x02 - \x0308{#.issue.html_url}')}
+        local what = describe_action(body, 'issue #{#.issue.number}')
+        local reason = body.action == 'closed' and body.issue.state_reason
+        if reason == 'completed' then
+            body.x_action = format_action('resolved')
+        elseif reason then
+            body.x_reason = reason:gsub('_', ' ')
+            what = what .. ' as {.x_reason}'
+        end
+        return {interpolate(body, what .. ': \x02{.issue.title}\x02 - \x0308{#.issue.html_url}')}
     end,
 
     pull_request_review = function(body)
-        local approved = body.action == 'submitted' and body.review.state == 'approved'
-        body.x_action = format_action(approved and 'approved' or body.action)
+        local wording = body.action == 'submitted' and review_wordings[body.review.state]
+            or {body.action, 'review on '}
+        body.x_action = format_action(wording[1])
+        body.x_excerpt = body.review.body and excerpt(body.review.body)
         return {interpolate(body,
-            action_prefix .. (approved and '' or 'review on ') .. 'PR #{#.pull_request.number} \z
-            ({.pull_request.title})' .. (body.review.body and ': {.review.body}' or '') .. ' \z
+            action_prefix .. wording[2] .. 'PR #{#.pull_request.number} \z
+            ({.pull_request.title})' .. (body.x_excerpt and ': {.x_excerpt}' or '') .. ' \z
             - \x0308{#.review.html_url}')}
     end,
 
     pull_request = function(body)
-        local merged = body.action == 'closed' and body.pull_request.merged
-        body.x_action = format_action(merged and 'merged' or body.action)
+        local opened = body.action == 'opened'
+        local draft = opened and body.pull_request.draft
+        local what = describe_action(body, (draft and 'draft ' or '') .. 'PR #{#.pull_request.number}')
+        if body.action == 'closed' and body.pull_request.merged then
+            body.x_action = format_action('merged')
+        end
+        local size = opened and ' (+{#.pull_request.additions} -{#.pull_request.deletions} \z
+            into \x0302{.pull_request.base.ref}\x0f)' or ''
         return {interpolate(body,
-            action_prefix .. 'PR #{#.pull_request.number}: {.pull_request.title} - \x0308{#.pull_request.html_url}')}
+            what .. ': {.pull_request.title}' .. size .. ' - \x0308{#.pull_request.html_url}')}
     end,
 
     check_suite = function(body)

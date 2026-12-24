@@ -212,14 +212,14 @@ T.case('pushes announce up to the push limit', function()
     local c, listener = boot()
     c:take()
     T.eq(deliver(listener, 'push', push {commits = array {
-        {id = 'aaaaaaaaaaaa', message = 'first\nbody'},
-        {id = 'bbbbbbbbbbbb', message = 'second'},
-        {id = 'cccccccccccc', message = 'third'},
+        {id = 'aaaaaaaaaaaa', message = 'first\nbody', author = {name = 'Eric', username = 'glguy'}},
+        {id = 'bbbbbbbbbbbb', message = 'second', author = {name = 'Bob B'}},
+        {id = 'cccccccccccc', message = 'third', author = {name = 'Eric', username = 'GLGuy'}},
     }}), 204, 'accepted')
     T.eq(plain_all(c:take()), {
         'NOTICE #rutile :[Libera-Chat/rutile] glguy pushed 3 commits to main 012345678: third'
             .. ' - https://example.test/compare',
-        'NOTICE #rutile :... bbbbbbbbb: second',
+        'NOTICE #rutile :... bbbbbbbbb: second (by Bob B)',
     }, 'head commit, then earlier ones up to the limit')
 end)
 
@@ -265,6 +265,101 @@ T.case('a tag or a branch at an existing commit has no commits', function()
     T.eq(plain_all(c:take()), {
         'NOTICE #rutile :[Libera-Chat/rutile] glguy pushed new 012345678: head - https://example.test/compare',
     }, 'new branch announced')
+end)
+
+T.case('a push of one commit links to it and credits its author', function()
+    local c, listener = boot()
+    c:take()
+    local fields = {commits = array {{
+        id = 'aaaaaaaaaaaa', message = 'first', url = 'https://example.test/commit',
+        author = {name = 'Bob B', username = 'bob'},
+    }}}
+    T.eq(deliver(listener, 'push', push(fields)), 204, 'accepted')
+    T.eq(plain_all(c:take()), {
+        'NOTICE #rutile :[Libera-Chat/rutile] glguy pushed 1 commit to main 012345678: first (by bob)'
+            .. ' - https://example.test/commit',
+    }, 'the commit')
+    fields.forced = true
+    T.eq(deliver(listener, 'push', push(fields)), 204, 'accepted')
+    T.eq(plain_all(c:take()), {
+        'NOTICE #rutile :[Libera-Chat/rutile] glguy force pushed 1 commit to main 012345678: first (by bob)'
+            .. ' - https://example.test/compare',
+    }, 'the comparison, when forced')
+end)
+
+T.case('actions on issues and PRs say what changed', function()
+    local events = {}
+    for _, action in ipairs {'labeled', 'unlabeled', 'assigned', 'unassigned', 'milestoned', 'demilestoned',
+        'opened', 'closed'} do
+        events['issues:' .. action] = true
+        events['pull_request:' .. action] = true
+    end
+    for _, action in ipairs {'review_requested', 'review_request_removed', 'synchronize', 'ready_for_review',
+        'converted_to_draft'} do
+        events['pull_request:' .. action] = true
+    end
+    local c, listener = boot {[REPO] = {channel = '#rutile', authorized = {gh = true}, events = events}}
+    c:take()
+    local function check(event, fields, expected)
+        T.eq(deliver(listener, event, payload(fields)), 204, event .. ':' .. fields.action)
+        T.eq(plain_all(c:take()), {'NOTICE #rutile :[Libera-Chat/rutile] glguy ' .. expected}, expected)
+    end
+    local function issue(action, expected, fields)
+        fields = fields or {}
+        fields.action = action
+        fields.issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = fields.reason}
+        check('issues', fields, expected .. ': Bug - https://example.test/i')
+    end
+    local function pr(action, expected, fields)
+        fields = fields or {}
+        fields.action = action
+        fields.pull_request = {
+            number = 7, title = 'Fix', html_url = 'https://example.test/p', draft = fields.draft or false,
+            additions = 10, deletions = 2, base = {ref = 'main'},
+        }
+        check('pull_request', fields, expected .. ' - https://example.test/p')
+    end
+
+    issue('labeled', 'labeled issue #3 as help wanted', {label = {name = 'help wanted'}})
+    issue('labeled', 'labeled issue #3', {label = json_null})
+    issue('unlabeled', 'removed label bug from issue #3', {label = {name = 'bug'}})
+    issue('assigned', 'assigned issue #3 to bob', {assignee = {login = 'bob'}})
+    issue('unassigned', 'unassigned bob from issue #3', {assignee = {login = 'bob'}})
+    issue('milestoned', 'added issue #3 to milestone 1.0', {milestone = {title = '1.0'}})
+    issue('demilestoned', 'removed issue #3 from milestone 1.0', {milestone = {title = '1.0'}})
+    issue('closed', 'closed issue #3 as not planned', {reason = 'not_planned'})
+    issue('closed', 'closed issue #3 as duplicate', {reason = 'duplicate'})
+    issue('closed', 'closed issue #3', {reason = json_null})
+
+    pr('labeled', 'labeled PR #7 as bug: Fix', {label = {name = 'bug'}})
+    pr('review_requested', 'requested review from bob on PR #7: Fix', {requested_reviewer = {login = 'bob'}})
+    pr('review_requested', 'requested review from Core on PR #7: Fix', {requested_team = {name = 'Core'}})
+    pr('review_request_removed', 'removed review request for bob on PR #7: Fix', {requested_reviewer = {login = 'bob'}})
+    pr('synchronize', 'pushed to PR #7: Fix')
+    pr('ready_for_review', 'marked PR #7 ready for review: Fix')
+    pr('converted_to_draft', 'converted PR #7 to draft: Fix', {draft = true})
+    pr('opened', 'opened PR #7: Fix (+10 -2 into main)')
+    pr('opened', 'opened draft PR #7: Fix (+10 -2 into main)', {draft = true})
+end)
+
+T.case('comments are quoted without what they quote', function()
+    local c, listener = boot()
+    c:take()
+    local function quoted(text)
+        T.eq(deliver(listener, 'issue_comment', payload {
+            action = 'created', issue = {number = 3, title = 'Bug'},
+            comment = {body = text, html_url = 'https://example.test/c'},
+        }), 204, 'accepted')
+        return plain(c:take()[1]):match '%(Bug%): (.*) %- https://example.test/c$'
+    end
+    T.eq(quoted '> old\n> text\n\nI agree\nand more', 'I agree and more', 'quoted lines dropped')
+    T.eq(quoted '<!-- a\ntemplate -->Broken <!-- x --> here', 'Broken here', 'HTML comments dropped')
+    T.eq(quoted 'Broken <!-- x --> here <!-- open', 'Broken here <!-- open', 'one left open kept')
+    local start = os.clock()
+    quoted(string.rep('<!--', 16384))
+    T.ok(os.clock() - start < 1, 'many left open take no time')
+    T.eq(quoted 'a > b, `code`', 'a > b, `code`', 'the rest kept')
+    T.eq(quoted '> only this', '> only this', 'kept when nothing else is left')
 end)
 
 T.case('null fields count as absent', function()
@@ -394,8 +489,12 @@ T.case('each kind of event announces as it should', function()
         'approval with text')
     T.eq(plain(announce('pull_request_review', {action = 'submitted', pull_request = pr,
             review = {state = 'commented', body = 'Hmm', html_url = 'https://example.test/r'}})),
-        '[Libera-Chat/rutile] glguy submitted review on PR #7 (Fix): Hmm - https://example.test/r',
+        '[Libera-Chat/rutile] glguy reviewed PR #7 (Fix): Hmm - https://example.test/r',
         'review with text')
+    T.eq(announce('pull_request_review', {action = 'submitted', pull_request = pr,
+            review = {state = 'changes_requested', body = 'Needs a test', html_url = 'https://example.test/r'}}),
+        prefix .. '\x02\x0308requested changes\x0f on PR #7 (Fix): Needs a test - \x0308https://example.test/r',
+        'changes requested, in yellow')
     T.eq(plain(announce('pull_request_review', {action = 'dismissed', pull_request = pr,
             review = {state = 'dismissed', body = json_null, html_url = 'https://example.test/r'}})),
         '[Libera-Chat/rutile] glguy dismissed review on PR #7 (Fix) - https://example.test/r',
@@ -450,7 +549,10 @@ T.case('mutes', function()
     T.eq(c:take(), {}, 'muted')
     T.eq(deliver(listener, 'pull_request', payload {
         action = 'opened',
-        pull_request = {number = 13, title = 'Other', html_url = 'https://example.test/p'},
+        pull_request = {
+            number = 13, title = 'Other', html_url = 'https://example.test/p',
+            additions = 1, deletions = 0, base = {ref = 'main'},
+        },
     }), 204, 'another PR')
     T.eq(#c:take(), 1, 'not muted')
 

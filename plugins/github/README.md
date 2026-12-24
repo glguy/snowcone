@@ -59,6 +59,8 @@ A delivery whose signature doesn't match its authid's secret is refused. So is o
 
 Supported events: `push` (including tags and force pushes), `issues`, `issue_comment`, `commit_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, `workflow_run`, and `deploy` for r10k deployments. A check suite names only the app that ran it, such as GitHub Actions; `workflow_run` names each workflow, so enable `workflow_run:completed` to see which ones ran.
 
+Announcements quote the start of a comment or review, leaving out the lines it quotes from others and its HTML comments. A pushed commit names its author when that isn't who pushed it.
+
 ## Who may do what
 
 In the client you can do everything. Over IRC, the plugin answers private messages from two kinds of people, known by their services account. It takes the account from the `account` tag the server puts on each message, so someone who isn't logged in gets no answer, whatever their nick or host. Account names match in any case, as services compare them.
