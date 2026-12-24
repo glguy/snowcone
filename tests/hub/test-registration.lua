@@ -390,7 +390,7 @@ T.case('a welcome without our nick ends the session, and it tries again', functi
     c:recv ':srv 001'
     T.ok(c.closed, 'connection closed')
     T.eq(rec().phase, 'idle', 'idle')
-    T.eq(rec().closed.text, 'RPL_WELCOME without our nick', 'saying why')
+    T.eq(rec().closed.text, 'RPL_WELCOME without a nick', 'saying why')
     T.ok(rec().reconnect_timer, 'reconnecting')
 end)
 

@@ -1,6 +1,6 @@
-# Snowcone - solanum server notice console and chat client
+# snowcone - solanum server notice console and chat client
 
-Snowcone is a terminal IRC client for network operators. It is the
+snowcone is a terminal IRC client for network operators. It is the
 solanum server-notice console, with its ban workflow, and a relaxed chat
 client, on any number of networks at once. Its code and configuration
 reload without dropping a connection.

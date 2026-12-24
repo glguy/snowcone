@@ -227,7 +227,7 @@ local function sender(ctx, win, msg)
 
     local from, identity, role = {}, {}, {}
     if ours then
-        table.insert(from, {'us', draw.bold})
+        table.insert(from, {'you', draw.bold})
         if irc and irc.nick then table.insert(from, named(ctx.net, {{irc.nick}})) end
     elseif msg.nick then
         local address = ''
@@ -318,7 +318,7 @@ local function replied_to(ctx, win, msg)
         return
     end
     local kind, text = chat_kind(parent)
-    local who = parent.source == '>>>' and 'us' or {parent.nick or parent.source or '?'}
+    local who = parent.source == '>>>' and 'you' or {parent.nick or parent.source or '?'}
     line(ctx, win, 'reply to', {named(net, {kind .. ' from ', who})})
     formatted(ctx, win, 'original', text)
 end

@@ -67,7 +67,7 @@ local function await_welcome(t, rec, irc, wanted)
         if command == N.RPL_WELCOME then
             -- "<client> :Welcome to the <networkname> Network, <nick>[!<user>@<host>]"
             -- the client is the nick we registered on, which we can't go without
-            if not msg[1] then broken(t, 'RPL_WELCOME without our nick') end
+            if not msg[1] then broken(t, 'RPL_WELCOME without a nick') end
             return msg
         elseif command == N.ERR_NICKNAMEINUSE or command == N.ERR_UNAVAILRESOURCE then
             -- "<client> <nick> :...", naming the nick as the server cut it

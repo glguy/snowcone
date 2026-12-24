@@ -1,6 +1,6 @@
 # Builds the handbook into out/docs: npm run build, in docs/
 site:
-  title: Snowcone handbook
+  title: snowcone handbook
   start_page: snowcone::index.adoc
 content:
   sources:

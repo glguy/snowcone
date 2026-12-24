@@ -310,7 +310,7 @@ function M.settings_text(net, no_prefix)
     if settings.whisper then table.insert(words, '→ ' .. scrub(settings.whisper)) end
     local reply = settings.reply
     if reply then
-        local who = reply.source == '>>>' and 'us' or reply.nick or reply.source or '?'
+        local who = reply.source == '>>>' and 'you' or reply.nick or reply.source or '?'
         table.insert(words, '↩ ' .. scrub(who))
     end
     return words[1] and table.concat(words, ' ') or nil

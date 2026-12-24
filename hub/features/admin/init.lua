@@ -108,7 +108,7 @@ local function rehash_command()
         if option and not is_option(ctx.net, option) then
             fail.raise(string.format('not a REHASH option: %s (%s)', option, table.concat(options_of(ctx.net), ', ')))
         end
-        if server and ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid rehashes only our server') end
+        if server and ircd.hybrid(ctx.net) then fail.raise('OFTC hybrid rehashes only your server') end
         local args = {}
         if option then table.insert(args, option:upper()) end
         if server then table.insert(args, server) end
