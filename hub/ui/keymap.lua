@@ -4,7 +4,8 @@
 --
 -- M.input, while an input mode is active: editing, history, completion
 -- and spelling suggestions, and Enter, which acts as the mode says.
--- M.search before it while searching history.
+-- M.search before it while searching history, M.style for the key after
+-- C-x and M.color while picking a color.
 -- Commands and talking take several lines (M.takes_lines): M-Enter
 -- breaks the line, and Enter acts on the first line, leaving the rest,
 -- and the mode, for the next Enter.
@@ -19,6 +20,7 @@ local irc_model <const> = require 'hub.net.irc'
 local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local editor    <const> = require 'hub.ui.editor'
+local format    <const> = require 'hub.ui.details.format'
 local fail      <const> = require 'hub.lib.fail'
 local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
@@ -303,12 +305,49 @@ M.input = {
             editor.hexinput(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
         end},
 
+    {key = 'C-x', help = 'then a letter: turn a style on or off, or pick a color', run = function()
+        HUB.state.ui.input.prefix = format.accepted() or nil
+    end},
+
     {key = 'up', help = 'older history', run = with_history(editor.older_history)},
     {key = 'down', help = 'newer history; past the newest, keep the line in history unsent',
         run = with_history(newer_or_keep)},
     {key = 'M-<', help = 'oldest history', run = with_history(editor.oldest_history)},
     {key = 'M->', help = 'newest history', run = with_history(editor.newest_history)},
     {key = 'C-r', help = 'search history back as you type', run = with_history(editor.search_start)},
+}
+
+local function toggle(name)
+    return function() format.toggle(name) end
+end
+
+-- The key after C-x, where the line takes formatting. Any other does
+-- nothing but end the wait for it.
+M.style = {
+    {key = 'b', help = 'bold', run = toggle 'bold'},
+    {key = 'i', help = 'italic', run = toggle 'italic'},
+    {key = 'u', help = 'underline', run = toggle 'underline'},
+    {key = 's', help = 'strikethrough', run = toggle 'strike'},
+    {key = 'm', help = 'monospace', run = toggle 'mono'},
+    {key = 'r', help = 'reverse', run = toggle 'reverse'},
+    {key = 'p', help = 'plain, all formatting off', run = format.plain},
+    {key = 'c', help = 'pick a color in the palette', run = format.pick},
+}
+
+-- Keys while picking a color (ui/details/format.lua), before M.input.
+-- Other text does nothing; any other key ends the picking and then acts
+-- as usual.
+M.color = {
+    {key = 'left', help = 'the color before', run = function() format.move_pick(-1, 0) end},
+    {key = 'right', help = 'the color after', run = function() format.move_pick(1, 0) end},
+    {key = 'up', help = 'the color above', run = function() format.move_pick(0, -1) end},
+    {key = 'down', help = 'the color below', run = function() format.move_pick(0, 1) end},
+    {key = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'}, label = '0..9',
+        help = 'the color with the number typed', run = function(_, key) format.type_digit(key) end},
+    {key = {'tab', 'S-tab'}, help = 'set the text or the background', run = format.switch_target},
+    {key = 'enter', help = 'put the color in', run = function() format.take() end},
+    {key = 'd', help = 'put in the default color', run = function() format.take(99) end},
+    {key = {'esc', 'C-g'}, help = 'stop picking', run = format.stop_picking},
 }
 
 -- Keys while searching history, before M.input. Text goes into the

@@ -229,12 +229,17 @@ the history of what changed.
   is never another color or stray digits; the cursor still moves through
   them, to type another number. `lib/formatting.lua` alone knows how far
   a code reaches. The palette
-  (M-p, a detail kind) changes a color code right before the cursor
-  rather than adding another, so text and background make one code. It
-  writes colors with two digits and adds the other color before a comma,
-  so text typed after a code stays text. It
-  can't keep a hex text color under a new background: that becomes the
-  default.
+  (M-p, a detail kind) and the C-x keys rewrite the run of codes right
+  before the cursor with the least that makes the formatting asked for,
+  rather than adding another, so text and background make one code and a
+  style turned on and off again leaves none. They write colors with two
+  digits and add the other color before a comma, and where a code would
+  still take in the text after it, a bold on and off again parts them, so
+  text after a code stays text. A hex color beside a numbered one takes two codes, as
+  no code names both.
+- **Style keys sit behind C-x,** as C-b, C-u and C-k edit the line: C-x
+  and a style's first letter, and C-x c to pick a color, which takes the
+  arrows, digits and Enter until it is done.
 - **Monospace and strikethrough show as marks,** a muted `` ` `` or `~` at
   either end, as the terminal can't draw them and leaving them out would
   mislead. Muted tells them from ones typed. The line being typed keeps

@@ -647,6 +647,36 @@ function M.insert(self, text, replace)
     M.move(self, at + #codes)
 end
 
+--- Change the run of formatting codes that ends at the cursor, maybe
+--- empty, to what f gives for it, as one change, the cursor after it. A
+--- cursor inside a code goes to the code's end first. f gets the cursor's
+--- line up to the run, the run, and the line after it.
+---@param self hub.Editor
+---@param f fun(before: string, codes: string, after: string): string
+function M.replace_codes(self, f)
+    local b, i = self.buffer, self.cursor
+    local lo, hi = code_at(b, i)
+    if lo and lo < i then i = hi + 1 end
+    local from = i
+    lo = code_at(b, from - 1)
+    while lo do
+        from = lo
+        lo = code_at(b, from - 1)
+    end
+    local line_lo, line_hi = line_bounds(self)
+    local old = chars(b, from, i - 1)
+    local new = f(chars(b, line_lo, from - 1), old, chars(b, i, line_hi - 1))
+    if new == old then
+        M.move(self, i)
+        return
+    end
+    save(self)
+    if from < i then tablex.removevalues(b, from, i - 1) end
+    local codes = codepoints(new)
+    tablex.insertvalues(b, from, codes)
+    M.move(self, from + #codes)
+end
+
 --- Insert text as M.insert does, leaving the cursor at the end of its
 --- first line, the one that goes first.
 ---@param self hub.Editor

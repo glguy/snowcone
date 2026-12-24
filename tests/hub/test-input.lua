@@ -1077,6 +1077,11 @@ T.case('the formatting palette puts codes in at the cursor', function()
     local function line() return editor.content(control.editor()) end
 
     T.ok(detail_text():find('at the cursor: plain', 1, true), 'plain to begin with')
+    local pad = V.detail_pad()
+    for y = 0, pad.y do
+        local edge = pad.style[y] and pad.style[y][1]
+        T.ok(not edge or edge[2] == -1, 'no color at the edge of the screen, row ' .. y)
+    end
     click '[bold]'
     T.eq(HUB.state.ui.input.mode, 'talk', 'a click starts talking')
     click ' red '
@@ -1122,6 +1127,161 @@ T.case('the formatting palette puts codes in at the cursor', function()
 
     key('M-p')
     T.eq(control.detail(), nil, 'M-p closes it')
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
+T.case('C-x and a letter formats what is typed next', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local editor = T.require 'hub.ui.editor'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    key 't'
+    local function line() return editor.content(control.editor()) end
+    -- the line after keys typed into text, the cursor at | or its end
+    local function after(text, ...)
+        local ed = control.editor()
+        local before, rest = text:match '^(.-)|(.*)$'
+        editor.reset(ed)
+        editor.insert(ed, (before or text) .. (rest or ''))
+        editor.move(ed, utf8.len(before or text) + 1)
+        for _, k in ipairs {...} do key(k) end
+        return line()
+    end
+
+    for letter, code in pairs {b = '\x02', i = '\x1d', u = '\x1f', s = '\x1e', m = '\x11', r = '\x16'} do
+        T.eq(after('a', 'C-x', letter, 'z'), 'a' .. code .. 'z', letter)
+        T.eq(after('a', 'C-x', letter, 'C-x', letter), 'a', letter .. ' twice leaves nothing')
+    end
+    T.eq(after('\x02a', 'C-x', 'b'), '\x02a\x02', 'bold ended')
+    T.eq(after('\x02a', 'C-x', 'p'), '\x02a\x02', 'as plain ends it alone')
+    T.eq(after('\x02\x0304a', 'C-x', 'p'), '\x02\x0304a\x0f', 'and more at once')
+    T.eq(after('a', 'C-x', 'p'), 'a', 'nothing to end')
+    T.eq(after('\x034', 'C-x', 'b', '5'), '\x02\x03045', 'a color after the styles, in two digits')
+    T.eq(after('\x030|4a', 'C-x', 'b'), '\x02\x0304a', 'from inside a code')
+    key 'C-_'
+    T.eq(line(), '\x0304a', 'undone at once')
+
+    -- text after the cursor isn't taken into a code
+    T.eq(after('\x0304,\x02|5', 'C-x', 'b'), '\x0304,\x02\x025', 'a digit kept from the comma')
+    T.eq(after('\x0304,\x02|5', 'C-x', 'b', 'C-x', 'b'), '\x0304,\x025', 'the separator is replaced')
+    T.eq(after('\x04ff\x02|0000', 'C-x', 'b'), '\x04ff\x02\x020000', 'or from hex digits')
+    T.eq(after('\x02|,5', 'C-x', 'b'), ',5', 'nothing when nothing takes it')
+
+    after('a', 'C-x')
+    T.ok(status_bar():find('C-x', 1, true), 'the bar shows it waits')
+    key 'z'
+    T.eq(line(), 'a', 'another key does nothing')
+    key 'z'
+    T.eq(line(), 'az', 'and ends the wait')
+    T.ok(not status_bar():find('C-x', 1, true), 'on the bar too')
+
+    -- a filter takes no formatting
+    editor.reset(control.editor())
+    control.start_filter 'buffer'
+    key 'C-x'
+    key 'b'
+    T.eq(line(), 'b', 'typed into a filter')
+end)
+
+T.case('C-x c picks a color in the palette from the keyboard', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local talk = T.require 'hub.ui.talk'
+    local editor = T.require 'hub.ui.editor'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    key 't'
+    local function line() return editor.content(control.editor()) end
+    local function pick(text, ...)
+        editor.reset(control.editor())
+        editor.insert(control.editor(), text)
+        key 'C-x'
+        key 'c'
+        detail_text()
+        for _, k in ipairs {...} do
+            key(k)
+            detail_text()
+        end
+        return line()
+    end
+
+    T.eq(pick('a', '4', 'enter'), 'a\x0304', 'by number')
+    T.eq(control.detail(), nil, 'the palette it opened closes')
+    T.eq(pick('a', '1', '2', 'enter', '5'), 'a\x03125', 'two digits, then text again')
+    T.eq(pick('a', '1', '2', '3', 'enter'), 'a\x0303', 'a third starts over')
+    T.eq(pick('a', 'right', 'right', 'left', 'enter'), 'a\x0301', 'by the arrows')
+    T.eq(pick('a', 'left', 'enter'), 'a\x0300', 'from the first, no further')
+    T.eq(pick('a', '4', '0', 'down', 'enter'), 'a\x0352', 'a row down')
+    T.eq(pick('a', '4', '0', 'up', 'enter'), 'a\x0328', 'and up')
+    T.eq(pick('a', '9', '8', 'down', 'enter'), 'a\x0398', 'none below the last')
+    T.eq(pick('a', 'tab', '2', 'enter'), 'a\x0399,02', 'a background')
+    T.eq(pick('\x0304a', 'd'), '\x0304a\x0f', 'the default')
+    T.eq(pick('\x02\x0304a', 'd'), '\x02\x0304a\x0399', 'keeping a style')
+    T.eq(pick('a\x0304', '2', 'enter'), 'a\x0302', 'in place of the one before')
+    T.eq(pick('a\x0304\x02', '2', 'enter'), 'a\x02\x0302', 'with a style between')
+    T.eq(pick('a\x04ff0000', '2', 'enter'), 'a\x0302', 'or a hex one')
+    T.eq(pick('\x04ff0000a', 'tab', '2', 'enter'), '\x04ff0000a\x0399,02\x04FF0000', 'a hex color keeps')
+    T.eq(pick('a\x0304', 'enter'), 'a\x0304', 'it starts from the one at the cursor')
+    T.eq(pick('a', '4', 'esc'), 'a', 'Esc stops')
+    T.eq(HUB.state.ui.input.mode, 'talk', 'still talking')
+    T.eq(control.detail(), nil, 'closed')
+    T.eq(pick('ab', '4', 'home'), 'ab', 'another key stops')
+    T.eq(control.editor().cursor, 1, 'and acts')
+
+    -- text after the cursor stays text
+    local function pick_before(text, rest)
+        editor.reset(control.editor())
+        editor.insert(control.editor(), text .. rest)
+        editor.move(control.editor(), utf8.len(text) + 1)
+        for _, k in ipairs {'C-x', 'c', '4', 'enter'} do key(k) end
+        return line()
+    end
+    T.eq(pick_before('a', ',5'), 'a\x0304,99,5', 'a comma')
+    T.eq(pick_before('a', '5'), 'a\x03045', 'a digit')
+    T.eq(pick_before('\x0400ff00,0000ff', ',5'), '\x04000000,0000FF\x0304\x02\x02,5', 'on a hex background')
+    T.eq(pick_before('\x04ff0000,00ff00a', ',5'), '\x04ff0000,00ff00a\x0304\x02\x02,5', 'from before')
+
+    -- a paste ends the picking
+    pick('a', '4')
+    HUB.current.routes['ui.entry']('on_paste', '12')
+    T.eq(line(), 'a12', 'pasted')
+    T.eq(control.detail(), nil, 'and closed')
+
+    -- so does showing something else, for good
+    pick('a', '4')
+    control.open_detail('nick', 'test', {name = 'bob'})
+    control.back_detail()
+    T.eq(control.detail().kind, 'format', 'back at the palette')
+    type_text 'b'
+    T.eq(line(), 'ab', 'not picking')
+    control.close_detail()
+
+    -- and the end of the line
+    key 'M-p'
+    pick('a', '4')
+    control.set_input_mode()
+    key 't'
+    type_text 'b'
+    T.eq(line(), 'b', 'nor for the next one')
+    key 'M-p'
+
+    -- the pick shows, and stays in sight in a pane too short for it all
+    pick('a', '9', '8')
+    T.ok(detail_text():find('[]', 1, true), 'in brackets')
+    T.ok(detail_text():find('98 color 98', 1, true), 'and by number')
+    T.ok(status_bar():find('color', 1, true), 'on the bar')
+    T.ok(control.detail().scroll == control.detail().max_scroll, 'scrolled to')
+    key 'esc'
+
+    -- a palette already open stays
+    key 'M-p'
+    pick('a', '4', 'enter')
+    T.eq(control.detail().kind, 'format', 'left open')
+    T.ok(not detail_text():find('[]', 1, true), 'nothing picked')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

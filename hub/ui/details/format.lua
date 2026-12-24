@@ -5,16 +5,22 @@
 -- which shows both colors at the cursor. The first row shows the
 -- formatting in effect there.
 --
--- A color just before the cursor is changed rather than followed by
--- another, so a text color and a background picked one after the other
--- make one code, and picking again replaces the choice. Colors go in
--- with two digits, so a digit typed after one isn't read as part of its
--- number. A text color keeps the background, and a background the text
--- color, when the code needs both: before a comma, which would otherwise
--- be read as starting a background, and when changing a code that had
--- both.
+-- The same from the keyboard: C-x and a style's first letter toggles it
+-- (M.toggle, M.plain), and C-x c picks a color here (M.pick): the arrows
+-- move over the swatches or digits type a number, and Enter puts it in.
+-- ui/keymap.lua has the keys.
 --
--- Detail state: target, 'text' or 'background'.
+-- Each change rewrites the codes right before the cursor, with the least
+-- that makes the formatting asked for, so changing one's mind leaves
+-- nothing behind and a text color and a background picked one after the
+-- other make one code. Colors go in with two digits, so a digit typed
+-- after one isn't read as part of its number, and a text color before a
+-- comma brings the background, which the comma would otherwise start.
+-- Where a code would still take in the text after it, a style on and off
+-- again keeps them apart.
+--
+-- Detail state: target, 'text' or 'background'. The color being picked is
+-- in ui.input.pick (hub.ColorPick), as it is for the line being typed.
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
 local colors     <const> = require 'hub.ui.colors'
@@ -79,6 +85,7 @@ end
 -- A color in words
 local function color_name(color)
     if type(color) == 'string' then return '#' .. color end
+    if color == 99 then return 'default' end
     return names[color] or ('color ' .. color)
 end
 
@@ -108,44 +115,181 @@ local function describe(s)
     return table.concat(words, ', '), table.concat(codes)
 end
 
--- The editor to put codes in, starting talk mode when nothing is being
--- typed; nil while typing a filter or a password, which take no
--- formatting
-local function target_editor()
+--- Whether the input mode takes formatting: a filter or a password
+--- doesn't.
+---@return boolean
+function M.accepted()
     local mode = HUB.state.ui.input.mode
-    if mode == 'filter' or mode == 'password' then return nil end
-    if not mode then control.set_input_mode 'talk' end
-    return control.editor()
+    return mode ~= nil and mode ~= 'filter' and mode ~= 'password'
 end
 
-local function insert(code)
-    local ed = target_editor()
-    if ed then editor.insert(ed, code) end
-end
-
--- The code for color n (99 for the default) as text or background, given
--- the formatting at the cursor; with_both writes both colors even for
--- the text
-local function color_code(n, background, s, with_both)
-    local function irc(color) return type(color) == 'number' and color or 99 end
-    if background then
-        return string.format('\x03%02d,%02d', irc(s.fg), n)
-    elseif with_both then
-        return string.format('\x03%02d,%02d', n, irc(s.bg))
+-- The codes that change the colors in effect from those of s to those of
+-- t, both from state_at; `comma`, that a comma comes next. A code of one
+-- kind can't name a color of the other, so mixed ones take two codes:
+-- one for the background, then the text color's, which leaves it.
+local function color_codes(s, t, comma)
+    if s.fg == t.fg and s.bg == t.bg then return '' end
+    local fore = type(t.fg) == 'string' and '\x04' .. t.fg or string.format('\x03%02d', t.fg or 99)
+    local with_back = comma and type(t.fg) ~= 'string' and type(t.bg) ~= 'string'
+    if s.bg == t.bg and not with_back then return fore end
+    if type(t.bg) == 'string' then
+        if type(t.fg) == 'string' then return fore .. ',' .. t.bg end
+        return '\x04000000,' .. t.bg .. fore
     end
-    return string.format('\x03%02d', n)
+    local back = string.format(',%02d', t.bg or 99)
+    if type(t.fg) == 'string' then return '\x0399' .. back .. fore end
+    return fore .. back
+end
+
+-- The least codes that change the formatting in effect from s to t
+local function change_codes(s, t, comma)
+    local codes = {}
+    for _, style in ipairs(styles) do
+        if s[style[1]] ~= t[style[1]] then table.insert(codes, style[2]) end
+    end
+    local colors_changed = s.fg ~= t.fg or s.bg ~= t.bg
+    if not next(t) and (colors_changed or codes[2]) then return '\x0f' end
+    -- colors last, next to the text they must not run into
+    table.insert(codes, color_codes(s, t, comma))
+    return table.concat(codes)
+end
+
+-- Whether a formatting code in text would take in some of what comes
+-- after it
+local function runs_on(text, after)
+    -- only the last code can, and it starts within its longest
+    local tail = text:sub(-formatting.longest)
+    local all = tail .. after:sub(1, formatting.longest)
+    local at, stop = formatting.next(all, 1)
+    while at and at <= #tail do
+        if stop > #tail + 1 then return true end
+        at, stop = formatting.next(all, stop)
+    end
+    return false
+end
+
+-- A code that changes nothing and takes no parameters
+local separator <const> = '\x02\x02'
+
+-- Change the formatting at the cursor with f(state), which returns the
+-- state to have instead, starting talk mode when nothing is being typed.
+-- Nothing in a mode that takes no formatting.
+local function change(f)
+    if not HUB.state.ui.input.mode then control.set_input_mode 'talk' end
+    if not M.accepted() then return end
+    editor.replace_codes(control.editor(), function(before, codes, after)
+        local wanted = f(M.state_at(before .. codes))
+        local new = change_codes(M.state_at(before), wanted, after:sub(1, 1) == ',')
+        if runs_on(before .. new, after) then new = new .. separator end
+        return new
+    end)
+end
+
+--- Turn a style on or off at the cursor.
+---@param name string
+function M.toggle(name)
+    change(function(s)
+        s[name] = not s[name] or nil
+        return s
+    end)
+end
+
+--- End all formatting at the cursor.
+function M.plain()
+    change(function() return {} end)
 end
 
 local function put_color(n, background)
-    local ed = target_editor()
-    if not ed then return end
-    local before = ed.before_cursor
-    local s = M.state_at(before)
-    -- the color code right before the cursor, which this one replaces;
-    -- the state already includes it
-    local last = before:match '\x03%d%d?,%d%d?$' or before:match '\x03%d%d?$'
-    local with_both = ed.at_cursor:sub(1, 1) == ',' or (last and last:find(',', 1, true)) ~= nil
-    editor.insert(ed, color_code(n, background, s, with_both), last and #last)
+    change(function(s)
+        s[background and 'bg' or 'fg'] = n ~= 99 and n or nil
+        return s
+    end)
+end
+
+-- Picking a color from the keyboard ==================================
+
+--- The color being picked, while the palette shows, else nil.
+---@return hub.ColorPick|nil
+function M.picking()
+    local detail = control.detail()
+    if detail and detail.kind == M.kind and M.accepted() then return HUB.state.ui.input.pick end
+end
+
+--- Start picking a color, the text's, from the one at the cursor, opening
+--- the palette when the pane shows something else.
+function M.pick()
+    local detail = control.detail()
+    local opened = not (detail and detail.kind == M.kind)
+    if opened then
+        control.open_detail(M.kind, nil, {})
+        detail = control.detail()
+    end
+    ---@cast detail -nil open_detail sets it
+    detail.target = 'text'
+    local color = M.state_at(control.editor().before_cursor).fg
+    HUB.state.ui.input.pick = {color = type(color) == 'number' and color or 0, opened = opened}
+end
+
+--- Stop picking, closing the palette if picking opened it.
+function M.stop_picking()
+    local pick = M.picking()
+    if not pick then return end
+    HUB.state.ui.input.pick = nil
+    if pick.opened then control.leave_detail() end
+end
+
+--- Put in the color picked, or n when given, and stop picking.
+---@param n integer|nil
+function M.take(n)
+    local pick = M.picking()
+    if not pick then return end
+    put_color(n or pick.color, control.detail().target == 'background')
+    M.stop_picking()
+end
+
+--- Switch what the color picked sets, the text or the background.
+function M.switch_target()
+    if not M.picking() then return end
+    local detail = control.detail()
+    ---@cast detail -nil the palette shows while picking
+    detail.target = detail.target == 'background' and 'text' or 'background'
+end
+
+--- Type a digit of the number to pick: a third starts another number.
+---@param digit string
+function M.type_digit(digit)
+    local pick = M.picking()
+    if not pick then return end
+    local typed = (pick.typed or '') .. digit
+    if #typed > 2 then typed = digit end
+    pick.typed = typed
+    pick.color = math.tointeger(tonumber(typed))
+end
+
+-- Where the swatches were last drawn: {row, first column, last column}
+-- by color number
+local places = {}
+
+--- Move the pick by dx colors, or by dy rows to the swatch nearest above
+--- or below, staying at the ends.
+---@param dx integer
+---@param dy integer
+function M.move_pick(dx, dy)
+    local pick = M.picking()
+    if not pick then return end
+    local color = math.max(0, math.min(pick.color + dx, 98))
+    local here = places[color]
+    if dy ~= 0 and here then
+        local middle, best = here[2] + here[3], nil
+        for n = 0, 98 do
+            local place = places[n]
+            if place and place[1] == here[1] + dy then
+                local off = math.abs(place[2] + place[3] - middle)
+                if not best or off < best then color, best = n, off end
+            end
+        end
+    end
+    pick.color, pick.typed = color, nil
 end
 
 -- Start a new row unless `width` more columns fit on this one
@@ -154,13 +298,28 @@ local function fit(win, cols, width)
     if x > 0 and x + width > cols then win:waddstr '\n' end
 end
 
--- A swatch of IRC color n, `text` on it, which puts the color in
-local function swatch(ctx, win, n, text, background)
-    fit(win, ctx.cols, utf8.len(text) + 1)
+-- A swatch of IRC color n, its name on it if it has one, which puts the
+-- color in; the one picked is in brackets
+local function swatch(ctx, win, n, background)
+    local name = names[n] or ''
+    local pick = M.picking()
+    local text = pick and pick.color == n and '[' .. name .. ']' or ' ' .. name .. ' '
+    fit(win, ctx.cols, #text + 1)
+    local y, x = ncurses.getyx(win)
+    if x == 0 then
+        -- off the screen's edge: some terminals color the window's margin
+        -- as the cell beside it, which would make this swatch look wider
+        win:waddstr ' '
+        x = 1
+    end
+    places[n] = {y, x, x + #text - 1}
     local count = ncurses.COLORS
     local fore = colors.light(n) and ncurses.COLOR_BLACK or ncurses.COLOR_WHITE
     ncurses.colorset(fore, colors.irc(n, count), win)
-    ctx.add_button(win, text, function() put_color(n, background) end, true)
+    ctx.add_button(win, text, function()
+        put_color(n, background)
+        M.stop_picking()
+    end, true)
     draw.normal(win)
     win:waddstr ' '
 end
@@ -195,16 +354,16 @@ function M.render(ctx, win)
     -- styles toggle; plain ends them all and the colors
     local s = mode and M.state_at(ed.before_cursor) or {}
     for _, style in ipairs(styles) do
-        local name, code, show = style[1], style[2], style[3]
+        local name, show = style[1], style[3]
         fit(win, ctx.cols, #name + 3)
         -- each in its own style, lit when on at the cursor
         if show then show(win) end
-        ctx.add_chip(win, name, function() insert(code) end, s[name] and 'accent' or nil)
+        ctx.add_chip(win, name, function() M.toggle(name) end, s[name] and 'accent' or nil)
         draw.normal(win)
         win:waddstr ' '
     end
     fit(win, ctx.cols, 7)
-    ctx.add_chip(win, 'plain', function() insert '\x0f' end)
+    ctx.add_chip(win, 'plain', M.plain)
     win:waddstr '\n'
 
     -- what a color sets
@@ -224,24 +383,47 @@ function M.render(ctx, win)
     end
     ctx.add_segments(win, segments)
     win:waddstr ' '
-    ctx.add_chip(win, 'default', function() put_color(99, background) end)
+    ctx.add_chip(win, 'default', function()
+        put_color(99, background)
+        M.stop_picking()
+    end)
     win:waddstr '\n'
+
+    -- the keys
+    local picking = M.picking()
+    if picking then
+        draw.bold(win)
+        win:waddstr(string.format('%d %s', picking.color, color_name(picking.color)))
+        draw.normal(win)
+        win:waddstr '  arrows or digits, Tab text/background, Enter takes it\n'
+    else
+        draw.muted(win)
+        win:waddstr 'typing, C-x and a first letter sets a style, C-x c picks a color\n'
+        draw.normal(win)
+    end
 
     -- the 16 named colors, then the rest in their hue and gray rows
     for n = 0, 15 do
-        swatch(ctx, win, n, ' ' .. names[n] .. ' ', background)
+        swatch(ctx, win, n, background)
     end
     win:waddstr '\n'
     for row = 0, 5 do
         for n = 16 + 12 * row, 27 + 12 * row do
-            swatch(ctx, win, n, '  ', background)
+            swatch(ctx, win, n, background)
         end
         win:waddstr '\n'
     end
     for n = 88, 98 do
-        swatch(ctx, win, n, '  ', background)
+        swatch(ctx, win, n, background)
     end
     win:waddstr '\n'
+
+    -- the color picked stays in sight
+    local place = picking and places[picking.color]
+    if place then
+        local y = place[1]
+        detail.scroll = math.max(y - ctx.rows + 1, math.min(detail.scroll or 0, y))
+    end
 end
 
 return M

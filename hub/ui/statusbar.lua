@@ -26,6 +26,7 @@ local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
+local format    <const> = require 'hub.ui.details.format'
 local ircd      <const> = require 'hub.net.ircd'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
@@ -388,7 +389,8 @@ function M.draw(win, textbox, layout, view, ctx)
         local waiting = editor.waiting(ed)
         local search = ed.search
         win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '',
-            waiting > 0 and '+' .. waiting .. ' ' or '')
+            waiting > 0 and '+' .. waiting .. ' ' or '',
+            input.prefix and 'C-x ' or format.picking() and 'color ' or '')
         if search then
             -- the line shows the query found; one not found shows only
             -- here, quoted to show its spaces

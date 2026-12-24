@@ -12,6 +12,7 @@ local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
+local format    <const> = require 'hub.ui.details.format'
 local fail      <const> = require 'hub.lib.fail'
 local keymap    <const> = require 'hub.ui.keymap'
 local pads      <const> = require 'hub.ui.pads'
@@ -224,6 +225,23 @@ local function keyboard(key)
         editor.search_accept(ed)
     end
 
+    -- after C-x the next key sets a style, whatever it is
+    local input = HUB.state.ui.input
+    if input.prefix then
+        input.prefix = nil
+        if format.accepted() then
+            bindings.press(keymap.style, nil, key)
+            return
+        end
+    end
+
+    -- picking a color takes its keys and all text; any other key ends it
+    -- before acting
+    if format.picking() then
+        if bindings.press(keymap.color, nil, key) or utf8.len(key) == 1 then return end
+        format.stop_picking()
+    end
+
     -- text goes to the input box: a key of one character (keys of more
     -- are named, as in keymap)
     if mode and utf8.len(key) == 1 then
@@ -274,6 +292,8 @@ function entry.on_paste(paste, size)
         return
     end
     local mode = HUB.state.ui.input.mode
+    HUB.state.ui.input.prefix = nil
+    format.stop_picking()
     local ed = mode and control.editor()
     if ed and ed.search then
         -- searched for as typed, up to its first line break

@@ -66,7 +66,27 @@ In a buffer, start typing with:
 
 kbd:[Enter] sends the line and leaves the mode; kbd:[Esc] leaves it without sending. The line shows its IRC formatting as it will be seen, kbd:[M-p] opens a palette of colors and styles, kbd:[Backspace] deletes a color code whole, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and kbd:[M-$] steps through suggestions.
 
+=== Formatting
+
+kbd:[C-x] and then a letter formats what you type next, in any line of message text:
+
+[cols="1,4"]
+|===
+|kbd:[b] |bold
+|kbd:[i] |italic
+|kbd:[u] |underline
+|kbd:[s] |strikethrough
+|kbd:[m] |monospace
+|kbd:[r] |reverse
+|kbd:[p] |plain: all of it off
+|kbd:[c] |a color, picked in the palette
+|===
+
+The same letter turns a style off again. While you pick a color, the arrow keys move over the palette or digits type a color's number, kbd:[Tab] switches between the text and the background, kbd:[Enter] puts the color in, kbd:[d] goes back to the default one, and kbd:[Esc] stops. In the palette kbd:[M-p] opens, a click does the same.
+
 A terminal can't show monospace or strikethrough text in a message, so snowcone puts a muted `++`++` around monospace and a muted `~` around strikethrough. One in the color of the text around it was typed by the sender.
+
+=== Completion and history
 
 kbd:[Tab] completes the nicks in the channel, and channel names.
 

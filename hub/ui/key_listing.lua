@@ -58,6 +58,8 @@ local function sections(ctx)
     local typing = HUB.state.ui.input.mode ~= nil
     if typing then
         add('While typing', keymap.input)
+        add('While typing, after C-x', keymap.style)
+        add('While picking a color', keymap.color)
         add('While searching history', keymap.search)
     end
     local replaced = ctx.vs.data.replaced
@@ -70,6 +72,8 @@ local function sections(ctx)
     add('Everywhere', keymap.global)
     if not typing then
         add('While typing', keymap.input)
+        add('While typing, after C-x', keymap.style)
+        add('While picking a color', keymap.color)
         add('While searching history', keymap.search)
     end
     return list

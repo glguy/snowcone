@@ -42,6 +42,16 @@ M.profiles = {
 ---@field prompt_shown any|false the task of the prompt shown, false for none
 ---@field filter_target string|nil what filter mode filters: a view id, or
 --- 'detail' for the detail pane
+---@field prefix boolean|nil C-x was typed, and the next key is one of
+--- keymap.style
+---@field pick hub.ColorPick|nil a color being picked for the line
+
+--- A color being picked in the formatting palette (ui/details/format.lua).
+--- It ends with the input mode, and when the pane shows something else.
+---@class hub.ColorPick
+---@field color integer its number, 99 the default
+---@field typed string|nil the digits typed of it
+---@field opened boolean picking opened the palette
 
 ---@class hub.UiState
 ---@field profile string
@@ -354,6 +364,8 @@ end
 function M.set_input_mode(mode)
     local input = HUB.state.ui.input
     input.mode = mode
+    input.prefix = nil
+    input.pick = nil
     if mode ~= 'filter' then input.filter_target = nil end
     dispatch.dirty()
 end
@@ -436,6 +448,7 @@ end
 ---@param data any
 function M.replace_detail(kind, net, data)
     HUB.state.ui.detail = {kind = kind, net = net, data = data, scroll = 0, hscroll = 0}
+    HUB.state.ui.input.pick = nil
     dispatch.dirty()
 end
 

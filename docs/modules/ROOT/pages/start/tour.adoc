@@ -74,7 +74,7 @@ kbd:[Tab] completes what you are typing. In the buffer view, kbd:[t] starts a me
 
 `/quote` sends a line to the server as typed, tags included: `/quote @{plus}draft/react=👍;{plus}draft/reply=abc TAGMSG #chan`.
 
-kbd:[M-p] opens a palette of IRC colors and styles for the line.
+kbd:[M-p] opens a palette of IRC colors and styles for the line, and kbd:[C-x] with a letter sets a style as you type: kbd:[C-x] kbd:[b] is bold.
 
 == Filtering and scrolling
 
