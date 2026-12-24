@@ -4,7 +4,7 @@ local colors           <const> = require 'hub.ui.colors'
 local draw             <const> = require 'hub.ui.draw'
 local formatting       <const> = require 'hub.lib.formatting'
 local scrub            <const> = require 'hub.lib.scrub'
-local strip_formatting <const> = require 'hub.lib.strip_formatting'
+local theme            <const> = require 'hub.ui.theme'
 
 -- A color as sent, an IRC color number or a 0xRRGGBB value with this bit,
 -- to the terminal's color; nil is the default
@@ -17,16 +17,10 @@ end
 
 local cut_marker <const> = '|'
 
--- The text str draws without edit, by the rules the drawing below follows:
--- color codes and their parameters, and the style codes, take no cells;
--- any other control character shows as its glyph. strip_formatting reads
--- left to right as the drawing reads it, so what a code consumes is the
--- same in both
-local function visible(str)
-    return scrub(strip_formatting(str))
-end
-
 --- Draw text with its formatting at the cursor.
+---
+--- Monospace and strikethrough, which can't be drawn, show as a muted `
+--- or ~ at either end, muted to tell it from one typed.
 ---
 --- With `edit`, for the line being typed: each control character shows
 --- as its glyph (lib/scrub), drawn in the formatting it starts, so every
@@ -58,7 +52,7 @@ return function(win, str, edit, wrap)
     local wrapped
     if wrap and not edit then
         local _, x = ncurses.getyx(win)
-        local breaks = draw.wrap_breaks(visible(str), x, wrap.cols, wrap.indent)
+        local breaks = draw.wrap_breaks(scrub(formatting.shown(str)), x, wrap.cols, wrap.indent)
         wrapped = draw.wrapper(win, breaks, wrap.indent)
     end
 
@@ -116,7 +110,7 @@ return function(win, str, edit, wrap)
     end
 
     -- Text of str between its controls, scrubbed of the C1 controls it may
-    -- still hold, code point for code point as visible measures it; edit
+    -- still hold, code point for code point as wrapping measures it; edit
     -- draws it in runs that end where the mark and the cut fall
     local function put(text)
         if not edit then
@@ -153,6 +147,18 @@ return function(win, str, edit, wrap)
         end
     end
 
+    -- The marks that stand for the styles that can't be drawn, on
+    -- reaching a code or, with nil, the end; edit has the code's glyph
+    local marker = formatting.marker()
+    local function mark_styles(ctrl)
+        local text = edit and '' or marker(ctrl)
+        if text == '' then return end
+        local muted = theme.text 'muted'
+        if muted then set_colors(muted) else draw.dim(win) end
+        put(text)
+        if muted then set_colors() else draw.dim_(win) end
+    end
+
     -- A control character and its parameters, shown only with edit
     local function code(ctrl, params)
         if edit then
@@ -184,6 +190,7 @@ return function(win, str, edit, wrap)
 
         -- ^O - reset
         elseif ctrl == '\x0f' then
+            mark_styles(ctrl)
             init()
             code(ctrl, '')
 
@@ -220,9 +227,9 @@ return function(win, str, edit, wrap)
             on_i, on_i_ = on_i_, on_i
             code(ctrl, '')
 
-        -- ^Q - monospace, ^^ - strikethrough: the terminal is already
-        -- monospace, and ncurses has no strikethrough
+        -- ^Q - monospace, ^^ - strikethrough
         elseif ctrl == '\x11' or ctrl == '\x1e' then
+            mark_styles(ctrl)
             code(ctrl, '')
 
         -- unsupported control character
@@ -235,6 +242,7 @@ return function(win, str, edit, wrap)
         end
     end
 
+    mark_styles(nil)
     if mark and not cursor_x then
         cursor_x = select(2, ncurses.getyx(win))
     end

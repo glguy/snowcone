@@ -235,6 +235,10 @@ the history of what changed.
   so text typed after a code stays text. It
   can't keep a hex text color under a new background: that becomes the
   default.
+- **Monospace and strikethrough show as marks,** a muted `` ` `` or `~` at
+  either end, as the terminal can't draw them and leaving them out would
+  mislead. Muted tells them from ones typed. The line being typed keeps
+  its glyphs; filters, notifications and mentions see neither.
 - **Channel bans go out at once,** unlike K-Lines: a quiet or ban
   reaches one channel and is easily undone. The commands don't check our
   status: halfops, and opers with override, can set modes unopped, so

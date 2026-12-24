@@ -40,12 +40,13 @@
 -- reload works the tables out again. A view that makes its rows on each
 -- draw needs no holder.
 
-local addircstr <const> = require 'hub.ui.irc_formatting'
-local clicks    <const> = require 'hub.ui.clicks'
-local draw      <const> = require 'hub.ui.draw'
-local matching  <const> = require 'hub.lib.matching'
-local scrub     <const> = require 'hub.lib.scrub'
-local strip     <const> = require 'hub.lib.strip_formatting'
+local addircstr  <const> = require 'hub.ui.irc_formatting'
+local clicks     <const> = require 'hub.ui.clicks'
+local draw       <const> = require 'hub.ui.draw'
+local formatting <const> = require 'hub.lib.formatting'
+local matching   <const> = require 'hub.lib.matching'
+local scrub      <const> = require 'hub.lib.scrub'
+local strip      <const> = require 'hub.lib.strip_formatting'
 
 local M = {}
 
@@ -122,7 +123,7 @@ local function width_of(col, content)
     if type(content) == 'table' then
         content = draw.pieces_text(content)
     elseif col.formatted then
-        content = strip(content)
+        content = formatting.shown(content)
     end
     return draw.width(scrub(content))
 end

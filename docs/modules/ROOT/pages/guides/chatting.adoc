@@ -66,6 +66,8 @@ In a buffer, start typing with:
 
 kbd:[Enter] sends the line and leaves the mode; kbd:[Esc] leaves it without sending. The line shows its IRC formatting as it will be seen, kbd:[M-p] opens a palette of colors and styles, kbd:[Backspace] deletes a color code whole, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and kbd:[M-$] steps through suggestions.
 
+A terminal can't show monospace or strikethrough text in a message, so snowcone puts a muted `++`++` around monospace and a muted `~` around strikethrough. One in the color of the text around it was typed by the sender.
+
 kbd:[Tab] completes the nicks in the channel, and channel names.
 
 kbd:[Up] and kbd:[Down] step through the lines you have said before (commands have a history of their own), and kbd:[C-r] searches them as you type. kbd:[Down] on the line you are writing keeps it in history unsent, for later.

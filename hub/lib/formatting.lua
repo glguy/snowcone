@@ -8,6 +8,10 @@
 --
 -- ^C and ^D without a color end the colors. A comma without a color on
 -- both sides of it is text.
+--
+-- A terminal can't show monospace, being all monospace, and ncurses has
+-- no strikethrough, so where formatting is drawn a mark at either end
+-- stands for them (M.marker).
 
 local M = {}
 
@@ -53,6 +57,54 @@ function M.next(str, i)
     local at = str:find(starts, i)
     if not at then return nil end
     return at, M.code(str, at)
+end
+
+-- The marks that stand for the styles a terminal can't show
+local marks <const> = {['\x11'] = '`', ['\x1e'] = '~'}
+
+--- A function to call with each code of a text in order, and then with
+--- nil at its end, for the marks to draw there, '' for none: one where
+--- monospace or strikethrough starts and one where it ends, by its own
+--- code, by ^O or with the text.
+---@return fun(ctrl: string|nil): string
+function M.marker()
+    local open = {} -- the marks of the styles on, the latest first
+    return function(ctrl)
+        if ctrl == nil or ctrl == '\x0f' then
+            local ends = table.concat(open)
+            open = {}
+            return ends
+        end
+        local mark = marks[ctrl]
+        if not mark then return '' end
+        for i, m in ipairs(open) do
+            if m == mark then
+                table.remove(open, i)
+                return mark
+            end
+        end
+        table.insert(open, 1, mark)
+        return mark
+    end
+end
+
+--- The text as it is drawn: without its codes, and with the marks that
+--- stand for some. Other control characters stay.
+---@param str string
+---@return string
+function M.shown(str)
+    local mark = M.marker()
+    local out, i = {}, 1
+    while true do
+        local at, after = M.next(str, i)
+        if not at then break end
+        table.insert(out, str:sub(i, at - 1))
+        table.insert(out, mark(str:sub(at, at)))
+        i = after
+    end
+    table.insert(out, str:sub(i))
+    table.insert(out, mark(nil))
+    return table.concat(out)
 end
 
 return M

@@ -1310,6 +1310,13 @@ T.case('wrapped text continues under its column, breaking a word too long for a 
     addircstr(win, 'aaaa \x04\x03abcdef gggggggg', nil, {cols = 20, indent = 7})
     T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
         {'label: aaaa abcdef', '       gggggggg'}, 'measured as drawn')
+
+    -- the marks for monospace take cells: with them ccc doesn't fit
+    win = ncurses.newpad(10, 20)
+    win:waddstr 'label: '
+    addircstr(win, 'aaaa bb \x11ccc\x11', nil, {cols = 20, indent = 7})
+    T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
+        {'label: aaaa bb', '       `ccc`'}, 'marks measured too')
 end)
 
 -- The text the current view drew: a document view's pad, or the main
@@ -3039,7 +3046,7 @@ T.case('IRC and RGB colors become the nearest the terminal has', function()
     T.eq(colors.rgb(0x0000ff, DIRECT), 0x0001ff, 'clear of palette indices')
 end)
 
-T.case('IRC formatting: colors, hex colors, and codes with nothing to draw', function()
+T.case('IRC formatting: colors, hex colors, and marks for what cannot be drawn', function()
     boot()
     local addircstr = T.require 'hub.ui.irc_formatting'
     local calls
@@ -3059,12 +3066,56 @@ T.case('IRC formatting: colors, hex colors, and codes with nothing to draw', fun
     eq('\x0304,x', ',x', '9,-1', 'a comma with no color after it')
     eq('\x04FF8700a\x04ff0000,0000FFb', 'ab', '208,-1 196,21', 'hex colors')
     eq('\x04FFc', 'FFc', '-1,-1', 'a short hex color resets')
-    eq('\x11m\x11\x1es\x1e', 'ms', '', 'monospace and strikethrough')
     eq('\x0303,03s', 's', '2,2', 'a spoiler stays hidden')
     rawset(ncurses, 'COLORS', 8)
     eq('\x0309,03x', 'x', '2,-1', 'colors that merge show on the default')
     rawset(ncurses, 'COLORS', nil)
     rawset(ncurses, 'colorset', nil)
+end)
+
+T.case('monospace and strikethrough show as marks, unlike typed ones', function()
+    boot()
+    local addircstr = T.require 'hub.ui.irc_formatting'
+    local theme = T.require 'hub.ui.theme'
+    local win
+    local function eq(str, text, what)
+        win = ncurses.newwin(1, 80)
+        addircstr(win, str)
+        T.eq(fake_ncurses.row(win, 0), text, what)
+    end
+    -- the text color, background and attributes of the cell at column x
+    local function cell(x)
+        local style = win.style[0][x + 1]
+        return style[1], style[2], fake_ncurses.has(style[3], 'dim')
+    end
+    local function check()
+        eq('a \x11m\x11 b', 'a `m` b', 'monospace')
+        eq('\x1es\x1e', '~s~', 'strikethrough')
+        eq('\x11\x1eb\x0fa', '`~b~`a', 'both, closed by ^O')
+        eq('\x11a\x1eb\x11c\x1e', '`a~b`c~', 'overlapping')
+        eq('\x11m', '`m`', 'closed by the end')
+        eq('\x11\x1eb', '`~b~`', 'the last opened first')
+        eq('\x1e\x11b', '~`b`~', 'whichever that is')
+        eq('\x1e\x11b\x0fa', '~`b`~a', 'and by ^O')
+        eq('\x11a\x1eb\x11c', '`a~b`c~', 'only what is still open')
+    end
+
+    local modern = theme.modern
+    theme.modern = function() return false end
+    check()
+    eq('`\x0304\x11m', '``m`', 'one typed, one a mark')
+    T.eq({cell(0)}, {-1, -1, false}, 'the typed one as text')
+    T.eq({cell(1)}, {9, -1, true}, 'the mark dim on the classic theme')
+    T.eq({cell(2)}, {9, -1, false}, 'and the text not')
+
+    theme.modern = function() return true end
+    check()
+    local muted = theme.text 'muted'
+    eq('\x0304,12\x11m', '`m`', 'on a background')
+    T.eq({cell(0)}, {muted, 12, false}, 'muted on the modern theme')
+    T.eq({cell(1)}, {9, 12, false}, 'and the text in its own color')
+    T.eq({cell(2)}, {muted, 12, false}, 'the last mark too')
+    theme.modern = modern
 end)
 
 T.case('a forwarded JOIN shows the buffer forwarded to', function()
