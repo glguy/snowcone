@@ -670,6 +670,31 @@ T.case('channels no project uses are left; mutes go with their project', functio
     T.eq(saved().mutes, {[2] = {rule = {project = REPO, sender = 'x'}}}, 'its mute removed, the other kept')
 end)
 
+T.case('the manuals of client commands are right, and their examples run', function()
+    boot()
+    local checked, problems = 0, {}
+    for name, cmd in pairs(HUB.current.commands) do
+        if cmd.group == 'plugin github' and cmd.manual then
+            for _, other in ipairs(cmd.manual.see or {}) do
+                if not HUB.current.commands[other] or other == name then table.insert(problems, name .. ': ' .. other) end
+            end
+            for _, row in ipairs(cmd.manual.examples) do
+                boot {[REPO] = {channel = '#rutile', authorized = {},
+                    events = name == 'gh_event_off' and {push = true, ['issues:labeled'] = true} or {}}}
+                local before = saved()
+                if row[1]:match '^/(%S+)' ~= name then table.insert(problems, name .. ': ' .. row[1]) end
+                command(row[1]:sub(2))
+                for _, line in ipairs(T.log_lines 'error') do table.insert(problems, row[1] .. ': ' .. line) end
+                -- what is on or off already is no error, and is not saved
+                if pretty.write(saved()) == pretty.write(before) then table.insert(problems, row[1] .. ': nothing') end
+                checked = checked + 1
+            end
+        end
+    end
+    T.ok(checked > 0, 'some were checked')
+    T.eq(problems, {}, 'problems')
+end)
+
 T.case('client commands save, join and check events', function()
     local c = boot()
     c:take()

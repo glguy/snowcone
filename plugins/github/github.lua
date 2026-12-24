@@ -983,6 +983,7 @@ end
 --- @field access ('admin'|'manager')?
 --- @field client boolean?
 --- @field complete github.Completion? Tab's candidates for the client's command
+--- @field manual table? what /help NAME adds in the client, as for api.command
 --- @field fn fun(caller: github.Caller, ...): string[]?
 
 --- What Tab offers for each argument, by kind (completers): the kind of
@@ -1212,6 +1213,17 @@ commands = {
     {name = 'event_on', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         complete = {'repo', 'new_event'},
         help = 'Announce an event for a project',
+        manual = {
+            text = {
+                'Most events have an action, and each is turned on by itself: issues:opened does not bring '
+                    .. 'issues:closed. Tab offers those not yet on, and /gh_list_events lists the names there are.',
+            },
+            examples = {
+                {'/gh_event_on Libera-Chat/rutile push', 'an event without actions'},
+                {'/gh_event_on Libera-Chat/rutile pull_request:opened', 'one action of an event'},
+            },
+            see = {'gh_event_off', 'gh_events', 'gh_list_events', 'gh_event_copy_from_to', 'gh_mute'},
+        },
         fn = function(caller, repo, event)
             local project = managed_project(caller, repo)
             if project.events[event] then
@@ -1227,6 +1239,14 @@ commands = {
     {name = 'event_off', spec = '$g $g', usage = 'repo event[:action]', access = 'manager',
         complete = {'repo', 'enabled_event'},
         help = 'Stop announcing an event for a project',
+        manual = {
+            text = {'To stop some of an event for a while, or for one person, use /gh_mute.'},
+            examples = {
+                {'/gh_event_off Libera-Chat/rutile push', 'no more pushes'},
+                {'/gh_event_off Libera-Chat/rutile issues:labeled', 'one action, leaving the others on'},
+            },
+            see = {'gh_event_on', 'gh_events', 'gh_mute'},
+        },
         fn = function(caller, repo, event)
             local project = managed_project(caller, repo)
             -- an event dropped from github.events.txt can still be turned off
@@ -1288,6 +1308,27 @@ commands = {
                 and event, a full name or an event for all its actions; \z
                 for days= and hours= added together, or until unmuted. \z
                 Only admins may leave out the project.',
+        manual = {
+            text = {
+                'Each criterion is one word, key=value, and an event is muted when all of them match. You can give '
+                    .. 'several mutes; an event is announced only if none matches it.',
+                'It lasts for the days and hours given, or without them until /gh_unmute.',
+            },
+            examples = {
+                {'/gh_mute sender=dependabot[bot]', 'one account, in every project'},
+                {'/gh_mute project=Libera-Chat/rutile event=issues days=1', 'one kind of event, for a day'},
+                {'/gh_mute project=Libera-Chat/rutile pr=12 hours=6', 'one busy pull request'},
+            },
+            sections = {{
+                title = 'Criteria',
+                {'project=', 'a project here, as owner/name'},
+                {'sender=', 'the GitHub account that did it'},
+                {'event=', 'an event with its action, issues:opened, or alone for all its actions'},
+                {'pr=, issue=', 'a pull request or an issue, by number'},
+                {'days=, hours=', 'how long it lasts, added together'},
+            }},
+            see = {'gh_mutes', 'gh_unmute', 'gh_event_off'},
+        },
         fn = function(caller, criteria)
             local mute = parse_mute(split(criteria))
             local project = mute.rule.project
@@ -1688,6 +1729,7 @@ return function(plugin_api)
             local client = {
                 name = 'gh_' .. command.name, spec = command.spec, help = command.help, usage = command.usage,
                 fn = function(_, ...) return command.fn(client_caller, ...) end,
+                manual = command.manual,
             }
             if command.complete then
                 client.complete, client.exists = argument_hooks(command.complete)
