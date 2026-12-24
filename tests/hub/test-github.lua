@@ -481,6 +481,44 @@ T.case('the ci setting picks which runs are announced', function()
         'for commit 012345678: failure - https://example.test/run', 'a deleted fork is not us')
 end)
 
+T.case("GitHub's example payloads announce as they should", function()
+    local HELLO = 'Codertocat/Hello-World'
+    local hello = 'https://github.com/' .. HELLO
+    local title = 'Update the README with new information.'
+    local expected = {
+        push = 'Codertocat pushed 1 commit to master 6113728f2: Initial commit - '
+            .. hello .. '/commit/6113728f27ae82c7b1a177c8d03f9e96e0adf246',
+        issues = 'Codertocat labeled issue #1 as bug: Spelling error in the README file - ' .. hello .. '/issues/1',
+        issue_comment = 'Codertocat commented on issue #1 (Spelling error in the README file): '
+            .. "You are totally right! I'll get this fixed right away. - "
+            .. hello .. '/issues/1#issuecomment-492700400',
+        commit_comment = 'Codertocat commented on commit 6113728f2: This is a really good change! :+1: - '
+            .. hello .. '/commit/6113728f27ae82c7b1a177c8d03f9e96e0adf246#commitcomment-33548674',
+        pull_request = 'Codertocat opened PR #2: ' .. title .. ' (+1 -1 into master) - ' .. hello .. '/pull/2',
+        pull_request_review = 'Codertocat reviewed PR #2 (' .. title .. ') - '
+            .. hello .. '/pull/2#pullrequestreview-237895671',
+        pull_request_review_comment = 'Codertocat commented on PR #2 (' .. title
+            .. '): Maybe you should use more emoji on this line. - ' .. hello .. '/pull/2#discussion_r284312630',
+        check_suite = 'Check suite octocoders-linter for PR #2 ec26c3e57: success',
+        workflow_run = 'Workflow  for PR #2 3484a3fb8: success - '
+            .. 'https://github.com/octo-org/octo-repo/actions/runs/289782451',
+    }
+    local events = {
+        push = true, ['issues:labeled'] = true, ['issue_comment:created'] = true, ['commit_comment:created'] = true,
+        ['pull_request:opened'] = true, ['pull_request_review:submitted'] = true,
+        ['pull_request_review_comment:created'] = true, ['check_suite:completed'] = true,
+        ['workflow_run:completed'] = true,
+    }
+    local project = {channel = '#hello', authorized = {gh = true}, events = events, show_repo = false}
+    local c, listener = boot {[HELLO] = project, ['octo-org/octo-repo'] = project}
+    c:take()
+    for event, text in pairs(expected) do
+        local body = assert(file.read(path.join(here, 'fixtures', 'github', event .. '.json')))
+        T.eq(deliver(listener, event, body), 204, event)
+        T.eq(plain_all(c:take()), {'NOTICE #hello :' .. text}, event)
+    end
+end)
+
 T.case('each kind of event announces as it should', function()
     local events = {}
     for _, event in ipairs {'push', 'commit_comment:created', 'commit_comment:edited',

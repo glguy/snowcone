@@ -1,0 +1,1 @@
+Example webhook payloads, one for each event the GitHub plugin announces, for `test-github.lua`. They are unchanged from [octokit/webhooks](https://github.com/octokit/webhooks/tree/aa80c24a3f55354465b8b1438d33dd5602956d0d/payload-examples/api.github.com), under its license, in this directory.
