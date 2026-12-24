@@ -1,0 +1,142 @@
+= Adding commands
+
+A plugin's commands are typed, completed and checked in the input line as snowcone's own are. It can also parse commands that arrive as messages.
+
+== Defining a command
+
+// not run: a form to fill in
+[source,lua]
+----
+api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
+----
+
+`api.command` takes one table. Only `name` and `fn` are required:
+
+[%header]
+|===
+|Option |Meaning
+|`name` |The command's name. A name already taken is reported as an error, and the command that has it stays.
+|`spec` |Its arguments, below. Default: `''`, none.
+|`fn` |Called as `fn(ctx, ...)` with the parsed arguments.
+|`help` |The line in `/help`, where plugin commands are grouped by plugin. Default: `+from plugin <name>+`.
+|`usage` |The arguments as people read them, such as `+'nick [count]'+`, shown by `/help` and as the input line's placeholders. Default: worked out from `spec`.
+|`net` |True for a <<network-commands,network command>>.
+|`complete` |The <<completion,candidates>> kbd:[Tab] offers for its arguments.
+|`exists` |Whether an argument names something there is, for the input line.
+|===
+
+An option `api.command` doesn't know, such as a misspelled one, or one of the wrong type is an error at the call.
+
+A spec is words separated by spaces. The arguments must fit it entirely. A word that doesn't start with `$` is a literal that the user has to type and `fn` doesn't get. The rest each give `fn` one argument:
+
+[%header]
+|===
+|Spec |Argument
+|`$g` |A word: anything up to a space.
+|`$a` |A word that can go before a line's last IRC parameter, so it can't start with `:`. Use it for an argument passed to `api.send` as a middle parameter.
+|`$p` |A path name, as a word.
+|`$v` |An identifier: ASCII letters, digits and `+_+`, not starting with a digit.
+|`$i` |An integer.
+|`$f` |A decimal number.
+|`$q` |A string in `'` or `"` quotes, without them.
+|`$r` |The rest of the line, not empty. Last only.
+|`$R` |The rest of the line, possibly empty. Last only.
+|`$t` |Message text: the rest of the line, not empty. Last only. The input line shows it with its IRC formatting and checks its spelling.
+|`$T` |Message text, possibly empty. Last only.
+|===
+
+A word kind followed by `?`, such as `$g?` or `$i?`, is an optional word: when the line has one more word, it is taken and must fit; when it doesn't, `fn` gets nil in its place. Optional words come last, followed by nothing or by `$R` or `$T`, so a word given always goes to the first optional one: with `+'$g? $i?'+`, `/check eu` gives `'eu', nil` and `/check eu 6697` gives `'eu', 6697`. A required word, a literal, `$r` or `$t` after an optional one is an error when the command is added.
+
+A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As the user types the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional or a `$g?` required, is logged when the plugin loads, and the placeholders come from the spec instead.
+
+A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
+
+`fn` replies by returning a string or a list of strings; each is logged under the plugin's name, as `api.log` does. Returning nothing replies nothing.
+
+[#failures]
+When the user asks for something that can't be done, such as a project that doesn't exist, `fn` calls `api.fail(message)`. That ends the command and logs `+/name: message+` as one line in the `error` category, the way a line that doesn't fit is reported: no traceback, and not counted as one of the plugin's errors. Any other error from `fn`, `error('…', 0)` included, is a fault in the plugin, reported as in xref:plugins/errors-and-testing.adoc#errors[Errors]. A key's or a button's action can call `api.fail` the same way; its line is the message alone. So can a xref:plugins/tasks-and-connections.adoc#tasks[task]: its line is `+plugin <name> task <task>: message+`.
+
+[source,lua]
+----
+api.command{
+    name = 'events', spec = '$g', usage = 'repo',
+    help = 'List the events a project announces',
+    fn = function(_, repo)
+        local project = projects[repo]
+        if not project then api.fail('no such project: ' .. repo) end
+        return 'Events: ' .. table.concat(project.events, ' ')
+    end,
+}
+----
+
+`api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
+
+[#completion]
+== Completion and checking as the user types
+
+kbd:[Tab] on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
+
+* a list of candidates, which kbd:[Tab] cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
+* nil, for the channels and nicks,
+* or `{}`, for none.
+
+A second result of `true` says the candidates are names: they are matched and sorted as the network folds names, and kbd:[Tab] starts from whichever spoke last in the buffer shown, as it does for nicks.
+
+[source,lua]
+----
+api.command{
+    name = 'events', spec = '$g', usage = 'repo',
+    help = 'List the events a project announces',
+    fn = show_events,
+    complete = function(_, _, _, words)
+        if #words > 0 then return {} end   -- one argument
+        local repos = {}
+        for repo in pairs(projects) do table.insert(repos, repo) end
+        table.sort(repos)
+        return repos
+    end,
+    exists = function(_, _, repo) return projects[repo] ~= nil end,
+}
+----
+
+An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in xref:plugins/errors-and-testing.adoc#errors[Errors]; kbd:[Tab] then offers channels and nicks.
+
+The input line shows an argument red when it doesn't fit the spec. `exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which word, from 1, a spec's literal words counted (`exists` is asked about those too), `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
+
+`exists` is called each time the input line is drawn, so it should only look things up. An error in it, or a result that isn't true or false, is reported once as an error in the plugin, and until the next reload every word is taken to exist.
+
+== Commands over IRC
+
+A plugin that answers commands sent to it, as the GitHub plugin answers private messages, can parse their arguments by the same specs with `api.matcher(spec)`. It returns a function that takes the text and returns a list of the arguments, converted as `fn` would get them, or nil when the text doesn't fit. The list's `n` counts them, an optional word left out among them as nil, so pass them on with `+table.unpack(args, 1, args.n)+`:
+
+[source,lua]
+----
+local set_limit = api.matcher '$g $i'
+
+api.on('irc.message', function(ev)
+    local msg = ev.msg
+    if msg.command ~= 'PRIVMSG' then return end
+    local _, to = api.split_target(ev.net, msg[1])
+    if api.is_channel(ev.net, to) then return end
+    local name, rest = msg[2]:match '^(%S+) *(.*)$'
+    if name ~= 'limit' then return end
+    local args = set_limit(rest)
+    if not args then
+        api.send(ev.net, 'NOTICE', msg.nick, 'usage: limit repo count')
+        return
+    end
+    local repo, count = table.unpack(args)
+    -- ...
+end)
+----
+
+Make the matcher once, when the plugin starts, and use it for every message. A spec that doesn't parse raises an error from `api.matcher`.
+
+== Network commands
+
+`ctx.net` is the network the command acts on, and `ctx.target` is the buffer shown for it, if any.
+
+* With `net = true`, `/name@libera` runs it on `libera`, and otherwise it uses the current network. `ctx.net` is always an existing network: the command is refused when there is none.
+* Without it, `/name@libera` is refused. `ctx.net` is the current network, or nil when there isn't one.
+
+Use `net = true` for any command that sends. xref:plugins/networks-and-messages.adoc#networks[Networks] describes what a plugin can ask about a network.

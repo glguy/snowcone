@@ -1,0 +1,113 @@
+= Errors and testing
+
+Where errors in a plugin show up and what they stop, and how to test one by hand or with a program.
+
+== Errors
+
+A plugin's errors stay with that plugin: the rest of snowcone and other plugins carry on. An error from its start function, a handler, a command, a view, a timer, a task or an HTTP handler goes to the status view, `/status`, like any other error in snowcone: category `error`, as `+plugin <name> <where>: <message>+`, and counted in `/client`.
+
+[%header]
+|===
+|Failure |Result
+|The file doesn't load, raises an error or returns something other than a function |The plugin doesn't start. `/plugins` says it failed.
+|The start function raises an error |`/plugins` says it failed, but what it registered before that stays active until the next reload. Check settings first.
+|The start function raises a failure, as `api.settings` does for a setting that doesn't fit |The same, but as one line in `/status`, not counted as one of the plugin's errors.
+|A command or view name is taken |That one is reported and not added; the plugin keeps starting.
+|An event handler raises an error |Reported for that event; later events still call it.
+|A view's `render`, `status` or `modes` raises an error |Reported once. The view is disabled: it shows a line saying it failed until the next reload.
+|A detail kind's `render`, `title` or `modes` raises an error |Reported once. The kind is disabled the same way, for every detail of that kind.
+|A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays. A failure from `api.fail` is one line, as from a command.
+|A task raises an error |Reported, and the task ends.
+|A task raises a failure, from `api.fail`, `api.send` or `api.secret` |One line, `+plugin <name> task <task>: message+`, not counted as an error, and the task ends.
+|`api.fail` is called outside a command, a key, a button, a task or `api.try` |Reported as an error.
+|===
+
+Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and filter the view by a plugin's name, as `/filter seen`, to see only the lines that mention it: what it logs and its errors. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.
+
+`api.log(fmt, ...)` writes to the status view under the plugin's name; with only one argument, the text is used as it is.
+
+== Trying a plugin as you write it
+
+Edit the plugin's file, run `/reload` and try it. A reload keeps every connection, so this is quick even on a live network.
+
+[arabic]
+. `/plugins` says whether the plugin started, and what it added. If it failed, click the error for its traceback.
+. Run its commands and open its views. `/status` shows what it logs and any <<errors,errors>>; `/filter seen` there shows only the lines that mention `seen`, which are this plugin's log lines and errors.
+. To see a value while the plugin runs, log it with `api.log`, or keep it in `api.state` and look at it with `/eval`, which opens it in the detail pane:
++
+----
+/eval return HUB.state.features.plugins.seen
+----
+
+To try a plugin away from your usual networks, start a second snowcone with another configuration, `snowcone --config=test.toml`. Give it a `plugins.directory` of its own when the plugin saves data, as its files are kept there.
+
+== Automated tests
+
+A test can start snowcone without a terminal or a network, play the server's side of a connection, run commands and check what the plugin did. It uses the harness snowcone's own tests use, in `tests/hub/`, so it needs a checkout of https://github.com/glguy/snowcone[snowcone's repository] as well as snowcone itself.
+
+This tests the `seen` plugin from xref:plugins/writing-plugins.adoc#a-first-plugin[Writing plugins]. Save it in the checkout as `tests/hub/test-seen.lua`, since the harness finds snowcone's code from where the test is:
+
+[source,lua]
+----
+local here = arg[0]:match '^(.*)/[^/]*$' or '.'
+local T = dofile(here .. '/lib.lua')
+local file = require 'pl.file'
+local path = require 'pl.path'
+
+-- A copy of the plugin in a directory of its own, away from your seen.dat
+local dir = os.tmpname()
+os.remove(dir)
+assert(path.mkdir(dir))
+local source = path.expanduser '~/.config/snowcone/plugins/seen.lua'
+assert(file.copy(source, path.join(dir, 'seen.lua')))
+
+local function boot()
+    local server = T.boot_registered{
+        features = {},
+        config = {plugins = {directory = dir, modules = {'seen'}}},
+    }
+    T.eq(T.log_lines 'error', {}, 'errors on starting')
+    return server
+end
+
+T.case('/seen says where a nick last spoke', function()
+    local server = boot()
+    server:recv ':alice!a@example.com PRIVMSG #snowcone :hello'
+    T.eq(T.log_lines 'error', {}, 'errors from the message')
+
+    T.command 'seen alice'
+    local lines = T.log_lines 'seen'
+    T.ok(lines[1]:find('alice spoke in #snowcone on test', 1, true), lines[1])
+end)
+
+T.case('/seen says when a nick has not spoken', function()
+    boot()
+    T.command 'seen bob'
+    T.eq(T.log_lines 'seen', {'bob has not been seen'})
+end)
+
+T.run()
+----
+
+Run it with snowcone, from the top of the checkout:
+
+[source,sh]
+----
+snowcone tests/hub/test-seen.lua
+----
+
+It prints a line for each case, and exits with an error if any failed:
+
+----
+ok - /seen says where a nick last spoke
+ok - /seen says when a nick has not spoken
+1..2
+----
+
+* `+T.boot_registered+` starts snowcone with the plugin and one network, `test`, already registered with the nick `me`. `features` lists the network's features to turn on, such as `'chat'`.
+* It returns the server's side of the connection. `server:recv(line)` sends snowcone a line, and `server:take()` returns the lines snowcone has sent since the last `take`, to check what a plugin sends.
+* `T.command` runs a command line, without the `/`.
+* `+T.log_lines+` returns the log's lines in a category; `api.log` uses the plugin's name.
+* Each case starts snowcone afresh. An error in the plugin is only logged, as it always is, so check that the `error` category is empty.
+
+The comments in https://github.com/glguy/snowcone/blob/main/tests/hub/lib.lua[tests/hub/lib.lua] describe the rest. For a larger example, https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] tests the whole GitHub plugin, its HTTP requests included. The harness is part of snowcone's internals and changes with them.

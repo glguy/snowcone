@@ -1,0 +1,110 @@
+= Tasks and connections
+
+What takes time runs as a task or on a timer, and a plugin can listen for HTTP requests and open connections of its own. None of it may block snowcone.
+
+== Tasks
+
+A task is a coroutine that can wait without blocking snowcone. Use one for anything that spans time: a conversation with the server, a child process, a periodic job.
+
+[source,lua]
+----
+api.task(name, fn, ...)          -- fn(t, ...)
+api.net_task(net, name, fn, ...) -- the same, on a network
+----
+
+Both run `fn` until its first wait and then return the task record. A task ends when `fn` returns, when you call `t:cancel()` or at the next reload. A task on a network also ends with that network's connection.
+
+[%header]
+|===
+|Method |Waits for |Returns
+|`t:sleep(ms)` |A delay. |Nothing.
+|`+t:wait_event(topic, predicate, timeout_ms)+` |An event for which `predicate(ev)` is true; `predicate` and the timeout may be nil. |The event, or nil on timeout.
+|`t:dnslookup(name)` |A DNS lookup. |`nil, address...`, or an error message.
+|`t:execute(command, args, input, opts)` |A child process. Pass a string as `input`, even `''`: without one, the child takes over the terminal, after waiting for any other child that has it. |`code, stdout, stderr`, or `nil, error`.
+|`t:prompt(label)` |The user to answer in the input line, for a secret. |The answer, or nil when aborted.
+|`+t:wait_irc(commands, timeout_ms)+` |A message on the task's network whose command is listed. |The message, or nil on timeout.
+|`+t:request(commands, timeout_ms, cmd, ...)+` |Replies to a command it sends. |An iterator over the replies.
+|`t:send(cmd, ...)` |Nothing; sends on the task's network. |Nothing.
+|`t:log(category, fmt, ...)` |Nothing; logs, tagged with the task's network. |Nothing.
+|===
+
+`+wait_irc+`, `request` and `send` need a network, so use them from `+api.net_task+`. In a task from `api.task`, `send` raises an error and `+wait_irc+` hears nothing.
+
+Without `labeled-response` on the network, `t:request` iterates over `+wait_irc+` steps and only a timeout ends it, so the loop must `break` once it has its answer, and must check that each message is about its request:
+
+[source,lua]
+----
+api.command{
+    name = 'ison', spec = '$g', usage = 'nick', net = true,
+    help = 'Ask whether a nick is online',
+    fn = function(ctx, nick)
+        api.net_task(ctx.net, 'ison', function(t)
+            for msg in t:request({303}, 5000, 'ISON', nick) do
+                api.log('online: %s', msg[2])
+                break
+            end
+        end)
+    end,
+}
+----
+
+A canceled task stops at its current wait and doesn't run any more of `fn`, so save work before waiting if it has to survive a reload.
+
+== Timers
+
+[source,lua]
+----
+local id = api.timer(ms, fn)
+api.cancel_timer(id)
+----
+
+`ms` is an integer; any other delay raises an error. A timer fires once and is closed by the next reload. Canceling one that has fired does nothing. To repeat, start another from `fn`, or use a task that loops around `t:sleep`.
+
+== HTTP listeners
+
+[source,lua]
+----
+api.httpd('::1', 8000, function(method, target, body, headers)
+    if method == nil then
+        api.log('http error: %s %s', target, body)   -- (nil, what, message)
+        return
+    end
+    return 200, 'hello\n', {['Content-Type'] = 'text/plain'}
+end)
+----
+
+The listener serves plain HTTP/1.1, and stays open until the next reload. Put a reverse proxy in front of it for TLS, as the https://github.com/glguy/snowcone/blob/main/plugins/github/README.md[GitHub plugin] does.
+
+* *Request:* header names are lower case. A repeated header's values are joined with a comma and a space (a semicolon and a space for `cookie`).
+* *Reply:* `status` is an integer from 200 to 999. `body` is a string. `headers` is a table of strings, without CR, LF or NUL. The server sets `Content-Length` and `Transfer-Encoding` itself.
+* *No reply:* when a handler returns no status, raises an error or gives an invalid reply, snowcone answers the request with a 500. An error is logged as the plugin's.
+* *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
+
+Handlers run on snowcone's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:libraries/myopenssl.adoc#digests[Digests] shows how.
+
+== Connections
+
+`api.connect` opens an IRC connection of the plugin's own, apart from the configured networks, for something like checking that a server takes clients:
+
+[source,lua]
+----
+local conn
+conn = api.connect({type = 'tcp', host = 'irc.example.net', port = 6697}, {{type = 'tls', verify = 'irc.example.net'}}, function(event, a)
+    if event == 'CON' then
+        conn:send('NICK', 'checker')
+        conn:send('USER', 'checker', '0', '*', 'a check')
+    elseif event == 'MSG' and a.command == 'PING' then
+        conn:send('PONG', a[1])
+    elseif event == 'END' then
+        api.log('ended: %s', a or 'closed here')
+    end
+end)
+----
+
+* *Socket:* `+{type = 'tcp', host = h, port = p}+` connects over TCP, `+{type = 'sctp', host = h, port = p}+` over SCTP where `snowcone.sctp` is true (Linux), and `+{type = 'unix', path = p}+` to a UNIX domain socket.
+* *Layers* go over the socket in order; `{}` is none. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
+* *Events:* `'PROGRESS'` as each layer connects, `'CON'` once all have, `'MSG'` with each message, parsed as for `irc.message` (`a.command`, `+a[1]+` and the rest), and `'END'` with the reason, or nil when it was closed here. Nothing comes after `'END'`.
+* *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.
+* *Closing:* `conn:close()` closes it, and the handler gets `'END'` with no reason; closing it again does nothing. A reload closes every connection the plugin opened *without* calling the handler, since the code that opened it is gone. Keep what the handler records in `api.state`, so the next load can see what was under way.
+
+The handler runs on snowcone's main loop and must not block. An error from it is logged as the plugin's, and later events still call it. `/plugins` counts the plugin's open connections. Bad arguments, such as an unknown layer type, raise an error from `api.connect`; any other failure, such as a refused connection, arrives as `'END'`.

@@ -35,7 +35,7 @@ The same table can be given in three places, and the nearest replaces the others
 [#notifications]
 == Notifications
 
-`[notifications]` sends a notification for a mention while the terminal doesn't have focus. A buffer gets one notification until you see it. Plugins send theirs the same way (xref:plugins/writing-plugins.adoc#notifications[Notifications]).
+`[notifications]` sends a notification for a mention while the terminal doesn't have focus. A buffer gets one notification until you see it. Plugins send theirs the same way (xref:plugins/views.adoc#notifications[Notifications]).
 
 snowcone learns about focus from the terminal, which must report focus changes: most do. Inside tmux, set `focus-events on`. A terminal that never reports focus is taken to have it, so nothing is notified.
 

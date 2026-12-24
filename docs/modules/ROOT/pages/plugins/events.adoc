@@ -1,6 +1,6 @@
 = Event topics
 
-A plugin follows what happens in snowcone by subscribing to a topic with `api.on`, or by waiting for one in a task with `+t:wait_event+`. This page lists every topic and what its event holds. xref:plugins/writing-plugins.adoc#events[Events] in Writing plugins describes how events are delivered and what a handler may do.
+A plugin follows what happens in snowcone by subscribing to a topic with `api.on`, or by waiting for one in a task with `+t:wait_event+`. This page lists every topic and what its event holds. xref:plugins/networks-and-messages.adoc#events[Events] describes how events are delivered and what a handler may do.
 
 [source,lua]
 ----
@@ -61,7 +61,7 @@ These come from every network, whatever its features.
 [%header,cols="2,3,5"]
 |===
 |Topic |Fields |When
-|`irc.message` |`net`, `msg` |A message came from the server. snowcone has already handled it, so a JOIN's channel is joined. Replayed chat history isn't included. snowcone's own messages are, where the server echoes them (`echo-message`), so a plugin that answers should skip its own nick. xref:plugins/writing-plugins.adoc#events[Events] describes `msg`.
+|`irc.message` |`net`, `msg` |A message came from the server. snowcone has already handled it, so a JOIN's channel is joined. Replayed chat history isn't included. snowcone's own messages are, where the server echoes them (`echo-message`), so a plugin that answers should skip its own nick. xref:plugins/networks-and-messages.adoc#events[Events] describes `msg`.
 |`irc.sent` |`net`, `msg` |snowcone sent a line, or queued it behind the rate limit; it happens once for each line. Secrets are masked. `msg.delivery` is nil for a line sent at once. For a queued one it is a table whose `state` is `'queued'` and changes in place to `'sent'`, with `delay` in seconds, or `'dropped'`.
 |`irc.batch` |`net`, `type`, `params`, `messages`, `label?` |A batch closed. `params` are the arguments after its type, and `messages` is the messages in it; a batch nested in it has an event of its own. Replayed history comes only this way. `label` is there when the batch answers a labeled command.
 |`irc.nick` |`net`, `old`, `new`, `self` |Someone changed nick. `self` is true when the nick was snowcone's own.
@@ -172,7 +172,7 @@ These come when the reply to a query command is complete, with the whole reply a
 [%header,cols="2,3,5"]
 |===
 |Topic |Fields |When
-|`clock.tick` |`now` |Once a second. `now` is the clock `timestamp` fields use. For anything slower, a xref:plugins/writing-plugins.adoc#timers[timer] is simpler.
+|`clock.tick` |`now` |Once a second. `now` is the clock `timestamp` fields use. For anything slower, a xref:plugins/tasks-and-connections.adoc#timers[timer] is simpler.
 |`log` |`category`, `text`, `time`, `timestamp`, `net?`, `detail?` |A line was added to the log. `detail` is what its ▸ opens in the detail pane. A line logged while this event is delivered has no event of its own, so a handler can log.
 |`app.quit` | |Quitting starts, before networks disconnect.
 |`task.prompt` |`task`, `label`, `net?` |A task started waiting for the user to type a secret. `task` is its id.

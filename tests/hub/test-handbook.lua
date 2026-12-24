@@ -203,8 +203,17 @@ local calls = {
 -- What commands are given, by the placeholders of their usage
 local arguments = {nick = 'alice', repo = 'snowcone', server = 'irc.example'}
 
+-- The page whose first example is the seen plugin, which others use
+local first_page = 'plugins/writing-plugins.adoc'
+
 local plugin_pages = {
-    ['plugins/writing-plugins.adoc'] = {},
+    [first_page] = {},
+    ['plugins/settings-and-data.adoc'] = {},
+    ['plugins/commands.adoc'] = {},
+    ['plugins/networks-and-messages.adoc'] = {},
+    ['plugins/views.adoc'] = {},
+    ['plugins/tasks-and-connections.adoc'] = {},
+    ['plugins/errors-and-testing.adoc'] = {},
     ['plugins/drawing.adoc'] = {},
     ['plugins/events.adoc'] = {
         net = 'libera',
@@ -288,9 +297,9 @@ local function run_plugin(example, page)
     plugins.modules = {'example'}
     plugins.custom = {example = settings_for(example)}
     if example.code:find "show_view 'seen'" then
-        -- the view of the page's first example
+        -- the view of the first plugin
         assert(file.write(path.join(where_kept, 'seen.lua'),
-            handbook.source {handbook.read(example.page).lua[1]}))
+            handbook.source {handbook.read(first_page).lua[1]}))
         table.insert(plugins.modules, 'seen')
     end
     local before = #fake.conns
@@ -352,7 +361,7 @@ local function run_plugin(example, page)
     check 'disconnecting'
 end
 
--- The handbook's test of its own first plugin adds its cases to these
+-- The handbook's test of its first plugin adds its cases to these
 local function add_seen_test(example, plugin)
     local copy = os.tmpname()
     assert(file.write(copy, plugin.code))
@@ -380,12 +389,49 @@ for name, page in pairs(plugin_pages) do
     local examples = handbook.read(name).lua
     for _, example in ipairs(runnable(examples)) do
         if example.code:find('T.run()', 1, true) then
-            add_seen_test(example, examples[1])
+            add_seen_test(example, handbook.read(first_page).lua[1])
         else
             T.case(where(example), function() run_plugin(example, page) end)
         end
     end
 end
+
+T.case('the index of the api has everything in it, and nothing else', function()
+    local directory = os.tmpname()
+    os.remove(directory)
+    assert(path.mkdir(directory))
+    T.cleanup(function() dir.rmtree(directory) end)
+    assert(file.write(path.join(directory, 'names.lua'), [[
+        return function(api)
+            api.state.names = {}
+            for name in pairs(api) do table.insert(api.state.names, name) end
+        end
+    ]]))
+    T.boot {config = {plugins = {directory = directory, modules = {'names'}}}}
+    T.eq(T.log_lines 'error', {}, 'errors')
+    local names = HUB.state.features.plugins.names.names
+    table.sort(names)
+
+    local listed = {}
+    for line in io.lines(path.join(handbook.pages, first_page)) do
+        local name, page, anchor = line:match '^|`%+api%.([%w_]+).-xref:([^#]+)#([^%[]+)%['
+        if name then
+            table.insert(listed, name)
+            -- in the section it leads to
+            local found, inside = false, false
+            for text in io.lines(path.join(handbook.pages, page)) do
+                local heading = text:match '^==+ (.*)$'
+                if heading then
+                    inside = heading:lower():gsub('[^%w]+', '-') == anchor
+                elseif inside and text:find('api%.' .. name .. '%f[^%w_]') then
+                    found = true
+                end
+            end
+            T.ok(found, 'api.' .. name .. ' is described in ' .. page .. '#' .. anchor)
+        end
+    end
+    T.eq(listed, names, 'the api, by name')
+end)
 
 ------------------------------------------------------------------------
 -- Views of snowcone's own, each in place of one it has

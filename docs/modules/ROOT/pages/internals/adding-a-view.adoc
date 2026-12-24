@@ -1,6 +1,6 @@
 = Adding a view
 
-How to add a view to `hub/`, from choosing its shape to testing it. A plugin adds one through its api instead: see xref:plugins/writing-plugins.adoc#views[Writing plugins]. Every field of a view's record is in xref:internals/user-interface.adoc#views[User interface], and each module named here describes its functions where they are defined.
+How to add a view to `hub/`, from choosing its shape to testing it. A plugin adds one through its api instead: see xref:plugins/views.adoc#views[Views]. Every field of a view's record is in xref:internals/user-interface.adoc#views[User interface], and each module named here describes its functions where they are defined.
 
 == Choosing a shape
 

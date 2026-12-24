@@ -2,7 +2,7 @@
 
 `mytoml` reads https://toml.io[TOML], the language of snowcone's configuration, into Lua tables, and writes tables back as TOML. It is a global, so it needs no `require`.
 
-In a plugin, its own settings don't need it: `api.settings` returns them already read and checked (xref:plugins/writing-plugins.adoc#settings-and-secrets[Settings and secrets]). For data only the plugin reads, `api.save` and `api.load` are simpler (xref:plugins/writing-plugins.adoc#keeping-data[Keeping data]). Use `mytoml` for a file that people edit too.
+In a plugin, its own settings don't need it: `api.settings` returns them already read and checked (xref:plugins/settings-and-data.adoc#settings-and-secrets[Settings and secrets]). For data only the plugin reads, `api.save` and `api.load` are simpler (xref:plugins/settings-and-data.adoc#keeping-data[Keeping data]). Use `mytoml` for a file that people edit too.
 
 Contents:
 

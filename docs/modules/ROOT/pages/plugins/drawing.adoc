@@ -1,6 +1,6 @@
 = Drawing in a view
 
-A plugin's view, detail kind or status bar data is drawn into a window that snowcone passes in, `win`, with the help of the global `ncurses`. This page describes both: how to write text, color it, place it and make it clickable, and what to leave to snowcone. xref:plugins/writing-plugins.adoc#views[Views] and xref:plugins/writing-plugins.adoc#the-detail-pane[The detail pane] in Writing plugins describe how to add them, and their keys and filters.
+A plugin's view, detail kind or status bar data is drawn into a window that snowcone passes in, `win`, with the help of the global `ncurses`. This page describes both: how to write text, color it, place it and make it clickable, and what to leave to snowcone. xref:plugins/views.adoc#views[Views] and xref:plugins/views.adoc#the-detail-pane[The detail pane] describe how to add them, and their keys and filters.
 
 Contents:
 
@@ -59,7 +59,7 @@ end
 * *Only draw.* A document that turns out taller than its window is drawn again from the top in the same frame, so `render` can run more than once. Don't count, send or change things in it.
 * *`ncurses` needs a terminal.* Without one the global is nil, so use it inside view functions, not at the top of the file: `+local red = ncurses.COLOR_RED+` there stops the plugin from loading.
 * *The window goes last.* Most `ncurses` functions take the window as their last argument. Leave it out and they act on the whole screen behind the view instead, without an error, so color that has no effect usually means a missing `win`.
-* *Errors disable the view.* A wrong argument or a position outside the window raises an error, and a view whose drawing raises one is xref:plugins/writing-plugins.adoc#errors[disabled until the next reload].
+* *Errors disable the view.* A wrong argument or a position outside the window raises an error, and a view whose drawing raises one is xref:plugins/errors-and-testing.adoc#errors[disabled until the next reload].
 
 == Writing text
 
@@ -155,7 +155,7 @@ A `'\n'` blanks the rest of its row before it moves on. That matters only when w
 
 == Things to click
 
-Prefer the buttons `ctx` draws, `+ctx.add_chip+`, `+ctx.add_segments+`, `+ctx.add_disclosure+` and `+ctx.add_button+`, which match the rest of snowcone and the user's theme. xref:plugins/writing-plugins.adoc#views[Views] lists them.
+Prefer the buttons `ctx` draws, `+ctx.add_chip+`, `+ctx.add_segments+`, `+ctx.add_disclosure+` and `+ctx.add_button+`, which match the rest of snowcone and the user's theme. xref:plugins/views.adoc#views[Views] lists them.
 
 `+ctx.add_click(y, lo, hi, action)+` makes any cells clickable: those of row `y` from column `lo` up to but not including `hi`. Take them from the cursor before and after the text:
 
@@ -200,8 +200,8 @@ snowcone sets the terminal up, makes the windows, reads the keyboard and puts ea
 |`ncurses.cursset` |The cursor belongs to the input line.
 |===
 
-`tty_width` and `tty_height` are the whole terminal's size; a view has `ctx.cols` and `ctx.rows`. The `+KEY_...+` constants aren't needed, since keys reach a plugin xref:plugins/writing-plugins.adoc#views[by name], such as `'up'`.
+`tty_width` and `tty_height` are the whole terminal's size; a view has `ctx.cols` and `ctx.rows`. The `+KEY_...+` constants aren't needed, since keys reach a plugin xref:plugins/views.adoc#views[by name], such as `'up'`.
 
-`ncurses.beep()` and `ncurses.flash()` are harmless, but to get the user's attention use xref:plugins/writing-plugins.adoc#notifications[`api.notify`], which follows their settings.
+`ncurses.beep()` and `ncurses.flash()` are harmless, but to get the user's attention use xref:plugins/views.adoc#notifications[`api.notify`], which follows their settings.
 
 A program that has the terminal to itself uses more of `ncurses`: xref:libraries/ncurses.adoc[Terminal programs with ncurses] describes that. `ncurses.Window` and `ncurses.lib` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] list every function with its arguments.

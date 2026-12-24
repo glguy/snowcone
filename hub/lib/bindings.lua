@@ -4,7 +4,7 @@
 --   {key = 'r', help = 'reply to the inspected message', run = f}
 --   {key = {'f1', 'f2'}, label = 'F1..F2', help = '...', run = f}
 --
--- `key` is a key name as on_key delivers it (docs/modules/ROOT/pages/plugins/writing-plugins.adoc), or a list
+-- `key` is a key name as on_key delivers it (docs/modules/ROOT/pages/plugins/views.adoc), or a list
 -- of them sharing the binding; `label`, optional, is how a listing shows
 -- them, for a range such as F1..F12.
 -- run(ctx, key) acts on the key; ctx is the view's or detail's context,

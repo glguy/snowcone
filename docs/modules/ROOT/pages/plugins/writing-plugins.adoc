@@ -1,24 +1,17 @@
 = Writing plugins
 
-This page describes how to write a plugin for snowcone: how one is loaded, what it can do and what happens to it on a reload. The host is https://github.com/glguy/snowcone/blob/main/hub/features/plugins/init.lua[hub/features/plugins/init.lua]. https://github.com/glguy/snowcone/blob/main/plugins/github[plugins/github] is a complete plugin to read alongside this.
+A plugin adds to snowcone in Lua: commands, views, and whatever it does with the messages it sees. This page describes a first one and how plugins are loaded and reloaded, and ends with <<the-api,everything the api holds>>. The host is https://github.com/glguy/snowcone/blob/main/hub/features/plugins/init.lua[hub/features/plugins/init.lua]. https://github.com/glguy/snowcone/blob/main/plugins/github[plugins/github] is a complete plugin to read alongside this.
 
-Contents:
+The pages after it each take one part:
 
-* <<a-first-plugin,A first plugin>>
-* <<loading-and-reloading,Loading and reloading>>
-* <<keeping-data,Keeping data>>
-* <<events,Events>>
-* <<commands,Commands>>
-* <<sending,Sending>>
-* <<views,Views>>
-* <<the-detail-pane,The detail pane>>
-* <<tasks,Tasks>>
-* <<timers,Timers>>
-* <<http-listeners,HTTP listeners>>
-* <<connections,Connections>>
-* <<errors,Errors>>
-* <<beyond-the-api,Beyond the api>>
-* <<testing,Testing>>
+* xref:plugins/settings-and-data.adoc[]
+* xref:plugins/commands.adoc[]
+* xref:plugins/networks-and-messages.adoc[]
+* xref:plugins/views.adoc[]
+* xref:plugins/tasks-and-connections.adoc[]
+* xref:plugins/errors-and-testing.adoc[]
+* xref:plugins/drawing.adoc[]
+* xref:plugins/events.adoc[]
 
 == A first plugin
 
@@ -91,7 +84,7 @@ save_seconds = 60
 
 == Loading and reloading
 
-`modules` lists the plugins to load, in order. Each name loads `+<directory>/<name>.lua+`. `api.name` is that name, and its settings are its `+[plugins.custom.<name>]+` table, which loading the configuration doesn't check: the plugin describes them with <<settings-and-secrets,`api.settings`>>, which checks them when it starts.
+`modules` lists the plugins to load, in order. Each name loads `+<directory>/<name>.lua+`. `api.name` is that name, and its settings are its `+[plugins.custom.<name>]+` table, which loading the configuration doesn't check: the plugin describes them with xref:plugins/settings-and-data.adoc#settings-and-secrets[`api.settings`], which checks them when it starts.
 
 A plugin file runs again on every `/reload` and SIGUSR1, so a reload picks up edits to it. A reload goes in this order:
 
@@ -107,11 +100,11 @@ The start function is the place for whatever a plugin does on loading or reloadi
 What that means for a plugin:
 
 * *Everything registered belongs to one generation.* Subscriptions, commands, views, timers, tasks, listeners and connections all end at the next reload, and the plugin registers them again. It never needs to unregister anything.
-* *Local variables start fresh* on each reload. Only <<keeping-data,`api.state` and saved files>> carry over.
+* *Local variables start fresh* on each reload. Only xref:plugins/settings-and-data.adoc#keeping-data[`api.state` and saved files] carry over.
 * *A plugin that fails to load stays stopped.* Step 3 has already happened by then, so a syntax error leaves no old copy running. The reload itself succeeds, `/plugins` says the plugin failed with the error, one click from its traceback, and the error is in `/status`.
 * *A listener can reopen its port,* because the old one is closed first.
 
-A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, do it from the start function too when the network is <<networks,registered>>:
+A network may not be ready when a plugin starts. At startup the connection is just beginning, and even after a reload it may be down. Do work that needs a registered connection from `net.registered`, which also covers reconnecting. If it must also happen on a reload, do it from the start function too when the network is xref:plugins/networks-and-messages.adoc#networks[registered]:
 
 [source,lua]
 ----
@@ -120,630 +113,6 @@ api.on('net.registered', function(ev)
 end)
 if api.net(net).registered then join_channels() end   -- usually, on a reload
 ----
-
-== Keeping data
-
-[%header]
-|===
-|Where |Survives |Holds
-|Local variables |until the next reload |Anything.
-|`api.state` |reloads, not restarts |Plain tables, strings, numbers and booleans: no functions, coroutines or handles.
-|`api.save`, `api.load` |restarts |A table of strings, booleans and finite numbers, and such tables.
-|`api.path(ext)` |restarts |Whatever the plugin writes itself.
-|===
-
-`api.state` is the plugin's part of `HUB.state`, and stays there if the plugin is removed from `modules` until snowcone exits.
-
-`api.save(table)` writes the whole table to `+<directory>/<name>.dat+`, as readable Lua. It writes a new file and renames it over the old one, so a crash leaves one or the other. Only the user's own account can read the file (mode 0600), so it can hold secrets. It raises an error for anything other than a table of those values, or if the file can't be written. `api.load()` returns what was last saved, or nil when there is no file, and raises an error if the file can't be read or doesn't parse.
-
-`api.path(ext)` returns `+<directory>/<name>.<ext>+`, for the plugin's own files. The file doesn't have to exist. The GitHub plugin reads `api.path 'events.txt'`.
-
-== Settings and secrets
-
-Loading the configuration doesn't check a plugin's `+[plugins.custom.<name>]+` table, since only the plugin knows what belongs there. The plugin says so from its start function with `api.settings(fields)`, which checks the table, fills in defaults and returns a copy:
-
-[source,lua]
-----
-local settings = api.settings {
-    network  = {type = 'string', required = true, doc = 'The network to announce on.'},
-    port     = {type = 'number', integer = true, minimum = 1, maximum = 65535, default = 8000},
-    password = {secret = true, doc = 'The password for the service.'},
-    channels = {type = 'table', elements = {type = 'string'}},
-}
-----
-
-`fields` describes each setting in the vocabulary the configuration's own schema uses:
-
-[%header]
-|===
-|Key |Meaning
-|`type` |`'string'`, `'number'`, `'boolean'` or `'table'`.
-|`required` |True when it must be set.
-|`default` |The value when it isn't set. Inside a table, only when that table is set.
-|`doc` |What it is for, in one line.
-|`pattern`, `expected` |A string's Lua pattern, and in words what it requires, for the message when it doesn't match.
-|`values` |A string's allowed values, as a set: `+{low = true, high = true}+`.
-|`integer`, `minimum`, `maximum` |A number's limits.
-|`fields` |A table's settings by name, each described the same way. Any other key is refused.
-|`elements` |A list: how each entry is described.
-|`assocs` |A table of any keys: how each value is described.
-|`oneOf`, `label` |Several forms: a list of descriptions, the first that fits taken, each named by `label` in messages.
-|`secret` |True for a secret. Alone, as `+{secret = true}+`, it is a <<secrets,secret>> of any text; `api.secret` resolves it.
-|===
-
-A setting that is missing, misspelled or doesn't fit is the user's to fix: `api.settings` raises a failure naming it, as `+Missing field: plugins.custom.github.network+`, which stops the plugin. `/plugins` shows it as failed with that message, and `/status` has it as one line, not counted as one of the plugin's errors. A mistake in `fields` itself, a default that doesn't fit, or a second call is an error in the plugin.
-
-[#secrets]
-=== Secrets
-
-A setting described as a secret is set as anywhere in the configuration: the text itself, or a table naming a `command`, a `file` or a `prompt` (xref:config/secrets.adoc[Secrets]). `api.settings` checks its form when the plugin starts and returns it as written. `api.secret(t, value)` resolves it, taking the value from what `api.settings` returned. It returns nil for nil, a secret that isn't set. It needs a task, `t`, since a command runs and a prompt waits for an answer:
-
-[source,lua]
-----
-local settings = api.settings {
-    password = {secret = true, doc = 'The password to log in with'},
-}
-
-api.task('login', function(t)
-    local password = api.secret(t, settings.password)
-    -- ...
-end)
-----
-
-A command that fails, a file that can't be read and an aborted prompt are the user's to fix, so each is a failure naming the setting, as `plugins.custom.<name>.password`: one line, without a traceback, that `api.try` catches and that ends the task otherwise. A value that isn't a secret is an error in the plugin.
-
-== Events
-
-`api.on(topic, fn)` calls `fn(ev)` for each event on a topic. xref:plugins/events.adoc[Event topics] lists every topic and its payload. Events about a network carry `net`, so a plugin that works on one network should check it.
-
-* Events are delivered synchronously, in order of subscription. Plugins subscribe after snowcone's own modules, so by the time a plugin hears an event, features have already handled it.
-* A handler must not block, because all of snowcone waits for it. To wait for something, start a <<tasks,task>>.
-* Payloads are live, shared with the rest of snowcone. Read them, and copy what you keep if it might change.
-
-The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `time`, and, for a message from someone on IRC, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
-
-To act on messages only from people you trust, check something the server vouches for, such as a cloak in `msg.host`. Anyone on the network can choose their nick.
-
-== Commands
-
-// not run: a form to fill in
-[source,lua]
-----
-api.command{name = ..., spec = ..., fn = ..., help = ..., usage = ...}
-----
-
-`api.command` takes one table. Only `name` and `fn` are required:
-
-[%header]
-|===
-|Option |Meaning
-|`name` |The command's name. A name already taken is reported as an error, and the command that has it stays.
-|`spec` |Its arguments, below. Default: `''`, none.
-|`fn` |Called as `fn(ctx, ...)` with the parsed arguments.
-|`help` |The line in `/help`, where plugin commands are grouped by plugin. Default: `+from plugin <name>+`.
-|`usage` |The arguments as people read them, such as `+'nick [count]'+`, shown by `/help` and as the input line's placeholders. Default: worked out from `spec`.
-|`net` |True for a <<network-commands,network command>>.
-|`complete` |The <<completion,candidates>> kbd:[Tab] offers for its arguments.
-|`exists` |Whether an argument names something there is, for the input line.
-|===
-
-An option `api.command` doesn't know, such as a misspelled one, or one of the wrong type is an error at the call.
-
-A spec is words separated by spaces. The arguments must fit it entirely. A word that doesn't start with `$` is a literal that the user has to type and `fn` doesn't get. The rest each give `fn` one argument:
-
-[%header]
-|===
-|Spec |Argument
-|`$g` |A word: anything up to a space.
-|`$a` |A word that can go before a line's last IRC parameter, so it can't start with `:`. Use it for an argument passed to `api.send` as a middle parameter.
-|`$p` |A path name, as a word.
-|`$v` |An identifier: ASCII letters, digits and `+_+`, not starting with a digit.
-|`$i` |An integer.
-|`$f` |A decimal number.
-|`$q` |A string in `'` or `"` quotes, without them.
-|`$r` |The rest of the line, not empty. Last only.
-|`$R` |The rest of the line, possibly empty. Last only.
-|`$t` |Message text: the rest of the line, not empty. Last only. The input line shows it with its IRC formatting and checks its spelling.
-|`$T` |Message text, possibly empty. Last only.
-|===
-
-A word kind followed by `?`, such as `$g?` or `$i?`, is an optional word: when the line has one more word, it is taken and must fit; when it doesn't, `fn` gets nil in its place. Optional words come last, followed by nothing or by `$R` or `$T`, so a word given always goes to the first optional one: with `+'$g? $i?'+`, `/check eu` gives `'eu', nil` and `/check eu 6697` gives `'eu', 6697`. A required word, a literal, `$r` or `$t` after an optional one is an error when the command is added.
-
-A usage is words separated by spaces, one for each argument of the spec in order, a rest of the line taking all those left: `+[word]+` is optional, brackets around several words make each optional, and `word...` repeats, last only. Brackets inside a word, as in `+address[/prefix]+`, are part of it. An optional word starting with a sign, such as `+[@tags]+`, is taken only by an argument starting with it, so it may come before required ones. As the user types the command, the input line shows the words of the arguments not yet given. A usage that doesn't fit the spec, such as one marking a `$g` optional or a `$g?` required, is logged when the plugin loads, and the placeholders come from the spec instead.
-
-A line that doesn't fit logs `+usage: /name <usage>+` and `fn` isn't called.
-
-`fn` replies by returning a string or a list of strings; each is logged under the plugin's name, as `api.log` does. Returning nothing replies nothing.
-
-When the user asks for something that can't be done, such as a project that doesn't exist, `fn` calls `api.fail(message)`. That ends the command and logs `+/name: message+` as one line in the `error` category, the way a line that doesn't fit is reported: no traceback, and not counted as one of the plugin's errors. Any other error from `fn`, `error('…', 0)` included, is a fault in the plugin, reported as in <<errors,Errors>>. A key's or a button's action can call `api.fail` the same way; its line is the message alone. So can a <<tasks,task>>: its line is `+plugin <name> task <task>: message+`.
-
-[source,lua]
-----
-api.command{
-    name = 'events', spec = '$g', usage = 'repo',
-    help = 'List the events a project announces',
-    fn = function(_, repo)
-        local project = projects[repo]
-        if not project then api.fail('no such project: ' .. repo) end
-        return 'Events: ' .. table.concat(project.events, ' ')
-    end,
-}
-----
-
-`api.fail` can be called from any depth below `fn`, such as a helper that looks the project up. To run such code where no command catches its failures, as a plugin answering requests over IRC does, use `api.try(f, ...)`: it returns `true` and what `f` returned, or `false` and the failure's message. Errors other than failures pass through it.
-
-[#completion]
-=== Completion and checking as the user types
-
-kbd:[Tab] on a command's argument offers channels and nicks, unless `complete` says otherwise. It is called as `complete(ctx, before, seed, words)`: `ctx` as `fn` gets it, `before` the arguments typed before the one being completed, `seed` what is typed of that one, and `words` the words of `before` as a list, so `+#words + 1+` is which word it is. Words count a spec's literal words too, as they are typed. It returns:
-
-* a list of candidates, which kbd:[Tab] cycles in the order given; those that don't start with `seed`, in any case, are left out, so `complete` can return all of them,
-* nil, for the channels and nicks,
-* or `{}`, for none.
-
-A second result of `true` says the candidates are names: they are matched and sorted as the network folds names, and kbd:[Tab] starts from whichever spoke last in the buffer shown, as it does for nicks.
-
-[source,lua]
-----
-api.command{
-    name = 'events', spec = '$g', usage = 'repo',
-    help = 'List the events a project announces',
-    fn = show_events,
-    complete = function(_, _, _, words)
-        if #words > 0 then return {} end   -- one argument
-        local repos = {}
-        for repo in pairs(projects) do table.insert(repos, repo) end
-        table.sort(repos)
-        return repos
-    end,
-    exists = function(_, _, repo) return projects[repo] ~= nil end,
-}
-----
-
-An error in `complete`, or a result that isn't a list of strings, is an error in the plugin, reported as in <<errors,Errors>>; kbd:[Tab] then offers channels and nicks.
-
-The input line shows an argument red when it doesn't fit the spec. `exists` can also show one red when it names nothing there is, such as a project that doesn't exist: it is called as `exists(ctx, i, word, earlier)`, `i` being which word, from 1, a spec's literal words counted (`exists` is asked about those too), `word` the argument as typed, and `earlier` the words of the arguments before it, for one that depends on them, as a project's manager does on the project. It returns true or false. A rest of the line isn't asked about, and the word the cursor is in isn't shown red until the cursor leaves it.
-
-`exists` is called each time the input line is drawn, so it should only look things up. An error in it, or a result that isn't true or false, is reported once as an error in the plugin, and until the next reload every word is taken to exist.
-
-=== Commands over IRC
-
-A plugin that answers commands sent to it, as the GitHub plugin answers private messages, can parse their arguments by the same specs with `api.matcher(spec)`. It returns a function that takes the text and returns a list of the arguments, converted as `fn` would get them, or nil when the text doesn't fit. The list's `n` counts them, an optional word left out among them as nil, so pass them on with `+table.unpack(args, 1, args.n)+`:
-
-[source,lua]
-----
-local set_limit = api.matcher '$g $i'
-
-api.on('irc.message', function(ev)
-    local msg = ev.msg
-    if msg.command ~= 'PRIVMSG' then return end
-    local _, to = api.split_target(ev.net, msg[1])
-    if api.is_channel(ev.net, to) then return end
-    local name, rest = msg[2]:match '^(%S+) *(.*)$'
-    if name ~= 'limit' then return end
-    local args = set_limit(rest)
-    if not args then
-        api.send(ev.net, 'NOTICE', msg.nick, 'usage: limit repo count')
-        return
-    end
-    local repo, count = table.unpack(args)
-    -- ...
-end)
-----
-
-Make the matcher once, when the plugin starts, and use it for every message. A spec that doesn't parse raises an error from `api.matcher`.
-
-=== Network commands
-
-`ctx.net` is the network the command acts on, and `ctx.target` is the buffer shown for it, if any.
-
-* With `net = true`, `/name@libera` runs it on `libera`, and otherwise it uses the current network. `ctx.net` is always an existing network: the command is refused when there is none.
-* Without it, `/name@libera` is refused. `ctx.net` is the current network, or nil when there isn't one.
-
-Use `net = true` for any command that sends. <<networks,Networks>> describes what a plugin can ask about a network.
-
-== Networks
-
-`api.networks()` returns the ids of all configured networks. `api.net(net)` returns what is known of one now, or nil for a network that doesn't exist:
-
-[%header]
-|===
-|Field |Value
-|`id` |The network's id.
-|`ircd` |The server software its configuration names, such as `'solanum'`.
-|`phase` |Where its connection is: `'idle'`, `'resolving_secrets'`, `'connecting'`, `'registering'`, `'connected'` or `'closing'`, as `net.state` reports it.
-|`registered` |True once registration has finished, until the connection ends: what sending needs.
-|`nick` |snowcone's nick there, while registered; nil otherwise.
-|`oper` |True while registered and an operator.
-|`casemapping` |The server's CASEMAPPING, or `'rfc1459'`, the IRC default, before the server says.
-|`isupport` |The server's ISUPPORT tokens by name, each a string or true without a value; empty before it sends them.
-|`features` |The set of features it runs, such as `+{chat = true}+`.
-|===
-
-The result is a copy: changing it changes nothing else, and it doesn't follow the network. Call `api.net` again when you need to know again; it is cheap. Events such as `net.registered`, `net.closed` and `irc.oper` say when something changed.
-
-`api.servers(net)` returns a copy of the network's xref:config/servers-file.adoc[servers file], or nil for a network that doesn't exist: `servers` (alias, region, addresses and `expect` by server name), `regions` (hostname and color by label), `kline_reasons` and `kline_tags`, which are always there and empty without a servers file, and `primary_hub`, `flags` and `net_tracks` where the file sets them. A file can be large, so ask for it when you need it rather than on every draw or keypress.
-
-Names on IRC compare by the server's casemapping: `#Chan` and `#chan` are one channel. `api.fold(net, name)` folds a nick or channel name with the network's casemapping, or rfc1459 before the server says, so two names are the same when they fold to the same text. A casemapping can differ from one connection to the next, so keep names as they were given and fold them when you compare them, rather than keeping folded ones.
-
-`api.is_channel(net, name)` says whether a name is a channel's, by the network's CHANTYPES: `#libera` is, `NickServ` isn't. Before the server says, it takes `#` and `&`.
-
-A message's target, as `+msg[1]+` of a PRIVMSG, is a nick or a channel's name, and before a channel's it can carry STATUSMSG prefixes that address some of its members: `@#libera` goes to the channel's operators. `api.split_target(net, target)` returns the prefix and the name, `'@', '#libera'`, or nil and the target when there is no prefix. Before the server says, the prefixes are `@` and `+`. A character that can be both, as `+` on a network where it is also a channel type, is taken as part of the name when the target is a channel's name with it. Pass the name to `api.is_channel` to tell a channel from a nick.
-
-All three raise an error for a network that doesn't exist.
-
-=== Supplying networks
-
-A plugin can supply networks of its own, beside those in the configuration: `api.add_network(entry)` takes an entry as `\[[networks]]` holds one, and snowcone connects it as it would a configured one. Commands, views and `@id` reach it like any other, and `api.net` gives its `plugin`.
-
-[source,lua]
-----
-api.state.nets = api.state.nets or {}
--- supplied again on every start, to keep them
-for _, entry in pairs(api.state.nets) do api.add_network(entry) end
-
-api.command{
-    name = 'direct', spec = '$g', usage = 'server',
-    help = 'Connect straight to a server',
-    fn = function(_, server)
-        local entry = {
-            id = 'direct-' .. server:gsub('[^%w_-]', '-'),   -- an id has no dots
-            socket = {type = 'tcp', host = server, port = 6697},
-            layers = {{type = 'tls'}},
-            identity = {nick = 'checker'},
-            features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
-        }
-        api.add_network(entry)
-        api.state.nets[entry.id] = entry
-    end,
-}
-----
-
-* *Checking.* The entry is checked as the configuration's are, features' checks included, and its paths are relative to the configuration's directory. One that doesn't fit is a <<commands,failure>> naming the setting from `networks.<id>`, as for a setting in the file, since the entry is most often made from the user's settings. So is an id the configuration or another plugin already has.
-* *Changing.* Supplying an id again changes it. As with the configuration, connection settings, such as the socket or identity, wait for the next connection (`/reconnect`); the rest apply at once.
-* *Reloading.* A network the plugin supplied belongs to its generation, like a command. The configuration leaves it alone, and a reload keeps it connected as long as the plugin supplies it again as it starts: keep entries in `api.state` and supply them from the start function. Once plugins have started, a network no plugin supplied again is disconnected and removed: the plugin was removed, failed to start, or no longer supplies it.
-* *Removing.* `api.remove_network(id)` disconnects a network the plugin supplied, and removes it once the connection has closed. Removing one it doesn't supply is an error.
-* *Taken back.* If the configuration comes to list a network of the same id, the configuration's entry takes it over, and the plugin supplying it again fails.
-
-* *From another.* `api.network_entry(net)` returns a copy of a network's entry, configured or supplied, as `api.add_network` takes one, or nil for a network that doesn't exist. Change what should differ and supply it under an id of its own: the same identity, credentials and layers, say, on another server. Secrets come as the entry sets them, as a command, a file or a prompt to resolve when connecting, and its servers file is read again from `servers_file`.
-
-A supplied network isn't in the configuration file, so `/set` and the config pane don't show it.
-
-== Sending
-
-[source,lua]
-----
-api.send(net, 'PRIVMSG', '#channel', 'hello there')
-----
-
-The last argument may contain spaces; snowcone adds the `:`. Arguments can be strings or numbers. An argument written `+{content = text, secret = true}+` is sent as given and masked in the console and in `irc.sent`.
-
-A network that isn't connected makes `api.send` raise a <<commands,failure>>: the network being down is no fault in the plugin. From a command or a task that is one line in `/status`; where nothing reports failures, such as a timer or a webhook handler, catch it with `api.try`, which passes real errors on:
-
-[source,lua]
-----
-local ok, why = api.try(api.send, net, 'NOTICE', channel, text)
-if not ok then api.log('not announced: %s', why) end
-----
-
-`api.send` raises an error, a fault in the plugin, when:
-
-* the network doesn't exist,
-* an argument contains CR, LF or NUL,
-* an argument before the last is empty, starts with `:` or contains a space,
-* the line is too long for the server.
-
-An existing connection doesn't mean a registered one: during registration a send succeeds, and the server is likely to refuse the command. See <<loading-and-reloading,Loading and reloading>>. A network's `+rate_limit+` applies to plugins as well, so a line may wait its turn and is dropped if the connection ends first.
-
-== Notifications
-
-`api.notify(key, text)` sends a notification through the configured xref:config/client.adoc#notifications[backend], as a mention does, titled with the plugin's name. `key` is any text the plugin chooses, naming what the notification is about; `api.dismiss(key)` withdraws it, and `api.dismiss()` withdraws all of the plugin's:
-
-[source,lua]
-----
-api.on('net.closed', function(ev)
-    api.notify(ev.net, ev.net .. ' disconnected')
-end)
-api.on('net.registered', function(ev)
-    api.dismiss(ev.net)
-end)
-----
-
-A key has one notification until it is dismissed: while one stands, `api.notify` with the same key sends nothing new, so a condition that is reported again makes no second sound. To say something new, use another key, or dismiss the first. While the terminal has focus, or without a backend, nothing is sent; `api.notify` returns whether a notification stands for the key.
-
-A plugin's notifications are kept across reloads, so it can dismiss them when it starts again. A reload that no longer loads the plugin dismisses them.
-
-== Views
-
-[source,lua]
-----
-api.view('seen', {
-    title = 'last seen',                -- default: the id
-    render = function(ctx, win) --[[ draw it ]] end,
-    keys = {
-        {key = 'r', help = 'refresh', run = function(ctx) --[[ get it again ]] end},
-    },
-    status = function(ctx, win) --[[ draw its status bar data ]] end,
-    modes = function(ctx) return {} end,
-    terminal_title = function(ctx) return 'last seen' end,
-})
-----
-
-[%header]
-|===
-|Field |Purpose
-|`render(ctx, win)` |Draws the view with `win:waddstr(text)` and the global `ncurses`. Text from the network goes through `api.scrub(text)` first, which shows control characters as symbols rather than letting the terminal obey them.
-|`keys` |Optional list of key bindings; see *Keys* below.
-|`keypress(ctx, key)` |Optional, for keys `keys` can't name. Asked after `keys`; returns true when it took the key.
-|`status(ctx, win)` |Optional status bar data. Calls `ctx.fragment(win)` before each fragment it adds.
-|`modes(ctx)` |Optional list of tags showing what alters the view from its default, each a string or `+{tag, value}+`.
-|`+terminal_title(ctx)+` |Optional text for what the view shows, in the terminal's window title after the network. Default: `title`.
-|`scope` |`'net'` for a view of the current network. Default: `'global'`.
-|`document` |True to draw the whole view into a pad and page it, rather than fill the screen.
-|`filter` |True for a view that takes the filter (kbd:[C-s], `/filter`) and draws only the rows it matches; see *Filtering* below. Without it, both are refused in the view.
-|===
-
-`ctx` has `id`, `net` (the current network), `rows`, `cols`, `vs` (the view's own state, which keeps its fields across reloads), and for mouse regions, rebuilt every frame: `+add_chip(win, label, action, role)+` for a button that runs an action (`role` is `'neutral'`, the default, `'accent'`, `'ok'`, `'warn'`, `'danger'`, or `'disabled'` for one that can't be done now, drawn muted in its place and taking no click), `+chip_gap(win)+` between two chips side by side (a space, or none when rounded caps already part them), `+add_segments(win, segments)+` for the choices of one setting (each `+{label, action, on, disabled}+`, the one in effect `on`), `+add_disclosure(win, open, text, action)+` for what folds rows under it (▸ before `text` when folded, ▾ when open), `+add_button(win, text, action, plain)+` for any other text, and `+add_click(y, lo, hi, action)+`. In a `document` view or a detail kind, `+ctx.keep_heading(win)+` keeps the cursor's row on top while the rows under it scroll (xref:plugins/drawing.adoc#size-and-position[Drawing in a view]). A button that is part of the view stays in its place, disabled, when it can't act; one that belongs to content comes and goes with it. A view with an id already in use is reported as an error and not added. xref:internals/user-interface.adoc#views[Views], in Internals, has more on them.
-
-*Keys.* A view sees keys before the global key map, so it takes only the keys it uses. `keys` lists them, in the order the key listing (kbd:[?]) shows them:
-
-[source,lua]
-----
-keys = {
-    {key = 'r', help = 'refresh', run = function(ctx, key) --[[ get it again ]] end},
-    {key = {'+', '-'}, help = 'grow or shrink', run = function(ctx, key) --[[ resize it ]] end},
-    {key = 'd', help = 'drop the selected entry', run = drop, when = function(ctx) return ctx.vs.selected ~= nil end},
-    {label = 'a-z', help = 'the entry with that letter'},
-}
-----
-
-[%header]
-|===
-|Field |Purpose
-|`key` |A key name, or a list of them sharing the binding.
-|`help` |What it does, in a few words.
-|`run(ctx, key)` |Acts on the key.
-|`label` |Optional: how a listing shows the keys, for a range such as `F1..F12`.
-|`when(ctx)` |Optional: while it returns false, the key passes on to the next in line, as if unbound.
-|===
-
-A key name is a string. A single character is that character: `'a'`, `'A'`, `'é'`, `' '`. Any other key is a name: `'enter'`, `'tab'`, `'esc'`, `'backspace'`, `'up'`, `'down'`, `'left'`, `'right'`, `'home'`, `'end'`, `'pageup'`, `'pagedown'`, `'insert'`, `'delete'`, `'f1'` to `'f12'`, with modifiers before it in the order `M-C-S-`: `'C-a'`, `'M-a'`, `'M-enter'`, `'C-up'`, `'S-tab'`, `'S-f1'`. Meta is Alt. A function key past F12 that the terminal doesn't send as a modified one keeps its number, `'f13'` to `'f63'`, and what it means depends on the terminal. A key outside these arrives under ncurses' name for it (`+'KEY_A1'+`, or `'kUP9'` for an unusual modifier combination) or else as `'key-'` and its number; those vary from terminal to terminal, so don't count on them.
-
-`keypress(ctx, key)` takes the keys a list can't name, such as one letter per entry; it is asked after `keys`. An entry with only `label` and `help` describes what it takes. A key may appear once in a list. A list that is not well formed is reported as the plugin's error when it adds the view or kind, which is not added.
-
-*Filtering.* A view with `filter` set asks `api.filter(ctx)` for its filter on each draw, so rows narrow as the pattern is typed. It returns nil when there is none, and otherwise a function that tells whether a text matches:
-
-[source,lua]
-----
-filter = true,
-render = function(ctx, win)
-    local match = api.filter(ctx)
-    for nick, entry in pairs(seen) do
-        local text = nick .. ' in ' .. entry.where
-        if not match or match(text) then win:waddstr(api.scrub(text) .. '\n') end
-    end
-end,
-----
-
-It matches as snowcone's own views do: PCRE2 when it is installed and Lua patterns otherwise, without regard to case unless the pattern has a capital letter. A pattern that isn't valid, as when half typed, matches everything.
-
-*Opening a view.* A plugin's view has no command of its own and isn't in the kbd:[C-n]/kbd:[C-p] rotation or on the function keys. It opens from its button in `/plugins`, or when the plugin calls `+api.show_view(id)+`, for instance from a command:
-
-[source,lua]
-----
-api.command{name = 'showseen', help = 'Show the last seen view', fn = function()
-    api.show_view 'seen'
-end}
-----
-
-`+api.show_view+` takes any view's id, the plugin's or a built-in one, and raises an error for one that doesn't exist. Without a UI it does nothing.
-
-*Drawing.* snowcone draws after something changes and once a second, and a plugin has no way to ask for a draw of its own, so a view may lag behind its data by up to a second. Render on every draw from data you already have, and never block.
-
-Text from a server, a webhook or a file can hold control characters. Scrub it before drawing it, as `seen.lua` above does.
-
-The global `ncurses` exists only with a terminal, so a plugin should touch it only from view functions. xref:plugins/drawing.adoc[Drawing in a view] describes what it can do there.
-
-== The detail pane
-
-The detail pane shows one thing in full above the current view. `+api.open_detail(kind, net, data)+` replaces what it shows:
-
-[source,lua]
-----
-api.command{name = 'inspect', help = 'Show everything seen, as a tree', fn = function()
-    api.open_detail('value', nil, {code = 'seen', n = 1, seen})
-end}
-----
-
-[%header]
-|===
-|Kind |`net` |`data` |Shows
-|`value` |nil |`+{n = count, code = title, value1, value2, ...}+`; `code` is optional |Lua values as a tree that opens with clicks, as `/eval` does. They are live, so the pane shows them as they are now.
-|`message` |The message's network |A message, such as `ev.msg` |An IRC message in full, as clicking one in a buffer does.
-|`channel` |The channel's network |`+{name = '#channel'}+` |A channel's information, as `/chaninfo` does.
-|`error` |nil |`+{where = text, message = text, traceback = text}+`; `traceback` is optional |An error and its traceback.
-|===
-
-The pane's other kinds exist for snowcone's own commands, and their data may change.
-
-`+api.open_detail+` raises an error for an unknown kind, and does nothing without a UI. The data isn't checked when it's opened: a kind that can't draw what it was given is <<errors,disabled until the next reload>>, with the error in `/status` as `+detail <kind>+`.
-
-Opening the pane emits no event and writes no log line, so only the pane holds `data`, until it shows something else. A reload keeps it open, so keep `data` to plain values that still make sense after one.
-
-=== Your own kinds
-
-`api.detail(kind, record)` adds a kind, which then opens like any other:
-
-[source,lua]
-----
-api.detail('lastseen', {
-    title = function(detail) return 'last seen ' .. api.scrub(detail.data.nick) end,
-    render = function(ctx, win)
-        local data = ctx.vs.data
-        win:waddstr(api.scrub(data.nick .. ' spoke in ' .. data.where) .. '\n')
-        ctx.add_chip(win, 'forget', function() seen[data.nick] = nil end)
-    end,
-})
-
-api.command{
-    name = 'lastseen', spec = '$g', usage = 'nick',
-    help = 'Show when a nick last spoke, in the detail pane',
-    fn = function(_, nick)
-        local entry = seen[nick]
-        if entry then
-            api.open_detail('lastseen', entry.net, {nick = nick, where = entry.where})
-        end
-    end,
-}
-----
-
-[%header]
-|===
-|Field |Purpose
-|`render(ctx, win)` |Draws the content. Rows wrap at the terminal's width, and the pane scrolls when they don't fit.
-|`title(detail)` |Optional text for the pane's rule. Default: the kind's name.
-|`keys`, `keypress(ctx, key)` |Optional, as for a <<views,view>>. They come before the view's.
-|`modes(ctx)` |Optional list of tags to show on the rule, as for a view.
-|`wide` |True for rows that don't wrap; kbd:[Left] and kbd:[Right] scroll them.
-|`filter` |True for a kind that takes the filter while it is shown, with `api.filter(ctx)`, as for a view. Without it, the filter goes to the view under the pane.
-|===
-
-`ctx` is a <<views,view's>>, except that `vs` is the detail itself: `vs.data` and `vs.net` are what it was opened with, and it can keep its own fields, but not by the names snowcone gives a pane's: `kind`, `net`, `data`, `scroll`, `hscroll`, `page`, `max_scroll`, `filter`, `expanded`, `sorts` and `awaiting`. `detail` is the same record. Scrub text before drawing it, in `title` as well as `render`.
-
-A kind belongs to one generation, like a view. It is added again on a reload, so an open pane stays open. If the plugin no longer adds it, the pane closes. A name already taken, by a built-in kind or another plugin, is reported as an error and the kind isn't added.
-
-A kind whose `render`, `title` or `modes` raises an error is <<errors,disabled until the next reload>>, for every detail of that kind, with the error in `/status` as `+plugin <name> detail <kind>+`. So check data that may be missing or malformed.
-
-== Tasks
-
-A task is a coroutine that can wait without blocking snowcone. Use one for anything that spans time: a conversation with the server, a child process, a periodic job.
-
-[source,lua]
-----
-api.task(name, fn, ...)          -- fn(t, ...)
-api.net_task(net, name, fn, ...) -- the same, on a network
-----
-
-Both run `fn` until its first wait and then return the task record. A task ends when `fn` returns, when you call `t:cancel()` or at the next reload. A task on a network also ends with that network's connection.
-
-[%header]
-|===
-|Method |Waits for |Returns
-|`t:sleep(ms)` |A delay. |Nothing.
-|`+t:wait_event(topic, predicate, timeout_ms)+` |An event for which `predicate(ev)` is true; `predicate` and the timeout may be nil. |The event, or nil on timeout.
-|`t:dnslookup(name)` |A DNS lookup. |`nil, address...`, or an error message.
-|`t:execute(command, args, input, opts)` |A child process. Pass a string as `input`, even `''`: without one, the child takes over the terminal, after waiting for any other child that has it. |`code, stdout, stderr`, or `nil, error`.
-|`t:prompt(label)` |The user to answer in the input line, for a secret. |The answer, or nil when aborted.
-|`+t:wait_irc(commands, timeout_ms)+` |A message on the task's network whose command is listed. |The message, or nil on timeout.
-|`+t:request(commands, timeout_ms, cmd, ...)+` |Replies to a command it sends. |An iterator over the replies.
-|`t:send(cmd, ...)` |Nothing; sends on the task's network. |Nothing.
-|`t:log(category, fmt, ...)` |Nothing; logs, tagged with the task's network. |Nothing.
-|===
-
-`+wait_irc+`, `request` and `send` need a network, so use them from `+api.net_task+`. In a task from `api.task`, `send` raises an error and `+wait_irc+` hears nothing.
-
-Without `labeled-response` on the network, `t:request` iterates over `+wait_irc+` steps and only a timeout ends it, so the loop must `break` once it has its answer, and must check that each message is about its request:
-
-[source,lua]
-----
-api.command{
-    name = 'ison', spec = '$g', usage = 'nick', net = true,
-    help = 'Ask whether a nick is online',
-    fn = function(ctx, nick)
-        api.net_task(ctx.net, 'ison', function(t)
-            for msg in t:request({303}, 5000, 'ISON', nick) do
-                api.log('online: %s', msg[2])
-                break
-            end
-        end)
-    end,
-}
-----
-
-A canceled task stops at its current wait and doesn't run any more of `fn`, so save work before waiting if it has to survive a reload.
-
-== Timers
-
-[source,lua]
-----
-local id = api.timer(ms, fn)
-api.cancel_timer(id)
-----
-
-`ms` is an integer; any other delay raises an error. A timer fires once and is closed by the next reload. Canceling one that has fired does nothing. To repeat, start another from `fn`, or use a task that loops around `t:sleep`.
-
-== HTTP listeners
-
-[source,lua]
-----
-api.httpd('::1', 8000, function(method, target, body, headers)
-    if method == nil then
-        api.log('http error: %s %s', target, body)   -- (nil, what, message)
-        return
-    end
-    return 200, 'hello\n', {['Content-Type'] = 'text/plain'}
-end)
-----
-
-The listener serves plain HTTP/1.1, and stays open until the next reload. Put a reverse proxy in front of it for TLS, as the https://github.com/glguy/snowcone/blob/main/plugins/github/README.md[GitHub plugin] does.
-
-* *Request:* header names are lower case. A repeated header's values are joined with a comma and a space (a semicolon and a space for `cookie`).
-* *Reply:* `status` is an integer from 200 to 999. `body` is a string. `headers` is a table of strings, without CR, LF or NUL. The server sets `Content-Length` and `Transfer-Encoding` itself.
-* *No reply:* when a handler returns no status, raises an error or gives an invalid reply, snowcone answers the request with a 500. An error is logged as the plugin's.
-* *Failures:* a failure such as a port that can't be bound doesn't raise an error from `api.httpd`. It arrives as a call to the handler with `method` nil, whose results are ignored.
-
-Handlers run on snowcone's main loop and must not block. Anything that can reach the port can call the handler, so check who is asking; the GitHub plugin verifies each request's signature, and xref:libraries/myopenssl.adoc#digests[Digests] shows how.
-
-== Connections
-
-`api.connect` opens an IRC connection of the plugin's own, apart from the configured networks, for something like checking that a server takes clients:
-
-[source,lua]
-----
-local conn
-conn = api.connect({type = 'tcp', host = 'irc.example.net', port = 6697}, {{type = 'tls', verify = 'irc.example.net'}}, function(event, a)
-    if event == 'CON' then
-        conn:send('NICK', 'checker')
-        conn:send('USER', 'checker', '0', '*', 'a check')
-    elseif event == 'MSG' and a.command == 'PING' then
-        conn:send('PONG', a[1])
-    elseif event == 'END' then
-        api.log('ended: %s', a or 'closed here')
-    end
-end)
-----
-
-* *Socket:* `+{type = 'tcp', host = h, port = p}+` connects over TCP, `+{type = 'sctp', host = h, port = p}+` over SCTP where `snowcone.sctp` is true (Linux), and `+{type = 'unix', path = p}+` to a UNIX domain socket.
-* *Layers* go over the socket in order; `{}` is none. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
-* *Events:* `'PROGRESS'` as each layer connects, `'CON'` once all have, `'MSG'` with each message, parsed as for `irc.message` (`a.command`, `+a[1]+` and the rest), and `'END'` with the reason, or nil when it was closed here. Nothing comes after `'END'`.
-* *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.
-* *Closing:* `conn:close()` closes it, and the handler gets `'END'` with no reason; closing it again does nothing. A reload closes every connection the plugin opened *without* calling the handler, since the code that opened it is gone. Keep what the handler records in `api.state`, so the next load can see what was under way.
-
-The handler runs on snowcone's main loop and must not block. An error from it is logged as the plugin's, and later events still call it. `/plugins` counts the plugin's open connections. Bad arguments, such as an unknown layer type, raise an error from `api.connect`; any other failure, such as a refused connection, arrives as `'END'`.
-
-== Errors
-
-A plugin's errors stay with that plugin: the rest of snowcone and other plugins carry on. An error from its start function, a handler, a command, a view, a timer, a task or an HTTP handler goes to the status view, `/status`, like any other error in snowcone: category `error`, as `+plugin <name> <where>: <message>+`, and counted in `/client`.
-
-[%header]
-|===
-|Failure |Result
-|The file doesn't load, raises an error or returns something other than a function |The plugin doesn't start. `/plugins` says it failed.
-|The start function raises an error |`/plugins` says it failed, but what it registered before that stays active until the next reload. Check settings first.
-|The start function raises a failure, as `api.settings` does for a setting that doesn't fit |The same, but as one line in `/status`, not counted as one of the plugin's errors.
-|A command or view name is taken |That one is reported and not added; the plugin keeps starting.
-|An event handler raises an error |Reported for that event; later events still call it.
-|A view's `render`, `status` or `modes` raises an error |Reported once. The view is disabled: it shows a line saying it failed until the next reload.
-|A detail kind's `render`, `title` or `modes` raises an error |Reported once. The kind is disabled the same way, for every detail of that kind.
-|A view's or kind's `keypress`, or a button's action, raises an error |Reported each time. The view or kind stays. A failure from `api.fail` is one line, as from a command.
-|A task raises an error |Reported, and the task ends.
-|A task raises a failure, from `api.fail`, `api.send` or `api.secret` |One line, `+plugin <name> task <task>: message+`, not counted as an error, and the task ends.
-|`api.fail` is called outside a command, a key, a button, a task or `api.try` |Reported as an error.
-|===
-
-Built-in views and kinds fail the same way, and `/reload` is how to try again after a failure of any kind: it keeps connections and scrollback, and restarts plugins. Click a line marked `▸` in `/status` for its traceback, and filter the view by a plugin's name, as `/filter seen`, to see only the lines that mention it: what it logs and its errors. The log holds a limited number of lines, so a failure from long ago can have rolled off; `/reload` repeats a load or start error.
-
-`api.log(fmt, ...)` writes to the status view under the plugin's name; with only one argument, the text is used as it is.
 
 == Beyond the api
 
@@ -755,90 +124,48 @@ xref:libraries/index.adoc[Libraries] describes the ones built in, such as `myope
 
 Only `api` is meant for plugins. Everything else is snowcone's internals, and snowcone changes them, like the api itself, without keeping the old form working.
 
-== Testing
+== The api
 
-=== Trying a plugin as you write it
+Everything `api` holds, by name:
 
-Edit the plugin's file, run `/reload` and try it. A reload keeps every connection, so this is quick even on a live network.
-
-[arabic]
-. `/plugins` says whether the plugin started, and what it added. If it failed, click the error for its traceback.
-. Run its commands and open its views. `/status` shows what it logs and any <<errors,errors>>; `/filter seen` there shows only the lines that mention `seen`, which are this plugin's log lines and errors.
-. To see a value while the plugin runs, log it with `api.log`, or keep it in `api.state` and look at it with `/eval`, which opens it in the detail pane:
-+
-----
-/eval return HUB.state.features.plugins.seen
-----
-
-To try a plugin away from your usual networks, start a second snowcone with another configuration, `snowcone --config=test.toml`. Give it a `plugins.directory` of its own when the plugin saves data, as its files are kept there.
-
-=== Automated tests
-
-A test can start snowcone without a terminal or a network, play the server's side of a connection, run commands and check what the plugin did. It uses the harness snowcone's own tests use, in `tests/hub/`, so it needs a checkout of https://github.com/glguy/snowcone[snowcone's repository] as well as snowcone itself.
-
-This tests the `seen` plugin from <<a-first-plugin,the top of this page>>. Save it in the checkout as `tests/hub/test-seen.lua`, since the harness finds snowcone's code from where the test is:
-
-[source,lua]
-----
-local here = arg[0]:match '^(.*)/[^/]*$' or '.'
-local T = dofile(here .. '/lib.lua')
-local file = require 'pl.file'
-local path = require 'pl.path'
-
--- A copy of the plugin in a directory of its own, away from your seen.dat
-local dir = os.tmpname()
-os.remove(dir)
-assert(path.mkdir(dir))
-local source = path.expanduser '~/.config/snowcone/plugins/seen.lua'
-assert(file.copy(source, path.join(dir, 'seen.lua')))
-
-local function boot()
-    local server = T.boot_registered{
-        features = {},
-        config = {plugins = {directory = dir, modules = {'seen'}}},
-    }
-    T.eq(T.log_lines 'error', {}, 'errors on starting')
-    return server
-end
-
-T.case('/seen says where a nick last spoke', function()
-    local server = boot()
-    server:recv ':alice!a@example.com PRIVMSG #snowcone :hello'
-    T.eq(T.log_lines 'error', {}, 'errors from the message')
-
-    T.command 'seen alice'
-    local lines = T.log_lines 'seen'
-    T.ok(lines[1]:find('alice spoke in #snowcone on test', 1, true), lines[1])
-end)
-
-T.case('/seen says when a nick has not spoken', function()
-    boot()
-    T.command 'seen bob'
-    T.eq(T.log_lines 'seen', {'bob has not been seen'})
-end)
-
-T.run()
-----
-
-Run it with snowcone, from the top of the checkout:
-
-[source,sh]
-----
-snowcone tests/hub/test-seen.lua
-----
-
-It prints a line for each case, and exits with an error if any failed:
-
-----
-ok - /seen says where a nick last spoke
-ok - /seen says when a nick has not spoken
-1..2
-----
-
-* `+T.boot_registered+` starts snowcone with the plugin and one network, `test`, already registered with the nick `me`. `features` lists the network's features to turn on, such as `'chat'`.
-* It returns the server's side of the connection. `server:recv(line)` sends snowcone a line, and `server:take()` returns the lines snowcone has sent since the last `take`, to check what a plugin sends.
-* `T.command` runs a command line, without the `/`.
-* `+T.log_lines+` returns the log's lines in a category; `api.log` uses the plugin's name.
-* Each case starts snowcone afresh. An error in the plugin is only logged, as it always is, so check that the `error` category is empty.
-
-The comments in https://github.com/glguy/snowcone/blob/main/tests/hub/lib.lua[tests/hub/lib.lua] describe the rest. For a larger example, https://github.com/glguy/snowcone/blob/main/tests/hub/test-github.lua[tests/hub/test-github.lua] tests the whole GitHub plugin, its HTTP requests included. The harness is part of snowcone's internals and changes with them.
+[%header,cols="5,6,4"]
+|===
+|Name |What it does |Described in
+|`+api.add_network(entry)+` |Supplies a network of the plugin's own. |xref:plugins/networks-and-messages.adoc#supplying-networks[Supplying networks]
+|`+api.cancel_timer(id)+` |Cancels a timer. |xref:plugins/tasks-and-connections.adoc#timers[Timers]
+|`+api.command{...}+` |Adds a command. |xref:plugins/commands.adoc#defining-a-command[Defining a command]
+|`+api.connect(socket, layers, handler)+` |Opens an IRC connection apart from the networks. |xref:plugins/tasks-and-connections.adoc#connections[Connections]
+|`+api.detail(kind, record)+` |Adds a kind of detail pane. |xref:plugins/views.adoc#your-own-kinds[Your own kinds]
+|`+api.dismiss(key)+` |Withdraws a notification, or all of the plugin's. |xref:plugins/views.adoc#notifications[Notifications]
+|`+api.fail(message)+` |Ends what the user asked for, telling them why in one line. |xref:plugins/commands.adoc#defining-a-command[Defining a command]
+|`+api.filter(ctx)+` |Gives the filter of a view or detail pane, as a function. |xref:plugins/views.adoc#views[Views]
+|`+api.fold(net, name)+` |Folds a nick or channel name, to compare it. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.httpd(host, port, handler)+` |Listens for HTTP requests. |xref:plugins/tasks-and-connections.adoc#http-listeners[HTTP listeners]
+|`+api.is_channel(net, name)+` |Tells whether a name is a channel's. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.load()+` |Reads what `api.save` wrote. |xref:plugins/settings-and-data.adoc#keeping-data[Keeping data]
+|`+api.log(fmt, ...)+` |Writes a line to `/status`. |xref:plugins/errors-and-testing.adoc#errors[Errors]
+|`+api.matcher(spec)+` |Parses arguments by a command's spec. |xref:plugins/commands.adoc#commands-over-irc[Commands over IRC]
+|`+api.name+` |The plugin's name. |xref:plugins/writing-plugins.adoc#loading-and-reloading[Loading and reloading]
+|`+api.net(net)+` |Tells what is known of a network now. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.net_task(net, name, fn, ...)+` |Starts a task on a network. |xref:plugins/tasks-and-connections.adoc#tasks[Tasks]
+|`+api.network_entry(net)+` |Copies a network's configuration entry. |xref:plugins/networks-and-messages.adoc#supplying-networks[Supplying networks]
+|`+api.networks()+` |Lists the networks' ids. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.notify(key, text)+` |Sends a notification. |xref:plugins/views.adoc#notifications[Notifications]
+|`+api.on(topic, fn)+` |Subscribes to an event topic. |xref:plugins/networks-and-messages.adoc#events[Events]
+|`+api.open_detail(kind, net, data)+` |Shows something in the detail pane. |xref:plugins/views.adoc#the-detail-pane[The detail pane]
+|`+api.path(ext)+` |Names a file for the plugin's own use. |xref:plugins/settings-and-data.adoc#keeping-data[Keeping data]
+|`+api.remove_network(id)+` |Removes a network the plugin supplied. |xref:plugins/networks-and-messages.adoc#supplying-networks[Supplying networks]
+|`+api.save(table)+` |Keeps a table across restarts. |xref:plugins/settings-and-data.adoc#keeping-data[Keeping data]
+|`+api.scrub(text)+` |Makes text from outside safe to draw. |xref:plugins/views.adoc#views[Views]
+|`+api.secret(t, value)+` |Resolves a secret from the settings, in a task. |xref:plugins/settings-and-data.adoc#secrets[Secrets]
+|`+api.send(net, cmd, ...)+` |Sends an IRC command. |xref:plugins/networks-and-messages.adoc#sending[Sending]
+|`+api.servers(net)+` |Copies a network's servers file. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.settings(fields)+` |Checks the plugin's settings and returns them. |xref:plugins/settings-and-data.adoc#settings-and-secrets[Settings and secrets]
+|`+api.show_view(id)+` |Goes to a view. |xref:plugins/views.adoc#views[Views]
+|`+api.split_target(net, target)+` |Splits a prefix such as `@` from a channel's name. |xref:plugins/networks-and-messages.adoc#networks[Networks]
+|`+api.state+` |A table kept across reloads. |xref:plugins/settings-and-data.adoc#keeping-data[Keeping data]
+|`+api.task(name, fn, ...)+` |Starts a task, which can wait. |xref:plugins/tasks-and-connections.adoc#tasks[Tasks]
+|`+api.timer(ms, fn)+` |Calls a function once, later. |xref:plugins/tasks-and-connections.adoc#timers[Timers]
+|`+api.try(fn, ...)+` |Calls a function and catches its failures. |xref:plugins/commands.adoc#defining-a-command[Defining a command]
+|`+api.view(id, view)+` |Adds a view. |xref:plugins/views.adoc#views[Views]
+|===

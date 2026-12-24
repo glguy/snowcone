@@ -1,0 +1,108 @@
+= Networks and messages
+
+A plugin hears what happens on every network through events, asks about a network, and sends to it.
+
+== Events
+
+`api.on(topic, fn)` calls `fn(ev)` for each event on a topic. xref:plugins/events.adoc[Event topics] lists every topic and its payload. Events about a network carry `net`, so a plugin that works on one network should check it.
+
+* Events are delivered synchronously, in order of subscription. Plugins subscribe after snowcone's own modules, so by the time a plugin hears an event, features have already handled it.
+* A handler must not block, because all of snowcone waits for it. To wait for something, start a xref:plugins/tasks-and-connections.adoc#tasks[task].
+* Payloads are live, shared with the rest of snowcone. Read them, and copy what you keep if it might change.
+
+The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `time`, and, for a message from someone on IRC, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
+
+To act on messages only from people you trust, check something the server vouches for, such as a cloak in `msg.host`. Anyone on the network can choose their nick.
+
+== Networks
+
+`api.networks()` returns the ids of all configured networks. `api.net(net)` returns what is known of one now, or nil for a network that doesn't exist:
+
+[%header]
+|===
+|Field |Value
+|`id` |The network's id.
+|`ircd` |The server software its configuration names, such as `'solanum'`.
+|`phase` |Where its connection is: `'idle'`, `'resolving_secrets'`, `'connecting'`, `'registering'`, `'connected'` or `'closing'`, as `net.state` reports it.
+|`registered` |True once registration has finished, until the connection ends: what sending needs.
+|`nick` |snowcone's nick there, while registered; nil otherwise.
+|`oper` |True while registered and an operator.
+|`casemapping` |The server's CASEMAPPING, or `'rfc1459'`, the IRC default, before the server says.
+|`isupport` |The server's ISUPPORT tokens by name, each a string or true without a value; empty before it sends them.
+|`features` |The set of features it runs, such as `+{chat = true}+`.
+|===
+
+The result is a copy: changing it changes nothing else, and it doesn't follow the network. Call `api.net` again when you need to know again; it is cheap. Events such as `net.registered`, `net.closed` and `irc.oper` say when something changed.
+
+`api.servers(net)` returns a copy of the network's xref:config/servers-file.adoc[servers file], or nil for a network that doesn't exist: `servers` (alias, region, addresses and `expect` by server name), `regions` (hostname and color by label), `kline_reasons` and `kline_tags`, which are always there and empty without a servers file, and `primary_hub`, `flags` and `net_tracks` where the file sets them. A file can be large, so ask for it when you need it rather than on every draw or keypress.
+
+Names on IRC compare by the server's casemapping: `#Chan` and `#chan` are one channel. `api.fold(net, name)` folds a nick or channel name with the network's casemapping, or rfc1459 before the server says, so two names are the same when they fold to the same text. A casemapping can differ from one connection to the next, so keep names as they were given and fold them when you compare them, rather than keeping folded ones.
+
+`api.is_channel(net, name)` says whether a name is a channel's, by the network's CHANTYPES: `#libera` is, `NickServ` isn't. Before the server says, it takes `#` and `&`.
+
+A message's target, as `+msg[1]+` of a PRIVMSG, is a nick or a channel's name, and before a channel's it can carry STATUSMSG prefixes that address some of its members: `@#libera` goes to the channel's operators. `api.split_target(net, target)` returns the prefix and the name, `'@', '#libera'`, or nil and the target when there is no prefix. Before the server says, the prefixes are `@` and `+`. A character that can be both, as `+` on a network where it is also a channel type, is taken as part of the name when the target is a channel's name with it. Pass the name to `api.is_channel` to tell a channel from a nick.
+
+All three raise an error for a network that doesn't exist.
+
+=== Supplying networks
+
+A plugin can supply networks of its own, beside those in the configuration: `api.add_network(entry)` takes an entry as `\[[networks]]` holds one, and snowcone connects it as it would a configured one. Commands, views and `@id` reach it like any other, and `api.net` gives its `plugin`.
+
+[source,lua]
+----
+api.state.nets = api.state.nets or {}
+-- supplied again on every start, to keep them
+for _, entry in pairs(api.state.nets) do api.add_network(entry) end
+
+api.command{
+    name = 'direct', spec = '$g', usage = 'server',
+    help = 'Connect straight to a server',
+    fn = function(_, server)
+        local entry = {
+            id = 'direct-' .. server:gsub('[^%w_-]', '-'),   -- an id has no dots
+            socket = {type = 'tcp', host = server, port = 6697},
+            layers = {{type = 'tls'}},
+            identity = {nick = 'checker'},
+            features = {chat = true, snotice = false, oper = false, admin = false, topology = false},
+        }
+        api.add_network(entry)
+        api.state.nets[entry.id] = entry
+    end,
+}
+----
+
+* *Checking.* The entry is checked as the configuration's are, features' checks included, and its paths are relative to the configuration's directory. One that doesn't fit is a xref:plugins/commands.adoc#failures[failure] naming the setting from `networks.<id>`, as for a setting in the file, since the entry is most often made from the user's settings. So is an id the configuration or another plugin already has.
+* *Changing.* Supplying an id again changes it. As with the configuration, connection settings, such as the socket or identity, wait for the next connection (`/reconnect`); the rest apply at once.
+* *Reloading.* A network the plugin supplied belongs to its generation, like a command. The configuration leaves it alone, and a reload keeps it connected as long as the plugin supplies it again as it starts: keep entries in `api.state` and supply them from the start function. Once plugins have started, a network no plugin supplied again is disconnected and removed: the plugin was removed, failed to start, or no longer supplies it.
+* *Removing.* `api.remove_network(id)` disconnects a network the plugin supplied, and removes it once the connection has closed. Removing one it doesn't supply is an error.
+* *Taken back.* If the configuration comes to list a network of the same id, the configuration's entry takes it over, and the plugin supplying it again fails.
+
+* *From another.* `api.network_entry(net)` returns a copy of a network's entry, configured or supplied, as `api.add_network` takes one, or nil for a network that doesn't exist. Change what should differ and supply it under an id of its own: the same identity, credentials and layers, say, on another server. Secrets come as the entry sets them, as a command, a file or a prompt to resolve when connecting, and its servers file is read again from `servers_file`.
+
+A supplied network isn't in the configuration file, so `/set` and the config pane don't show it.
+
+== Sending
+
+[source,lua]
+----
+api.send(net, 'PRIVMSG', '#channel', 'hello there')
+----
+
+The last argument may contain spaces; snowcone adds the `:`. Arguments can be strings or numbers. An argument written `+{content = text, secret = true}+` is sent as given and masked in the console and in `irc.sent`.
+
+A network that isn't connected makes `api.send` raise a xref:plugins/commands.adoc#failures[failure]: the network being down is no fault in the plugin. From a command or a task that is one line in `/status`; where nothing reports failures, such as a timer or a webhook handler, catch it with `api.try`, which passes real errors on:
+
+[source,lua]
+----
+local ok, why = api.try(api.send, net, 'NOTICE', channel, text)
+if not ok then api.log('not announced: %s', why) end
+----
+
+`api.send` raises an error, a fault in the plugin, when:
+
+* the network doesn't exist,
+* an argument contains CR, LF or NUL,
+* an argument before the last is empty, starts with `:` or contains a space,
+* the line is too long for the server.
+
+An existing connection doesn't mean a registered one: during registration a send succeeds, and the server is likely to refuse the command. See xref:plugins/writing-plugins.adoc#loading-and-reloading[Loading and reloading]. A network's `+rate_limit+` applies to plugins as well, so a line may wait its turn and is dropped if the connection ends first.

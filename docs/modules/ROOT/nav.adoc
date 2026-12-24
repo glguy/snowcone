@@ -39,6 +39,12 @@
 
 .Extending
 * xref:plugins/writing-plugins.adoc[]
+* xref:plugins/settings-and-data.adoc[]
+* xref:plugins/commands.adoc[]
+* xref:plugins/networks-and-messages.adoc[]
+* xref:plugins/views.adoc[]
+* xref:plugins/tasks-and-connections.adoc[]
+* xref:plugins/errors-and-testing.adoc[]
 * xref:plugins/drawing.adoc[]
 * xref:plugins/events.adoc[]
 

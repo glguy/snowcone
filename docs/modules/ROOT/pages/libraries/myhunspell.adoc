@@ -39,7 +39,7 @@ xref:libraries/index.adoc#function-tables[How to read these tables]
 |A dictionary.
 |===
 
-Dictionaries are kept in different places, so a plugin should take the path as a xref:plugins/writing-plugins.adoc#settings-and-secrets[setting].
+Dictionaries are kept in different places, so a plugin should take the path as a xref:plugins/settings-and-data.adoc#settings-and-secrets[setting].
 
 == Checking words
 
