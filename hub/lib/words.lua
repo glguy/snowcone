@@ -1,5 +1,7 @@
 -- The words of a line of chat worth spell checking: words(text).
 
+local formatting <const> = require 'hub.lib.formatting'
+
 -- Code points that are part of words: ASCII letters, and other
 -- characters but for punctuation, symbols and emoji
 local function is_letter(c)
@@ -20,80 +22,29 @@ local function is_apostrophe(c)
     return c == 0x27 or c == 0x2019
 end
 
-local function is_digit(c)
-    return 0x30 <= c and c <= 0x39
-end
-
-local function is_hex(c)
-    return is_digit(c) or 0x41 <= c and c <= 0x46 or 0x61 <= c and c <= 0x66
-end
-
--- Formatting codes that take no parameters: bold, reset, monospace,
--- reverse, italic, strikethrough, underline
-local style_codes <const> = {
-    [0x02] = true, [0x0f] = true, [0x11] = true, [0x16] = true,
-    [0x1d] = true, [0x1e] = true, [0x1f] = true,
-}
-
--- Up to n code points from i that pass p; the index after them
-local function skip(cps, i, n, p)
-    local j = i
-    while j < i + n and p(cps[j].c) do j = j + 1 end
-    return j
-end
-
--- Exactly n code points from i that pass p: the index after them, or i
-local function skip_exactly(cps, i, n, p)
-    local j = skip(cps, i, n, p)
-    return j == i + n and j or i
-end
-
 -- The text of a line in tokens, split at spaces and at control
 -- characters other than formatting codes. A formatting code and its
 -- parameters are left out of the token but don't end it, so a word
 -- with a code inside it is still one word. Each code point keeps its
--- first and last bytes, p and e. Color parameters are read as
--- ui/irc_formatting.lua reads them: ^C takes one or two digits, then a
--- comma and one or two more; ^D takes six hex digits, then a comma and
--- six more, or nothing.
+-- first and last bytes, p and e.
 local function tokens(text)
-    local cps = {}
-    for p, c in utf8.codes(text) do
-        cps[#cps + 1] = {p = p, c = c}
-    end
-    cps[#cps + 1] = {p = #text + 1, c = 0x20} -- ends the last token
-    for i = 1, #cps - 1 do cps[i].e = cps[i + 1].p - 1 end
-
     local out, token = {}, {}
     local i = 1
-    while i <= #cps do
-        local c = cps[i].c
-        if c == 0x03 then
-            i = i + 1
-            local j = skip(cps, i, 2, is_digit)
-            if j > i and cps[j].c == 0x2c and is_digit(cps[j + 1].c) then
-                j = skip(cps, j + 1, 2, is_digit)
+    while i <= #text do
+        local after = formatting.code(text, i)
+        if not after then
+            local c = utf8.codepoint(text, i)
+            after = utf8.offset(text, 2, i)
+            if c <= 0x20 or c == 0x7f then
+                if token[1] then table.insert(out, token) end
+                token = {}
+            else
+                table.insert(token, {p = i, e = after - 1, c = c})
             end
-            i = j
-        elseif c == 0x04 then
-            i = i + 1
-            local j = skip_exactly(cps, i, 6, is_hex)
-            if j > i and cps[j].c == 0x2c then
-                local k = skip_exactly(cps, j + 1, 6, is_hex)
-                if k > j + 1 then j = k end
-            end
-            i = j
-        elseif style_codes[c] then
-            i = i + 1
-        elseif c <= 0x20 or c == 0x7f then
-            if token[1] then table.insert(out, token) end
-            token = {}
-            i = i + 1
-        else
-            table.insert(token, cps[i])
-            i = i + 1
         end
+        i = after
     end
+    if token[1] then table.insert(out, token) end
     return out
 end
 

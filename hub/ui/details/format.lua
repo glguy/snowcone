@@ -16,11 +16,12 @@
 --
 -- Detail state: target, 'text' or 'background'.
 
-local addircstr <const> = require 'hub.ui.irc_formatting'
-local colors    <const> = require 'hub.ui.colors'
-local control   <const> = require 'hub.ui.control'
-local draw      <const> = require 'hub.ui.draw'
-local editor    <const> = require 'hub.ui.editor'
+local addircstr  <const> = require 'hub.ui.irc_formatting'
+local colors     <const> = require 'hub.ui.colors'
+local control    <const> = require 'hub.ui.control'
+local draw       <const> = require 'hub.ui.draw'
+local editor     <const> = require 'hub.ui.editor'
+local formatting <const> = require 'hub.lib.formatting'
 
 local M = {kind = 'format'}
 
@@ -43,8 +44,6 @@ local styles <const> = {
 local style_of <const> = {}
 for _, style in ipairs(styles) do style_of[style[2]] = style[1] end
 
-local hex6 <const> = string.rep('%x', 6)
-
 --- The formatting in effect after str: a style's name for each style on,
 --- and fg and bg, an IRC color number or a hex string RRGGBB (nil for the
 --- default, as is 99).
@@ -54,33 +53,24 @@ function M.state_at(str)
     local s = {}
     local i = 1
     while true do
-        local at, _, c = str:find('([\x02\x03\x04\x0f\x11\x16\x1d\x1e\x1f])', i)
+        local at, after, fore, back = formatting.next(str, i)
         if not at then break end
-        i = at + 1
+        i = after
+        local c = str:sub(at, at)
         if style_of[c] then
             s[style_of[c]] = not s[style_of[c]] or nil
         elseif c == '\x0f' then
             s = {}
+        elseif not fore then
+            s.fg, s.bg = nil, nil
         else
-            local digits = c == '\x03' and '%d%d?' or hex6
-            local fore, back = str:match('^(' .. digits .. '),(' .. digits .. ')', i)
-            if fore then
-                i = i + #fore + 1 + #back
-            else
-                fore = str:match('^' .. digits, i)
-                if fore then i = i + #fore end
+            local function value(v)
+                if c == '\x04' then return v:upper() end
+                local n = tonumber(v)
+                if n ~= 99 then return n end
             end
-            if not fore then
-                s.fg, s.bg = nil, nil
-            else
-                local function value(v)
-                    if c == '\x04' then return v:upper() end
-                    local n = tonumber(v)
-                    if n ~= 99 then return n end
-                end
-                s.fg = value(fore)
-                if back then s.bg = value(back) end
-            end
+            s.fg = value(fore)
+            if back then s.bg = value(back) end
         end
     end
     return s

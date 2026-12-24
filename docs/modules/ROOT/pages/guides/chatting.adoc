@@ -64,7 +64,7 @@ In a buffer, start typing with:
 |kbd:[M-t] |a message, without telling the channel you are typing
 |===
 
-kbd:[Enter] sends the line and leaves the mode; kbd:[Esc] leaves it without sending. The line shows its IRC formatting as it will be seen, kbd:[M-p] opens a palette of colors and styles, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and kbd:[M-$] steps through suggestions.
+kbd:[Enter] sends the line and leaves the mode; kbd:[Esc] leaves it without sending. The line shows its IRC formatting as it will be seen, kbd:[M-p] opens a palette of colors and styles, kbd:[Backspace] deletes a color code whole, and with xref:config/client.adoc#spell[spell checking] configured, misspelled words are underlined and kbd:[M-$] steps through suggestions.
 
 kbd:[Tab] completes the nicks in the channel, and channel names.
 

@@ -2,6 +2,7 @@
 
 local colors           <const> = require 'hub.ui.colors'
 local draw             <const> = require 'hub.ui.draw'
+local formatting       <const> = require 'hub.lib.formatting'
 local scrub            <const> = require 'hub.lib.scrub'
 local strip_formatting <const> = require 'hub.lib.strip_formatting'
 
@@ -13,8 +14,6 @@ local function terminal(color, count)
     if color & HEX ~= 0 then return colors.rgb(color & ~HEX, count) end
     return colors.irc(color, count)
 end
-
-local hex6 <const> = string.rep('%x', 6)
 
 local cut_marker <const> = '|'
 
@@ -164,20 +163,21 @@ return function(win, str, edit, wrap)
         end
     end
 
-    while str ~= '' do
-        local prefix, ctrl
-        prefix, ctrl, str = string.match(str, '^([^\x00-\x1f\x7f]*)(.?)(.*)$')
-
+    local i = 1
+    while i <= #str do
+        local at = str:find('[\x00-\x1f\x7f]', i)
+        local prefix = str:sub(i, at and at - 1)
         if prefix ~= '' then
             put(prefix)
         end
+        if not at then break end
 
-        -- done
-        if ctrl == '' then
-            break
+        local ctrl = str:sub(at, at)
+        local after, fore, back = formatting.code(str, at)
+        i = after or at + 1
 
         -- ^B - bold
-        elseif ctrl == '\x02' then
+        if ctrl == '\x02' then
             on_b(win)
             on_b, on_b_ = on_b_, on_b
             code(ctrl, '')
@@ -187,45 +187,20 @@ return function(win, str, edit, wrap)
             init()
             code(ctrl, '')
 
-        -- ^C - color: ^C, ^CN or ^CNN, then ,N or ,NN for the background
-        elseif ctrl == '\x03' then
-            local params, fore, back, rest = string.match(str, '^((%d%d?),(%d%d?))(.*)$')
-            if fore == nil then
-                fore, rest = string.match(str, '^(%d?%d?)(.*)$')
-                params = fore
+        -- ^C - color, ^D - hex color: none ends both, and a text color
+        -- alone leaves the background
+        elseif ctrl == '\x03' or ctrl == '\x04' then
+            local function value(color)
+                return ctrl == '\x04' and HEX | tonumber(color, 16) or tonumber(color)
             end
-            str = rest
-
-            if fore == '' then
+            if not fore then
                 foreground, background = nil, nil
             else
-                foreground = tonumber(fore)
-                if back ~= nil then
-                    background = tonumber(back)
-                end
+                foreground = value(fore)
+                if back then background = value(back) end
             end
             set_colors()
-            code(ctrl, params)
-
-        -- ^D - hex color: as ^C, with RRGGBB for each color
-        elseif ctrl == '\x04' then
-            local params, fore, back, rest = string.match(str, '^((' .. hex6 .. '),(' .. hex6 .. '))(.*)$')
-            if fore == nil then
-                fore, rest = string.match(str, '^(' .. hex6 .. ')(.*)$')
-                params = fore
-            end
-            if fore == nil then
-                foreground, background = nil, nil
-                params = ''
-            else
-                str = rest
-                foreground = HEX | tonumber(fore, 16)
-                if back ~= nil then
-                    background = HEX | tonumber(back, 16)
-                end
-            end
-            set_colors()
-            code(ctrl, params)
+            code(ctrl, str:sub(at + 1, i - 1))
 
         -- ^_ - underline
         elseif ctrl == '\x1f' then

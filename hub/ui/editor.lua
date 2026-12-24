@@ -8,12 +8,18 @@
 -- drawn as it will be seen; before_cursor and at_cursor are its two
 -- sides.
 --
+-- A formatting code and its parameters are one unit to edit: deleting any
+-- of it deletes it all, and it is neither a word nor the end of one. The
+-- cursor still moves through it a character at a time, to type another
+-- number.
+--
 -- History: the editor keeps several histories by name and uses one at a
 -- time (M.use_history), so lines entered for one purpose are never
 -- recalled for another; the kill ring is shared by all. A recalled line is
 -- edited in place of the history line, which never changes, and an
 -- incremental search (M.search_start) shows the lines it finds recalled.
 
+local formatting    <const> = require 'hub.lib.formatting'
 local OrderedMap    <const> = require 'hub.lib.OrderedMap'
 local tablex        <const> = require 'pl.tablex'
 
@@ -41,6 +47,35 @@ local function chars(t, i, j)
         table.insert(parts, utf8.char(table.unpack(t, k, math.min(k + 4095, j))))
     end
     return table.concat(parts)
+end
+
+-- The code points of a formatting code's parameters: hex digits and commas
+local function is_parameter(c)
+    return 0x30 <= c and c <= 0x39 or 0x41 <= c and c <= 0x46 or 0x61 <= c and c <= 0x66 or c == 0x2c
+end
+
+-- The first and last indexes in code points b of the formatting code that
+-- b[i] is part of, or nil when it is part of none
+local function code_at(b, i)
+    if not b[i] then return nil end
+    -- only the nearest control character back from i can have it, as
+    -- parameters hold none
+    local lo = i
+    while b[lo] and i - lo < formatting.longest and is_parameter(b[lo]) do lo = lo - 1 end
+    if not b[lo] or b[lo] >= 0x20 then return nil end
+    -- read in ASCII, so that bytes count code points
+    local ascii = {}
+    for k = lo, math.min(lo + formatting.longest - 1, #b) do
+        table.insert(ascii, string.char(b[k] < 0x80 and b[k] or 0x7f))
+    end
+    local after = formatting.code(table.concat(ascii), 1)
+    if after and i < lo + after - 1 then return lo, lo + after - 2 end
+end
+
+-- What is edited as one at b[i]: the formatting code there, or b[i] alone
+local function unit_at(b, i)
+    local lo, hi = code_at(b, i)
+    return lo or i, hi or i
 end
 
 -- The code points of text; a byte that isn't valid UTF-8 becomes U+FFFD
@@ -517,8 +552,9 @@ function M.backspace(self)
     local i = self.cursor
     if 1 < i then
         save(self)
-        table.remove(self.buffer, i - 1)
-        M.move(self, i - 1, 'erase')
+        local lo, hi = unit_at(self.buffer, i - 1)
+        tablex.removevalues(self.buffer, lo, hi)
+        M.move(self, lo, 'erase')
     end
 end
 
@@ -526,7 +562,9 @@ end
 function M.delete(self)
     if self.cursor <= #self.buffer then
         save(self)
-        table.remove(self.buffer, self.cursor)
+        local lo, hi = unit_at(self.buffer, self.cursor)
+        tablex.removevalues(self.buffer, lo, hi)
+        self.cursor = lo
     end
     self.state = 'erase'
     render(self)
@@ -534,11 +572,13 @@ end
 
 -- Cut buffer[lo..hi] into the kill ring. Consecutive kills add to the
 -- newest kill, before it when killing backward. Killing nothing leaves
--- the ring alone.
+-- the ring alone. A formatting code partly in the range goes whole.
 ---@param self hub.Editor
 local function kill(self, lo, hi, backward)
     if lo <= hi then
         save(self)
+        lo = unit_at(self.buffer, lo)
+        hi = select(2, unit_at(self.buffer, hi))
         -- a plain list, as state is: tablex.sub makes a pl.List
         local t = table.move(self.buffer, lo, hi, 1, {})
         tablex.removevalues(self.buffer, lo, hi)
@@ -618,22 +658,26 @@ function M.insert_lines(self, text)
     if n and n < self.cursor then M.move(self, n) end
 end
 
+-- Swap the characters before and after the cursor, or at an end of the
+-- line the two there, leaving the cursor after them; a formatting code
+-- counts as one
 ---@param self hub.Editor
 function M.swap(self)
-    local n = #self.buffer
+    local b = self.buffer
     local i = self.cursor
-    if n > 1 then
-        if i == 1 then
-            i = 3
-        elseif i <= n then
-            i = i + 1
-        end
-        save(self)
-        local t = self.buffer[i - 2]
-        self.buffer[i - 2] = self.buffer[i - 1]
-        self.buffer[i - 1] = t
-        M.move(self, i)
-    end
+    if #b == 0 then return end
+    if i > #b then i = #b end
+    i = unit_at(b, i)
+    if i == 1 then i = select(2, unit_at(b, 1)) + 1 end
+    if i > #b then return end -- only one
+
+    save(self)
+    local lo = unit_at(b, i - 1)
+    local _, hi = unit_at(b, i)
+    local before = table.move(b, lo, i - 1, 1, {})
+    tablex.removevalues(b, lo, i - 1)
+    tablex.insertvalues(b, hi - #before + 1, before)
+    M.move(self, hi + 1)
 end
 
 local hexdigits = {
@@ -753,36 +797,57 @@ local function is_word(c)
     return c >= 0x80 or snowcone.isalnum(c)
 end
 
--- The end of the word at or after a position (default: the cursor)
+-- Whether b[i] is in a word as p tells them; by default formatting codes
+-- aren't, whatever their digits
+local function in_word(b, i, p)
+    if p then return p(b[i]) end
+    return is_word(b[i]) and not code_at(b, i)
+end
+
+-- The end of the word at or after a position (default: the cursor). A
+-- formatting code inside a word doesn't end it.
 ---@param self hub.Editor
 function M.search_next_word(self, at)
-    local p = is_word
     local i = at or self.cursor
     local b = self.buffer
     local n = #b
-    if i <= n then
-        i = i + 1
-        while i <= n and (not p(b[i-1]) or p(b[i])) do
-            i = i + 1
+    while i <= n and not in_word(b, i) do i = i + 1 end
+    while i <= n do
+        while i <= n and in_word(b, i) do i = i + 1 end
+        local j = i
+        local _, hi = code_at(b, j)
+        while hi do
+            j = hi + 1
+            _, hi = code_at(b, j)
         end
+        if j == i or j > n or not in_word(b, j) then break end
+        i = j
     end
     return i
 end
 
--- The start of the word before a position (default: the cursor)
+-- The start of the word before a position (default: the cursor), words
+-- being what p tells, or as for M.search_next_word
 ---@param self hub.Editor
 function M.search_prev_word(self, p, at)
-    p = p or is_word
     local i = at or self.cursor
     local b = self.buffer
     if 1 < i then
         i = i - 1
     end
-    while 1 < i and not p(b[i]) do
+    while 1 < i and not in_word(b, i, p) do
         i = i - 1
     end
-    while 1 < i and p(b[i-1]) do
-        i = i - 1
+    while 1 < i do
+        while 1 < i and in_word(b, i - 1, p) do i = i - 1 end
+        local j = i
+        local lo = code_at(b, j - 1)
+        while lo do
+            j = lo
+            lo = code_at(b, j - 1)
+        end
+        if j == i or j == 1 or not in_word(b, j - 1, p) then break end
+        i = j
     end
     return i
 end
@@ -826,7 +891,7 @@ local function change_word(self, f)
     local j = M.search_next_word(self)
     local first, saved = true, false
     for i = self.cursor, j - 1 do
-        if is_word(b[i]) then
+        if in_word(b, i) then
             local c = f(b[i], first)
             first = false
             if c ~= b[i] then
@@ -928,7 +993,12 @@ function M.tab(self, dir, mklist)
         local lo = i
         while 1 < lo and b[lo - 1] ~= newline do lo = lo - 1 end
         local prefix = chars(b, lo, i - 1)
-        local seed = chars(self.buffer, i, cur - 1)
+        -- formatting codes in the run stay, and what follows them is
+        -- completed
+        for k = i, cur - 1 do
+            if code_at(b, k) then i = k + 1 end
+        end
+        local seed = chars(b, i, cur - 1)
         -- kept only when there are candidates: a cycle of spellings
         -- shares these fields, and may be the one going on
         local tabix, tablist = mklist(prefix, seed)

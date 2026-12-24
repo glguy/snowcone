@@ -224,7 +224,11 @@ the history of what changed.
   holds what is sent, so history, undo and `/quote` need no translation,
   and nothing a user types literally (`*`, `_`) changes meaning. The input
   line draws the formatting with a glyph per code, so every code point
-  keeps one cell; the filter is a pattern and stays plain. The palette
+  keeps one cell; the filter is a pattern and stays plain. The editor
+  deletes a code and its parameters as one, so what is left of a color
+  is never another color or stray digits; the cursor still moves through
+  them, to type another number. `lib/formatting.lua` alone knows how far
+  a code reaches. The palette
   (M-p, a detail kind) changes a color code right before the cursor
   rather than adding another, so text and background make one code. It
   writes colors with two digits and adds the other color before a comma,

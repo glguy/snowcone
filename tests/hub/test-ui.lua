@@ -606,6 +606,85 @@ T.case('editor: kills and word motion', function()
     T.eq(ed.cursor, 9, 'M-f past café')
 end)
 
+T.case('formatting codes are read as far as they reach', function()
+    boot {}
+    local formatting = T.require 'hub.lib.formatting'
+    T.eq({formatting.code('\x02b', 1)}, {2}, 'a style')
+    T.eq({formatting.code('\x03045', 1)}, {4, '04'}, 'two digits at most')
+    T.eq({formatting.code('a\x034,123', 2)}, {7, '4', '12'}, 'a background')
+    T.eq({formatting.code('\x034,x', 1)}, {3, '4'}, 'a comma without one')
+    T.eq({formatting.code('\x03,5', 1)}, {2}, 'or without a text color')
+    T.eq({formatting.code('\x04ff0000,00FF00a', 1)}, {15, 'ff0000', '00FF00'}, 'hex colors')
+    T.eq({formatting.code('\x04ff00', 1)}, {2}, 'a short hex color')
+    T.eq(formatting.code('ab', 1), nil, 'text')
+    T.eq(formatting.code('\x01', 1), nil, 'another control character')
+    T.eq({formatting.next('ab\x0304c', 1)}, {3, 6, '04'}, 'the next code')
+    T.eq(formatting.next('ab\x0304c', 4), nil, 'no more')
+end)
+
+T.case('editor: a formatting code is edited as one', function()
+    boot {}
+    local editor = T.require 'hub.ui.editor'
+    local ed = editor.new()
+    -- f on text, the cursor at | in it, or at its end: the text after,
+    -- with the cursor in it the same way
+    local function edit(f, text, ...)
+        editor.reset(ed)
+        local before, after = text:match '^(.-)|(.*)$'
+        editor.insert(ed, (before or text) .. (after or ''))
+        editor.move(ed, utf8.len(before or text) + 1)
+        f(ed, ...)
+        return ed.before_cursor .. '|' .. ed.at_cursor
+    end
+
+    T.eq(edit(editor.backspace, 'a\x0304'), 'a|', 'Backspace takes a color whole')
+    editor.undo(ed)
+    T.eq(editor.content(ed), 'a\x0304', 'undone at once')
+    T.eq(edit(editor.backspace, 'é\x0304,12|é'), 'é|é', 'its background too')
+    T.eq(edit(editor.backspace, '\x04ff0000,00ff00'), '|', 'hex colors')
+    T.eq(edit(editor.backspace, '\x03045'), '\x0304|', 'a digit after a code is text')
+    T.eq(edit(editor.backspace, '\x0304,'), '\x0304|', 'and so is a comma')
+    T.eq(edit(editor.backspace, '\x04ff00'), '\x04ff0|', 'and a short hex color')
+    T.eq(edit(editor.backspace, 'a\x030|4b'), 'a|b', 'from inside it')
+    T.eq(edit(editor.backspace, 'a|\x0304b'), '|\x0304b', 'not from before it')
+    T.eq(edit(editor.delete, 'a|\x0304,12b'), 'a|b', 'Delete')
+    T.eq(edit(editor.delete, 'a\x030|4b'), 'a|b', 'from inside it')
+    T.eq(edit(editor.delete, 'a\x0304|b'), 'a\x0304|', 'not from after it')
+
+    T.eq(edit(editor.kill_next_word, '|\x0304,12red x'), '| x', 'M-d')
+    T.eq(edit(editor.kill_prev_word, 'a \x0304red'), 'a \x0304|', 'M-Backspace keeps the color')
+    T.eq(edit(editor.kill_prev_word, 'a \x0304'), '|', 'whose digits are no word')
+    T.eq(edit(editor.kill_to_end, 'a\x030|4red'), 'a|', 'C-k from inside a code')
+    T.eq(edit(editor.kill_to_beg, 'a\x030|4red'), '|red', 'and C-u')
+    editor.paste(ed)
+    T.eq(editor.content(ed), 'a\x0304red', 'and back')
+
+    T.eq(edit(editor.move_next_word, '|qu\x02ick fox'), 'qu\x02ick| fox', 'a code inside a word')
+    T.eq(edit(editor.move_prev_word, 'the qu\x02\x0304ick'), 'the |qu\x02\x0304ick', 'or several')
+    T.eq(edit(editor.move_next_word, '|red\x03 x'), 'red|\x03 x', 'a code after a word')
+    T.eq(edit(editor.move_prev_word, '\x0304red'), '\x0304|red', 'and before one')
+
+    T.eq(edit(editor.capitalize_word, '|\x0304red'), '\x0304Red|', 'M-c')
+    T.eq(edit(editor.upcase_word, '|\x04ff00aared'), '\x04ff00aaRED|', 'M-u leaves hex digits')
+    T.eq(edit(editor.swap_words, '\x0304red blue'), '\x0304blue red|', 'M-t')
+
+    T.eq(edit(editor.swap, 'a|\x0304b'), '\x0304a|b', 'C-t before a code')
+    T.eq(edit(editor.swap, 'a\x0304|b'), 'ab\x0304|', 'after one')
+    T.eq(edit(editor.swap, 'a\x0304'), '\x0304a|', 'at the end')
+    T.eq(edit(editor.swap, '|\x0304ab'), 'a\x0304|b', 'at the start')
+    T.eq(edit(editor.swap, '\x0304'), '\x0304|', 'and alone')
+    T.eq(edit(editor.swap, 'ab'), 'ba|', 'plain text as ever')
+    T.eq(edit(editor.swap, '|abc'), 'ba|c', 'from the start too')
+
+    local seen
+    local function names(prefix, seed)
+        seen = {prefix, seed}
+        return 1, {'alice'}
+    end
+    T.eq(edit(editor.tab, 'hi \x02\x0304al', 1, names), 'hi \x02\x0304alice|', 'Tab completes after the codes')
+    T.eq(seen, {'hi ', 'al'}, 'which it leaves out')
+end)
+
 T.case('editor: undo and the kill ring', function()
     boot {}
     local editor = T.require 'hub.ui.editor'
