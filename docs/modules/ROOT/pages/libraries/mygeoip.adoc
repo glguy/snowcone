@@ -1,4 +1,4 @@
-= Looking up addresses with mygeoip
+= Address lookup with mygeoip
 
 `mygeoip` is snowcone's binding to libGeoIP, which reads MaxMind's legacy GeoIP databases: files ending in `.dat`, not the newer `.mmdb`. It looks up the name an address has in one, such as its internet provider. For `.mmdb` files, use the `mmdb` Lua library instead, as snowcone itself does when it can (xref:start/install.adoc[Installing]).
 

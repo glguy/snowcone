@@ -1,4 +1,4 @@
-= Registering, SASL and operator login
+= Registration, SASL and operator login
 
 Once connected, snowcone registers: it sends a server password if there is one, asks for capabilities, logs in with SASL, and takes a nick. After registration it can log you in as an operator.
 

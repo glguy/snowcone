@@ -1,4 +1,4 @@
-= Adding commands
+= Commands and completion
 
 A plugin's commands are typed, completed and checked in the input line as snowcone's own are. It can also parse commands that arrive as messages.
 

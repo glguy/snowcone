@@ -1,4 +1,4 @@
-= Checking spelling with myhunspell
+= Spell checking with myhunspell
 
 `myhunspell` is snowcone's binding to Hunspell, a spelling checker. It checks words against any dictionary you open. It is separate from the xref:config/client.adoc#spell[spell checking] of what you type: it doesn't use that dictionary or your personal words unless you load them.
 

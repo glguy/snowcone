@@ -1,4 +1,4 @@
-= Connecting
+= Connections
 
 A connection is a `socket`, then any `layers` in order, then IRC, carried over a `websocket` if there is one.
 

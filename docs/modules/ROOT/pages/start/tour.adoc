@@ -1,4 +1,4 @@
-= A tour of the screen
+= Finding your way around the screen
 
 snowcone fills the terminal with one _view_ at a time. The bottom line is the status bar, which becomes the input line while you type. When the _detail pane_ is open, it covers the top of the screen and shows one thing in full.
 

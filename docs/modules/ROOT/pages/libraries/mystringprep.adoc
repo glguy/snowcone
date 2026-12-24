@@ -1,4 +1,4 @@
-= Preparing strings with mystringprep
+= String preparation with mystringprep
 
 `mystringprep` is snowcone's binding to libidn's stringprep (https://datatracker.ietf.org/doc/html/rfc3454[RFC 3454]). It turns text that people may type in different ways into one form, so that names and passwords which look the same are the same bytes. snowcone uses it for SASL logins.
 
