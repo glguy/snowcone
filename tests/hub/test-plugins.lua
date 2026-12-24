@@ -836,14 +836,15 @@ end
         T.ok(text:find('state: failed  .-never starts'), 'never started')
         T.ok(text:find('state: failed  table: '), 'an error that is not a string')
 
-        -- the failure opens its traceback; a command is a search in /help
+        -- the failure opens its traceback; a command its page
         click(rows, 'never starts')
         local detail = control.detail()
         T.eq({detail and detail.kind, detail and detail.data.where}, {'error', 'plugin nostart start'}, 'its error')
         control.close_detail()
         click(page(), '/richcmd')
-        T.eq({HUB.state.ui.view, control.view_state('help').filter}, {'help', 'richcmd'}, '/help, searching')
-        control.set_view 'plugins'
+        T.eq({control.detail().kind, control.detail().data.name}, {'command', 'richcmd'}, 'as /help richcmd')
+        T.eq({HUB.state.ui.view, control.view_state('help').filter}, {'plugins'}, 'the view stays')
+        control.close_detail()
         click(page(), '→richview')
         T.eq(HUB.state.ui.view, 'richview', 'a view is a jump')
     end)

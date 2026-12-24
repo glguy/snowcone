@@ -17,14 +17,13 @@
 --
 -- An error opens in the detail pane, with its traceback, as its line in
 -- the status view does. A view is a jump to it, red when it failed to
--- draw; a command, a jump to /help searching for it. Without plugins, it
--- says where they load from and how to list them.
+-- draw; a command shows in the detail pane, as /help NAME shows it.
+-- Without plugins, it says where they load from and how to list them.
 
 local bus      <const> = require 'hub.runtime.bus'
 local control  <const> = require 'hub.ui.control'
 local draw     <const> = require 'hub.ui.draw'
 local fields   <const> = require 'hub.ui.fields'
-local matching <const> = require 'hub.lib.matching'
 local plugins  <const> = require 'hub.features.plugins'
 local resources <const> = require 'hub.runtime.resources'
 local scrub    <const> = require 'hub.lib.scrub'
@@ -158,8 +157,7 @@ local function render_plugin(ctx, win, entry)
     local commands = {}
     for _, cmd_name in ipairs(names) do
         table.insert(commands, {'/' .. scrub(cmd_name), function()
-            control.set_view 'help'
-            control.set_filter('help', matching.literal(cmd_name))
+            control.open_detail('command', nil, {name = cmd_name})
         end})
     end
     if row('commands', #commands) then buttons(ctx, win, commands) end
