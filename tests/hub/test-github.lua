@@ -131,7 +131,6 @@ local function deliver(listener, event, body, authid, secret)
     local signature = 'sha256=' .. hex(sha256:hmac(body, secret or SECRET))
     return (listener.cb('POST', '/notify/' .. (authid or 'gh'), body, {
         ['x-github-event'] = event,
-        ['x-github-delivery'] = 'delivery-1',
         ['x-hub-signature-256'] = signature,
     }))
 end
@@ -196,11 +195,8 @@ T.case('requests are checked before anything is announced', function()
     T.eq(listener.cb('POST', '/notify/gh', body, {}), 400, 'missing headers')
     local signature = 'sha256=' .. hex(sha256:hmac(body, SECRET))
     T.eq(listener.cb('POST', '/notify/gh', body, {
-        ['x-github-event'] = '../push', ['x-github-delivery'] = 'd', ['x-hub-signature-256'] = signature,
+        ['x-github-event'] = '../push', ['x-hub-signature-256'] = signature,
     }), 400, 'event that is not a name')
-    T.eq(listener.cb('POST', '/notify/gh', body, {
-        ['x-github-event'] = 'push', ['x-github-delivery'] = '../d', ['x-hub-signature-256'] = signature,
-    }), 400, 'delivery that is not a name')
     T.eq(listener.cb('GET', '/notify/gh', '', {}), 405, 'GET on notify')
     T.eq(listener.cb('GET', '/', '', {}), 302, 'root redirects')
     T.eq(listener.cb('GET', '/robots.txt', '', {}), 200, 'robots.txt')
@@ -860,7 +856,7 @@ T.case('client commands save, join and check events', function()
         'gh_add_manager', 'gh_drop_manager', 'gh_managers', 'gh_add_admin', 'gh_drop_admin', 'gh_admins',
         'gh_events', 'gh_list_events', 'gh_event_on', 'gh_event_off', 'gh_event_copy_from_to',
         'gh_settings', 'gh_set', 'gh_mute', 'gh_unmute', 'gh_mutes',
-        'gh_set_port', 'gh_debug_on', 'gh_debug_off', 'gh_replay'}, 'in order')
+        'gh_set_port'}, 'in order')
     T.eq(HUB.current.commands.gh_authorize.usage, 'repo authid', 'with usages')
 
     command 'gh_add_project a/b #new'
@@ -919,9 +915,6 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
         T.ok(event ~= 'pull_request:opened', 'not one already on')
     end
     T.ok(T.complete_args('gh_list_events ', 'pull_request') [1] == 'pull_request', 'a name on its own, for its actions')
-    local types = T.complete_args('gh_replay ', 'pull_request')
-    T.eq(types[1], 'pull_request', "replay: GitHub's event names")
-    for _, event in ipairs(types) do T.ok(not event:find(':', 1, true), 'without actions: ' .. event) end
 
     T.eq(T.complete_args('gh_set a/b ', ''), {'ci', 'enabled', 'push_limit', 'show_repo'}, 'settings')
     T.eq(T.complete_args('gh_set a/b show_repo ', ''), {'on', 'off'}, "a setting's values")
@@ -961,34 +954,6 @@ T.case("Tab completes the client commands' repositories, accounts, events and mu
     T.eq(exists('event_on', 'a/b', 'pull_request:opened'), {true, true}, 'an event')
     T.eq(exists('event_on', 'a/b', 'pull_request:open'), {true, false}, 'a misspelled one')
     T.eq(exists('event_off', REPO, 'push'), {true, true}, 'one on')
-    T.eq(exists('replay', 'pull_request', 'none.json'), {true, false}, 'an event type, and no saved file')
-    T.eq(exists('replay', 'pull_request:opened', 'x'), {false, false}, 'an action is no event type')
-
-    -- the request bodies saved for the event given first, from a cache
-    -- directory of the test's own
-    local cache = os.tmpname()
-    os.remove(cache)
-    local snowcone_cache = cache .. '/snowcone'
-    assert(require 'pl.dir'.makepath(snowcone_cache))
-    local getenv = os.getenv
-    os.getenv = function(name) -- luacheck: ignore 122
-        if name == 'XDG_CACHE_HOME' then return cache end
-        return getenv(name)
-    end
-    T.cleanup(function()
-        os.getenv = getenv -- luacheck: ignore 122
-        require 'pl.dir'.rmtree(cache)
-    end)
-    for _, name in ipairs {'gh-notify-push-1.json', 'gh-notify-push-2.json', 'gh-notify-pull_request-3.json',
-                           'gh-notify-pull_request_review-4.json', 'other.txt'} do
-        assert(file.write(snowcone_cache .. '/' .. name, '{}'))
-    end
-    T.eq(T.complete_args('gh_replay push ', ''), {'gh-notify-push-1.json', 'gh-notify-push-2.json'}, "the event's")
-    T.eq(T.complete_args('gh_replay pull_request ', ''), {'gh-notify-pull_request-3.json'}, 'not a longer name')
-    T.eq(T.complete_args('gh_replay issues ', ''), {}, 'none saved')
-    T.eq(exists('replay', 'push', 'gh-notify-push-2.json'), {true, true}, 'a saved body')
-    T.eq(exists('replay', 'pull_request', 'gh-notify-push-2.json'), {true, false}, "another event's")
-    T.eq(exists('replay', 'push', 'other.txt'), {true, false}, 'no saved body')
     T.eq(exists('unmute', '1'), {true}, 'a mute')
     T.eq(exists('unmute', '2'), {false}, 'no such mute')
 end)
@@ -999,15 +964,15 @@ T.case('without saved data the plugin starts from defaults, and saves only on a 
     T.eq(listener.port, 8000, 'the default port')
     T.ok(not path.exists(dat), 'nothing saved by starting')
     command 'gh_add_admin alice'
-    T.eq(saved(), {debug = false, port = 8000, projects = {}, credentials = {}, admins = {alice = true},
+    T.eq(saved(), {port = 8000, projects = {}, credentials = {}, admins = {alice = true},
         mutes = {}, next_mute = 1}, 'the defaults saved with the change')
 end)
 
 T.case('saved data lacking keys takes their defaults and keeps the rest', function()
-    local c, listener = boot(nil, {data = {port = 8124, debug = false, admins = {alice = true}}})
+    local c, listener = boot(nil, {data = {port = 8124, admins = {alice = true}}})
     c:take()
     T.eq(listener.port, 8124, 'the saved port')
-    T.eq(saved(), {port = 8124, debug = false, admins = {alice = true}}, 'the file left alone')
+    T.eq(saved(), {port = 8124, admins = {alice = true}}, 'the file left alone')
     T.eq(from(c, 'alice', 'projects'), {'NOTICE alice Projects:'}, 'no projects by default')
     T.eq(from(c, 'alice', 'mute sender=x'), {'NOTICE alice :Added mute 1'}, 'mutes numbered from 1')
 end)

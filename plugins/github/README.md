@@ -101,8 +101,6 @@ Every command runs in the client as `/gh_<name>`, and replies in the status log;
 | `mutes` | managers | List the mutes, with their ids and time left. Expired mutes are removed. A manager sees those on their projects. |
 | `unmute <id>` | managers | Remove a mute; a manager, one on their projects |
 | `set_port <port>` | | Set the webhook port, used from the next `/reload` |
-| `debug_on`, `debug_off` | | Save each request body to `~/.cache/snowcone/gh-notify-<event>-<delivery>.json`, or stop |
-| `replay <event> <file>` | | Handle a saved request body again, from that directory |
 
 A manager's commands that change a project refuse a project they don't manage.
 

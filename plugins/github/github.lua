@@ -25,9 +25,6 @@
 
 --#region IMPORTS
 
-local dir = require 'pl.dir'
-local file = require 'pl.file'
-local path = require 'pl.path'
 local sha256 = myopenssl.get_digest 'sha256'
 local tablex = require 'pl.tablex'
 
@@ -89,7 +86,6 @@ end
 --- @return table
 local function default_config()
     return {
-        debug = false,
         port = 8000,
         projects = {},
         credentials = {},
@@ -655,35 +651,6 @@ local formatters = {
 }
 
 --#endregion
---#region FILESYSTEM HELPERS
-
---- Compute the application's cache directory respecting XDG conventions
---- @return string path cache directory path
-local function cache_dir()
-    local xdg_cache_home = os.getenv 'XDG_CACHE_HOME'
-    if xdg_cache_home ~= nil and xdg_cache_home ~= '' then
-        return path.join(xdg_cache_home, 'snowcone')
-    end
-    local home = assert(os.getenv 'HOME')
-    return path.join(home, '.cache', 'snowcone')
-end
-
---- The start of the names of the request bodies saved for an event
---- @param event string as GitHub names it, without an action
---- @return string
-local function saved_prefix(event)
-    return 'gh-notify-' .. event .. '-'
-end
-
---- The name a request body is saved under, in the cache directory
---- @param event string
---- @param delivery string GitHub's id of the delivery
---- @return string
-local function saved_name(event, delivery)
-    return saved_prefix(event) .. delivery .. '.json'
-end
-
---#endregion
 --#region HTTP LOGIC
 --#region HTTP REPLIES
 
@@ -724,14 +691,13 @@ end
 --#endregion
 
 --- Process a raw JSON body as a GitHub notification.
---- @param authid string? Authentication identifier or nil to bypass check
---- @param delivery string? UUID for event
+--- @param authid string Authentication identifier
 --- @param event string Event name
 --- @param raw_body string JSON encoded object
 --- @return number status HTTP response status code
 --- @return string body HTTP response body
 --- @return headers headers HTTP response headers
-local function do_notify(authid, delivery, event, raw_body)
+local function do_notify(authid, event, raw_body)
     local body = decode_json(raw_body)
     local full_name = body.repository and body.repository.full_name
                    or body.organization and body.organization.login
@@ -741,17 +707,8 @@ local function do_notify(authid, delivery, event, raw_body)
     end
     local project = config.projects[full_name]
 
-    if authid and project and not project.authorized[authid] then
+    if project and not project.authorized[authid] then
         return reply_forbidden()
-    end
-
-    -- Save body for debugging and replay, but delay saving the event until we've checked it's valid
-    if config.debug and delivery then
-        local filename = path.join(cache_dir(), saved_name(event, delivery))
-        local ok, err = file.write(filename, raw_body)
-        if not ok then
-            api.log('Saving %s failed: %s', filename, err)
-        end
     end
 
     -- <event> or <event>:<action>
@@ -807,19 +764,14 @@ local routes = {
         end
 
         local event = headers['x-github-event']
-        local delivery = headers['x-github-delivery']
         local signature = headers['x-hub-signature-256']
-
-        if not delivery then
-            delivery = hexbytes(sha256:digest(body))
-        end
 
         if not (event and signature) then
             return reply_bad_request()
         end
 
-        -- The signature covers only the body, and these name the debug file
-        if not (event:match '^[%w_]+$' and delivery:match '^[%w-]+$') then
+        -- The signature covers only the body
+        if not event:match '^[%w_]+$' then
             return reply_bad_request()
         end
 
@@ -829,7 +781,7 @@ local routes = {
             return reply_unauthorized()
         end
 
-        return do_notify(notify_name, delivery, event, body)
+        return do_notify(notify_name, event, body)
     end,
 
     ['^/$'] = function(_, method)
@@ -1557,33 +1509,6 @@ commands = {
             save()
             return {'Port ' .. port .. ' from the next reload'}
         end},
-
-    {name = 'debug_on', spec = '',
-        help = 'Save request bodies for inspection and replay',
-        fn = function()
-            config.debug = true
-            save()
-            return {'Saving request bodies in ' .. cache_dir()}
-        end},
-
-    {name = 'debug_off', spec = '',
-        help = 'Stop saving request bodies',
-        fn = function()
-            config.debug = false
-            save()
-            return {'Not saving request bodies'}
-        end},
-
-    {name = 'replay', spec = '$g $g', usage = 'event file',
-        complete = {'event_type', 'saved'},
-        help = 'Replay an event from a request body saved in debug mode',
-        fn = function(_, event, name)
-            local raw = file.read(path.join(cache_dir(), name))
-            if not raw then
-                api.fail('no such file: ' .. name)
-            end
-            do_notify(nil, nil, event, raw)
-        end},
 }
 
 --#endregion
@@ -1683,17 +1608,6 @@ local kinds = {
     },
     -- list_events searches: any text
     search = {complete = event_names},
-    -- a request's event, as GitHub names it, without an action
-    event_type = {
-        complete = function()
-            local set = {}
-            for event in pairs(all_events) do set[event:match '^[^:]*'] = true end
-            return sorted_keys(set)
-        end,
-        exists = function(word)
-            return not word:find(':', 1, true) and (all_events[word] ~= nil or event_has_actions(word))
-        end,
-    },
     -- those that can be turned on and aren't
     new_event = {
         complete = function(words)
@@ -1757,27 +1671,6 @@ local kinds = {
         exists = function(word)
             local id = math.tointeger(tonumber(word))
             return id ~= nil and config.mutes[id] ~= nil
-        end,
-    },
-    -- a request body debug mode saved for the event given first
-    saved = {
-        complete = function(words)
-            -- the event as typed is part of the mask, so a name must still
-            -- start with it
-            local ok, files = pcall(dir.getfiles, cache_dir(), saved_name(words[1], '*'))
-            if not ok then return {} end
-            local t = {}
-            local prefix = saved_prefix(words[1])
-            for _, name in ipairs(files) do
-                local base = path.basename(name)
-                if base:sub(1, #prefix) == prefix then table.insert(t, base) end
-            end
-            table.sort(t)
-            return t
-        end,
-        exists = function(word, earlier)
-            local prefix = saved_prefix(earlier[1])
-            return word:sub(1, #prefix) == prefix and path.isfile(path.join(cache_dir(), word))
         end,
     },
 }
