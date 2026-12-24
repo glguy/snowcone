@@ -508,7 +508,7 @@ T.case('each kind of event announces as it should', function()
 
     T.eq(deliver(listener, 'push', push {forced = true}), 204, 'force push')
     T.eq(c:take()[1], 'NOTICE #rutile :' .. prefix .. '\x02\x0308force pushed\x0f \x0302main\x0f '
-        .. '\x1d012345678\x0f: head - \x0308https://example.test/compare', 'force push in yellow')
+        .. '\x1d012345678\x0f: head - https://example.test/compare', 'force push in yellow')
 
     T.eq(plain(announce('commit_comment', {action = 'created', comment = comment})),
         '[Libera-Chat/rutile] glguy commented on commit 012345678: Looks good - https://example.test/c',
@@ -537,7 +537,7 @@ T.case('each kind of event announces as it should', function()
         'review with text')
     T.eq(announce('pull_request_review', {action = 'submitted', pull_request = pr,
             review = {state = 'changes_requested', body = 'Needs a test', html_url = 'https://example.test/r'}}),
-        prefix .. '\x02\x0308requested changes\x0f on PR #7 (Fix): Needs a test - \x0308https://example.test/r',
+        prefix .. '\x02\x0308requested changes\x0f on PR #7 (Fix): Needs a test - https://example.test/r',
         'changes requested, in yellow')
     T.eq(plain(announce('pull_request_review', {action = 'dismissed', pull_request = pr,
             review = {state = 'dismissed', body = json_null, html_url = 'https://example.test/r'}})),
@@ -545,10 +545,10 @@ T.case('each kind of event announces as it should', function()
         'review without text')
 
     T.eq(announce('pull_request', {action = 'closed', pull_request = pr}),
-        prefix .. '\x02\x0302merged\x0f PR #7: Fix - \x0308https://example.test/p', 'merged in blue')
+        prefix .. '\x02\x0302merged\x0f PR #7: Fix - https://example.test/p', 'merged in blue')
     pr.merged = false
     T.eq(announce('pull_request', {action = 'closed', pull_request = pr}),
-        prefix .. '\x02\x0304closed\x0f PR #7: Fix - \x0308https://example.test/p', 'closed unmerged in red')
+        prefix .. '\x02\x0304closed\x0f PR #7: Fix - https://example.test/p', 'closed unmerged in red')
     T.eq(plain(announce('issues', {action = 'closed',
             issue = {number = 3, title = 'Bug', html_url = 'https://example.test/i', state_reason = 'completed'}})),
         '[Libera-Chat/rutile] glguy resolved issue #3: Bug - https://example.test/i', 'resolved issue')

@@ -522,7 +522,7 @@ local function comment_messages(body, on)
     end
     body.x_excerpt = excerpt(body.comment.body)
     return {interpolate(body,
-        action_prefix .. what .. on .. ': {.x_excerpt} - \x0308{#.comment.html_url}')}
+        action_prefix .. what .. on .. ': {.x_excerpt} - {#.comment.html_url}')}
 end
 
 --- The conclusions that mean failing. The others, such as cancelled and
@@ -573,7 +573,7 @@ local formatters = {
         body.x_url = n == 1 and not body.forced and body.commits[1].url or body.compare
 
         local messages = {interpolate(body,
-            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary}{#.x_credit} - \x0308{#.x_url}')}
+            action_prefix .. '{#.x_n}\x0302{.x_target}\x0f {#.x_after}: {.x_summary}{#.x_credit} - {#.x_url}')}
         for i = n-1, 1, -1 do
             local repl = {
                 x_id = format_commit_id(body.commits[i].id),
@@ -608,7 +608,7 @@ local formatters = {
             body.x_reason = reason:gsub('_', ' ')
             what = what .. ' as {.x_reason}'
         end
-        return {interpolate(body, what .. ': \x02{.issue.title}\x02 - \x0308{#.issue.html_url}')}
+        return {interpolate(body, what .. ': \x02{.issue.title}\x02 - {#.issue.html_url}')}
     end,
 
     pull_request_review = function(body)
@@ -619,7 +619,7 @@ local formatters = {
         return {interpolate(body,
             action_prefix .. wording[2] .. 'PR #{#.pull_request.number} \z
             ({.pull_request.title})' .. (body.x_excerpt and ': {.x_excerpt}' or '') .. ' \z
-            - \x0308{#.review.html_url}')}
+            - {#.review.html_url}')}
     end,
 
     pull_request = function(body)
@@ -632,7 +632,7 @@ local formatters = {
         local size = opened and ' (+{#.pull_request.additions} -{#.pull_request.deletions} \z
             into \x0302{.pull_request.base.ref}\x0f)' or ''
         return {interpolate(body,
-            what .. ': {.pull_request.title}' .. size .. ' - \x0308{#.pull_request.html_url}')}
+            what .. ': {.pull_request.title}' .. size .. ' - {#.pull_request.html_url}')}
     end,
 
     check_suite = function(body, project)
@@ -642,7 +642,7 @@ local formatters = {
 
     workflow_run = function(body, project)
         return run_messages(body, project, body.workflow_run,
-            'Workflow \x02{.workflow_run.name}\x02', ' - \x0308{#.workflow_run.html_url}')
+            'Workflow \x02{.workflow_run.name}\x02', ' - {#.workflow_run.html_url}')
     end,
 
     -- Special event for r10k deployments
