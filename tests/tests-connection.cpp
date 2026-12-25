@@ -1357,6 +1357,23 @@ TEST(HttpConnect, ReportsARefusalByItsStatus)
     EXPECT_TRUE(text.ends_with("HTTP 407")) << text;
 }
 
+TEST(HttpConnect, ReportsARefusalByAnUnlistedStatus)
+{
+    for (std::string const status : {"599", "000"})
+    {
+        asio::io_context io;
+        auto acceptor = loopback_acceptor(io);
+        auto settings = settings_for(acceptor);
+        settings.layers.emplace_back(HttpLayer{"irc.example", 6667, proxy::NoCredential{}});
+
+        auto const response = "HTTP/1.1 " + status + " Custom Failure\r\n\r\n";
+        asio::co_spawn(io, http_proxy_server(acceptor, response, false), asio::detached);
+        auto const [code, text] = connect_failure(io, std::move(settings));
+        EXPECT_TRUE(code.failed()) << status;
+        EXPECT_TRUE(text.ends_with("HTTP " + std::to_string(std::stoi(status)))) << text;
+    }
+}
+
 TEST(HttpConnect, ReportsAMalformedResponse)
 {
     asio::io_context io;

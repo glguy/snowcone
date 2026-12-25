@@ -77,9 +77,10 @@ auto connect(Stream& stream, std::string const host, std::uint16_t const port, p
     http::response_parser<http::empty_body> parser;
     parser.skip(true);
     parser.put(boost::asio::buffer(bytes), ec);
-    if (not ec && http::to_status_class(parser.get().result()) != http::status_class::successful)
+    // By number: result() is unknown for a status Beast doesn't list
+    if (auto const status = parser.get().result_int(); not ec && status / 100 != 2)
     {
-        ec = detail::make_http_error(static_cast<int>(parser.get().result()));
+        ec = detail::make_http_error(static_cast<int>(status));
     }
     if (ec)
     {
@@ -131,6 +132,12 @@ struct HttpErrCategory final : boost::system::error_category
     std::string message(int const ev) const override
     {
         return "HTTP " + std::to_string(ev);
+    }
+
+    // Only a refusal's status is made a code, 000 included
+    bool failed(int) const noexcept override
+    {
+        return true;
     }
 };
 
