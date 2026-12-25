@@ -226,7 +226,7 @@ function M.pick()
     end
     ---@cast detail -nil open_detail sets it
     detail.target = 'text'
-    local color = M.state_at(control.editor().before_cursor).fg
+    local color = M.state_at(editor.formatted_before(control.editor())).fg
     HUB.state.ui.input.pick = {color = type(color) == 'number' and color or 0, opened = opened}
 end
 
@@ -236,6 +236,12 @@ function M.stop_picking()
     if not pick then return end
     HUB.state.ui.input.pick = nil
     if pick.opened then control.leave_detail() end
+end
+
+--- Stop picking and leave the palette, whoever opened it.
+function M.leave()
+    HUB.state.ui.input.pick = nil
+    control.leave_detail()
 end
 
 --- Put in the color picked, or n when given, and stop picking.
@@ -341,7 +347,7 @@ function M.render(ctx, win)
     if mode == 'filter' or mode == 'password' then
         win:waddstr('none while typing a ' .. mode)
     else
-        local words, codes = describe(M.state_at(mode and ed.before_cursor or ''))
+        local words, codes = describe(M.state_at(mode and editor.formatted_before(ed) or ''))
         addircstr(win, codes .. words)
         if not mode then
             draw.yellow(win)
@@ -352,7 +358,7 @@ function M.render(ctx, win)
     win:waddstr '\n'
 
     -- styles toggle; plain ends them all and the colors
-    local s = mode and M.state_at(ed.before_cursor) or {}
+    local s = mode and M.state_at(editor.formatted_before(ed)) or {}
     for _, style in ipairs(styles) do
         local name, show = style[1], style[3]
         fit(win, ctx.cols, #name + 3)

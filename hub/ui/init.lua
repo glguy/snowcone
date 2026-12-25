@@ -325,7 +325,13 @@ local function click(owner, action, shifted)
     control.attempt(control.click_failed, owner, action, shifted)
 end
 
+-- A click ends the wait for the key after C-x, as a paste does
 function entry.on_mouse(y, x, shifted)
+    local input = HUB.state.ui.input
+    if input.prefix then
+        input.prefix = nil
+        dispatch.dirty()
+    end
     if clicks.hit(y, x, shifted, click) then
         dispatch.dirty()
     end

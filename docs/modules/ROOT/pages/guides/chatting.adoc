@@ -82,7 +82,7 @@ kbd:[C-x] and then a letter formats what you type next, in any line of message t
 |kbd:[c] |a color, picked in the palette
 |===
 
-The same letter turns a style off again. While you pick a color, the arrow keys move over the palette or digits type a color's number, kbd:[Tab] switches between the text and the background, kbd:[Enter] puts the color in, kbd:[d] goes back to the default one, and kbd:[Esc] stops. In the palette kbd:[M-p] opens, a click does the same.
+The same letter turns a style off again. While you pick a color, the arrow keys move over the palette or digits type a color's number, kbd:[Tab] switches between the text and the background, kbd:[Enter] puts the color in, kbd:[d] goes back to the default one, kbd:[Esc] stops, and kbd:[M-p] stops and leaves the palette. In the palette kbd:[M-p] opens, a click does the same.
 
 A terminal can't show monospace or strikethrough text in a message, so snowcone puts a muted `++`++` around monospace and a muted `~` around strikethrough. One in the color of the text around it was typed by the sender.
 

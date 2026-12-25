@@ -3460,7 +3460,7 @@ T.case('the channel pane keeps the row of the list scrolled, and the key listing
     T.ok(first:find '^The .* view$', first)
     key 'end'
     HUB.current.routes['ui.draw']()
-    T.eq(screen_row(0), 'While typing, after C-x', 'the map its first row is in; the last is in sight')
+    T.eq(screen_row(0), 'While picking a color', 'the map its first row is in; the last is in sight')
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 

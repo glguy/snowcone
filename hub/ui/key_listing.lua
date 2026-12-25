@@ -1,7 +1,8 @@
 -- The keys that act where you are, in the detail pane (? or M-?): the
 -- keys of the pane it replaced, of the view, the global ones, and those
 -- of typing, first while an input mode is on, as keys are tried
--- (ui/init.lua); each map in its order (lib/bindings.lua). It takes no keys
+-- (ui/init.lua), without those for formatting where the line takes none;
+-- each map in its order (lib/bindings.lua). It takes no keys
 -- itself, so the keys it lists keep working while it is shown. ←BACK
 -- returns to the pane it replaced, whose keys come first. C-s filters
 -- the keys and what they do. Each map's heading stays on the top row
@@ -17,6 +18,7 @@ local control  <const> = require 'hub.ui.control'
 local details  <const> = require 'hub.ui.details'
 local draw     <const> = require 'hub.ui.draw'
 local fields   <const> = require 'hub.ui.fields'
+local format   <const> = require 'hub.ui.details.format'
 local keymap   <const> = require 'hub.ui.keymap'
 local matching <const> = require 'hub.lib.matching'
 local scrub    <const> = require 'hub.lib.scrub'
@@ -58,8 +60,10 @@ local function sections(ctx)
     local typing = HUB.state.ui.input.mode ~= nil
     if typing then
         add('While typing', keymap.input)
-        add('While typing, after C-x', keymap.style)
-        add('While picking a color', keymap.color)
+        if format.accepted() then
+            add('While typing, after C-x', keymap.style)
+            add('While picking a color', keymap.color)
+        end
         add('While searching history', keymap.search)
     end
     local replaced = ctx.vs.data.replaced

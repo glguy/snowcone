@@ -647,6 +647,21 @@ function M.insert(self, text, replace)
     M.move(self, at + #codes)
 end
 
+-- The cursor, or the end of the formatting code it is inside
+---@param self hub.Editor
+local function after_code(self)
+    local lo, hi = code_at(self.buffer, self.cursor)
+    return lo and lo < self.cursor and hi + 1 or self.cursor
+end
+
+--- The cursor's line up to the cursor, with the whole of a formatting
+--- code the cursor is inside: what sets the formatting there.
+---@param self hub.Editor
+---@return string
+function M.formatted_before(self)
+    return chars(self.buffer, line_bounds(self), after_code(self) - 1)
+end
+
 --- Change the run of formatting codes that ends at the cursor, maybe
 --- empty, to what f gives for it, as one change, the cursor after it. A
 --- cursor inside a code goes to the code's end first. f gets the cursor's
@@ -654,11 +669,9 @@ end
 ---@param self hub.Editor
 ---@param f fun(before: string, codes: string, after: string): string
 function M.replace_codes(self, f)
-    local b, i = self.buffer, self.cursor
-    local lo, hi = code_at(b, i)
-    if lo and lo < i then i = hi + 1 end
+    local b, i = self.buffer, after_code(self)
     local from = i
-    lo = code_at(b, from - 1)
+    local lo = code_at(b, from - 1)
     while lo do
         from = lo
         lo = code_at(b, from - 1)

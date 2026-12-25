@@ -348,6 +348,7 @@ M.color = {
     {key = 'enter', help = 'put the color in', run = function() format.take() end},
     {key = 'd', help = 'put in the default color', run = function() format.take(99) end},
     {key = {'esc', 'C-g'}, help = 'stop picking', run = format.stop_picking},
+    {key = 'M-p', help = 'stop picking and leave the palette', run = format.leave},
 }
 
 -- Keys while searching history, before M.input. Text goes into the
@@ -509,7 +510,7 @@ end
 local function palette()
     local detail = control.detail()
     if detail and detail.kind == 'format' then
-        control.leave_detail()
+        format.leave()
     else
         control.open_detail('format', nil, {})
     end

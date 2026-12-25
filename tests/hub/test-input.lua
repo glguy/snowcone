@@ -1178,9 +1178,27 @@ T.case('C-x and a letter formats what is typed next', function()
     T.eq(line(), 'az', 'and ends the wait')
     T.ok(not status_bar():find('C-x', 1, true), 'on the bar too')
 
+    -- a click ends the wait too, whether or not it hits anything
+    after('a', 'C-x')
+    HUB.current.routes['ui.entry']('on_mouse', 0, 0, false)
+    T.ok(not status_bar():find('C-x', 1, true), 'not waiting after a click')
+    key 'b'
+    T.eq(line(), 'ab', 'the next key is text')
+
+    -- the keys are listed only where they act
+    key 'M-?'
+    T.ok(detail_text():find('after C-x', 1, true), 'listed while talking')
+    T.ok(detail_text():find('While picking a color', 1, true), 'and the picking keys')
+    control.close_detail()
+
     -- a filter takes no formatting
     editor.reset(control.editor())
     control.start_filter 'buffer'
+    key 'M-?'
+    T.ok(detail_text():find('While typing', 1, true), 'the typing keys in a filter')
+    T.ok(not detail_text():find('after C-x', 1, true), 'without the style keys')
+    T.ok(not detail_text():find('While picking a color', 1, true), 'or the picking keys')
+    control.close_detail()
     key 'C-x'
     key 'b'
     T.eq(line(), 'b', 'typed into a filter')
@@ -1276,6 +1294,28 @@ T.case('C-x c picks a color in the palette from the keyboard', function()
     T.ok(status_bar():find('color', 1, true), 'on the bar')
     T.ok(control.detail().scroll == control.detail().max_scroll, 'scrolled to')
     key 'esc'
+
+    -- M-p leaves the palette, whoever opened it
+    T.eq(pick('a', '4', 'M-p'), 'a', 'nothing put in')
+    T.eq(control.detail(), nil, 'closed when picking opened it')
+    control.open_detail('nick', 'test', {name = 'bob'})
+    pick('a', 'M-p')
+    T.eq(control.detail().kind, 'nick', 'back to what the pane showed')
+    control.close_detail()
+    key 'M-p'
+    pick('a', 'M-p')
+    T.eq(control.detail(), nil, 'and when it was open already')
+
+    -- a cursor inside a code has the whole code's color
+    editor.reset(control.editor())
+    editor.insert(control.editor(), '\x0312')
+    key 'left'
+    key 'C-x'
+    key 'c'
+    T.ok(detail_text():find('at the cursor: light blue', 1, true), 'in words')
+    T.ok(detail_text():find('12 light blue', 1, true), 'and the pick starts from it')
+    key 'enter'
+    T.eq(line(), '\x0312', 'taking it changes nothing')
 
     -- a palette already open stays
     key 'M-p'
