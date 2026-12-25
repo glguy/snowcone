@@ -1,4 +1,3 @@
-# set(CMAKE_CXX_CLANG_TIDY /usr/local/opt/llvm/bin/clang-tidy -checks=-*,readability-*)
 # Connections: TCP with happy eyeballs, TLS, SOCKS5, HTTP CONNECT and
 # WebSocket; and a small HTTP server
 add_library(snowcone_net STATIC

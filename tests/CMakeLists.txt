@@ -68,7 +68,7 @@ endif()
 
 # Lua tests run inside the real client, without a UI: snowcone exits once
 # the test has no work left, and nonzero after any uncaught Lua error.
-set(lua_tests test-dnslookup test-escape test-execute test-execute-dns test-files test-print test-sasl test-scram test-search-path test-strings)
+set(lua_tests test-dnslookup test-escape test-execute test-execute-dns test-files test-myopenssl test-print test-sasl test-scram test-search-path test-strings)
 # mygeoip is only built with libGeoIP
 if(GEOIP_FOUND)
   list(APPEND lua_tests test-geoip)
@@ -94,26 +94,14 @@ endforeach()
 set_tests_properties(hub-test-github PROPERTIES SKIP_RETURN_CODE 77)
 # spell checking needs snowcone built with hunspell, and skips without it
 set_tests_properties(hub-test-spell PROPERTIES SKIP_RETURN_CODE 77)
-# watches fall back to Lua patterns without rex_pcre2
-add_test(NAME hub-test-snotice-no-pcre2
-  COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-snotice.lua")
-set_tests_properties(hub-test-snotice-no-pcre2 PROPERTIES TIMEOUT 30
-  ENVIRONMENT HUB_TEST_HIDE=rex_pcre2)
-# prefilter regexes are refused without rex_pcre2
-add_test(NAME hub-test-lib-no-pcre2
-  COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-lib.lua")
-set_tests_properties(hub-test-lib-no-pcre2 PROPERTIES TIMEOUT 30
-  ENVIRONMENT HUB_TEST_HIDE=rex_pcre2)
-# mention regexes fail the load without rex_pcre2
-add_test(NAME hub-test-config-no-pcre2
-  COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-config.lua")
-set_tests_properties(hub-test-config-no-pcre2 PROPERTIES TIMEOUT 30
-  ENVIRONMENT HUB_TEST_HIDE=rex_pcre2)
-# the detail and buffer filters fall back to Lua patterns without rex_pcre2
-add_test(NAME hub-test-details-no-pcre2
-  COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-details.lua")
-set_tests_properties(hub-test-details-no-pcre2 PROPERTIES TIMEOUT 30
-  ENVIRONMENT HUB_TEST_HIDE=rex_pcre2)
+# without rex_pcre2: watches and the detail and buffer filters fall back to
+# Lua patterns, and prefilter and mention regexes are refused
+foreach(name snotice lib config details)
+  add_test(NAME hub-test-${name}-no-pcre2
+    COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/hub/test-${name}.lua")
+  set_tests_properties(hub-test-${name}-no-pcre2 PROPERTIES TIMEOUT 30
+    ENVIRONMENT HUB_TEST_HIDE=rex_pcre2)
+endforeach()
 
 add_test(NAME script-execute
   COMMAND sh -c "exec \"$0\" \"$1\" </dev/null" $<TARGET_FILE:snowcone> "${CMAKE_CURRENT_SOURCE_DIR}/script-execute.lua")

@@ -1,4 +1,7 @@
-local myopenssl = require 'myopenssl'
+-- myopenssl, the OpenSSL bindings.
+-- Run with:  snowcone tests/test-myopenssl.lua
+
+local keys = (arg[0]:match '^(.*)/[^/]*$' or '.') .. '/keys/'
 
 assert(not pcall(myopenssl.get_digest, 'xyz'))
 
@@ -47,14 +50,14 @@ end
 
 
 
-local pem = io.open('test/rsa.pem'):read('a')
+local pem = assert(io.open(keys .. 'rsa.pem')):read 'a'
 local priv = myopenssl.read_pem(pem, true)
 priv:sign('a message', {['pad-mode'] = 'pkcs1'}) -- just make sure it doesn't blow up
 
-pem = io.open('test/encrsa.pem'):read('a')
+pem = assert(io.open(keys .. 'encrsa.pem')):read 'a'
 myopenssl.read_pem(pem, true, 'password')
 
--- Regressions from the S3 review (F-101 to F-109)
+-- Arguments that OpenSSL would misread, crash on or cut short
 local function fails(pattern, f, ...)
     local ok, err = pcall(f, ...)
     assert(not ok, 'expected failure: ' .. pattern)
@@ -214,8 +217,8 @@ do
     end
 end
 
-fails("no private key found in 'test/encrsa.pem'", myopenssl.pkey_from_store, 'test/encrsa.pem', true, 'wrong')
-assert(myopenssl.pkey_from_store('test/encrsa.pem', true, 'password'))
+fails("no private key found in '" .. keys .. "encrsa.pem'", myopenssl.pkey_from_store, keys .. 'encrsa.pem', true, 'wrong')
+assert(myopenssl.pkey_from_store(keys .. 'encrsa.pem', true, 'password'))
 
 -- An EC key has signed integer parameters, which OSSL_PARAM_get_BN takes
 -- only from OpenSSL 3.2

@@ -30,7 +30,7 @@ local function challenge_exchange(labeled)
     local c = fake.last()
     if labeled then T.register(c, {caps = 'batch labeled-response'}) else T.register(c) c:take() end
 
-    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local pem = assert(io.open(here .. '/../keys/rsa.pem')):read 'a'
     local task = T.require 'hub.runtime.task'
     local challenge = T.require 'hub.net.challenge'
     task.spawn('challenge', {net = 'test'}, challenge, {username = 'oper', key = pem})
@@ -78,7 +78,7 @@ local function challenge_started(labeled)
     local fake = boot {network('test')}
     local c = fake.last()
     if labeled then T.register(c, {caps = 'batch labeled-response'}) else T.register(c) c:take() end
-    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local pem = assert(io.open(here .. '/../keys/rsa.pem')):read 'a'
     T.require 'hub.runtime.task'.spawn('challenge', {net = 'test'}, T.require 'hub.net.challenge',
         {username = 'oper', key = pem})
     c:take()
@@ -119,7 +119,7 @@ T.case('CHALLENGE on OFTC hybrid', function()
     T.register(c)
     c:take()
 
-    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local pem = assert(io.open(here .. '/../keys/rsa.pem')):read 'a'
     local task = T.require 'hub.runtime.task'
     local challenge = T.require 'hub.net.challenge'
     task.spawn('challenge', {net = 'test'}, challenge, {username = 'oper', key = pem})
@@ -140,7 +140,7 @@ T.case('CHALLENGE on OFTC hybrid stops at a failure notice', function()
     local c = fake.last()
     T.register(c)
     c:take()
-    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local pem = assert(io.open(here .. '/../keys/rsa.pem')):read 'a'
     local task = T.require 'hub.runtime.task'
     task.spawn('challenge', {net = 'test'}, T.require 'hub.net.challenge', {username = 'oper', key = pem})
     c:take()
@@ -183,7 +183,7 @@ end)
 -- Registration with a CHALLENGE credential first and a password second;
 -- returns the connection, with the CHALLENGE sent
 local function challenge_then_password(ircd)
-    local pem = assert(io.open(here .. '/../../myopenssl/test/rsa.pem')):read 'a'
+    local pem = assert(io.open(here .. '/../keys/rsa.pem')):read 'a'
     local fake = boot {network('test', {ircd = ircd, oper = {automatic = {'key', 'pass'}, credentials = {
         {name = 'key', mechanism = 'challenge', username = 'one', key = pem},
         {name = 'pass', mechanism = 'password', username = 'two', password = 'p2'},
