@@ -28,7 +28,8 @@ end
 
 --- Change our nick at the user's word: the nick given, as the server
 --- takes it, becomes the wanted one, here and on later connections, and
---- is what reclaiming waits for if it is taken.
+--- is what reclaiming waits for if it is taken. With no connection to
+--- send it on, only the next is concerned.
 ---@param net string
 ---@param nick string
 function M.declare(net, nick)
@@ -43,7 +44,9 @@ function M.declare(net, nick)
     if irc then
         reclaim.stop(rec, irc)
     end
-    send.send(net, 'NICK', nick)
+    if rec.phase == 'registering' or rec.phase == 'connected' then
+        send.send(net, 'NICK', nick)
+    end
 end
 
 --- Whether we are on the wanted nick, as the server takes it.

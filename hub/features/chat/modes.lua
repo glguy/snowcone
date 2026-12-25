@@ -20,9 +20,9 @@ local command <const> = common.net_command(chat.name)
 --- The shown channel, for a command that acts on it. Whether we may is
 --- the server's to say: halfops and opers with override can, unopped.
 function M.shown_channel(ctx)
-    local irc = irc_model.of(ctx.net)
+    local irc = send.need_irc(ctx.net)
     local target = ctx.target
-    if not (target and irc and irc_model.is_channel_name(irc, target)) then
+    if not (target and irc_model.is_channel_name(irc, target)) then
         fail.raise('not a channel: ' .. tostring(target or 'no buffer'))
     end
     return target

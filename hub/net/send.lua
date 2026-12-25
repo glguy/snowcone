@@ -282,6 +282,15 @@ local function connection(net)
     return rec, conn
 end
 
+--- The model of a network's connection, for a command that needs one: one
+--- not connected is a failure, as sending would find, but before anything
+--- else is asked or checked.
+---@param net string network id
+---@return hub.Irc
+function M.need_irc(net)
+    return (connection(net)).irc --[[@as hub.Irc]]
+end
+
 -- A label unique on the connection, or nil when replies can't carry one
 local function new_label(irc)
     if not (irc and irc_model.has_labels(irc)) then return end

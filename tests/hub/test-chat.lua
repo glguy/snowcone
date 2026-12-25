@@ -2329,4 +2329,17 @@ T.case('Tab on members and masks goes through them in order', function()
         {'a!*@*', 'alice', 'bob', 'carol', 'dave', 'me', 'z!*@*'}, 'masks and nicks, sorted')
 end)
 
+T.case('commands on a network not connected all say so, before anything else', function()
+    local c = boot {oper = {credentials = {{name = 'o', mechanism = 'password', username = 'o', password = {prompt = 'oper password'}}}},
+        sasl = {credentials = {{name = 's', mechanism = 'PLAIN', username = 'u', password = {prompt = 'sasl password'}}}}}
+    c:finish 'reset'
+    for _, line in ipairs {'umode +i', 'oper', 'oper nosuch', 'sasl', 'topic hello', 'op bob', 'mode +m', 'chaninfo',
+        'chaninfo bob', 'invite bob', 'list', 'wmsg #a bob hello'} do
+        T.command(line, 'test', '#a')
+        local lines = T.log_lines 'error'
+        T.eq(lines[#lines], '/' .. line:match '^[^ ]+' .. ': test is not connected', line)
+    end
+    T.eq(T.tracebacks(), {}, 'failures, not errors')
+end)
+
 T.run()

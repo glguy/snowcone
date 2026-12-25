@@ -285,7 +285,7 @@ M.commands = {
         usage = 'nick',
         group = 'connection',
         scope = 'net',
-        help = 'Change nickname',
+        help = 'Change nickname; offline, the one to connect with',
         fn = function(ctx, nick)
             own_nick.declare(ctx.net, nick)
         end,
@@ -298,12 +298,10 @@ M.commands = {
         scope = 'net',
         help = 'Change your user modes, e.g. +i-w',
         fn = function(ctx, args)
-            local irc = HUB.state.nets[ctx.net].irc
-            if not irc then fail.raise('not connected') end
-            ---@cast irc -nil fail.raise raised otherwise
+            local irc = send.need_irc(ctx.net)
             local parts = {}
             for word in args:gmatch '[^ ]+' do table.insert(parts, word) end
-            send.send(ctx.net, 'MODE', irc.nick, table.unpack(parts))
+            send.send_typed(ctx.net, nil, 'MODE', irc.nick, table.unpack(parts))
         end,
     },
     {
@@ -314,6 +312,7 @@ M.commands = {
         scope = 'net',
         help = 'Become an operator with a configured credential; without one, the automatic ones',
         fn = function(ctx, name)
+            send.need_irc(ctx.net) -- before a password is asked for
             local credentials = config.pick_credentials(HUB.state.nets[ctx.net].cfg.oper, name)
             task.spawn('oper', {net = ctx.net, owner = 'commands'}, oper.first, credentials)
         end,
@@ -327,9 +326,9 @@ M.commands = {
         scope = 'net',
         help = 'Authenticate now with a configured SASL credential; without one, the automatic ones',
         fn = function(ctx, name)
-            local rec = HUB.state.nets[ctx.net]
-            local credentials = config.pick_credentials(rec.cfg.sasl, name)
-            if not (rec.irc and irc_model.has_sasl(rec.irc)) then
+            local irc = send.need_irc(ctx.net)
+            local credentials = config.pick_credentials(HUB.state.nets[ctx.net].cfg.sasl, name)
+            if not irc_model.has_sasl(irc) then
                 fail.raise('SASL is not available')
             elseif sasl.running(ctx.net) then
                 fail.raise('SASL is under way on ' .. ctx.net)

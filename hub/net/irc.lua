@@ -137,6 +137,7 @@ function M.new()
     ---@field reclaim hub.Reclaim|nil the reclaiming of recover_nick
     ---@field nicks_sent string[]|nil nicks we sent NICK for that haven't
     --- come back, oldest first, as sent
+    ---@field sasl_task integer|nil the task whose SASL exchange is under way
     ---@field sasl_credentials table|nil the credentials registration chose
     ---@field partial_mode_list table<string, hub.ListEntry>|nil a list mode
     --- being received

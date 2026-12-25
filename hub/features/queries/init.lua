@@ -285,9 +285,7 @@ local function list_command()
     return command('list', '$R', '[filter...]',
         'LIST the channels, shown as a table; filters go by name, users or age',
     function(ctx, rest)
-        local irc = irc_model.of(ctx.net)
-        if not irc then fail.raise(ctx.net .. ' is not connected') end
-        ---@cast irc -nil fail.raise raised otherwise
+        local irc = send.need_irc(ctx.net)
         if listing_channels(ctx.net) then fail.raise('a LIST is running on ' .. ctx.net) end
         local words = {}
         for w in rest:gmatch '[^ ,]+' do table.insert(words, w) end

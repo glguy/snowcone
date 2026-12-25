@@ -119,6 +119,20 @@ T.case('/nick declares the wanted nick, here and on later connections', function
     T.eq(rec().intent.nick, nil, 'the configured nick wanted again')
 end)
 
+T.case('/nick while not connected is for the next connection', function()
+    local fake = boot {network('test')}
+    T.require 'hub.net.manager'.disconnect 'test'
+    fake.last():finish()
+    T.command 'nick other'
+    T.eq(T.log_lines 'error', {}, 'no failure')
+    T.require 'hub.net.manager'.reconnect 'test'
+    T.command 'nick another' -- while connecting
+    T.eq(T.log_lines 'error', {}, 'nor then')
+    local c = fake.last()
+    c:con()
+    T.eq(c:take(), {'CAP LS 302', 'NICK another', 'USER me 0 * me'}, 'registering with it')
+end)
+
 T.case('a configured nick that changes replaces a /nick on a live connection', function()
     local fake = boot {network('test')}
     local c = fake.last()
