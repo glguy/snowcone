@@ -12,11 +12,17 @@ The Lua code relies on these parts of the `snowcone` table (see `client/`):
 |`time()`, `monotime()` |Wall clock (seconds, nanoseconds); monotonic seconds.
 |`setmodule(fn)` |The single entry for keyboard, paste, mouse, focus, resize, signals and print. A key arrives as `+on_key(name)+`: one character is itself (`'a'`, `'é'`), any other key a name with its modifiers first, `M-C-S-` (`'enter'`, `'C-a'`, `'M-backspace'`, `'C-up'`, `'f1'`, `'S-f1'`; xref:plugins/views.adoc#views[Views] lists them). The terminal gaining or losing focus arrives as `+on_focus(focused)+`. A bracketed paste arrives whole as `+on_paste(text)+`, raw (escape sequences intact); one over 64 KiB is discarded and arrives as `+on_paste(nil, size)+`. A left click arrives as `+on_mouse(y, x, shifted)+` and a turn of the wheel as `+on_wheel(y, x, delta)+`, 1 up and -1 down.
 |`+start_ui()+` |Takes over the terminal (ncurses, bracketed paste, keyboard input, signal handling, the window title and icon name, saved to restore at exit) and defines `ncurses`, `+tty_width+` and `+tty_height+`. Without it a program has no terminal and `print` writes to stdout; tests never call it. One-way; does nothing on a reload. `hub/init.lua` calls it when run as the program.
-|`+catch_signals(on)+` |SIGINT, SIGTERM and SIGHUP arrive as `+on_signal(name)+`; otherwise the terminal is restored and the default action taken. `shutdown()` restores the terminal and the defaults for good, so a ^C then ends a process that fails to exit. ^Z (SIGTSTP) is handled natively: the terminal is restored, the process group stops, and SIGCONT redraws through `+on_resize+`.
+|`+catch_signals(on)+` |SIGINT, SIGTERM and SIGHUP arrive as `+on_signal(name)+`; otherwise the terminal is restored and the default action taken. `shutdown()` restores the terminal and the defaults for good, so kbd:[C-c] then ends a process that fails to exit. kbd:[C-z] (SIGTSTP) is handled natively: the terminal is restored, the process group stops, and SIGCONT redraws through `+on_resize+`.
 |`+write_private(path, content)+` |Creates a file only its owner can read and write; an existing file is left alone and is an error. Returns true, or nil and a message.
 |`+replace_file(path, content, private)+` |Makes a file hold content, all or nothing: a synced new file in the same directory, renamed over the old. A symlink is followed and stays. An existing file must be writable, so a read-only one stays as it is; its mode, and its owner and group where allowed, carry over. With `private`, the file is mode 0600, new or not. Returns true, or nil and a message.
 |`+set_title(text)+` |Sets the terminal's window title and icon name (OSC 0) while snowcone has the terminal; nothing without a UI or while a child has it.
-|`+start_httpd+`, `+parse_irc+`, `+parse_irc_tags+`, `irccase`, `pton`, `shutdown`, `raise`, `+stop_input+`, `+start_input+` |As documented in `client/`.
+|`+stop_input()+`, `+start_input()+` |Stops reading the terminal and leaves curses mode, as for a child given the terminal, and resumes. Each does nothing when there is nothing to do, or without a UI.
+|`shutdown()` |Closes the terminal, restoring it, and gives signals their default actions for good.
+|`raise(signal)` |Sends this process a signal, such as `snowcone.SIGTSTP`.
+|`+start_httpd(host, service, fn)+` |Listens for HTTP. `fn(method, target, body, headers)` returns a status, a body and headers; no status is a 500. What goes wrong arrives as `+fn(nil, what, message)+`. Returns a listener whose `close()` stops it, as does collecting it.
+|`+parse_irc(line)+`, `+parse_irc_tags(tags)+` |A line's message, or a tag string's table; nil and why for one that is malformed.
+|`irccase(text)` |Text in RFC 1459 upper case.
+|`pton(address)` |An IP address's 4 or 16 bytes, or nil and why.
 |===
 
 Optional libraries (`mystringprep`, `mygeoip`, `mmdb`, `+rex_pcre2+`) are detected, never assumed.

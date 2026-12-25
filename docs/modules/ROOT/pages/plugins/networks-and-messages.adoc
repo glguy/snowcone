@@ -22,6 +22,7 @@ To act on messages only from people you trust, check something the server vouche
 |===
 |Field |Value
 |`id` |The network's id.
+|`plugin` |The name of the plugin that supplies it with `+api.add_network+`; nil for one the configuration lists.
 |`ircd` |The server software its configuration names, such as `'solanum'`.
 |`phase` |Where its connection is: `'idle'`, `'resolving_secrets'`, `'connecting'`, `'registering'`, `'connected'` or `'closing'`, as `net.state` reports it.
 |`registered` |True once registration has finished, until the connection ends: what sending needs.

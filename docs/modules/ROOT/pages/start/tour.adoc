@@ -86,7 +86,7 @@ Every scrolling list is a rolling buffer. New lines replace the oldest ones abov
 
 == The detail pane
 
-Click a line marked ▸, a message in a buffer or the console, or a channel, nick or server name, and the detail pane shows it in full. So do the query commands: `/who`, `/whois`, `/whowas`, `/stats`, `/trace`, `/etrace`, `/masktrace`, `/chantrace`, `/motd`, `/info`, `/version`, `/admin`, `/time`, `/serverhelp`, `/lusers`, `/privs`, `/scan`, `/modlist`, `/accept`, `/chaninfo`, `/nickinfo`, `/serverinfo`, `/quote` and `/eval`.
+Click a line marked ▸, a message in a buffer or the console, or a channel, nick or server name, and the detail pane shows it in full. So do the xref:reference/commands/queries.adoc[query commands], such as `/whois` and `/stats`, and others with something to show: `/chaninfo`, `/nickinfo`, `/serverinfo`, `/quote` and `/eval`.
 
 include::partial$generated/screens/detail.adoc[]
 

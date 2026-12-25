@@ -436,7 +436,7 @@ M.network = table_ {
     watches      = array(table_ {
         pattern = {type = 'string', required = true,
                    doc = 'A PCRE2 regular expression when `rex_pcre2` is installed, otherwise a Lua pattern.'},
-        color   = {type = 'string', values = M.colors, doc = 'The highlight color'},
+        color   = {type = 'string', values = M.colors, doc = 'The highlight color; red when not given'},
         beep    = {type = 'boolean', default = false, doc = 'Ring the bell on a match.'},
         flash   = {type = 'boolean', default = false, doc = 'Flash the screen on a match.'},
         active  = {type = 'boolean', default = true, doc = "With `false`, the watch is listed but doesn't match."},

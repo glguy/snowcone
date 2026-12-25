@@ -27,7 +27,7 @@ the history of what changed.
 - **A task's lookup or child is canceled with it**, and canceling an
   execute kills the child. Completion and cancellation share `end_wait`,
   which also gives back the terminal.
-- **Quitting.** The first quit (`/quit`, ^C, SIGINT, SIGTERM, SIGHUP) sends
+- **Quitting.** The first quit (`/quit`, C-c, SIGINT, SIGTERM, SIGHUP) sends
   QUIT and keeps drawing, so a slow network shows why it is waiting; the
   next exits at once. Shutdown cancels every task after abandoning the
   networks and before closing resources, so no pending lookup or child
@@ -36,7 +36,7 @@ the history of what changed.
   closed at once and a task ends at its first wait. The terminal is
   restored before all that, and errors logged from then on go to stderr
   too, since nothing will show the log. Nothing draws after shutdown,
-  which would put the terminal back into curses mode. A ^C while a child
+  which would put the terminal back into curses mode. A C-c while a child
   has the terminal is the child's. There is no fallback in C++: exiting
   cleanly is Lua's job, and a broken client is killed from outside.
 - **`scrub` replaces C1 controls too** (U+0080 to U+009F), which some
@@ -183,10 +183,9 @@ the history of what changed.
   view: inspecting a buffer's message doesn't switch to the console, and
   a WHOIS stays open across views. It takes the paging keys while it
   is open; if wanting to scroll both becomes common, revisit that.
-- **Whatever opens in the pane, ← returns to what it showed.** Only a
-  click inside the pane used to, so a WHOIS being read was lost to the
-  next thing opened, and a reply had to be matched to the pane that asked
-  for it. Esc and × still close the pane, history and all, so a long one
+- **Whatever opens in the pane, ← returns to what it showed,** wherever it
+  was opened from: a WHOIS being read isn't lost to the next thing opened,
+  and a reply needn't be matched to the pane that asked for it. Esc and × still close the pane, history and all, so a long one
   is never in the way. It keeps 20, as a reply can be large.
 - **hub doesn't make raw X25519 keys,** though one from elsewhere still
   works in `key`: no command shows a private key, only writes it to a
@@ -195,10 +194,9 @@ the history of what changed.
   events, not out of their reach: plugins are trusted code that can read
   `HUB`.
 - **A view or detail kind that fails to draw is disabled until a reload.**
-  Drawn unguarded, it failed every frame, pushing older lines out of the
-  log. Retrying with a log only on a new message, and closing the pane,
-  were both considered: a state that stays until `/reload` is simpler to
-  reason about, and `/reload` is cheap. The cost is that one message the
+  Left on, it would fail every frame, pushing older lines out of the log.
+  A state that stays until `/reload` is simpler to reason about than
+  retrying, or closing the pane, and `/reload` is cheap. The cost is that one message the
   `message` kind can't draw disables that kind for every message until
   then.
 - **Channel information is read live** from the model, so the pane

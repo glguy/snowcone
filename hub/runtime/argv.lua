@@ -16,8 +16,8 @@ Runs the multi-network IRC client, or with FILE.lua that Lua program.
   key.path=value    override a setting for this run, e.g. ui.profile=chat
   -h, --help        show this help and exit
 
-Settings are described in snowcone(1), and in the handbook in the
-snowcone source (docs/).
+Settings are described in the handbook, in docs/ in the snowcone source;
+snowcone(1) covers the keys and commands to start with.
 ]]
 
 ---@class hub.CommandLine
