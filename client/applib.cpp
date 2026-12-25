@@ -37,13 +37,11 @@ extern "C" {
 #include "myhunspell.h"
 #endif
 
-#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <string>
 #include <string_view>
 #include <chrono>
-#include <climits>
 #include <cstdio>
 #include <csignal>
 #include <cstring>
@@ -119,16 +117,6 @@ auto l_setmodule(lua_State* const L) -> int
     lua_settop(L, 1);
     set_module(L);
     return 0;
-}
-
-/// isalnum(c): whether the byte value c is alphanumeric, as isalnum(3)
-/// says in the C locale (A-Z, a-z, 0-9). Values outside 0..255, such as
-/// Unicode code points, are not; isalnum(3) is undefined for them.
-auto l_isalnum(lua_State* const L) -> int
-{
-    auto const i = luaL_checkinteger(L, 1);
-    lua_pushboolean(L, 0 <= i && i <= UCHAR_MAX && isalnum(static_cast<int>(i)));
-    return 1;
 }
 
 /// shutdown(): close the terminal, restoring it, and stop handling
@@ -226,6 +214,32 @@ auto l_catch_signals(lua_State* const L) -> int
     return 0;
 }
 
+/// Push nil and "path: reason" for an errno value, as io.open does
+auto push_failure(lua_State* const L, char const* const path, int const e) -> int
+{
+    luaL_pushfail(L);
+    lua_pushfstring(L, "%s: %s", path, strerror(e));
+    return 2;
+}
+
+/// Write all of content. Returns 0, or the errno value that stopped it.
+auto write_all(int const fd, std::string_view content) -> int
+{
+    while (not content.empty())
+    {
+        auto const n = write(fd, content.data(), content.size());
+        if (n >= 0)
+        {
+            content.remove_prefix(static_cast<std::size_t>(n));
+        }
+        else if (errno != EINTR)
+        {
+            return errno;
+        }
+    }
+    return 0;
+}
+
 /// write_private(path, content): create a file only its owner can read
 /// and write it. An existing file is left alone and is an error.
 ///
@@ -237,34 +251,18 @@ auto l_write_private(lua_State* const L) -> int
     auto const path = check_c_string(L, 1).data();
     auto const content = check_string_view(L, 2);
 
-    // Return nil and "path: reason" for errno value e
-    auto const fail = [L, path](int const e) -> int {
-        luaL_pushfail(L);
-        lua_pushfstring(L, "%s: %s", path, strerror(e));
-        return 2;
-    };
+    auto const fail = [L, path](int const e) { return push_failure(L, path, e); };
 
     auto const fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0)
     {
         return fail(errno);
     }
-    std::size_t done = 0;
-    while (done < content.size())
+    if (auto const e = write_all(fd, content))
     {
-        auto const n = write(fd, content.data() + done, content.size() - done);
-        if (n < 0)
-        {
-            if (errno == EINTR)
-            {
-                continue;
-            }
-            auto const e = errno;
-            close(fd);
-            unlink(path);
-            return fail(e);
-        }
-        done += static_cast<std::size_t>(n);
+        close(fd);
+        unlink(path);
+        return fail(e);
     }
     if (0 != close(fd))
     {
@@ -316,12 +314,7 @@ auto l_replace_file(lua_State* const L) -> int
         return 2;
     }
 
-    // Return nil and "path: reason" for errno value e
-    auto const fail = [L, given](int const e) -> int {
-        luaL_pushfail(L);
-        lua_pushfstring(L, "%s: %s", given, strerror(e));
-        return 2;
-    };
+    auto const fail = [L, given](int const e) { return push_failure(L, given, e); };
 
     struct stat old;
     bool const existed = 0 == stat(target.c_str(), &old);
@@ -371,19 +364,9 @@ auto l_replace_file(lua_State* const L) -> int
         }
     }
 
-    std::size_t done = 0;
-    while (done < content.size())
+    if (auto const e = write_all(fd, content))
     {
-        auto const n = write(fd, content.data() + done, content.size() - done);
-        if (n < 0)
-        {
-            if (errno == EINTR)
-            {
-                continue;
-            }
-            return abandon(errno);
-        }
-        done += static_cast<std::size_t>(n);
+        return abandon(e);
     }
     if (0 != fsync(fd))
     {
@@ -406,7 +389,6 @@ auto l_replace_file(lua_State* const L) -> int
 }
 
 luaL_Reg const applib_module[] = {
-    {"isalnum", boundary<l_isalnum>},
     {"pton", boundary<l_pton>},
     {"raise", boundary<l_raise>},
     {"setmodule", boundary<l_setmodule>},

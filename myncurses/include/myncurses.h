@@ -12,7 +12,7 @@ struct lua_State;
 // getmaxyx, refresh, noutrefresh, erase, clear, attron, attroff, attrset,
 // attrget, colorset, cursset, move, beep, flash, newwin, newpad and
 // doupdate, and the integer constants COLOR_* (with COLOR_DEFAULT, -1),
-// COLORS, WA_* and KEY_* (with KEY_F1 to KEY_F12). Call after initscr and
+// COLORS and WA_*. Call after initscr and
 // start_color, as COLORS is read once here; registers the WINDOW metatable
 // when the first window is made.
 int luaopen_myncurses(struct lua_State* L);

@@ -838,7 +838,7 @@ end
 
 -- Letters and digits, counting every non-ASCII character as a letter
 local function is_word(c)
-    return c >= 0x80 or snowcone.isalnum(c)
+    return c >= 0x80 or string.char(c):find '[0-9A-Za-z]' ~= nil
 end
 
 -- Whether b[i] is in a word as p tells them; by default formatting codes

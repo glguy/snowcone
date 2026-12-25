@@ -145,10 +145,6 @@ function snowcone.newtimer() end
 ---@return string
 function snowcone.irccase(s) end
 
----@param c integer
----@return boolean
-function snowcone.isalnum(c) end
-
 ---@param line string without CR LF
 ---@return snowcone.Message|nil
 ---@return string|nil error
@@ -277,7 +273,6 @@ function Window:prefresh(pminrow, pmincol, sminrow, smincol, smaxrow, smaxcol) e
 ---@field WA_BOLD integer
 ---@field WA_ALTCHARSET integer
 ---@field WA_ITALIC integer
----@field [string] integer KEY_* codes
 local ncurses_lib = {}
 
 ---@param lines integer

@@ -1,6 +1,5 @@
 #include "app.hpp"
 
-#include "applib.hpp"
 #include "completion.hpp"
 #include "escape.hpp"
 #include "module.hpp"

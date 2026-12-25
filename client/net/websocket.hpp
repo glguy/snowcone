@@ -17,10 +17,6 @@ inline auto beast_close_socket(Stream& stream) -> void
     stream.close();
 }
 
-/// Beast's synchronous teardown for a Stream: an abrupt close that always
-/// succeeds
-auto teardown(boost::beast::role_type, Stream& stream, boost::system::error_code& ec) -> void;
-
 /// Beast's asynchronous teardown for a Stream: an abrupt close, then the
 /// handler is posted with success
 template <typename TeardownHandler>

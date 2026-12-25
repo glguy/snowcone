@@ -65,12 +65,6 @@ public:
     /// safecall_failures(), which makes the exit status a failure.
     auto reload() -> bool;
 
-    /// The event loop every I/O object should use
-    auto get_context() -> boost::asio::io_context&
-    {
-        return io_context;
-    }
-
     /// The main Lua thread, where callbacks run
     auto get_lua() const -> lua_State*
     {

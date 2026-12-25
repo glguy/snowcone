@@ -330,11 +330,7 @@ void l_ncurses_resize(lua_State* const L)
 }
 
 // CCR(n, v) sets field n of the table on top of the stack to the integer v;
-// CC(s) names the field after the constant s, CF(i) as "KEY_F<i>".
-#define LCURSES__SPLICE(_s, _t) _s##_t
-#define LCURSES_SPLICE(_s, _t) LCURSES__SPLICE(_s, _t)
-#define LCURSES__STR(_s) #_s
-#define LCURSES_STR(_s) LCURSES__STR(_s)
+// CC(s) names the field after the constant s.
 
 #define CCR(n, v)               \
     do                          \
@@ -345,7 +341,6 @@ void l_ncurses_resize(lua_State* const L)
     while (0)
 
 #define CC(s) CCR(#s, s)
-#define CF(i) CCR(LCURSES_STR(LCURSES_SPLICE(KEY_F, i)), KEY_F(i))
 
 int luaopen_myncurses(lua_State* L)
 {
@@ -373,34 +368,6 @@ int luaopen_myncurses(lua_State* L)
     CC(WA_BOLD);
     CC(WA_ALTCHARSET);
     CC(WA_ITALIC);
-
-    CC(KEY_DOWN);
-    CC(KEY_UP);
-    CC(KEY_END);
-    CC(KEY_LEFT);
-    CC(KEY_RIGHT);
-    CC(KEY_HOME);
-    CC(KEY_BACKSPACE);
-    CC(KEY_PPAGE);
-    CC(KEY_NPAGE);
-    CC(KEY_DC);
-    CC(KEY_BTAB);
-
-    CC(KEY_RESUME);
-    CC(KEY_EXIT);
-
-    CF(1);
-    CF(2);
-    CF(3);
-    CF(4);
-    CF(5);
-    CF(6);
-    CF(7);
-    CF(8);
-    CF(9);
-    CF(10);
-    CF(11);
-    CF(12);
 
     return 1;
 }

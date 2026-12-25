@@ -54,13 +54,6 @@ public:
     /// seconds, in 16 KiB ones milliseconds).
     static std::size_t constexpr max_write = 16384;
 
-    /// An SCTP endpoint at a TCP endpoint's address and port: the two
-    /// protocols share port numbers, so a name resolved for TCP serves
-    static auto to_endpoint(boost::asio::ip::tcp::endpoint const& e) -> endpoint
-    {
-        return endpoint{e.address(), e.port()};
-    }
-
     /**
      * @brief A socket option at level IPPROTO_SCTP holding a T, settable
      * and gettable with Asio's set_option and get_option

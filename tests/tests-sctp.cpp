@@ -62,20 +62,6 @@ auto sctp_required() -> bool
         ASSERT_FALSE(open_error_) << open_error_.message();                    \
     } while (false)
 
-TEST(Sctp, EndpointFromTcpKeepsAddressPortAndFamily)
-{
-    auto const v4 = sctp::to_endpoint({asio::ip::make_address("192.0.2.7"), 6697});
-    EXPECT_EQ(v4.address(), asio::ip::make_address("192.0.2.7"));
-    EXPECT_EQ(v4.port(), 6697);
-    EXPECT_EQ(v4.protocol(), sctp::v4());
-
-    auto const v6 = sctp::to_endpoint({asio::ip::make_address("2001:db8::7"), 6697});
-    EXPECT_EQ(v6.protocol(), sctp::v6());
-    EXPECT_EQ(v6.protocol().family(), AF_INET6);
-    EXPECT_EQ(v6.protocol().type(), SOCK_STREAM);
-    EXPECT_EQ(v6.protocol().protocol(), IPPROTO_SCTP);
-}
-
 TEST(Sctp, IrcOptionsReadBackAsSet)
 {
     asio::io_context io;

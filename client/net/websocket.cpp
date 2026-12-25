@@ -4,12 +4,6 @@
 #include <string_view>
 #include <utility>
 
-auto teardown(boost::beast::role_type, Stream& stream, boost::system::error_code& ec) -> void
-{
-    stream.close();
-    ec = {};
-}
-
 namespace websocket {
 
 namespace {
