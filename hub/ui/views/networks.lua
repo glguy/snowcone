@@ -10,10 +10,11 @@
 -- Click a name to make it the current network and open its page
 -- (/session). The filter matches a network's name, phase or nick.
 --
--- View state: hscroll, filter.
+-- View state: scroll, hscroll, filter.
 
 local clock   <const> = require 'hub.runtime.clock'
 local control <const> = require 'hub.ui.control'
+local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw    <const> = require 'hub.ui.draw'
 local matching <const> = require 'hub.lib.matching'
 local scrub   <const> = require 'hub.lib.scrub'
@@ -28,17 +29,21 @@ return {
     title = 'networks',
     scope = 'global',
     filter = true,
+    document = true,
+    wide = true,
 
     render = function(ctx, win)
         local current = control.current_net()
         local now = clock.now()
 
         draw.heading(win)
+        ctx.keep_heading(win)
         win:waddstr(string.format('  %-16s %-18s %7s %7s %5s %7s %5s %-16s %s\n',
             'Network', 'Phase', 'For', 'Attempt', 'Retry', 'Lag', 'Sendq', 'Nick', 'Transport'))
         draw.normal(win)
 
         local pattern = control.filter(ctx.id)
+        local shown = false
         for _, id in ipairs(control.net_ids()) do
             local rec = HUB.state.nets[id]
             ---@type string the phase as shown
@@ -53,6 +58,7 @@ return {
                 or irc and irc.nick and matching.safematch(irc.nick, pattern)) then
                 goto continue
             end
+            shown = true
             win:waddstr(id == current and '▶ ' or '  ')
             draw.bold(win)
             ctx.add_button(win, string.format('%-16.16s', id), function()
@@ -98,5 +104,6 @@ return {
             win:waddstr '\n'
             ::continue::
         end
+        if not shown then dashboard.empty(ctx, win, 'No networks') end
     end,
 }

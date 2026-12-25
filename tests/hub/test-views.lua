@@ -1379,11 +1379,7 @@ T.case('/networks: the filter matches a network\'s name, phase or nick', functio
         {id = 'beta', socket = {type = 'tcp', host = 'b.example', port = 6667}, identity = {nick = 'me'}, autoconnect = false},
     }}}
     local control = T.require 'hub.ui.control'
-    -- after a wide document, whose pad is as wide as the main pad
-    control.set_view 'connload'
-    HUB.current.routes['ui.draw']()
     control.set_view 'networks'
-    T.ok(view_text():find('Phase', 1, true), 'the main pad read, not the document pad')
     local function shown()
         local text = view_text()
         return {text:find('alpha ', 1, true) ~= nil, text:find('beta ', 1, true) ~= nil}
@@ -1396,6 +1392,7 @@ T.case('/networks: the filter matches a network\'s name, phase or nick', functio
     T.eq(shown(), {false, true}, 'by phase')
     control.set_filter('networks', 'nothing')
     T.eq(shown(), {false, false}, 'none')
+    T.ok(view_text():find('Nothing matches the filter', 1, true), 'which it says')
 
     -- a phase headed elsewhere has a →, padded by cells, not bytes
     control.set_filter('networks', nil)
@@ -3557,6 +3554,34 @@ T.case('the watches view lists watches, and x removes one', function()
     T.ok(y and row:find(string.format('%3d ◆', before + 1), 1, true), 'numbered: ' .. tostring(row))
     click(y, 1)
     T.eq(#watches, before, 'removed')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
+T.case('/networks scrolls to networks past the screen, its heading kept', function()
+    local networks = {}
+    for i = 1, 60 do
+        networks[i] = {id = 'net' .. i, socket = {type = 'tcp', host = 'a.example', port = 6667},
+            identity = {nick = 'me'}, autoconnect = false}
+    end
+    T.boot {ui = true, transport = FakeTransport.new(), config = {networks = networks}}
+    local control = T.require 'hub.ui.control'
+    control.set_view 'networks'
+    HUB.current.routes['ui.draw']()
+    local function on_screen(text)
+        for y = 0, tty_height - 1 do
+            local row = {}
+            for x = 0, tty_width - 1 do
+                local cell = (fake_ncurses.screen[y] or {})[x]
+                row[x + 1] = cell and cell[1] or ' '
+            end
+            if table.concat(row):find(text, 1, true) then return y end
+        end
+    end
+    T.eq({on_screen 'net1 ' ~= nil, on_screen 'net60 '}, {true, nil}, 'the first at the top')
+    control.view_state 'networks'.scroll = 1000
+    HUB.current.routes['ui.draw']()
+    T.eq({on_screen 'net1 ', on_screen 'net60 ' ~= nil}, {nil, true}, 'the last reached')
+    T.eq(on_screen 'Transport', 0, 'under the heading')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
