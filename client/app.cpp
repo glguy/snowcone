@@ -43,6 +43,17 @@ auto sigabbrev(int const sig) -> char const*
     }
 }
 
+/// Leave curses mode for an error report, unless it was left already: a
+/// child may have the terminal then, with modes of its own, such as no echo
+/// at a password prompt, which a second endwin would reset
+auto leave_curses() -> void
+{
+    if (not isendwin())
+    {
+        endwin();
+    }
+}
+
 /// Panic handler for errors raised outside any protected call. Recovery
 /// isn't attempted (out-of-memory is the usual cause); just leave the
 /// terminal usable.
@@ -234,7 +245,7 @@ auto App::start_ui() -> void
 
     // An error report written over the screen would be lost at the next
     // refresh; out of curses mode it stays in the scrollback
-    set_safecall_before_report([] { endwin(); });
+    set_safecall_before_report(leave_curses);
 
     if (started) // otherwise startup() spawns it
     {
@@ -271,7 +282,7 @@ auto App::reload() -> bool
     {
         std::size_t len;
         auto const err = lua_tolstring(L, -1, &len);
-        endwin();
+        leave_curses();
         std::fputs("error in reload:load: ", stderr);
         write_escaped(stderr, {err, len});
         std::fputc('\n', stderr);

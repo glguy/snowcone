@@ -4,13 +4,14 @@
 --
 --   s   stop input for 300 ms, as when a command has the terminal, and
 --       try to set the window title meanwhile
+--   e   stop input, turn echo off as a password prompt does, and fail
 --   z   suspend, as hub's ^Z does
 --   t   set the window title, with a control character to drop
 --   p   show the top of a pad of more color pairs than a screen's worth
 --   C-d shut down
 --
 -- Events on descriptor 3: ready, drawn <width> <height>, stopped, started,
--- titled, padded
+-- titled, padded, echo <on|off>
 
 local out = assert(io.open('/dev/fd/3', 'w'))
 out:setvbuf 'line'
@@ -54,6 +55,19 @@ snowcone.setmodule(function(event, ...)
                 snowcone.start_input()
                 draw()
                 emit 'started'
+            end)
+        elseif key == 'e' then
+            snowcone.stop_input()
+            os.execute 'stty -echo'
+            timer:start(1, function()
+                timer:start(100, function()
+                    local stty = assert(io.popen 'stty -a')
+                    emit('echo', stty:read 'a':find('-echo ', 1, true) and 'off' or 'on')
+                    stty:close()
+                    snowcone.start_input()
+                    draw()
+                end)
+                error 'while stopped'
             end)
         elseif key == 'z' then
             snowcone.raise(snowcone.SIGTSTP)

@@ -954,6 +954,19 @@ TEST_F(Screen, StoppedInputTurnsPasteAndFocusReportingOff)
     finish(term);
 }
 
+// A child given the terminal may be asking for a password
+TEST_F(Screen, AnErrorWhileInputIsStoppedLeavesTheModesAlone)
+{
+    term.send("e");
+    expect_events(term, {"echo off", "drawn 80 24"});
+    EXPECT_NE(std::string::npos, term.output().find("while stopped")) << shown(term.output());
+    term.send("\x04");
+    auto const status = term.wait();
+    ASSERT_TRUE(status) << "the client did not exit\n" << shown(term.output());
+    EXPECT_TRUE(WIFEXITED(*status) && WEXITSTATUS(*status) == 1) << "exit status " << *status; // for the error
+    expect_restored(term);
+}
+
 TEST_F(Screen, Sigterm)
 {
     term.signal(SIGTERM);
