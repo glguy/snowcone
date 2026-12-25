@@ -11,6 +11,8 @@ end
 snowcone.setmodule(function() end)
 snowcone.start_ui()
 
+check(tostring(1.5) == '1.5', 'a number is written with a point')
+
 local before = os.clock()
 snowcone.newtimer():start(500, function()
     check(os.clock() - before < 0.25, 'input that has ended is not waited for again')

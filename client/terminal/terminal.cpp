@@ -212,7 +212,9 @@ auto Terminal::open() -> void
     uses_terminal = true;
     input_running_ = true;
 
-    setlocale(LC_ALL, "");
+    // The character encoding alone: Lua writes and compares numbers and text
+    // by the other categories
+    setlocale(LC_CTYPE, "");
     initscr();
     start_color();
     use_default_colors();

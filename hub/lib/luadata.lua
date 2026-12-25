@@ -44,9 +44,6 @@ function M.problem(value, where)
     return check(value, where or 'value')
 end
 
--- the decimal point %g writes, which the locale may make a comma
-local point <const> = ('%.1f'):format(0.5):sub(2, 2)
-
 -- The shortest of 15 to 17 digits that reads back as the same float,
 -- with a point or exponent so it reads back as a float
 ---@param x number
@@ -55,10 +52,6 @@ local function float(x)
     local s
     for digits = 15, 17 do
         s = ('%.' .. digits .. 'g'):format(x)
-        if point ~= '.' then
-            local at = s:find(point, 1, true)
-            if at then s = s:sub(1, at - 1) .. '.' .. s:sub(at + 1) end
-        end
         if tonumber(s) == x then break end
     end
     if not s:find '[.e]' then s = s .. '.0' end
