@@ -554,6 +554,8 @@ T.case('the schema accepts network settings in every form, and refuses what woul
         {socket = {type = 'unix', path = ''}},
         {socket = {type = 'tcp', host = '', port = 1}},
         {layers = {{type = 'socks5', host = '', port = 1080}}},
+        {layers = {{type = 'http', host = 'h\r\nX: y', port = 8080}}},
+        {layers = {{type = 'socks4', host = 'a b', port = 1080}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, username = 'u'}}},
         {layers = {{type = 'socks4', host = 'p', port = 1080, password = 'p'}}},
         {layers = {{type = 'socks5', host = 'p', port = 1080, resolve = 'local'}}},

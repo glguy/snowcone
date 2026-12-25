@@ -289,8 +289,13 @@ auto validate_layers(lua_State* const L, int const layers, lua_Integer const lay
         }
         else if (type == "socks4"sv || type == "socks5"sv || type == "http"sv)
         {
+            // An http proxy is sent it in a request, and a tls layer that
+            // follows checks the certificate for it
             raw_field(L, layer, "host");
-            check_layer_string(L, i, "host", true, Bytes::CString);
+            if (not check_layer_http_string(L, i, "host", false))
+            {
+                luaL_error(L, "layer %d: 'host' must be a string", n);
+            }
 
             raw_field(L, layer, "port");
             check_layer_port(L, i);

@@ -813,7 +813,11 @@ end)
     ok &= check_arguments(args("{ {type = 'socks5', host = 'h', port = 1080, username = 'u', password = 7} }").c_str(), "'password' must be a string");
     // Hosts and types reach C APIs, so a NUL is refused instead of truncating
     ok &= check_arguments(args("{ {type = 'tls\\0junk'} }").c_str(), "missing or non-string 'type'");
-    ok &= check_arguments(args("{ {type = 'socks5', host = 'h\\0x', port = 1080} }").c_str(), "'host' must be a string without NUL bytes");
+    ok &= check_arguments(args("{ {type = 'socks5', host = 'h\\0x', port = 1080} }").c_str(), "'host' must be a non-empty string");
+    // An http proxy's host goes into the request, and a tls layer checks the
+    // certificate for it
+    ok &= check_arguments(args("{ {type = 'http', host = 'h\\r\\nX: y', port = 1} }").c_str(), "'host' must be a non-empty string");
+    ok &= check_arguments(args("{ {type = 'socks5', host = '', port = 1}, {type = 'tls'} }").c_str(), "'host' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'tcp', host = 'irc.example\\0x', port = 6667}").c_str(), "'host' must be a non-empty string without NUL bytes");
     ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc\\0x'}").c_str(), "'path' must be a non-empty string without NUL bytes");
     // Credentials are sent with their lengths, so they may hold any bytes
