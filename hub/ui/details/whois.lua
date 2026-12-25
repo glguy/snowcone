@@ -137,9 +137,8 @@ function M.render(ctx, win)
     -- the reply it was
     local function when(name, t)
         label(win, name)
-        win:waddstr(draw.date('%c', t))
-        key(win, 'ago')
-        win:waddstr(draw.duration(w.at - t), '\n')
+        fields.time(win, t, w.at)
+        win:waddstr '\n'
     end
     if w.idle then when('active', w.at - w.idle) end
     if w.signon then when('signon', w.signon) end

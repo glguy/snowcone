@@ -759,6 +759,10 @@ T.case('/accept shows the accept list, and changes it then shows it', function()
     c:recv '@batch=b :srv 282 me :End of /ACCEPT list.'
     c:recv ':srv BATCH -b'
     T.eq(events[1].accept.nicks, {'alice'}, 'the labeled list')
+
+    T.require 'hub.net.manager'.disconnect 'test'
+    T.require 'hub.features.queries'.accept('test', {'bob'})
+    T.eq(T.log_lines 'accept'[#T.log_lines 'accept'], 'test is not connected', 'nor while not connected')
 end)
 
 T.case('LUSERS, PRIVS and SCAN gather as listings, and FINDFORWARDS is sent', function()

@@ -101,7 +101,9 @@ return {
         vs.expanded = vs.expanded or {}
 
         if next(S.net_trackers) == nil then
+            draw.muted(win)
             win:waddstr "No address ranges: the servers file's net_tracks names them\n"
+            draw.normal(win)
             return
         end
 

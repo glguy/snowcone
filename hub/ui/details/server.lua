@@ -9,7 +9,7 @@
 -- [motd] [info] [lusers] [version] [admin] [time] ask the server itself
 -- as the commands of those names do, the reply shown as tables and
 -- followed from this pane, so ← comes back here; disabled while not
--- connected. [close] closes its buffer, and →buffer, last, shows the
+-- connected. [close] closes its buffer, disabled without one, and →buffer, last, shows the
 -- buffer when it isn't on screen already. A linked server's name opens its
 -- own pane.
 --
@@ -143,12 +143,12 @@ function M.render(ctx, win)
             queries.listing(net, chip, name)
         end, offline)
     end
-    if buffer then
+    if chats then
         ctx.chip_gap(win)
         ctx.add_chip(win, 'close', function()
             local open = chat.buffer(net, name)
             if open then chat.close(net, open.name) end
-        end)
+        end, not buffer and 'disabled' or nil)
     end
     talk.buffer_link(ctx, win, net, buffer)
     win:waddstr '\n'

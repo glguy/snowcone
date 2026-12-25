@@ -57,13 +57,6 @@ end
 -- Names of the usual list modes
 local list_names <const> = {b = 'bans', q = 'quiets', e = 'excepts', I = 'invex'}
 
--- A time with how long ago it was
-local function when(win, t)
-    win:waddstr(draw.date('%c', t))
-    key(win, 'ago')
-    win:waddstr(draw.duration(os.time() - (tonumber(t) or (0/0))))
-end
-
 -- The nick of a source, or the source
 local function nick_of(source)
     return source:match '^[^!]*'
@@ -312,14 +305,14 @@ function M.render(ctx, win)
         talk.draw_name(ctx, win, ctx.net, nick_of(channel.topic_who))
         if channel.topic_time then
             key(win, 'on')
-            when(win, channel.topic_time)
+            fields.time(win, channel.topic_time)
         end
         win:waddstr '\n'
     end
 
     label(win, 'created')
     if channel.creationtime then
-        when(win, channel.creationtime)
+        fields.time(win, channel.creationtime)
     else
         win:waddstr '-'
     end

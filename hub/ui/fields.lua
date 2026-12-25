@@ -74,6 +74,18 @@ local function epoch(msg)
     if msg.timestamp then return os.time() - math.floor(clock.now() - msg.timestamp) end
 end
 
+--- A time, with its date unless in the last day, and how long ago it was.
+---@param win ncurses.Window
+---@param t any epoch seconds, as a number or text
+---@param now number|nil when to count from, epoch seconds; the present
+--- when nil
+function M.time(win, t, now)
+    local seconds = tonumber(t) or (0/0)
+    win:waddstr(draw.date(os.time() - seconds < 86400 and '%H:%M:%S' or '%Y-%m-%d %H:%M:%S', t))
+    M.key(win, 'ago')
+    win:waddstr(draw.duration((now or os.time()) - seconds))
+end
+
 --- When a message came, with how long ago it was, or the message's own
 --- time of day.
 ---@param win ncurses.Window
@@ -84,10 +96,7 @@ function M.when(win, msg)
         win:waddstr(msg.time or '?')
         return
     end
-    local age = os.time() - t
-    win:waddstr(draw.date(age < 86400 and '%H:%M:%S' or '%Y-%m-%d %H:%M:%S', t))
-    M.key(win, 'ago')
-    win:waddstr(draw.duration(age))
+    M.time(win, t)
 end
 
 --- When a chat buffer's line came, as M.when: its history has no arrival.

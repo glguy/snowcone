@@ -579,6 +579,24 @@ summaries[numerics.RPL_STATSILINE] = function(ctx, win, msg)
     if b.description then reason(ctx, win, 'desc', b.description) end
 end
 
+-- A server link (STATS L)
+summaries[numerics.RPL_STATSLINKINFO] = function(ctx, win, msg)
+    local link = read.link(nil, msg)
+    line(ctx, win, 'link', stamped({named(ctx.net, {{link.name or '?'}})}, msg))
+    local function traffic(label, messages, kib)
+        if messages then line(ctx, win, label, {{scrub(messages) .. ' messages'}, {scrub(kib or '?') .. ' KiB'}}) end
+    end
+    if link.sendq then line(ctx, win, 'sendq', {{scrub(link.sendq)}}) end
+    traffic('sent', link.sent_msgs, link.sent_kib)
+    traffic('received', link.recv_msgs, link.recv_kib)
+    if link.open then
+        line(ctx, win, 'open', {{draw.duration(link.open)}, {'idle ' .. draw.duration(link.idle)}})
+    elseif link.times then
+        line(ctx, win, 'times', {{scrub(link.times)}})
+    end
+    if link.caps then line(ctx, win, 'caps', {{scrub(link.caps)}}) end
+end
+
 -- The summary of a message, or nil
 local function summary_of(net, msg)
     if snote.text(net, msg) then return snotice_summary end

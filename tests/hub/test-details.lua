@@ -648,6 +648,14 @@ T.case('the message detail sums up joins, parts, kicks, quits, nicks, modes and 
         '^    nick: ghost$',
         '^    text: No such nick/channel$',
     })
+    expect(summary(':srv 211 me hub.example 0 10 2 12 3 :3600 30 TS QS', true), {
+        '^    link: hub.example, at ',
+        '^   sendq: 0$',
+        '^    sent: 10 messages, 2 KiB$',
+        '^received: 12 messages, 3 KiB$',
+        '^    open: 60m, idle 30s$',
+        '^    caps: TS QS$',
+    })
     local set = (os.date('%Y-%m-%d %H:%M', 1700000000) --[[@as string]]):gsub('%-', '%%-')
     expect(summary(':srv 367 me #c *!*@bad.example alice!a@h 1700000000', true), {
         '^   reply: RPL_BANLIST %(367%) to me, at ',
@@ -1025,7 +1033,8 @@ T.case('the accept list shows a nick a row, each with [×] to take it off', func
     text = detail_text()
     T.ok(text:find('[×] alice', 1, true) and not text:find('bob', 1, true), 'the list as it is now')
 
-    -- not connected, a click says so
+    -- not connected, a click does nothing
+    local logged = #T.log_lines 'accept'
     T.require 'hub.net.manager'.disconnect 'test'
     HUB.current.routes['ui.draw']()
     rows = rows_of(detail_pad())
@@ -1033,9 +1042,8 @@ T.case('the accept list shows a nick a row, each with [×] to take it off', func
         local x = rows[y]:find('[×] alice', 1, true)
         if x then entry('on_mouse', y, utf8.len(rows[y], 1, x), false) end
     end
-    local lines = T.log_lines 'accept'
-    T.eq(lines[#lines], 'test is not connected', 'logged')
-    T.eq(T.log_lines 'error', {}, 'drawn, and nothing raised')
+    T.eq(#T.log_lines 'accept', logged, 'nothing asked for')
+    T.eq(T.log_lines 'error', {}, 'and nothing raised')
 end)
 
 T.case('PRIVS shows a privilege a row, and LUSERS a table per reply', function()
@@ -1799,7 +1807,9 @@ T.case('a server pane shows its servers file entry and topology, its links openi
                            'version: solanum-1.0', 'emptying: drain'} do
         T.ok(text:find(want, 1, true), want .. ' in\n' .. text)
     end
-    T.ok(not text:find('[close]', 1, true), 'no buffer to close')
+    click_detail '[close]'
+    T.eq({T.require 'hub.features.chat'.buffer('test', 'alpha.example'), T.log_lines 'error'}, {nil, {}},
+        'no buffer to close')
 
     -- VERSION, as /version does, its table followed and ← back here;
     -- topology takes the version too
