@@ -92,6 +92,9 @@ function M.resolve(raw, keys, src)
                     or 'no entry %s in %s: %s', key, where, src), 0)
             end
             key = at
+        elseif n > 0 then
+            local where = table.concat(table.move(keys, 1, i - 1, 1, {}), '.')
+            error(string.format('%s is a list, whose entries go by number, not %s: %s', where, key, src), 0)
         end
         out[i] = key
         if s then s, value = nav.descend(s, value, key) end

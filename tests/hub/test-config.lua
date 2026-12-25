@@ -1619,4 +1619,12 @@ T.case('TOML floats out of range', function()
     T.ok(err:find('too large', 1, true), err)
 end)
 
+T.case('a name is refused in a list of any values, which TOML could not hold', function()
+    local edit = edit_on(idle_network_toml)
+    edit.set('plugins.custom.mine.+', 1)
+    T.raises('plugins.custom.mine is a list, whose entries go by number, not foo', edit.set,
+        'plugins.custom.mine.foo', 2)
+    T.eq(#edit.changes(), 1, 'nothing more staged')
+end)
+
 T.run()
