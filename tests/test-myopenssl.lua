@@ -1,6 +1,8 @@
 -- myopenssl, the OpenSSL bindings.
 -- Run with:  snowcone tests/test-myopenssl.lua
 
+---@diagnostic disable: undefined-field
+
 local keys = (arg[0]:match '^(.*)/[^/]*$' or '.') .. '/keys/'
 
 assert(not pcall(myopenssl.get_digest, 'xyz'))
