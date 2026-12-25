@@ -39,7 +39,6 @@ GitHub Actions builds the handbook the same way for every pull request and push 
 |gen/commands.lua |The command reference's generator.
 |gen/screens.lua, gen/scenes.lua |The screenshots' generator, and the scenes it draws.
 |gen/check-links.lua |The anchor check.
-|CMakeLists.txt, Doxyfile.in |The Doxygen reference of the C++ code, built with the program when Doxygen is installed; separate from the handbook.
 |ui/ |Changes to Antora's default theme: the header, a stylesheet, and `css/screen.css` for the screenshots.
 |lib/unindexed-screens.js |An Antora extension that keeps the screenshots out of the search index.
 |===
