@@ -307,4 +307,17 @@ T.case('the drain timer writes queued lines', function()
     T.eq(c:take(), {'PRIVMSG #c m1', 'PRIVMSG #c m2', 'PRIVMSG #c m3'}, 'all sent, in order')
 end)
 
+T.case('a command typed in lower case is known for what it is', function()
+    local c = registered()
+    T.command 'quote nick zed'
+    T.eq(c:take(), {'NICK zed'}, 'sent')
+    c:recv ':me!u@h NICK zed'
+    T.eq(rec().irc.recover_nick, nil, 'a nick we asked for, not one to undo')
+    T.command 'quote join #k sekrit'
+    c:recv ':zed!u@h JOIN #k'
+    T.eq(rec().intent.channels, {{name = '#k', key = 'sekrit'}}, 'the key it joined with')
+    T.command 'quote away lunch'
+    T.eq(rec().intent.away, 'lunch', 'away')
+end)
+
 T.run()

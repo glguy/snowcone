@@ -349,6 +349,7 @@ end
 
 local function send(how, net, tags, cmd, ...)
     local rec, conn = connection(net)
+    if type(cmd) == 'string' then cmd = cmd:upper() end -- /quote takes either case
     if labeled_commands[cmd] and not (tags and tags.label) then
         tags = with_label(tags, new_label(rec.irc))
     end
