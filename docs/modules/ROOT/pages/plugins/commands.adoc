@@ -159,8 +159,9 @@ local set_limit = api.matcher '$g $i'
 api.on('irc.message', function(ev)
     local msg = ev.msg
     if msg.command ~= 'PRIVMSG' then return end
-    local _, to = api.split_target(ev.net, msg[1])
-    if api.is_channel(ev.net, to) then return end
+    -- to us: not a channel, nor our own message to someone else
+    local nick = api.net(ev.net).nick
+    if not nick or api.fold(ev.net, msg[1]) ~= api.fold(ev.net, nick) then return end
     local name, rest = msg[2]:match '^(%S+) *(.*)$'
     if name ~= 'limit' then return end
     local args = set_limit(rest)

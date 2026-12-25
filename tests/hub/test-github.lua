@@ -706,6 +706,9 @@ T.case('commands in private message', function()
     T.eq(c:take(), {}, 'not for a staff cloak alone')
     T.eq(admin(c, 'projects', '#rutile'), {}, 'only private messages')
     T.eq(admin(c, 'projects', '@#rutile'), {}, 'not to some members of a channel either')
+    T.eq(admin(c, 'projects', 'ME'), {'NOTICE alice :Projects: ' .. REPO}, 'our nick in any case')
+    c:recv '@account=alice :me!u@h PRIVMSG bob :projects'
+    T.eq(c:take(), {}, 'not our own to someone else, echoed or from another client of a bouncer')
     T.eq(admin(c, 'event_on ' .. REPO .. ' nope:nope'), {'NOTICE alice :unknown event: nope:nope'}, 'unknown event')
     T.eq(admin(c, 'event_on ' .. REPO .. ' star:created'), {'NOTICE alice :event not yet implemented: star:created'},
         'event without a formatter')

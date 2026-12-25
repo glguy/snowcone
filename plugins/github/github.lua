@@ -1751,9 +1751,10 @@ local function on_privmsg(msg)
     local account = msg.tags.account
     if not account then return end
 
-    -- Only accept direct messages, not those to a channel
-    local _, to = api.split_target(net, msg[1])
-    if api.is_channel(net, to) then return end
+    -- Only messages to us: not to a channel, nor our own to someone else,
+    -- as an echo or from another client of a bouncer
+    local nick = api.net(net).nick
+    if not nick or api.fold(net, msg[1]) ~= api.fold(net, nick) then return end
 
     --- @type github.Caller
     local caller = {account = account, admin = find_name(config.admins, account) ~= nil}
