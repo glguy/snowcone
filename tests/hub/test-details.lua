@@ -2389,6 +2389,33 @@ T.case('a labeled /quote takes a single reply, an ACK, or none', function()
     T.eq(control.detail() and control.detail().kind, 'reply', 'reopened')
 end)
 
+T.case("a /quote's time to be answered starts once its line is written", function()
+    local c = boot_labeled()
+    local control = T.require 'hub.ui.control'
+    local advance = T.stop_clock()
+    HUB.state.nets.test.cfg.rate_limit = {burst = 1, interval = 40}
+    c:take()
+    T.require 'hub.net.send'.send('test', 'VERSION')
+    T.require 'hub.ui.cmdline'.execute 'quote TIME'
+    T.eq(c:take(), {'VERSION'}, 'held back')
+
+    local function time_out()
+        local t = select(2, next(HUB.tasks))
+        HUB.current.routes['task.wake'](t.id, t.seq)
+        return control.detail().data.state
+    end
+    advance(30)
+    T.eq(time_out(), 'waiting', 'not written yet')
+    advance(15)
+    HUB.state.nets.test.sendq.timer = nil
+    HUB.current.routes['net.send_drain']('test', HUB.state.nets.test.attempt)
+    T.eq(c:take(), {'@label=sc1 TIME'}, 'written')
+    advance(15)
+    T.eq(time_out(), 'waiting', 'written 15 s ago')
+    advance(15)
+    T.eq(time_out(), 'timeout', 'no reply in 30 s')
+end)
+
 T.case('/quote without labeled-response, or with a label typed, only sends', function()
     local c = boot_labeled()
     local control = T.require 'hub.ui.control'

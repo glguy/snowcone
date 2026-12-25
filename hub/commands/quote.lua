@@ -3,6 +3,7 @@
 -- when the server answers, or gives up.
 
 local bus      <const> = require 'hub.runtime.bus'
+local clock    <const> = require 'hub.runtime.clock'
 local dispatch <const> = require 'hub.runtime.dispatch'
 local log      <const> = require 'hub.runtime.log'
 local send     <const> = require 'hub.net.send'
@@ -20,8 +21,9 @@ local M = {}
 --- message, or an ACK
 --- (ui/details/listing.lua)
 
--- How long a /quote waits for its labeled reply
-local quote_timeout <const> = 30000
+-- How long a /quote waits for its labeled reply once its line is written,
+-- in seconds
+local quote_timeout <const> = 30
 
 -- Replies still waiting, by task id; a reload forgets them, leaving them
 -- waiting
@@ -85,12 +87,28 @@ function M.arguments(msg)
     return args, shown
 end
 
+-- Wait for the reply to a line sent with label, or nil when none comes in
+-- time. A line the rate limit holds back has its time once it is written.
+local function wait_reply(t, label, sent)
+    local left = quote_timeout
+    repeat
+        local messages = t:wait_reply(label, math.ceil(left * 1000))
+        if messages then return messages end
+        local delivery = sent.delivery
+        if not delivery then return nil end
+        left = quote_timeout
+        if delivery.state == 'sent' then
+            left = left - (clock.now() - sent.timestamp - delivery.delay)
+        end
+    until left <= 0
+end
+
 --- Send a /quote line labeled, and fill in its reply.
 ---@param net string
 ---@param msg snowcone.Message parsed from the command line, without a label
 function M.labeled(net, msg)
     local args, shown = M.arguments(msg)
-    local label = send.send_labeled(net, msg.tags, msg.command, table.unpack(args))
+    local label, sent = send.send_labeled(net, msg.tags, msg.command, table.unpack(args))
     if not label then return end
     local parts = {tostring(msg.command)}
     for i, arg in ipairs(shown) do
@@ -101,7 +119,7 @@ function M.labeled(net, msg)
     bus.emit('quote.sent', {net = net, reply = reply})
 
     local t = task.spawn('quote', {net = net, owner = 'commands'}, function(t)
-        local messages = t:wait_reply(label, quote_timeout)
+        local messages = wait_reply(t, label, sent)
         waiting[t.id] = nil
         local detail = {kind = 'reply', data = reply}
         if messages == nil then

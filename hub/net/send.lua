@@ -356,7 +356,7 @@ end
 
 -- how: nil to wait in turn, 'first' to go ahead of the queue, 'last' to
 -- drop the queue and write at once. A chat line gets a label unless tags
--- has one.
+-- has one. Returns the line's record.
 local function send(how, net, tags, cmd, ...)
     local rec, conn = connection(net)
     if type(cmd) == 'string' then cmd = cmd:upper() end -- /quote takes either case
@@ -388,6 +388,7 @@ local function send(how, net, tags, cmd, ...)
     M.record(rec, msg)
     bus.emit('irc.sent', {net = net, msg = msg})
     dispatch.dirty()
+    return msg
 end
 
 --- Send a command on a network's connection. It waits its turn when the
@@ -491,7 +492,7 @@ end
 ---@param ... hub.SendArg
 ---@return string|nil label nil when the network can't label replies
 function M.send_request(net, cmd, ...)
-    return M.send_labeled(net, nil, cmd, ...)
+    return (M.send_labeled(net, nil, cmd, ...))
 end
 
 --- Send a command with message tags (as send_tagged) and, with
@@ -501,16 +502,13 @@ end
 ---@param cmd string|integer
 ---@param ... hub.SendArg
 ---@return string|nil label nil when the network can't label replies
+---@return hub.Message msg the line's record
 function M.send_labeled(net, tags, cmd, ...)
     local rec = connection(net)
     local label = new_label(rec.irc)
-    tags = with_label(tags, label)
-    if tags then
-        M.send_tagged(net, tags, cmd, ...)
-    else
-        send(nil, net, nil, cmd, ...)
-    end
-    return label
+    tags = with_label(tags, label) or {}
+    client_tags_allowed(rec, tags)
+    return label, send(nil, net, next(tags) and tags or nil, cmd, ...)
 end
 
 -- A raw line's body, checked: no CR, LF or NUL, and no longer than the
