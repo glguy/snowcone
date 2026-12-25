@@ -26,6 +26,7 @@ local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
+local input_modes <const> = require 'hub.ui.input_modes'
 local ircd      <const> = require 'hub.net.ircd'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
@@ -178,16 +179,6 @@ local function draw_nets(win, ctx, titlecolor)
     end
     draw.normal(win)
 end
-
-local input_mode_palette <const> = {
-    command = ncurses.COLOR_BLUE,
-    talk = ncurses.COLOR_GREEN,
-    quiet = ncurses.COLOR_GREEN,
-    action = ncurses.COLOR_MAGENTA,
-    notice = ncurses.COLOR_YELLOW,
-    filter = ncurses.COLOR_CYAN,
-    password = ncurses.COLOR_RED,
-}
 
 --- Draw the active modes of the view, as one fragment of lower-case tags
 --- in yellow, each with its value (if any) in the normal color: the
@@ -369,14 +360,15 @@ function M.draw(win, textbox, layout, view, ctx)
 
     if mode then
         local ed = control.editor()
-        local input_mode_color = input_mode_palette[mode]
+        local traits = input_modes[mode]
+        local input_mode_color = ncurses['COLOR_' .. traits.color]
         transition(win, titlecolor, input_mode_color)
         -- padded on either side, as M.fragment pads a fragment; talking
         -- with settings (a STATUSMSG prefix, a whisper, a reply) shows
         -- them, and a line too long to send shows by how much, for when
         -- its cut is scrolled out of the input line
         ncurses.colorset(ncurses.COLOR_WHITE, input_mode_color, win)
-        local net = talk.modes[mode] and control.current_net()
+        local net = traits.sends and control.current_net()
         local settings = net and talk.settings_text(net)
         -- the cut in the cursor's line, the count for the first, which
         -- Enter sends

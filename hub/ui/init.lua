@@ -188,9 +188,6 @@ end
 
 -- Native entry points ================================================
 
--- Input modes whose line tells its buffer we are typing
-local typing_modes <const> = {talk = true, action = true}
-
 -- Tell chat what we are writing and where (chat/typing.lua), after each
 -- input event and each second: whatever ended the mode, or moved it to
 -- another buffer, ends our typing where it was. A line recalled from
@@ -198,9 +195,9 @@ local typing_modes <const> = {talk = true, action = true}
 -- a STATUSMSG prefix or whispered: the channel would see typing it never
 -- gets.
 local function compose()
-    local input = HUB.state.ui.input
+    local mode = control.input_mode()
     local ed = control.editor()
-    local net = typing_modes[input.mode] and control.current_net() or nil
+    local net = mode and mode.typing and control.current_net() or nil
     if net and (talk.statusmsg(net) or talk.settings(net).whisper) then net = nil end
     local target = net and talk.target(net)
     chat.compose(net, target, target and editor.typed(ed) and editor.content(ed) or '')
@@ -278,7 +275,7 @@ function entry.on_paste(paste, size)
         dispatch.dirty()
         return
     end
-    local mode = HUB.state.ui.input.mode
+    local mode = control.input_mode()
     local layer = control.layer()
     if layer and not layer.text then control.end_layer() end
     if layer and layer.text then
@@ -286,7 +283,7 @@ function entry.on_paste(paste, size)
         local first = paste:match '^[^%z\r\n]*'
         if first ~= '' then layer.text(first) end
         dispatch.dirty()
-    elseif keymap.takes_lines[mode] then
+    elseif mode and mode.lines then
         -- a line can't hold a NUL
         local lines = {}
         for line in (paste:gsub('%z', ''):gsub('\r\n?', '\n') .. '\n'):gmatch '(.-)\n' do

@@ -116,12 +116,11 @@ local function describe(s)
     return table.concat(words, ', '), table.concat(codes)
 end
 
---- Whether the input mode takes formatting: a filter or a password
---- doesn't.
+--- Whether the input mode takes formatting.
 ---@return boolean
 function M.accepted()
-    local mode = HUB.state.ui.input.mode
-    return mode ~= nil and mode ~= 'filter' and mode ~= 'password'
+    local mode = control.input_mode()
+    return mode ~= nil and mode.formatting == true
 end
 
 -- The codes that change the colors in effect from those of s to those of
@@ -344,7 +343,7 @@ function M.render(ctx, win)
     draw.blue(win)
     win:waddstr 'at the cursor: '
     draw.normal(win)
-    if mode == 'filter' or mode == 'password' then
+    if mode and not M.accepted() then
         win:waddstr('none while typing a ' .. mode)
     else
         local words, codes = describe(M.state_at(mode and editor.formatted_before(ed) or ''))

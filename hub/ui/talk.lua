@@ -9,6 +9,7 @@ local bus       <const> = require 'hub.runtime.bus'
 local chat      <const> = require 'hub.features.chat'
 local control   <const> = require 'hub.ui.control'
 local dispatch  <const> = require 'hub.runtime.dispatch'
+local input_modes <const> = require 'hub.ui.input_modes'
 local irc_model <const> = require 'hub.net.irc'
 local manager   <const> = require 'hub.net.manager'
 local message_text <const> = require 'hub.lib.message_text'
@@ -418,19 +419,12 @@ function M.destination(net)
     return (settings.prefix or '') .. target, tags
 end
 
---- Input modes whose line goes to the shown buffer, and the command it
---- goes out as.
-M.modes = {talk = 'PRIVMSG', quiet = 'PRIVMSG', action = 'PRIVMSG', notice = 'NOTICE'}
-
--- whatever the mode, a line said in a buffer goes into the one history
-for mode in pairs(M.modes) do control.input_histories[mode] = 'chat' end
-
 --- Where a line in a talk mode stops reaching others, when the server
 --- relays it to the network's shown buffer: the bytes that do, whole
 --- characters of them, and how far over the line is. Nothing when it all
 --- fits, or there is nowhere to send it yet.
 ---@param net string
----@param mode string one of modes
+---@param mode string a talk mode
 ---@param text string valid UTF-8, as the editor gives it
 ---@return integer|nil cut
 ---@return integer|nil over
@@ -438,7 +432,7 @@ function M.overflow(net, mode, text)
     local irc = HUB.state.nets[net].irc
     local target = M.destination(net)
     if not (irc and target) then return end
-    local room = irc_model.text_room(irc, M.modes[mode], target)
+    local room = irc_model.text_room(irc, input_modes[mode].sends, target)
     if mode == 'action' then room = room - chat.action_overhead end
     room = math.max(room, 0)
     if #text <= room then return end

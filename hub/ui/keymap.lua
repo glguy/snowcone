@@ -6,7 +6,7 @@
 -- and spelling suggestions, and Enter, which acts as the mode says.
 -- M.layers before it, the keys of a while (hub.Layer in ui/control.lua):
 -- searching history, the key after C-x, and picking a color.
--- Commands and talking take several lines (M.takes_lines): M-Enter
+-- Commands and talking take several lines (ui/input_modes.lua): M-Enter
 -- breaks the line, and Enter acts on the first line, leaving the rest,
 -- and the mode, for the next Enter.
 --
@@ -33,9 +33,11 @@ local talk      <const> = require 'hub.ui.talk'
 
 local M = {}
 
---- The input modes whose text can hold several lines
-M.takes_lines = {command = true}
-for mode in pairs(talk.modes) do M.takes_lines[mode] = true end
+-- The current input mode, for what acts only in one
+---@return hub.InputMode
+local function input_mode()
+    return control.input_mode() --[[@as hub.InputMode]]
+end
 
 -- Take the first line out of the editor, ending the input mode when
 -- nothing is left; the line goes into history when `remember`. Returns
@@ -196,7 +198,7 @@ end
 ---@param at integer the cursor's byte
 ---@return string|nil, string|nil
 local function spell_text(line, at)
-    if talk.modes[HUB.state.ui.input.mode] then return line, control.current_net() end
+    if input_mode().sends then return line, control.current_net() end
     local look = cmdline.decorate(line, at - 1)
     if not look.net then return end
     local parts, from = {}, 1
@@ -214,8 +216,7 @@ end
 -- M-$: the next spelling of the misspelled word at the cursor, or else
 -- the last one before it, as the line underlines them
 local function do_spell(dir)
-    local mode = HUB.state.ui.input.mode
-    if not (talk.modes[mode] or mode == 'command') then return end
+    if not input_mode().formatting then return end
     editor.replace_word(control.editor(), dir, function(line, at)
         local text, net = spell_text(line, at)
         if not (text and net) then return end
@@ -259,7 +260,7 @@ M.input = {
         if f then f() end
     end},
     {key = 'M-enter', help = 'break the line, in a mode that takes several', run = function()
-        if M.takes_lines[HUB.state.ui.input.mode] then
+        if input_mode().lines then
             editor.insert(control.editor(), '\n')
         end
     end},
@@ -291,7 +292,7 @@ M.input = {
     {key = 'C-u', help = 'kill to the start of the line', run = with_editor(editor.kill_to_beg)},
     {key = 'C-k', help = 'kill to the end of the line', run = with_editor(editor.kill_to_end)},
     {key = 'C-y', help = 'paste the last kill', run = function()
-        editor.paste(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
+        editor.paste(control.editor(), not input_mode().lines)
     end},
     {key = 'M-y', help = 'paste an older kill in its place', run = with_editor(editor.paste_older)},
     {key = 'C-_', label = 'C-_, C-/', help = 'undo', run = with_editor(editor.undo)},
@@ -303,7 +304,7 @@ M.input = {
     {key = 'M-c', help = 'capitalize the word', run = with_editor(editor.capitalize_word)},
     {key = 'M-k', help = 'turn ^X or x and hex digits before the cursor into that character',
         run = function()
-            editor.hexinput(control.editor(), not M.takes_lines[HUB.state.ui.input.mode])
+            editor.hexinput(control.editor(), not input_mode().lines)
         end},
 
     {key = 'C-x', help = 'then a letter: turn a style on or off, or pick a color', run = function()
@@ -593,7 +594,8 @@ M.global = {
     {key = 'C-s', help = 'filter the detail pane or the view', run = function()
         -- a prompt is answered or aborted, not left behind, and a line
         -- being typed to someone is sent or abandoned, not lost
-        if control.current_prompt() or talk.modes[HUB.state.ui.input.mode] then return end
+        local mode = control.input_mode()
+        if control.current_prompt() or mode and mode.sends then return end
         -- refused before the line being typed is cleared
         local target = details.filter_target()
         editor.reset(control.editor())

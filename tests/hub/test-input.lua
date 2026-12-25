@@ -1204,6 +1204,27 @@ T.case('C-x and a letter formats what is typed next', function()
     T.eq(line(), 'b', 'typed into a filter')
 end)
 
+T.case('what each input mode takes', function()
+    boot()
+    local control = T.require 'hub.ui.control'
+    local input_modes = T.require 'hub.ui.input_modes'
+    local names = {lines = {}, formatting = {}, sends = {}, typing = {}, history = {}}
+    for mode in pairs(input_modes) do
+        control.set_input_mode(mode)
+        T.eq(control.input_mode(), input_modes[mode], mode .. ' is found')
+        for trait, modes in pairs(names) do
+            if input_modes[mode][trait] then table.insert(modes, mode) end
+        end
+    end
+    control.set_input_mode()
+    T.eq(control.input_mode(), nil, 'none outside a mode')
+    for _, modes in pairs(names) do table.sort(modes) end
+    local talking = {'action', 'notice', 'quiet', 'talk'}
+    local text = {'action', 'command', 'notice', 'quiet', 'talk'}
+    T.eq(names, {lines = text, formatting = text, history = text, sends = talking, typing = {'action', 'talk'}},
+        'a filter and a password are one plain line, never recalled')
+end)
+
 T.case('key layers end by the same rules', function()
     local c = boot()
     local control = T.require 'hub.ui.control'
