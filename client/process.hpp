@@ -31,7 +31,8 @@
  *       normally the terminal, so an interactive command can read from it
  *       while the UI is suspended.
  *     - `group` (boolean): Start the child in its own process group, so
- *       cancel() kills its descendants too. Requires `input`, since a
+ *       cancel() kills its descendants too while the child itself runs;
+ *       those that outlive it are left running. Requires `input`, since a
  *       child outside the foreground group is stopped if it reads the
  *       terminal.
  *     - `max_output` (integer): The most bytes accepted on each of stdout
@@ -43,9 +44,9 @@
  * A bad argument raises a Lua error, and the callback is not called.
  *
  * `handle:cancel()` drops the callback so it never runs, sends SIGKILL to
- * the child (its group, with `group`), and closes the pipes. It does
- * nothing once the callback has run. Collecting the handle doesn't stop
- * the process.
+ * the child (its group, with `group`) unless the child has exited, and
+ * closes the pipes. It does nothing once the callback has run. Collecting
+ * the handle doesn't stop the process.
  */
 
 extern "C" {

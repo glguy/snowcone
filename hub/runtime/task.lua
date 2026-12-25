@@ -457,8 +457,8 @@ end
 ---@param args (string|number)[]|nil
 ---@param input string|nil written to the child's stdin
 ---@param opts {group: boolean|nil, max_output: integer|nil}|nil group kills
---- the child's descendants too on cancel (needs input); max_output limits
---- the bytes of stdout and of stderr
+--- the child's descendants too on cancel, while the child itself runs
+--- (needs input); max_output limits the bytes of stdout and of stderr
 ---@return integer|nil code exit status, nil on failure
 ---@return string output stdout, or the error
 ---@return string|nil stderr

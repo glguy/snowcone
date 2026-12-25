@@ -81,7 +81,7 @@ function Listener:close() end
 
 ---@class snowcone.ExecuteOptions
 ---@field input string|nil written to stdin; without it the child gets the terminal
----@field group boolean|nil own process group, so cancel kills descendants (needs input)
+---@field group boolean|nil own process group, so cancel kills descendants while the child runs (needs input)
 ---@field max_output integer|nil bytes accepted on each of stdout and stderr
 
 ---@class snowcone.lib
