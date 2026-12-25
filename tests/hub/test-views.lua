@@ -21,6 +21,11 @@ T.case('every built-in key map is well formed', function()
     local bindings = T.require 'hub.lib.bindings'
     local keymap = T.require 'hub.ui.keymap'
     local maps = {input = keymap.input, global = keymap.global}
+    local typing = {input = true}
+    for _, layer in ipairs(keymap.layers) do
+        maps[layer.name] = layer.keys
+        typing[layer.name] = true
+    end
     for id, view in pairs(HUB.current.views) do
         if view.keys then maps['view ' .. id] = view.keys end
     end
@@ -36,7 +41,7 @@ T.case('every built-in key map is well formed', function()
     -- only typing takes some of them, to edit the line
     local global = bindings.index(keymap.global)
     for name, map in pairs(maps) do
-        if name ~= 'input' and name ~= 'global' then
+        if not typing[name] and name ~= 'global' then
             for bound in pairs(bindings.index(map)) do
                 T.ok(not global[bound], name .. ' rebinds the global ' .. bound)
             end

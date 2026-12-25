@@ -26,7 +26,6 @@ local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
-local format    <const> = require 'hub.ui.details.format'
 local ircd      <const> = require 'hub.net.ircd'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
@@ -388,14 +387,12 @@ function M.draw(win, textbox, layout, view, ctx)
         end
         local waiting = editor.waiting(ed)
         local search = ed.search
+        local layer = control.layer()
+        local layer_label = layer and layer.label
+        if type(layer_label) == 'function' then layer_label = layer_label() end
         win:waddstr(' ', mode, ' ', settings and settings .. ' ' or '', over and '-' .. over .. ' ' or '',
             waiting > 0 and '+' .. waiting .. ' ' or '',
-            input.prefix and 'C-x ' or format.picking() and 'color ' or '')
-        if search then
-            -- the line shows the query found; one not found shows only
-            -- here, quoted to show its spaces
-            win:waddstr(search.failed and "no match '" .. scrub(search.query) .. "' " or 'search ')
-        end
+            layer_label and layer_label .. ' ' or '')
         transition(win, input_mode_color, nil)
 
         if mode == 'password' then

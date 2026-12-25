@@ -20,7 +20,8 @@
 -- again keeps them apart.
 --
 -- Detail state: target, 'text' or 'background'. The color being picked is
--- in ui.input.pick (hub.ColorPick), as it is for the line being typed.
+-- in the state of the color key layer (hub.ColorPick), as it is for the
+-- line being typed.
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
 local colors     <const> = require 'hub.ui.colors'
@@ -208,11 +209,17 @@ end
 
 -- Picking a color from the keyboard ==================================
 
---- The color being picked, while the palette shows, else nil.
+--- A color being picked, the state of its key layer.
+---@class hub.ColorPick: hub.LayerState
+---@field color integer its number, 99 the default
+---@field typed string|nil the digits typed of it
+---@field opened boolean picking opened the palette
+
+--- The color being picked, else nil.
 ---@return hub.ColorPick|nil
 function M.picking()
-    local detail = control.detail()
-    if detail and detail.kind == M.kind and M.accepted() then return HUB.state.ui.input.pick end
+    local layer, state = control.layer()
+    if layer and layer.name == 'color' then return state --[[@as hub.ColorPick]] end
 end
 
 --- Start picking a color, the text's, from the one at the cursor, opening
@@ -227,21 +234,14 @@ function M.pick()
     ---@cast detail -nil open_detail sets it
     detail.target = 'text'
     local color = M.state_at(editor.formatted_before(control.editor())).fg
-    HUB.state.ui.input.pick = {color = type(color) == 'number' and color or 0, opened = opened}
+    control.start_layer('color', {color = type(color) == 'number' and color or 0, opened = opened})
 end
 
---- Stop picking, closing the palette if picking opened it.
-function M.stop_picking()
-    local pick = M.picking()
-    if not pick then return end
-    HUB.state.ui.input.pick = nil
-    if pick.opened then control.leave_detail() end
-end
-
---- Stop picking and leave the palette, whoever opened it.
-function M.leave()
-    HUB.state.ui.input.pick = nil
-    control.leave_detail()
+--- After picking ends: close the palette if picking opened it.
+---@param pick hub.ColorPick
+function M.picked(pick)
+    local detail = control.detail()
+    if pick.opened and detail and detail.kind == M.kind then control.leave_detail() end
 end
 
 --- Put in the color picked, or n when given, and stop picking.
@@ -250,7 +250,7 @@ function M.take(n)
     local pick = M.picking()
     if not pick then return end
     put_color(n or pick.color, control.detail().target == 'background')
-    M.stop_picking()
+    control.end_layer()
 end
 
 --- Switch what the color picked sets, the text or the background.
@@ -324,7 +324,7 @@ local function swatch(ctx, win, n, background)
     ncurses.colorset(fore, colors.irc(n, count), win)
     ctx.add_button(win, text, function()
         put_color(n, background)
-        M.stop_picking()
+        control.end_layer()
     end, true)
     draw.normal(win)
     win:waddstr ' '
@@ -391,7 +391,7 @@ function M.render(ctx, win)
     win:waddstr ' '
     ctx.add_chip(win, 'default', function()
         put_color(99, background)
-        M.stop_picking()
+        control.end_layer()
     end)
     win:waddstr '\n'
 

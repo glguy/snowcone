@@ -42,16 +42,29 @@ M.profiles = {
 ---@field prompt_shown any|false the task of the prompt shown, false for none
 ---@field filter_target string|nil what filter mode filters: a view id, or
 --- 'detail' for the detail pane
----@field prefix boolean|nil C-x was typed, and the next key is one of
---- keymap.style
----@field pick hub.ColorPick|nil a color being picked for the line
+---@field layer hub.LayerState|nil the key layer on, if any (M.start_layer)
 
---- A color being picked in the formatting palette (ui/details/format.lua).
---- It ends with the input mode, and when the pane shows something else.
----@class hub.ColorPick
----@field color integer its number, 99 the default
----@field typed string|nil the digits typed of it
----@field opened boolean picking opened the palette
+--- What a key layer keeps while it is on, its name and fields of its own.
+---@class hub.LayerState
+---@field name string
+
+--- A key layer: keys that come before those of the input mode for a
+--- while. The rules are the same for every one (ui/init.lua): a key it
+--- binds acts, text goes to its text or does nothing, and any other key
+--- ends it and then acts as usual. A paste is text when it has text, and
+--- else ends it and goes into the line. A click ends it, unless in the
+--- pane it goes with. It ends with the input mode, and when the detail
+--- pane shows something other than its detail.
+---@class hub.Layer
+---@field name string
+---@field heading string over its keys in the key listing
+---@field label string|fun(): string beside the mode on the status bar
+---@field keys hub.Binding[]
+---@field available fun(): any whether the input mode has it
+---@field once boolean|nil it ends with the next key, bound or not
+---@field detail string|nil the detail kind it goes with
+---@field text nil|fun(text: string)
+---@field leave nil|fun(state: hub.LayerState) called once it has ended
 
 ---@class hub.UiState
 ---@field profile string
@@ -363,10 +376,53 @@ end
 ---@param mode string|nil
 function M.set_input_mode(mode)
     local input = HUB.state.ui.input
+    M.end_layer()
     input.mode = mode
-    input.prefix = nil
-    input.pick = nil
     if mode ~= 'filter' then input.filter_target = nil end
+    dispatch.dirty()
+end
+
+-- Key layers =========================================================
+
+--- The key layers by name, which ui/keymap.lua adds.
+---@type table<string, hub.Layer>
+M.layers = {}
+
+--- The key layer that is on, or nil, and what it keeps.
+---@return hub.Layer|nil
+---@return hub.LayerState|nil
+function M.layer()
+    local state = HUB.state.ui.input.layer
+    if state then return M.layers[state.name], state end
+end
+
+--- Turn a key layer on, ending any other.
+---@param name string
+---@param state table|nil what it keeps
+function M.start_layer(name, state)
+    M.end_layer()
+    state = state or {}
+    state.name = name
+    HUB.state.ui.input.layer = state
+    dispatch.dirty()
+end
+
+--- End the key layer that is on, if any.
+function M.end_layer()
+    local layer, state = M.layer()
+    if not layer then return end
+    ---@cast state -nil a layer has one
+    HUB.state.ui.input.layer = nil
+    if layer.leave then layer.leave(state) end
+    dispatch.dirty()
+end
+
+-- After the detail pane changes: a layer that goes with what it showed
+-- ends
+local function detail_changed()
+    local layer = M.layer()
+    local detail = HUB.state.ui.detail
+    if layer and layer.detail and not (detail and detail.kind == layer.detail) then M.end_layer() end
     dispatch.dirty()
 end
 
@@ -448,8 +504,7 @@ end
 ---@param data any
 function M.replace_detail(kind, net, data)
     HUB.state.ui.detail = {kind = kind, net = net, data = data, scroll = 0, hscroll = 0}
-    HUB.state.ui.input.pick = nil
-    dispatch.dirty()
+    detail_changed()
 end
 
 --- Show something in the detail pane. [BACK] returns to what the pane
@@ -484,13 +539,13 @@ function M.back_detail()
     if not back then return end
     ui.detail = table.remove(back)
     if not back[1] then ui.detail_back = nil end
-    dispatch.dirty()
+    detail_changed()
 end
 
 function M.close_detail()
     HUB.state.ui.detail = nil
     HUB.state.ui.detail_back = nil
-    dispatch.dirty()
+    detail_changed()
 end
 
 --- Leave what the detail pane shows, done with it: back to what it
@@ -516,6 +571,7 @@ local function next_prompt()
     end
     local prompt = prompts[1]
     if prompt and input.mode ~= 'password' then
+        M.end_layer()
         input.mode_before_prompt = input.mode or false
         input.mode = 'password'
     elseif not prompt and input.mode == 'password' then

@@ -237,6 +237,13 @@ the history of what changed.
   still take in the text after it, a bold on and off again parts them, so
   text after a code stays text. A hex color beside a numbered one takes two codes, as
   no code names both.
+- **Keys that mean something else for a while are a key layer**
+  (hub.Layer, `ui/control.lua`): the key after C-x, picking a color,
+  searching history. A layer is data in `keymap.layers`, and one set of
+  rules, the same for each, says what other keys, text, a paste, a click
+  and the end of the mode do to it. A new one adds an entry there, not a
+  case in the key handler. A key a layer doesn't bind always acts, so the
+  global keys work everywhere.
 - **Style keys sit behind C-x,** as C-b, C-u and C-k edit the line: C-x
   and a style's first letter, and C-x c to pick a color, which takes the
   arrows, digits and Enter until it is done.

@@ -1,12 +1,11 @@
 -- The keys that act where you are, in the detail pane (? or M-?): the
 -- keys of the pane it replaced, of the view, the global ones, and those
 -- of typing, first while an input mode is on, as keys are tried
--- (ui/init.lua), without those for formatting where the line takes none;
--- each map in its order (lib/bindings.lua). It takes no keys
--- itself, so the keys it lists keep working while it is shown. ←BACK
--- returns to the pane it replaced, whose keys come first. C-s filters
--- the keys and what they do. Each map's heading stays on the top row
--- while its keys scroll.
+-- (ui/init.lua), without the key layers its mode doesn't have; each map
+-- in its order (lib/bindings.lua). It takes no keys itself, so the keys
+-- it lists keep working while it is shown. ←BACK returns to the pane it
+-- replaced, whose keys come first. C-s filters the keys and what they do.
+-- Each map's heading stays on the top row while its keys scroll.
 --
 -- A detail kind that reads the key maps of ui/keymap.lua, which needs
 -- the other kinds, so it sits beside keymap, above them, and ui/init.lua
@@ -18,7 +17,6 @@ local control  <const> = require 'hub.ui.control'
 local details  <const> = require 'hub.ui.details'
 local draw     <const> = require 'hub.ui.draw'
 local fields   <const> = require 'hub.ui.fields'
-local format   <const> = require 'hub.ui.details.format'
 local keymap   <const> = require 'hub.ui.keymap'
 local matching <const> = require 'hub.lib.matching'
 local scrub    <const> = require 'hub.lib.scrub'
@@ -58,14 +56,13 @@ local function sections(ctx)
     end
 
     local typing = HUB.state.ui.input.mode ~= nil
-    if typing then
+    local function add_typing()
         add('While typing', keymap.input)
-        if format.accepted() then
-            add('While typing, after C-x', keymap.style)
-            add('While picking a color', keymap.color)
+        for _, layer in ipairs(keymap.layers) do
+            if not typing or layer.available() then add(layer.heading, layer.keys) end
         end
-        add('While searching history', keymap.search)
     end
+    if typing then add_typing() end
     local replaced = ctx.vs.data.replaced
     local kind = replaced and details.kinds[replaced]
     if kind then
@@ -74,12 +71,7 @@ local function sections(ctx)
     local view = control.current_view()
     add(string.format('The %s view', scrub(view.title or view.id)), view.keys)
     add('Everywhere', keymap.global)
-    if not typing then
-        add('While typing', keymap.input)
-        add('While typing, after C-x', keymap.style)
-        add('While picking a color', keymap.color)
-        add('While searching history', keymap.search)
-    end
+    if not typing then add_typing() end
     return list
 end
 

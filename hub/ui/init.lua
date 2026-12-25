@@ -12,7 +12,6 @@ local control   <const> = require 'hub.ui.control'
 local details   <const> = require 'hub.ui.details'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
-local format    <const> = require 'hub.ui.details.format'
 local fail      <const> = require 'hub.lib.fail'
 local keymap    <const> = require 'hub.ui.keymap'
 local pads      <const> = require 'hub.ui.pads'
@@ -209,38 +208,26 @@ end
 
 local entry = {}
 
+-- Offer a key to the key layer that is on, by the rules hub.Layer has
+-- (ui/control.lua): true when it took the key
+local function press_layer(key)
+    local layer = control.layer()
+    if not layer then return false end
+    local binding = bindings.find(layer.keys, nil, key)
+    local text = utf8.len(key) == 1
+    if layer.once or not (binding or text) then control.end_layer() end
+    if binding then
+        binding.run(nil, key)
+    elseif text and layer.text then
+        layer.text(key)
+    end
+    return binding ~= nil or text
+end
+
 local function keyboard(key)
     dispatch.dirty()
+    if press_layer(key) then return end
     local mode = HUB.state.ui.input.mode
-
-    -- searching history, text goes into the search, and a key the search
-    -- doesn't take ends it, with the line found, before acting
-    local ed = mode and control.editor()
-    if ed and ed.search then
-        if utf8.len(key) == 1 then
-            editor.search_add(ed, key)
-            return
-        end
-        if bindings.press(keymap.search, nil, key) then return end
-        editor.search_accept(ed)
-    end
-
-    -- after C-x the next key sets a style, whatever it is
-    local input = HUB.state.ui.input
-    if input.prefix then
-        input.prefix = nil
-        if format.accepted() then
-            bindings.press(keymap.style, nil, key)
-            return
-        end
-    end
-
-    -- picking a color takes its keys and all text; any other key ends it
-    -- before acting
-    if format.picking() then
-        if bindings.press(keymap.color, nil, key) or utf8.len(key) == 1 then return end
-        format.stop_picking()
-    end
 
     -- text goes to the input box: a key of one character (keys of more
     -- are named, as in keymap)
@@ -292,13 +279,12 @@ function entry.on_paste(paste, size)
         return
     end
     local mode = HUB.state.ui.input.mode
-    HUB.state.ui.input.prefix = nil
-    format.stop_picking()
-    local ed = mode and control.editor()
-    if ed and ed.search then
-        -- searched for as typed, up to its first line break
+    local layer = control.layer()
+    if layer and not layer.text then control.end_layer() end
+    if layer and layer.text then
+        -- as typed, up to its first line break
         local first = paste:match '^[^%z\r\n]*'
-        if first ~= '' then editor.search_add(ed, first) end
+        if first ~= '' then layer.text(first) end
         dispatch.dirty()
     elseif keymap.takes_lines[mode] then
         -- a line can't hold a NUL
@@ -325,13 +311,10 @@ local function click(owner, action, shifted)
     control.attempt(control.click_failed, owner, action, shifted)
 end
 
--- A click ends the wait for the key after C-x, as a paste does
+-- A click ends the key layer, unless in the detail pane it goes with
 function entry.on_mouse(y, x, shifted)
-    local input = HUB.state.ui.input
-    if input.prefix then
-        input.prefix = nil
-        dispatch.dirty()
-    end
+    local layer = control.layer()
+    if layer and not (layer.detail and y < layout.detail_rows) then control.end_layer() end
     if clicks.hit(y, x, shifted, click) then
         dispatch.dirty()
     end

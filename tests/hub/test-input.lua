@@ -1204,6 +1204,80 @@ T.case('C-x and a letter formats what is typed next', function()
     T.eq(line(), 'b', 'typed into a filter')
 end)
 
+T.case('key layers end by the same rules', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local editor = T.require 'hub.ui.editor'
+    local talk = T.require 'hub.ui.talk'
+    c:recv ':me!u@h JOIN #chan'
+    talk.set_target('test', '#chan')
+    control.set_view 'buffer'
+    key 't'
+    type_text 'hello'
+    key 'enter'
+    local enter <const> = {style = {'C-x'}, color = {'C-x', 'c'}, search = {'C-r', 'h'}}
+    local function click(y) HUB.current.routes['ui.entry']('on_mouse', y, 0, false) end
+    local function line() return editor.content(control.editor()) end
+    local function on() return (control.layer() or {}).name end
+    local function start(name)
+        control.close_detail()
+        control.set_input_mode 'talk'
+        editor.reset(control.editor())
+        type_text 'a'
+        for _, k in ipairs(enter[name]) do key(k) end
+        T.eq(on(), name, name .. ' is on')
+        detail_text()
+    end
+
+    for name in pairs(enter) do
+        local kept = name == 'search' and 'hello' or 'a'
+        -- a key it doesn't bind ends it and acts
+        start(name)
+        key 'home'
+        T.eq({on(), control.editor().cursor, line()}, {nil, 1, kept}, name .. ': home acts')
+        start(name)
+        key 'f1'
+        T.eq({on(), HUB.state.ui.view}, {nil, control.rotation()[1]}, name .. ': so does a global key')
+        control.set_view 'buffer'
+
+        -- Esc and C-g end it alone
+        for _, k in ipairs {'esc', 'C-g'} do
+            start(name)
+            key(k)
+            T.eq({on(), line(), HUB.state.ui.input.mode}, {nil, 'a', 'talk'}, name .. ': ' .. k .. ' keeps the line')
+        end
+
+        start(name)
+        click(tty_height - 2)
+        T.eq({on(), line()}, {nil, kept}, name .. ': a click ends it')
+
+        start(name)
+        control.set_input_mode()
+        T.eq({on(), control.editor().search}, {nil, nil}, name .. ': as does the end of the mode')
+
+        start(name)
+        control.add_prompt {task = -1, label = 'x'}
+        T.eq(on(), name, name .. ': not a prompt nothing waits for')
+        local task = T.require 'hub.runtime.task'
+        local alive = task.alive
+        task.alive = function() return true end
+        control.add_prompt {task = -1, label = 'x'}
+        T.eq({on(), HUB.state.ui.input.mode}, {nil, 'password'}, name .. ': a prompt ends it')
+        task.alive = alive
+        control.check_prompts()
+        T.eq({on(), HUB.state.ui.input.mode, line()}, {nil, 'talk', kept}, name .. ': and the line is back')
+        type_text 'z'
+        T.eq(#line(), #kept + 1, name .. ': to type in')
+    end
+
+    -- a click in the palette keeps the picking
+    start 'color'
+    click(0)
+    T.eq(on(), 'color', 'still picking')
+    key 'esc'
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case('C-x c picks a color in the palette from the keyboard', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

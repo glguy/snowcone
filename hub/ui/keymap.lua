@@ -4,8 +4,8 @@
 --
 -- M.input, while an input mode is active: editing, history, completion
 -- and spelling suggestions, and Enter, which acts as the mode says.
--- M.search before it while searching history, M.style for the key after
--- C-x and M.color while picking a color.
+-- M.layers before it, the keys of a while (hub.Layer in ui/control.lua):
+-- searching history, the key after C-x, and picking a color.
 -- Commands and talking take several lines (M.takes_lines): M-Enter
 -- breaks the line, and Enter acts on the first line, leaving the rest,
 -- and the mode, for the next Enter.
@@ -25,6 +25,7 @@ local fail      <const> = require 'hub.lib.fail'
 local manager   <const> = require 'hub.net.manager'
 local pads      <const> = require 'hub.ui.pads'
 local plural    <const> = require 'hub.lib.plural'
+local scrub     <const> = require 'hub.lib.scrub'
 local spell     <const> = require 'hub.runtime.spell'
 local dispatch  <const> = require 'hub.runtime.dispatch'
 local log       <const> = require 'hub.runtime.log'
@@ -306,7 +307,7 @@ M.input = {
         end},
 
     {key = 'C-x', help = 'then a letter: turn a style on or off, or pick a color', run = function()
-        HUB.state.ui.input.prefix = format.accepted() or nil
+        if format.accepted() then control.start_layer 'style' end
     end},
 
     {key = 'up', help = 'older history', run = with_history(editor.older_history)},
@@ -314,54 +315,89 @@ M.input = {
         run = with_history(newer_or_keep)},
     {key = 'M-<', help = 'oldest history', run = with_history(editor.oldest_history)},
     {key = 'M->', help = 'newest history', run = with_history(editor.newest_history)},
-    {key = 'C-r', help = 'search history back as you type', run = with_history(editor.search_start)},
+    {key = 'C-r', help = 'search history back as you type', run = with_history(function(ed)
+        editor.search_start(ed)
+        control.start_layer 'search'
+    end)},
 }
 
 local function toggle(name)
     return function() format.toggle(name) end
 end
 
--- The key after C-x, where the line takes formatting. Any other does
--- nothing but end the wait for it.
-M.style = {
-    {key = 'b', help = 'bold', run = toggle 'bold'},
-    {key = 'i', help = 'italic', run = toggle 'italic'},
-    {key = 'u', help = 'underline', run = toggle 'underline'},
-    {key = 's', help = 'strikethrough', run = toggle 'strike'},
-    {key = 'm', help = 'monospace', run = toggle 'mono'},
-    {key = 'r', help = 'reverse', run = toggle 'reverse'},
-    {key = 'p', help = 'plain, all formatting off', run = format.plain},
-    {key = 'c', help = 'pick a color in the palette', run = format.pick},
+--- The key layers, in the order the key listing has them.
+---@type hub.Layer[]
+M.layers = {
+    {
+        name = 'style',
+        heading = 'While typing, after C-x',
+        label = 'C-x',
+        available = format.accepted,
+        once = true,
+        keys = {
+            {key = 'b', help = 'bold', run = toggle 'bold'},
+            {key = 'i', help = 'italic', run = toggle 'italic'},
+            {key = 'u', help = 'underline', run = toggle 'underline'},
+            {key = 's', help = 'strikethrough', run = toggle 'strike'},
+            {key = 'm', help = 'monospace', run = toggle 'mono'},
+            {key = 'r', help = 'reverse', run = toggle 'reverse'},
+            {key = 'p', help = 'plain, all formatting off', run = format.plain},
+            {key = 'c', help = 'pick a color in the palette', run = format.pick},
+            {key = {'esc', 'C-g'}, help = 'nothing, after all', run = function() end},
+        },
+    },
+    {
+        name = 'color',
+        heading = 'While picking a color',
+        label = 'color',
+        available = format.accepted,
+        detail = format.kind,
+        leave = format.picked,
+        keys = {
+            {key = 'left', help = 'the color before', run = function() format.move_pick(-1, 0) end},
+            {key = 'right', help = 'the color after', run = function() format.move_pick(1, 0) end},
+            {key = 'up', help = 'the color above', run = function() format.move_pick(0, -1) end},
+            {key = 'down', help = 'the color below', run = function() format.move_pick(0, 1) end},
+            {key = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'}, label = '0..9',
+                help = 'the color with the number typed', run = function(_, key) format.type_digit(key) end},
+            {key = {'tab', 'S-tab'}, help = 'set the text or the background', run = format.switch_target},
+            {key = 'enter', help = 'put the color in', run = function() format.take() end},
+            {key = 'd', help = 'put in the default color', run = function() format.take(99) end},
+            {key = {'esc', 'C-g'}, help = 'stop picking', run = control.end_layer},
+            {key = 'M-p', help = 'stop picking and leave the palette', run = control.leave_detail},
+        },
+    },
+    {
+        name = 'search',
+        heading = 'While searching history',
+        -- the line shows the query found; one not found shows only here,
+        -- quoted to show its spaces
+        label = function()
+            local search = control.editor().search
+            ---@cast search -nil the layer is on while searching
+            return search.failed and "no match '" .. scrub(search.query) .. "'" or 'search'
+        end,
+        available = control.input_history,
+        text = function(text) editor.search_add(control.editor(), text) end,
+        -- however it ends but by Esc, the line found stays
+        leave = function()
+            local ed = control.editor()
+            if ed.search then editor.search_accept(ed) end
+        end,
+        keys = {
+            {key = 'C-r', help = 'an older line with the search; the last search, when empty',
+                run = with_editor(editor.search_older)},
+            {key = 'C-s', help = 'a newer line with the search', run = with_editor(editor.search_newer)},
+            {key = {'backspace', 'C-h'}, help = 'back a step of the search', run = with_editor(editor.search_back)},
+            {key = 'enter', help = 'take the line found, to change or send', run = control.end_layer},
+            {key = {'esc', 'C-g'}, help = 'abandon the search, back to the line as it was', run = function()
+                editor.search_cancel(control.editor())
+                control.end_layer()
+            end},
+        },
+    },
 }
-
--- Keys while picking a color (ui/details/format.lua), before M.input.
--- Other text does nothing; any other key ends the picking and then acts
--- as usual.
-M.color = {
-    {key = 'left', help = 'the color before', run = function() format.move_pick(-1, 0) end},
-    {key = 'right', help = 'the color after', run = function() format.move_pick(1, 0) end},
-    {key = 'up', help = 'the color above', run = function() format.move_pick(0, -1) end},
-    {key = 'down', help = 'the color below', run = function() format.move_pick(0, 1) end},
-    {key = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'}, label = '0..9',
-        help = 'the color with the number typed', run = function(_, key) format.type_digit(key) end},
-    {key = {'tab', 'S-tab'}, help = 'set the text or the background', run = format.switch_target},
-    {key = 'enter', help = 'put the color in', run = function() format.take() end},
-    {key = 'd', help = 'put in the default color', run = function() format.take(99) end},
-    {key = {'esc', 'C-g'}, help = 'stop picking', run = format.stop_picking},
-    {key = 'M-p', help = 'stop picking and leave the palette', run = format.leave},
-}
-
--- Keys while searching history, before M.input. Text goes into the
--- search; any other key takes the line found and then acts as usual.
-M.search = {
-    {key = 'C-r', help = 'an older line with the search; the last search, when empty',
-        run = with_editor(editor.search_older)},
-    {key = 'C-s', help = 'a newer line with the search', run = with_editor(editor.search_newer)},
-    {key = {'backspace', 'C-h'}, help = 'back a step of the search', run = with_editor(editor.search_back)},
-    {key = 'enter', help = 'take the line found, to change or send', run = with_editor(editor.search_accept)},
-    {key = {'esc', 'C-g'}, help = 'abandon the search, back to the line as it was',
-        run = with_editor(editor.search_cancel)},
-}
+for _, layer in ipairs(M.layers) do control.layers[layer.name] = layer end
 
 -- What the scrolling keys move, the detail pane when `detail` and it is
 -- open, else the view; and whether that is a document
@@ -510,7 +546,7 @@ end
 local function palette()
     local detail = control.detail()
     if detail and detail.kind == 'format' then
-        format.leave()
+        control.leave_detail()
     else
         control.open_detail('format', nil, {})
     end
