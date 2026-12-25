@@ -2,8 +2,12 @@
 -- Requests are made with curl through snowcone.execute. Any error fails the
 -- run; the script ends when the last listener is closed.
 
-local port <const> = arg[1] or '18765'
-local spare_port <const> = arg[2] or '18766'
+-- Two ports of this run's own, so runs at once don't meet, below those
+-- systems give to outgoing connections (from 32768 on Linux)
+local first <const> = 2 * math.random(5000, 16000)
+local port <const> = tostring(first)
+local spare_port <const> = tostring(first + 1)
+print('ports ' .. port .. ' and ' .. spare_port)
 
 -- Run body as a coroutine so each step can wait on a callback in order
 local function sequence(body)
