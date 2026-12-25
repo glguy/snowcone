@@ -280,7 +280,8 @@ auto l_write_private(lua_State* const L) -> int
 /// nothing. The content goes to a new file in the same directory, which is synced
 /// and renamed over the old one, so a crash or full disk leaves the old
 /// file or the new, never part of one. A symlink is followed, so the file
-/// it names is replaced and the link stays. An existing file is replaced
+/// it names is replaced and the link stays; one that names no file is an
+/// error. An existing file is replaced
 /// only if it could be written in place, so a read-only file stays as it
 /// is. Its mode carries over, and its owner and group where the process
 /// may set them (the group alone for a member of it); a new file gets
@@ -306,6 +307,12 @@ auto l_replace_file(lua_State* const L) -> int
     {
         luaL_pushfail(L);
         lua_pushfstring(L, "%s: %s", given, strerror(errno));
+        return 2;
+    }
+    else if (struct stat link; 0 == lstat(given, &link) and S_ISLNK(link.st_mode))
+    {
+        luaL_pushfail(L);
+        lua_pushfstring(L, "%s: symlink to no file", given);
         return 2;
     }
 
