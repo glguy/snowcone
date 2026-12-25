@@ -1113,7 +1113,7 @@ T.case('the formatting palette puts codes in at the cursor', function()
     key('left')
     key('left')
     click ' green '
-    T.eq(line():sub(1, 6), '\x02\x0303,x', 'a comma without a color after it is text')
+    T.eq(line():sub(1, 9), '\x02\x0303,99,x', 'before a comma, the background goes in too')
     key('C-_') -- C-_: one click is one undo
     T.eq(line():sub(1, 4), '\x02,x\x03', 'undone at once')
 
@@ -1354,7 +1354,13 @@ T.case('C-x c picks a color in the palette from the keyboard', function()
         for _, k in ipairs {'C-x', 'c', '4', 'enter'} do key(k) end
         return line()
     end
-    T.eq(pick_before('a', ',5'), 'a\x0304\x02\x02,5', 'a comma')
+    T.eq(pick_before('a', ',5'), 'a\x0304,99,5', 'a comma')
+    key 'backspace'
+    T.eq(line(), 'a,5', 'and Backspace takes back all of the pick')
+    pick_before('', ',x')
+    key 'right'
+    key '5'
+    T.eq(line(), '\x0304,99,5x', 'a digit typed after the comma stays text')
     T.eq(pick_before('a', '5'), 'a\x03045', 'a digit')
     T.eq(pick_before('\x0400ff00,0000ff', ',5'), '\x04000000,0000FF\x0304\x02\x02,5', 'on a hex background')
     T.eq(pick_before('\x04ff0000,00ff00a', ',5'), '\x04ff0000,00ff00a\x0304\x02\x02,5', 'from before')
