@@ -4,11 +4,8 @@ local tty <const> = require 'hub.runtime.tty'
 
 local M = {}
 
-function M.notify(previous)
-    if not previous then
-        tty.write_escape '\x07'
-    end
-    return true
+function M.notify(_)
+    tty.write_escape '\x07'
 end
 
 function M.dismiss() end

@@ -27,9 +27,9 @@ M.name = 'notify'
 -- (config_schema.notification_backends), loaded with this module so one
 -- that fails fails the load. A backend has:
 --
---   notify(previous, n) -> handle: nothing new when previous, the handle
---             of the notification already standing for n.id
---   dismiss(handle)
+--   notify(n)
+--   dismiss(id): of a notification standing, maybe another backend's, if
+--             the configuration has changed since
 --
 -- n is {id, title, text}: id names what it is about, the network and
 -- folded target of a buffer or the owner and key of a post, words and
@@ -44,10 +44,10 @@ local backends <const> = {
 }
 
 ---@class hub.NotifyState
----@field muted table<string, table<string, any>> the backend's handle of each
---- notified buffer, by network id, then folded target
----@field posted table<string, table<string, any>> the backend's handle of
---- each post, by owner, then key
+---@field muted table<string, table<string, string>> the id of the
+--- notification standing for each buffer, by network id, then folded target
+---@field posted table<string, table<string, string>> that of each post, by
+--- owner, then key
 
 function M.init_state(S)
     S.features.notify = S.features.notify or {}
@@ -79,11 +79,13 @@ function M.notify(net, target, nick, text)
     if not impl or tty.focused() then return end
     local key = chat.fold(net, target)
     local m = muted(net)
-    m[key] = impl.notify(m[key], {
-        id = net .. '.' .. key,
+    if m[key] then return end -- one until it is seen
+    m[key] = net .. '.' .. key
+    impl.notify {
+        id = m[key],
         title = net .. ' ' .. target,
         text = string.format('<%s> %s', nick or '?', message_text.plain(text)),
-    })
+    }
 end
 
 --- Withdraw a buffer's notification once it is seen.
@@ -91,12 +93,10 @@ function M.dismiss(net, target)
     local impl = backend()
     local m = muted(net)
     local key = chat.fold(net, target)
-    local handle = m[key]
-    if handle == nil then return end
+    local id = m[key]
+    if id == nil then return end
     m[key] = nil
-    if impl and impl.dismiss then
-        impl.dismiss(handle)
-    end
+    if impl then impl.dismiss(id) end
 end
 
 --- Post a notification for owner under key, unless the terminal has
@@ -115,7 +115,10 @@ function M.post(owner, key, title, text)
         p = {}
         all[owner] = p
     end
-    p[key] = impl.notify(p[key], {id = owner .. '.' .. key, title = title, text = text})
+    if not p[key] then
+        p[key] = owner .. '.' .. key
+        impl.notify {id = p[key], title = title, text = text}
+    end
     return true
 end
 
@@ -126,18 +129,18 @@ function M.withdraw(owner, key)
     local all = HUB.state.features.notify.posted
     local p = all[owner]
     if not p then return end
-    local handles = {}
+    local ids = {}
     if key == nil then
-        for _, handle in pairs(p) do table.insert(handles, handle) end
+        for _, id in pairs(p) do table.insert(ids, id) end
         all[owner] = nil
     elseif p[key] ~= nil then
-        handles[1] = p[key]
+        ids[1] = p[key]
         p[key] = nil
         if next(p) == nil then all[owner] = nil end
     end
     local impl = backend()
-    if impl and impl.dismiss then
-        for _, handle in ipairs(handles) do impl.dismiss(handle) end
+    if impl then
+        for _, id in ipairs(ids) do impl.dismiss(id) end
     end
 end
 

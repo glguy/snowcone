@@ -1614,11 +1614,8 @@ end
     local ok, err = pcall(function()
         local calls = {}
         local recorder = {
-            notify = function(previous, n)
-                table.insert(calls, {'notify', previous or false, n.id, n.title, n.text})
-                return previous or n.id
-            end,
-            dismiss = function(handle) table.insert(calls, {'dismiss', handle}) end,
+            notify = function(n) table.insert(calls, {'notify', n.id, n.title, n.text}) end,
+            dismiss = function(id) table.insert(calls, {'dismiss', id}) end,
         }
         local overrides = {['hub.features.notify.bell'] = function() return recorder end}
         local function cfg(modules)
@@ -1636,34 +1633,32 @@ end
         T.eq(api.notify('down', 'still down'), true, 'and standing')
         api.notify('late', 'b.example is late')
         T.eq(calls, {
-            {'notify', false, 'plugin:notifier.down', 'notifier', 'a.example is down'},
-            {'notify', 'plugin:notifier.down', 'plugin:notifier.down', 'notifier', 'still down'},
-            {'notify', false, 'plugin:notifier.late', 'notifier', 'b.example is late'},
-        }, 'one a key, the backend knowing the first')
+            {'notify', 'plugin:notifier.down', 'notifier', 'a.example is down'},
+            {'notify', 'plugin:notifier.late', 'notifier', 'b.example is late'},
+        }, 'one a key')
         tty.set_focus(true)
         T.eq(api.notify('down', 'x'), true, 'focused, one still stands')
 
         api.dismiss 'down'
-        T.eq(calls[4], {'dismiss', 'plugin:notifier.down'}, 'dismissed by key')
+        T.eq(calls[3], {'dismiss', 'plugin:notifier.down'}, 'dismissed by key')
         api.dismiss 'down'
-        T.eq(#calls, 4, 'once')
+        T.eq(#calls, 3, 'once')
 
         T.ok(not pcall(api.notify, 1, 'x'), 'a key is text')
         T.ok(not pcall(api.notify, 'k', nil), 'and so is the text')
         T.ok(not pcall(api.dismiss, 1), 'for dismiss too')
 
         T.ok(T.reload {config = cfg {'notifier'}, overrides = overrides}, 'reloaded')
-        T.eq(#calls, 4, 'a reload keeps it')
+        T.eq(#calls, 3, 'a reload keeps it')
         api = HUB.test_api
         tty.set_focus(false)
         api.notify('late', 'again')
-        T.eq(calls[5], {'notify', 'plugin:notifier.late', 'plugin:notifier.late', 'notifier', 'again'},
-            'the new generation sees it standing')
+        T.eq(#calls, 3, 'the new generation sees it standing')
         api.notify('other', 'more')
         api.dismiss()
-        local dismissed = {calls[7][2], calls[8][2]}
+        local dismissed = {calls[5][2], calls[6][2]}
         table.sort(dismissed)
-        T.eq({calls[7][1], calls[8][1], dismissed}, {'dismiss', 'dismiss', {'plugin:notifier.late', 'plugin:notifier.other'}},
+        T.eq({calls[5][1], calls[6][1], dismissed}, {'dismiss', 'dismiss', {'plugin:notifier.late', 'plugin:notifier.other'}},
             'all of them without a key')
 
         api.notify('gone', 'with the plugin')

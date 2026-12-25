@@ -16,10 +16,12 @@ local function run(args)
     end)
 end
 
-function M.notify(previous, n)
-    if previous then return previous end
-    -- one group for each thing notified about
-    local tag = 'irc.snowcone.' .. n.id
+-- One group for each thing notified about
+local function group(id)
+    return 'irc.snowcone.' .. id
+end
+
+function M.notify(n)
     run {
         '-title', 'Snowcone',
         -- terminal-notifier reads arguments as property lists: a title
@@ -30,13 +32,12 @@ function M.notify(previous, n)
         -- terminal-notifier takes one backslash off the front of the
         -- message, for one that starts as a property list or an option
         '-message', '\\' .. n.text,
-        '-group', tag,
+        '-group', group(n.id),
     }
-    return tag
 end
 
-function M.dismiss(tag)
-    run {'-remove', tag}
+function M.dismiss(id)
+    run {'-remove', group(id)}
 end
 
 return M
