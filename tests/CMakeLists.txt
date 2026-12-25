@@ -1,6 +1,13 @@
 find_package(GTest 1.11)
 
-if (GTest_DIR)
+# Drives client/irc/session.cpp with real Lua against a local TCP server.
+# The real OpenSSL Lua bindings are linked; the ncurses-dependent pieces are
+# replaced by stubs in the test itself.
+add_executable(tests-session tests-session.cpp)
+target_link_libraries(tests-session PRIVATE snowcone_bindings)
+add_test(NAME tests-session COMMAND tests-session)
+
+if(GTest_FOUND)
 add_executable(tests-ircmsg tests-ircmsg.cpp)
 target_link_libraries(tests-ircmsg PRIVATE ircmsg GTest::gtest_main)
 gtest_discover_tests(tests-ircmsg)
@@ -36,13 +43,6 @@ add_executable(tests-http-server tests-http-server.cpp)
 target_link_libraries(tests-http-server PRIVATE snowcone_net GTest::gtest_main)
 gtest_discover_tests(tests-http-server)
 
-# Drives client/irc/session.cpp with real Lua against a local TCP server.
-# The real OpenSSL Lua bindings are linked; the ncurses-dependent pieces are
-# replaced by stubs in the test itself.
-add_executable(tests-session tests-session.cpp)
-target_link_libraries(tests-session PRIVATE snowcone_bindings)
-add_test(NAME tests-session COMMAND tests-session)
-
 # Runs the client on a pseudo-terminal with the scripts in terminal/, and
 # keeps the screen with libvterm
 pkg_check_modules(VTERM IMPORTED_TARGET vterm)
@@ -62,6 +62,8 @@ else()
   message(STATUS "libvterm not found; skipping tests-terminal")
 endif()
 
+else()
+  message(WARNING "GoogleTest not found; skipping the C++ tests but tests-session")
 endif()
 
 # Lua tests run inside the real client, without a UI: snowcone exits once
@@ -130,11 +132,12 @@ if(CURL)
     COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/script-httpd.lua")
   # A failed check can leave a listener open, so the timeout ends the run
   set_tests_properties(script-httpd PROPERTIES TIMEOUT 60)
+else()
+  message(STATUS "curl not found; skipping script-httpd")
 endif()
 
 find_program(LUACHECK luacheck)
-if(NOT ${LUACHECK} STREQUAL "LUACHECK-NOTFOUND")
-message("luacheck was " ${LUACHECK})
+if(LUACHECK)
 add_test(NAME luacheck-hub
   WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hub"
   COMMAND ${LUACHECK} ".")
@@ -147,4 +150,6 @@ add_test(NAME luacheck-tests
 add_test(NAME luacheck-docs
   WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/docs/gen"
   COMMAND ${LUACHECK} ".")
+else()
+  message(STATUS "luacheck not found; skipping luacheck-*")
 endif()
