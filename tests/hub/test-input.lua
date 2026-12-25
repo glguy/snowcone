@@ -456,6 +456,24 @@ T.case('C-s leaves a prompt in place', function()
     T.eq(input.prompts, {}, 'queue empty')
 end)
 
+T.case('Tab adds nothing to the answer to a prompt', function()
+    local c = boot()
+    c:recv ':me!u@h JOIN #secret'
+    local control = T.require 'hub.ui.control'
+    local answer
+    T.require 'hub.runtime.task'.spawn('ask', {net = 'test', owner = 'test'}, function(t)
+        answer = t:prompt 'password'
+    end)
+    T.eq(HUB.state.ui.input.mode, 'password', 'prompting')
+    key('tab')
+    key('S-tab')
+    T.eq(T.require 'hub.ui.editor'.content(control.editor()), '', 'no channel or nick')
+    type_text 'hunter'
+    key('tab')
+    key('enter')
+    T.eq(answer, 'hunter', 'as typed')
+end)
+
 T.case('C-s leaves a line being typed to someone in place', function()
     boot()
     local control = T.require 'hub.ui.control'

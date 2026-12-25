@@ -169,6 +169,8 @@ local function name_cycle(t, dir)
 end
 
 local function do_tab(dir)
+    -- an answer shows only as a spinner, so a name added wouldn't be seen
+    if control.current_prompt() then return end
     local ed = control.editor()
     editor.tab(ed, dir, function(prefix, seed)
         local command = HUB.state.ui.input.mode == 'command'
