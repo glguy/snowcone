@@ -14,8 +14,11 @@
 --   -t TESTS  test files to run, by name, comma-separated
 --             (default: every tests/hub/test-*.lua)
 --
--- The copies are git worktrees with the working tree's hub/ and tests/
--- copied in, so uncommitted changes count; they are removed at the end
+-- The tests must pass without a mutant first, or the run stops there.
+--
+-- The copies are git worktrees with the working tree's hub/, plugins/,
+-- docs/modules/ and tests/ copied in, so uncommitted changes count; they are
+-- removed at the end
 -- (after an interruption, `git worktree prune` once they are deleted).
 -- SNOWCONE names the client (default: snowcone on the PATH). A test run
 -- is cut off after 60 s, so a mutant that loops forever counts as caught.
@@ -58,6 +61,22 @@ local structural <const> = {
     ['}'] = true, ['})'] = true, ['},'] = true, ['end))'] = true, ['do'] = true,
 }
 
+-- Whether a test passes, or skips, in a copy of the tree
+local function passes(wt, snowcone, test)
+    local ok, _, code = os.execute(string.format(
+        "cd %s && perl -e 'alarm shift; exec @ARGV' 60 %s %s >/dev/null 2>&1", q(wt), q(snowcone), q(test)))
+    return ok or code == 77
+end
+
+-- The client's absolute path, as the tests run in another directory
+local function client()
+    local name = os.getenv 'SNOWCONE' or 'snowcone'
+    local found = capture('command -v ' .. q(name)):gsub('\n$', '')
+    if found == '' then error('no such program: ' .. name .. '; set SNOWCONE to the client', 0) end
+    if found:sub(1, 1) ~= '/' then found = capture 'pwd':gsub('\n$', '') .. '/' .. found end
+    return found
+end
+
 -- A worker tests every jobs-th mutant from its own, in its copy of the tree
 local function worker(base, index, jobs)
     local cfg = dofile(base .. '/config.lua')
@@ -74,10 +93,7 @@ local function worker(base, index, jobs)
             if os.execute('luac -p ' .. q(target) .. ' 2>/dev/null') then
                 status = 'survived'
                 for _, test in ipairs(cfg.tests) do
-                    local ok, _, code = os.execute(string.format(
-                        "cd %s && perl -e 'alarm shift; exec @ARGV' 60 %s %s >/dev/null 2>&1",
-                        q(wt), q(cfg.snowcone), q(test)))
-                    if not ok and code ~= 77 then
+                    if not passes(wt, cfg.snowcone, test) then
                         status, by = 'killed', test
                         break
                     end
@@ -111,6 +127,7 @@ local function main(args)
         i = i + 1
     end
     assert(#files > 0, 'usage: lua mutate.lua [-j JOBS] [-t TEST,...] FILE...')
+    local snowcone = client()
 
     local here = arg[0]:match '^(.*)/[^/]*$' or '.'
     local root = capture('cd ' .. q(here .. '/../../..') .. ' && pwd'):gsub('\n$', '')
@@ -139,7 +156,7 @@ local function main(args)
     os.remove(base)
     assert(os.execute('mkdir -p ' .. q(base)))
     io.stderr:write(string.format('%d mutants, %d tests, %d at once, in %s\n', #mutants, #tests, jobs, base))
-    local cfg = {root = root, tests = tests, snowcone = os.getenv 'SNOWCONE' or 'snowcone', mutants = {}}
+    local cfg = {root = root, tests = tests, snowcone = snowcone, mutants = {}}
     for k, m in ipairs(mutants) do cfg.mutants[k] = {file = m.file, line = m.line} end
     write(base .. '/config.lua', 'return ' .. require 'pl.pretty'.write(cfg))
 
@@ -147,9 +164,23 @@ local function main(args)
     for w = 1, jobs do
         local wt = base .. '/wt' .. w
         assert(os.execute(string.format(
-            'git -C %s worktree add -q --detach %s HEAD && rm -rf %s/hub %s/tests && cp -R %s/hub %s/tests %s/',
-            q(root), q(wt), q(wt), q(wt), q(root), q(root), q(wt))))
+            'git -C %s worktree add -q --detach %s HEAD && cd %s && rm -rf hub plugins docs/modules tests'
+                .. ' && cd %s && cp -R hub plugins tests %s/ && cp -R docs/modules %s/docs/',
+            q(root), q(wt), q(wt), q(root), q(wt), q(wt))))
         table.insert(spawn, string.format('lua %s --worker %s %d %d', q(arg[0]), q(base), w, jobs))
+    end
+    local function clean()
+        for w = 1, jobs do
+            os.execute(string.format('git -C %s worktree remove --force %s', q(root), q(base .. '/wt' .. w)))
+        end
+        os.execute('rm -rf ' .. q(base))
+    end
+
+    for _, test in ipairs(tests) do
+        if not passes(base .. '/wt1', snowcone, test) then
+            clean()
+            error(test .. ' fails without a mutant', 0)
+        end
     end
     os.execute(table.concat(spawn, ' & ') .. ' & wait')
 
@@ -159,9 +190,8 @@ local function main(args)
             local file, n, status = line:match '^([^\t]*)\t(%d+)\t([^\t]*)\t'
             results[file .. ':' .. n] = status
         end
-        os.execute(string.format('git -C %s worktree remove --force %s', q(root), q(base .. '/wt' .. w)))
     end
-    os.execute('rm -rf ' .. q(base))
+    clean()
 
     local counts = {}
     print 'Not caught by any test:'
