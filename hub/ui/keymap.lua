@@ -364,7 +364,7 @@ M.layers = {
             {key = {'tab', 'S-tab'}, help = 'set the text or the background', run = format.switch_target},
             {key = 'enter', help = 'put the color in', run = function() format.take() end},
             {key = 'd', help = 'put in the default color', run = function() format.take(99) end},
-            {key = {'esc', 'C-g'}, help = 'stop picking', run = control.end_layer},
+            {key = {'esc', 'C-g'}, help = 'stop picking', run = function() control.end_layer(true) end},
             {key = 'M-p', help = 'stop picking and leave the palette', run = control.leave_detail},
         },
     },
@@ -380,21 +380,21 @@ M.layers = {
         end,
         available = control.input_history,
         text = function(text) editor.search_add(control.editor(), text) end,
-        -- however it ends but by Esc, the line found stays
-        leave = function()
+        -- a key takes the line found; anything else puts back the line
+        -- from before, which wasn't given up for it
+        leave = function(_, cancel)
             local ed = control.editor()
-            if ed.search then editor.search_accept(ed) end
+            if not ed.search then return end
+            if cancel then editor.search_cancel(ed) else editor.search_accept(ed) end
         end,
         keys = {
             {key = 'C-r', help = 'an older line with the search; the last search, when empty',
                 run = with_editor(editor.search_older)},
             {key = 'C-s', help = 'a newer line with the search', run = with_editor(editor.search_newer)},
             {key = {'backspace', 'C-h'}, help = 'back a step of the search', run = with_editor(editor.search_back)},
-            {key = 'enter', help = 'take the line found, to change or send', run = control.end_layer},
-            {key = {'esc', 'C-g'}, help = 'abandon the search, back to the line as it was', run = function()
-                editor.search_cancel(control.editor())
-                control.end_layer()
-            end},
+            {key = 'enter', help = 'take the line found, to change or send', run = function() control.end_layer() end},
+            {key = {'esc', 'C-g'}, help = 'abandon the search, back to the line as it was',
+                run = function() control.end_layer(true) end},
         },
     },
 }

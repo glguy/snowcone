@@ -55,7 +55,8 @@ M.profiles = {
 --- ends it and then acts as usual. A paste is text when it has text, and
 --- else ends it and goes into the line. A click ends it, unless in the
 --- pane it goes with. It ends with the input mode, and when the detail
---- pane shows something other than its detail.
+--- pane shows something other than its detail. Ended by anything but a
+--- key, it is canceled.
 ---@class hub.Layer
 ---@field name string
 ---@field heading string over its keys in the key listing
@@ -65,7 +66,8 @@ M.profiles = {
 ---@field once boolean|nil it ends with the next key, bound or not
 ---@field detail string|nil the detail kind it goes with
 ---@field text nil|fun(text: string)
----@field leave nil|fun(state: hub.LayerState) called once it has ended
+---@field leave nil|fun(state: hub.LayerState, cancel: boolean|nil) called
+--- once it has ended; with `cancel`, when what it was doing is given up
 
 ---@class hub.UiState
 ---@field profile string
@@ -378,7 +380,7 @@ end
 ---@param mode string|nil
 function M.set_input_mode(mode)
     local input = HUB.state.ui.input
-    M.end_layer()
+    M.end_layer(true)
     input.mode = mode
     if mode ~= 'filter' then input.filter_target = nil end
     dispatch.dirty()
@@ -410,12 +412,14 @@ function M.start_layer(name, state)
 end
 
 --- End the key layer that is on, if any.
-function M.end_layer()
+---@param cancel boolean|nil give up what it was doing, as when something
+--- other than a key ends it
+function M.end_layer(cancel)
     local layer, state = M.layer()
     if not layer then return end
     ---@cast state -nil a layer has one
     HUB.state.ui.input.layer = nil
-    if layer.leave then layer.leave(state) end
+    if layer.leave then layer.leave(state, cancel) end
     dispatch.dirty()
 end
 
@@ -424,7 +428,7 @@ end
 local function detail_changed()
     local layer = M.layer()
     local detail = HUB.state.ui.detail
-    if layer and layer.detail and not (detail and detail.kind == layer.detail) then M.end_layer() end
+    if layer and layer.detail and not (detail and detail.kind == layer.detail) then M.end_layer(true) end
     dispatch.dirty()
 end
 
@@ -573,7 +577,7 @@ local function next_prompt()
     end
     local prompt = prompts[1]
     if prompt and input.mode ~= 'password' then
-        M.end_layer()
+        M.end_layer(true)
         input.mode_before_prompt = input.mode or false
         input.mode = 'password'
     elseif not prompt and input.mode == 'password' then

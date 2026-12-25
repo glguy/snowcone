@@ -1270,7 +1270,9 @@ T.case('key layers end by the same rules', function()
 
         start(name)
         click(tty_height - 2)
-        T.eq({on(), line()}, {nil, kept}, name .. ': a click ends it')
+        T.eq({on(), line()}, {nil, 'a'}, name .. ': a click ends it, the line as it was')
+        key 'C-_'
+        T.eq(line(), '', name .. ': and its undo')
 
         start(name)
         control.set_input_mode()
@@ -1287,9 +1289,9 @@ T.case('key layers end by the same rules', function()
         T.eq({on(), HUB.state.ui.input.mode}, {nil, 'password'}, name .. ': a prompt ends it')
         task.alive = alive
         control.check_prompts()
-        T.eq({on(), HUB.state.ui.input.mode, line()}, {nil, 'talk', kept}, name .. ': and the line is back')
+        T.eq({on(), HUB.state.ui.input.mode, line()}, {nil, 'talk', 'a'}, name .. ': and the line is back as it was')
         type_text 'z'
-        T.eq(#line(), #kept + 1, name .. ': to type in')
+        T.eq(line(), 'az', name .. ': to type in')
     end
 
     -- a click in the palette keeps the picking

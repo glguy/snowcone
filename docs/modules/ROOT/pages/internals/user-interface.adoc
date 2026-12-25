@@ -114,7 +114,8 @@ Talk and command modes take several lines, from a paste or kbd:[M-Enter]: kbd:[E
 * Any other key ends the layer and then acts as usual, so the global keys always work.
 * A click ends it, unless it is in the detail pane the layer goes with (`detail`), and so does that pane showing something else.
 * The end of the input mode, or a prompt, ends it.
+* Ended by anything but a key, it is canceled: a history search puts back the line from before it, where a key takes the line found.
 
-A layer with `once`, as the one after kbd:[C-x], ends with the next key whatever it is. `leave` tidies up after it, however it ended.
+A layer with `once`, as the one after kbd:[C-x], ends with the next key whatever it is. `leave(state, cancel)` tidies up after it, however it ended.
 
 A line in talk mode that is too long for the server to relay whole shows a `+|+` where it would be cut, and beside the mode the bytes the first line, the one kbd:[Enter] sends, is over. kbd:[Enter] leaves it in the input line, unsent: nothing splits a line. The limit counts what the server adds, `:nick!user@host`: snowcone's user@host as a message of its own last showed it, or the longest allowed until one has.

@@ -242,7 +242,9 @@ the history of what changed.
   searching history. A layer is data in `keymap.layers`, and one set of
   rules, the same for each, says what other keys, text, a paste, a click
   and the end of the mode do to it. A new one adds an entry there, not a
-  case in the key handler. A key a layer doesn't bind always acts, so the
+  case in the key handler. Only a key takes what a layer found: a click or
+  a prompt cancels it, so a line being typed is never lost to a history
+  search the user didn't finish. A key a layer doesn't bind always acts, so the
   global keys work everywhere.
 - **Style keys sit behind C-x,** as C-b, C-u and C-k edit the line: C-x
   and a style's first letter, and C-x c to pick a color, which takes the

@@ -308,10 +308,10 @@ local function click(owner, action, shifted)
     control.attempt(control.click_failed, owner, action, shifted)
 end
 
--- A click ends the key layer, unless in the detail pane it goes with
+-- A click cancels the key layer, unless in the detail pane it goes with
 function entry.on_mouse(y, x, shifted)
     local layer = control.layer()
-    if layer and not (layer.detail and y < layout.detail_rows) then control.end_layer() end
+    if layer and not (layer.detail and y < layout.detail_rows) then control.end_layer(true) end
     if clicks.hit(y, x, shifted, click) then
         dispatch.dirty()
     end
