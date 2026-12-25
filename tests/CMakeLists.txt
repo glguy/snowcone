@@ -117,6 +117,12 @@ add_test(NAME script-execute
   COMMAND sh -c "exec \"$0\" \"$1\" </dev/null" $<TARGET_FILE:snowcone> "${CMAKE_CURRENT_SOURCE_DIR}/script-execute.lua")
 set_tests_properties(script-execute PROPERTIES TIMEOUT 30)
 
+# On a UTF-8 locale whose decimal point is a comma, where there is one
+add_test(NAME script-ui
+  COMMAND sh -c ": | exec \"$0\" \"$1\" >/dev/null" $<TARGET_FILE:snowcone> "${CMAKE_CURRENT_SOURCE_DIR}/script-ui.lua")
+set_tests_properties(script-ui PROPERTIES TIMEOUT 30
+  ENVIRONMENT "TERM=xterm-256color;LC_ALL=de_DE.UTF-8")
+
 # Drives start_httpd with curl through snowcone.execute
 find_program(CURL curl)
 if(CURL)

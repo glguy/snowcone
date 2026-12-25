@@ -25,6 +25,9 @@ extern "C" {
 #include <memory>
 #include <string>
 #include <utility>
+
+#include <poll.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 namespace {
@@ -355,6 +358,19 @@ auto Terminal::resize() -> void
     lua_callback(L_, "on_resize", 0);
 }
 
+/// Whether a descriptor is readable only because its input has ended: the
+/// terminal has hung up, or a pipe has closed
+static auto at_end(int const fd) -> bool
+{
+    pollfd p{.fd = fd, .events = POLLIN, .revents = 0};
+    if (::poll(&p, 1, 0) != 1 || not(p.revents & (POLLIN | POLLHUP | POLLERR)))
+    {
+        return false;
+    }
+    int waiting = 0;
+    return ::ioctl(fd, FIONREAD, &waiting) == -1 || waiting == 0;
+}
+
 /// Decodes bracketed pastes, mouse and focus events, Alt-modified keys and
 /// multibyte characters
 auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
@@ -389,8 +405,10 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
         {
             throw boost::system::system_error{ec};
         }
+        bool any = false;
         for (int code; live() && (code = getch(), ERR != code);)
         {
+            any = true;
             if (paste.on)
             {
                 // Keypad mode is off, so anything above a byte (KEY_RESIZE)
@@ -506,7 +524,8 @@ auto Terminal::reader(unsigned const generation) -> boost::asio::awaitable<void>
             // Any other key interrupts a partial multibyte sequence
             mbstate = {};
         }
-        if (not live())
+        // At the end of input every wait completes at once with no key
+        if (not live() || (not any && at_end(STDIN_FILENO)))
         {
             co_return;
         }
