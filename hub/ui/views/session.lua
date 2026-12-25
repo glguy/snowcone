@@ -302,9 +302,7 @@ local function render_connection(ctx, win, rec, now)
 
     label(win, 'tasks')
     local tasks = {}
-    local live = task.list()
-    table.sort(live, function(a, b) return a.id < b.id end)
-    for _, t in ipairs(live) do
+    for _, t in ipairs(task.list()) do
         if t.net == rec.id then table.insert(tasks, scrub(t.name)) end
     end
     words(ctx, win, 'tasks', tasks)

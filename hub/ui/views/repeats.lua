@@ -18,6 +18,7 @@
 local control   <const> = require 'hub.ui.control'
 local dashboard <const> = require 'hub.ui.views.dashboard'
 local draw      <const> = require 'hub.ui.draw'
+local matchdsl  <const> = require 'hub.lib.matchdsl'
 local matching  <const> = require 'hub.lib.matching'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -25,11 +26,6 @@ local talk      <const> = require 'hub.ui.talk'
 
 local nick_cells <const> = 16
 local address_cells <const> = 39
-
--- A string literal of the /prefilter language (lib/matchdsl.lua)
-local function literal(text)
-    return "'" .. text:gsub("[\\']", '\\%0') .. "'"
-end
 
 local function by_count(x, y)
     if x.count ~= y.count then return x.count > y.count end
@@ -89,7 +85,7 @@ local function render_nick(ctx, win, row)
     draw.normal(win)
     draw.pad_from(win, x, nick_cells)
     win:waddstr '  '
-    cliconn_button(ctx, win, 'nick ' .. literal(entry.nick))
+    cliconn_button(ctx, win, 'nick ' .. matchdsl.literal(entry.nick))
     win:waddstr '\n'
 end
 
@@ -101,7 +97,7 @@ local function render_address(ctx, win, row)
     draw.normal(win)
     draw.pad_from(win, x, address_cells)
     win:waddstr '  '
-    cliconn_button(ctx, win, 'ip ' .. literal(row.name))
+    cliconn_button(ctx, win, 'ip ' .. matchdsl.literal(row.name))
     if row.org then
         draw.muted(win)
         win:waddstr('  ', scrub(row.org))

@@ -18,42 +18,6 @@ M.kind = has_rex and 'pcre2' or 'lua'
 
 local max_repeats <const> = 2
 
--- How many items of a Lua pattern repeat with *, + or -
-local function repeats(pat)
-    local count, i, n = 0, 1, #pat
-    while i <= n do
-        local c = pat:sub(i, i)
-        local item = true
-        if c == '%' then
-            local e = pat:sub(i + 1, i + 1)
-            if e == 'b' then
-                i, item = i + 4, false
-            elseif e == 'f' then
-                i, item = (pat:find(']', i + 4, true) or n) + 1, false
-            else
-                i = i + 2
-            end
-        elseif c == '[' then
-            local j = i + 1
-            if pat:sub(j, j) == '^' then j = j + 1 end
-            if pat:sub(j, j) == ']' then j = j + 1 end
-            while j <= n and pat:sub(j, j) ~= ']' do
-                j = j + (pat:sub(j, j) == '%' and 2 or 1)
-            end
-            i = j + 1
-        elseif c == '(' or c == ')' then
-            i, item = i + 1, false
-        else
-            i = i + 1
-        end
-        if item and pat:find('^[*+-]', i) then
-            count = count + 1
-            i = i + 1
-        end
-    end
-    return count
-end
-
 --- A pattern that matches text as it is, in the engine in use.
 ---@param text string
 ---@return string
@@ -72,9 +36,9 @@ function M.check(pat)
         local ok, err = pcall(rex.new, pat)
         return not ok and tostring(err) or nil
     end
-    local err = luapattern.check(pat)
+    local err, repeats = luapattern.check(pat)
     if err then return err end
-    if repeats(pat) > max_repeats then
+    if repeats > max_repeats then
         return string.format('repeats more than %d items with *, + or -', max_repeats)
     end
     return nil

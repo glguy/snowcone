@@ -151,7 +151,7 @@ local function run(t, nick)
             r.held_until = nil
             M.attempt(t.net)
         elseif command == N.RPL_MONOFFLINE then
-            for offline in (msg[2] or ''):gmatch '([^!,]+)[^,]*,?' do
+            for offline in monitor.each_nick(msg[2]) do
                 if irc_model.fold(irc, offline) == key then
                     M.attempt(t.net)
                 end

@@ -34,7 +34,9 @@ local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
 local plural    <const> = require 'hub.lib.plural'
 local queries   <const> = require 'hub.features.queries'
+local replies   <const> = require 'hub.ui.details.replies'
 local scrub     <const> = require 'hub.lib.scrub'
+local sorted    <const> = require 'hub.lib.sorted'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -67,20 +69,18 @@ local function nick_of(source)
     return source:match '^[^!]*'
 end
 
--- Names of the usual prefix modes
-local prefix_names <const> = {q = 'owner', a = 'admin', o = 'op', h = 'halfop', v = 'voice'}
-
 -- Our nick with its prefixes, colored as in the nick list, and what they are
 local function ours(ctx, win, irc, channel)
     local member = irc.nick and irc_model.get_member(irc, channel, irc.nick)
     if not member then return end
+    local prefix_names = replies.of(ctx.net).prefix_names
     local prefixes, names = '', {}
     for i = 1, #irc.prefixes do
         local p = irc.prefixes:sub(i, i)
         local mode = irc.prefix_to_mode[p]
         if member.modes[mode] then
             prefixes = prefixes .. p
-            table.insert(names, prefix_names[mode] or ('+' .. mode))
+            table.insert(names, prefix_names[p] or ('+' .. mode))
         end
     end
     label(win, 'you')
@@ -178,21 +178,21 @@ local function list_mode(ctx, win, channel, mode, pattern)
         return
     end
 
-    local sorted = {}
+    local shown = {}
     for mask, entry in pairs(entries) do
         if not pattern or matching.safematch(mask .. ' ' .. (entry.who or ''), pattern) then
-            table.insert(sorted, {mask = mask, who = entry.who, ts = tonumber(entry.ts)})
+            table.insert(shown, {mask = mask, who = entry.who, ts = tonumber(entry.ts)})
         end
     end
     -- newest first, when the server said when
-    table.sort(sorted, function(a, b)
+    table.sort(shown, function(a, b)
         if (a.ts or 0) ~= (b.ts or 0) then return (a.ts or 0) > (b.ts or 0) end
         return a.mask < b.mask
     end)
 
     local n = 0
     for _ in pairs(entries) do n = n + 1 end
-    local count = pattern and string.format('%d of %d', #sorted, n)
+    local count = pattern and string.format('%d of %d', #shown, n)
         or plural(n, 'entry', 'entries')
     local vs = ctx.vs
     local open = vs.open_lists and vs.open_lists[mode]
@@ -211,7 +211,7 @@ local function list_mode(ctx, win, channel, mode, pattern)
     win:waddstr '\n'
 
     if not (open or pattern) then return end
-    for _, entry in ipairs(sorted) do
+    for _, entry in ipairs(shown) do
         win:waddstr(string.rep(' ', fields.width + 2))
         local mask = entry.mask
         ctx.add_chip(win, '×', function() chat.unset_list(ctx.net, name, mode, mask) end, 'danger')
@@ -329,11 +329,7 @@ function M.render(ctx, win)
     label(win, 'modes')
     if channel.modes then
         local list = {}
-        local flags = {}
-        for flag in pairs(channel.modes) do table.insert(flags, flag) end
-        table.sort(flags)
-        for _, flag in ipairs(flags) do
-            local arg = channel.modes[flag]
+        for flag, arg in sorted.pairs(channel.modes) do
             table.insert(list, arg == true and flag or {flag, scrub(tostring(arg))})
         end
         if #list == 0 then

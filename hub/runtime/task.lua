@@ -79,8 +79,9 @@ local task_mt <const> = {
 local methods = {}
 M.methods = methods
 
---- Live tasks, ordered by id.
-local function sorted_tasks()
+--- The live tasks, ordered by id, in a list of the caller's own.
+---@return hub.Task[]
+function M.list()
     local list = {}
     for _, t in pairs(HUB.tasks) do
         table.insert(list, t)
@@ -94,7 +95,7 @@ end
 -- wait, which what is being delivered came before.
 local function waiting_tasks(kind)
     local list, seqs = {}, {}
-    for _, t in ipairs(sorted_tasks()) do
+    for _, t in ipairs(M.list()) do
         if t.wait == kind then
             table.insert(list, t)
             seqs[t] = t.seq
@@ -243,14 +244,6 @@ function M.find(name, net)
     end
 end
 
---- The live tasks, in no order, in a list of the caller's own.
----@return hub.Task[]
-function M.list()
-    local list = {}
-    for _, t in pairs(HUB.tasks) do table.insert(list, t) end
-    return list
-end
-
 --- Stop a task wherever it is waiting.
 function M.cancel(id)
     local t = HUB.tasks[id]
@@ -271,14 +264,14 @@ end
 
 --- Cancel every task, at shutdown.
 function M.cancel_all()
-    for _, t in ipairs(sorted_tasks()) do
+    for _, t in ipairs(M.list()) do
         M.cancel(t.id)
     end
 end
 
 --- Cancel every task scoped to a network.
 function M.cancel_net(net)
-    for _, t in ipairs(sorted_tasks()) do
+    for _, t in ipairs(M.list()) do
         if t.net == net then
             M.cancel(t.id)
         end
@@ -287,7 +280,7 @@ end
 
 --- Cancel every task an owner started.
 function M.cancel_owner(owner)
-    for _, t in ipairs(sorted_tasks()) do
+    for _, t in ipairs(M.list()) do
         if t.owner == owner then
             M.cancel(t.id)
         end

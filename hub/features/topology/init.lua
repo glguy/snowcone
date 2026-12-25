@@ -15,12 +15,14 @@ local log       <const> = require 'hub.runtime.log'
 local manager   <const> = require 'hub.net.manager'
 local N         <const> = require 'hub.lib.numerics'
 local resources <const> = require 'hub.runtime.resources'
+local sorted    <const> = require 'hub.lib.sorted'
 local task      <const> = require 'hub.runtime.task'
 local timer     <const> = require 'hub.runtime.timer'
 
 local M = {}
 
 local query <const> = common.sender 'topology'
+local topology_command <const> = common.net_command 'topology'
 
 M.name = 'topology'
 M.refresh_ms = 30000
@@ -389,51 +391,32 @@ local function servers_known(net)
 end
 
 M.commands = {
-    {
-        name = 'sync', spec = '', scope = 'net', feature = 'topology',
-        help = 'Ask for MAP and LINKS again',
-        fn = function(ctx) M.sync(ctx.net) end,
-    },
-    {
-        name = 'versions', spec = '', scope = 'net', feature = 'topology',
-        help = 'Ask every linked server for its version',
-        fn = function(ctx)
-            local T = M.get(ctx.net)
-            T.versions = {}
-            for server in pairs(T.links) do
-                query(ctx.net, 'VERSION', server)
+    topology_command('sync', '', nil, 'Ask for MAP and LINKS again', function(ctx) M.sync(ctx.net) end),
+    topology_command('versions', '', nil, 'Ask every linked server for its version', function(ctx)
+        local T = M.get(ctx.net)
+        T.versions = {}
+        for server in pairs(T.links) do
+            query(ctx.net, 'VERSION', server)
+        end
+    end),
+    topology_command('uptimes', '', nil, 'Ask every linked server for its uptime', function(ctx)
+        local T = M.get(ctx.net)
+        T.uptimes = {}
+        for server in pairs(T.links) do
+            query(ctx.net, 'STATS', 'u', server)
+        end
+    end),
+    topology_command('maintenance', '', nil, 'Find the servers being emptied by shedding or drain', function(ctx)
+        local servers = servers_known(ctx.net)
+        task.spawn('maintenance', {net = ctx.net, owner = M.name}, function(t)
+            M.check_maintenance(t, servers)
+            local T = M.get(t.net)
+            local function list(set)
+                return next(set) and table.concat(sorted.keys(set), ' ') or 'none'
             end
-        end,
-    },
-    {
-        name = 'uptimes', spec = '', scope = 'net', feature = 'topology',
-        help = 'Ask every linked server for its uptime',
-        fn = function(ctx)
-            local T = M.get(ctx.net)
-            T.uptimes = {}
-            for server in pairs(T.links) do
-                query(ctx.net, 'STATS', 'u', server)
-            end
-        end,
-    },
-    {
-        name = 'maintenance', spec = '', scope = 'net', feature = 'topology',
-        help = 'Find the servers being emptied by shedding or drain',
-        fn = function(ctx)
-            local servers = servers_known(ctx.net)
-            task.spawn('maintenance', {net = ctx.net, owner = M.name}, function(t)
-                M.check_maintenance(t, servers)
-                local T = M.get(t.net)
-                local function list(set)
-                    local names = {}
-                    for k in pairs(set) do table.insert(names, k) end
-                    table.sort(names)
-                    return next(names) and table.concat(names, ' ') or 'none'
-                end
-                t:log('maintenance', 'Shedding: %s; draining: %s', list(T.sheds), list(T.drains))
-            end)
-        end,
-    },
+            t:log('maintenance', 'Shedding: %s; draining: %s', list(T.sheds), list(T.drains))
+        end)
+    end),
 }
 
 return M

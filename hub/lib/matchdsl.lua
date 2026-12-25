@@ -16,6 +16,8 @@ local address_range <const> = require 'hub.lib.address_range'
 local fail <const> = require 'hub.lib.fail'
 local has_rex, rex = pcall(require, 'rex_pcre2')
 
+local M = {}
+
 local STRING1 <const> = "^(['\"])%1" -- empty string
 local STRING2 <const> = [[^(['"])(\*)%2%1]]
 local STRING3 <const> = [[^(['"]).-[^\](\*)%2%1]]
@@ -107,7 +109,7 @@ local fields <const> = {
 --- naming what was expected.
 ---@param s string
 ---@return fun(entry: table): boolean
-return function(s)
+function M.compile(s)
     local scan = scanner(s)
     local token, lexeme
 
@@ -211,3 +213,12 @@ return function(s)
     end
     return result
 end
+
+--- A 'string' of the language that matches text exactly.
+---@param text string
+---@return string
+function M.literal(text)
+    return "'" .. text:gsub("[\\']", '\\%0') .. "'"
+end
+
+return M

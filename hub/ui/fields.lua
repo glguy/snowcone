@@ -127,26 +127,14 @@ function M.activity(win, last, buffer)
     end
 end
 
---- Write a sentence's words from the cursor, and end the row, wrapping
---- under column `column`; a word ends before the last column, which would
---- move the cursor to the next row. The text is scrubbed already.
+--- Write a sentence from the cursor, wrapping under column `column`, and
+--- end the row. The text is scrubbed already.
 ---@param win ncurses.Window
 ---@param text string
 ---@param column integer
 ---@param cols integer
 function M.wrap(win, text, column, cols)
-    local first = true
-    for word in text:gmatch '[^ ]+' do
-        local _, x = ncurses.getyx(win)
-        local len = draw.width(word)
-        if not first and x + 1 + len >= cols then
-            win:waddstr('\n', string.rep(' ', column))
-        elseif not first then
-            win:waddstr ' '
-        end
-        win:waddstr(word)
-        first = false
-    end
+    draw.wrap_text(win, text, cols, column)
     win:waddstr '\n'
 end
 

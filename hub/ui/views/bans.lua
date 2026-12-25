@@ -125,16 +125,6 @@ local keys <const> = {
     {key = ']', help = 'show the entry after in the pane', when = has_store, run = function(ctx) step(ctx, false) end},
 }
 
--- The kind column's words, and the kinds that are permanent without a
--- duration
-local kind_names <const> = {
-    kline = 'K-Line',
-    dline = 'D-Line',
-    xline = 'X-Line',
-    resv = 'RESV',
-    kill = 'kill',
-}
-
 -- Cells of the columns before the hits and reason, after the time
 local oper_cells <const> = 12
 local kind_cells <const> = 7
@@ -182,14 +172,14 @@ local function draw_entry(ctx, win, entry)
     if entry.undoes then
         padded(win, 'un' .. entry.undoes, kind_cells, palette.removed)
     else
-        padded(win, kind_names[entry.kind] or entry.kind, kind_cells, palette[entry.kind] or draw.normal)
+        padded(win, oper.ban_names[entry.kind] or entry.kind, kind_cells, palette[entry.kind] or draw.normal)
     end
 
     if entry.ended then
         padded(win, entry.ended, duration_cells, palette[entry.ended])
     elseif entry.duration then
         padded(win, oper.pretty_duration(entry.duration) or '', duration_cells, draw.yellow)
-    elseif kind_names[entry.kind] and entry.kind ~= 'kill' then
+    elseif oper.ban_names[entry.kind] and entry.kind ~= 'kill' then
         padded(win, 'permanent', duration_cells, draw.normal)
     else
         padded(win, '', duration_cells, draw.normal)

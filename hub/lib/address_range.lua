@@ -3,15 +3,9 @@
 -- from snowcone.pton; the binary prefix is stored hex-encoded so a range
 -- kept in state stays printable.
 
+local hex <const> = require 'hub.lib.hex'
+
 local M = {}
-
-local function hex(s)
-    return (s:gsub('.', function(c) return string.format('%02x', c:byte()) end))
-end
-
-local function unhex(s)
-    return (s:gsub('..', function(h) return string.char(tonumber(h, 16)) end))
-end
 
 --- An address range. A prefix that isn't a whole number of bytes
 --- compares the byte at tailix under tailmask.
@@ -48,7 +42,7 @@ function M.parse(label)
     local range = {
         label = label,
         addrlen = #b,
-        network = hex(b:sub(1, bytes)),
+        network = hex.encode(b:sub(1, bytes)),
     }
     local bits = prefix % 8
     if bits > 0 then
@@ -65,7 +59,7 @@ end
 ---@param address string
 ---@return boolean
 function M.match(range, address)
-    local network = unhex(range.network)
+    local network = hex.decode(range.network)
     return range.addrlen == #address
        and address:sub(1, #network) == network
        and (not range.tailbyte

@@ -7,6 +7,7 @@
 -- (M.entry_key), such as a network by its id, so an error's path can be
 -- given to /set.
 
+local sorted <const> = require 'hub.lib.sorted'
 local tablex <const> = require 'pl.tablex'
 
 local M = {}
@@ -208,10 +209,8 @@ function M.check(schema, value, path, partial)
 
         elseif schema.type == 'string' then
             if schema.values and not schema.values[value] then
-                local names = {}
-                for name in pairs(schema.values) do table.insert(names, name) end
-                table.sort(names)
-                fail('%s must be one of %s, not %s', table.concat(path, '.'), table.concat(names, ', '), value)
+                fail('%s must be one of %s, not %s', table.concat(path, '.'),
+                    table.concat(sorted.keys(schema.values), ', '), value)
             end
             if schema.pattern and not value:find(schema.pattern) then
                 -- `expected` says in words what the pattern requires

@@ -16,16 +16,14 @@ local nettrack  <const> = require 'hub.features.snotice.nettrack'
 local plural    <const> = require 'hub.lib.plural'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
+local sorted    <const> = require 'hub.lib.sorted'
 
-local function sorted_keys(t, less)
-    local keys = {}
-    for k in pairs(t) do table.insert(keys, k) end
-    if less then
-        table.sort(keys, function(x, y) return less(t[x], t[y]) end)
-    else
-        table.sort(keys)
-    end
-    return keys
+-- The labels of a tracker's ranges, in the ranges' order
+local function range_labels(tracker)
+    local labels = {}
+    for label in pairs(tracker) do table.insert(labels, label) end
+    table.sort(labels, function(x, y) return address_range.less(tracker[x], tracker[y]) end)
+    return labels
 end
 
 -- The trackers by name, each with its ranges in order when expanded, and
@@ -33,13 +31,13 @@ end
 -- its marker or branch
 local function rows_of(S, expanded)
     local rows, w = {}, draw.width 'Network' + 2
-    for _, name in ipairs(sorted_keys(S.net_trackers)) do
+    for _, name in ipairs(sorted.keys(S.net_trackers)) do
         local tracker = S.net_trackers[name]
         local row = {name = scrub(name), key = name, tracker = tracker}
         w = math.max(w, 2 + draw.width(row.name))
         if expanded[name] then
             row.ranges = {}
-            for _, label in ipairs(sorted_keys(tracker, address_range.less)) do
+            for _, label in ipairs(range_labels(tracker)) do
                 table.insert(row.ranges, tracker[label])
                 w = math.max(w, 4 + draw.width(scrub(label)))
             end

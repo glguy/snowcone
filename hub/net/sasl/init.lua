@@ -9,6 +9,7 @@ local check     <const> = require 'hub.lib.check'
 local irc_model <const> = require 'hub.net.irc'
 local N         <const> = require 'hub.lib.numerics'
 local secrets   <const> = require 'hub.runtime.secrets'
+local sorted    <const> = require 'hub.lib.sorted'
 local task      <const> = require 'hub.runtime.task'
 
 local M = {}
@@ -135,9 +136,7 @@ function M.first(t, credentials)
         end
     end
     if #skipped > 0 then
-        local offered = {}
-        for mech in pairs(irc.sasl_mechs or {}) do table.insert(offered, mech) end
-        table.sort(offered)
+        local offered = sorted.keys(irc.sasl_mechs or {})
         t:log('sasl', 'the server offers %s, not %s', table.concat(offered, ', '), table.concat(skipped, ', '))
     end
     return false

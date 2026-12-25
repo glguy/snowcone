@@ -23,6 +23,7 @@ local manager    <const> = require 'hub.net.manager'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local queries   <const> = require 'hub.features.queries'
 local scrub     <const> = require 'hub.lib.scrub'
+local sorted    <const> = require 'hub.lib.sorted'
 local talk      <const> = require 'hub.ui.talk'
 
 local heading <const> = fields.heading
@@ -97,9 +98,7 @@ local function topology(ctx, win, net, name)
 
     local linked = T.links[name]
     if linked then
-        local list = {}
-        for server in pairs(linked) do table.insert(list, server) end
-        table.sort(list)
+        local list = sorted.keys(linked)
         local texts = {}
         for i, server in ipairs(list) do texts[i] = scrub(server) end
         label(win, 'links')

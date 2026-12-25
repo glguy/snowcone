@@ -25,15 +25,17 @@ local function set_end(p, i)
 end
 
 --- Why a Lua pattern can't be used, as Lua would say it, or nil when it
---- can.
+--- can. How many of its items repeat with *, + or - comes second then.
 ---@param p string
 ---@return string|nil
+---@return integer|nil repeats
 function M.check(p)
     local n = #p
     local i = p:sub(1, 1) == '^' and 2 or 1
     local open = {}   -- captures still open, innermost last
     local closed = {} -- [index] = true once closed
     local count = 0
+    local repeats = 0
     while i <= n do
         local c = p:sub(i, i)
         if c == '(' then
@@ -81,11 +83,14 @@ function M.check(p)
             else
                 i = i + 1
             end
-            if quantified and p:sub(i, i):find '^[*+?%-]$' then i = i + 1 end
+            if quantified and p:find('^[*+?-]', i) then
+                if p:sub(i, i) ~= '?' then repeats = repeats + 1 end
+                i = i + 1
+            end
         end
     end
     if #open > 0 then return 'unfinished capture' end
-    return nil
+    return nil, repeats
 end
 
 return M

@@ -1,13 +1,12 @@
 -- Replies to CTCP requests. The chat feature answers only requests sent
 -- to us, and paces its replies to anyone but network staff.
 
+local sorted <const> = require 'hub.lib.sorted'
+
 local M = {}
 
 function M.CLIENTINFO()
-    local names = {}
-    for k in pairs(M) do table.insert(names, k) end
-    table.sort(names)
-    return table.concat(names, ' ')
+    return table.concat(sorted.keys(M), ' ')
 end
 
 function M.PING(args)

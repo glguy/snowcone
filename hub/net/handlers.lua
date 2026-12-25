@@ -166,7 +166,7 @@ H[N.RPL_MONONLINE] = function(rec, irc, msg)
     if not (irc.monitor and msg[2]) then return end
     monitor.on_reply(rec.id, irc, msg)
     local nicks = {}
-    for nick in msg[2]:gmatch '([^!,]+)[^,]*,?' do
+    for nick in monitor.each_nick(msg[2]) do
         table.insert(nicks, nick)
     end
     log.add_net(rec.id, 'monitor', 'monitor online: %s', table.concat(nicks, ', '))
@@ -177,7 +177,7 @@ H[N.RPL_MONOFFLINE] = function(rec, irc, msg)
     if not (irc.monitor and msg[2]) then return end
     monitor.on_reply(rec.id, irc, msg)
     local nicks = {}
-    for nick in msg[2]:gmatch '([^!,]+)[^,]*,?' do
+    for nick in monitor.each_nick(msg[2]) do
         table.insert(nicks, nick)
     end
     log.add_net(rec.id, 'monitor', 'monitor offline: %s', table.concat(nicks, ', '))

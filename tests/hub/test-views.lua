@@ -3403,7 +3403,7 @@ T.case('repeats: nicks that reconnected and addresses of several nicks, each →
     click(yo, bx)
     T.eq({HUB.state.ui.view, control.view_state('cliconn').prefilter}, {'cliconn', "nick 'o\\'brien'"},
         'cliconn with the nick')
-    T.eq(T.require 'hub.lib.matchdsl'(control.view_state('cliconn').prefilter)({nick = "o'brien"}), true,
+    T.eq(T.require 'hub.lib.matchdsl'.compile(control.view_state('cliconn').prefilter)({nick = "o'brien"}), true,
         'a query that matches it')
 
     control.set_view 'repeats'

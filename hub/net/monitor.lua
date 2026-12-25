@@ -153,8 +153,10 @@ function M.reasons(irc, nick)
     return want and want.reasons
 end
 
--- The nicks of a MONITOR reply's list: nick[!user@host],...
-local function each_nick(list)
+--- The nicks of a MONITOR reply's list, nick[!user@host],... in turn.
+---@param list string|nil
+---@return fun(): string
+function M.each_nick(list)
     return (list or ''):gmatch '([^!,]+)[^,]*,?'
 end
 
@@ -169,7 +171,7 @@ function M.on_reply(net, irc, msg)
     local full = msg.command == N.ERR_MONLISTFULL
     local online = msg.command == N.RPL_MONONLINE
     local freed = false
-    for nick in each_nick(full and msg[3] or msg[2]) do
+    for nick in M.each_nick(full and msg[3] or msg[2]) do
         local key = irc_model.fold(irc, nick)
         local want = wants[key] -- nil: not ours
         local unwanted = want and next(want.reasons) == nil

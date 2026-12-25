@@ -21,6 +21,7 @@ local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local fields    <const> = require 'hub.ui.fields'
 local manager   <const> = require 'hub.net.manager'
+local matchdsl  <const> = require 'hub.lib.matchdsl'
 local oper      <const> = require 'hub.features.oper'
 local plural    <const> = require 'hub.lib.plural'
 local scrub     <const> = require 'hub.lib.scrub'
@@ -35,32 +36,17 @@ M.events = {
     ['oper.ban_found'] = function(ev) return ev.net, {entry = ev.entry} end,
 }
 
--- What each kind of entry is called
-local names <const> = {
-    kline = 'K-Line',
-    dline = 'D-Line',
-    xline = 'X-Line',
-    resv = 'RESV',
-    kill = 'kill',
-}
-
 -- The commands that remove each kind of ban, as the chips show them
 local unbans <const> = {kline = 'UNKLINE', dline = 'UNDLINE', xline = 'UNXLINE', resv = 'UNRESV'}
 
 local function name_of(entry)
     if entry.kind == 'removed' then return unbans[entry.undoes]:lower() end
-    return names[entry.kind] or entry.kind
+    return oper.ban_names[entry.kind] or entry.kind
 end
 
 function M.title(detail)
     local entry = detail.data.entry
     return name_of(entry) .. ' ' .. scrub(entry.mask)
-end
-
--- A query string for /prefilter: s in quotes, its quotes and backslashes
--- escaped
-local function quoted(s)
-    return "'" .. s:gsub("[\\']", '\\%0') .. "'"
 end
 
 -- When a notice came, with how long ago
@@ -101,7 +87,7 @@ local function chips(ctx, win, entry)
     local key_text = entry.kind .. ' ' .. entry.mask
     ctx.add_button(win, '→cliexit', function()
         control.set_current_net(net) -- the view shows the current network's
-        control.view_state('cliexit').prefilter = 'ban ' .. quoted(key_text)
+        control.view_state('cliexit').prefilter = 'ban ' .. matchdsl.literal(key_text)
         control.set_view 'cliexit'
     end, true)
     win:waddstr '\n'

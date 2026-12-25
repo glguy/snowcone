@@ -3690,7 +3690,7 @@ T.case("the ban pane's →cliexit shows the users the ban disconnected", functio
     T.eq(HUB.state.ui.view, 'cliexit', 'cliexit')
     local query = control.view_state('cliexit').prefilter
     T.eq(query, "ban 'kline *@192.0.2.9'", 'prefiltered by the ban')
-    local matches = T.require 'hub.lib.matchdsl'(query)
+    local matches = T.require 'hub.lib.matchdsl'.compile(query)
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local shown = {}
     for exit in OrderedMap.each(T.require 'hub.features.snotice.stores'.get('test').exits) do

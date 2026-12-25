@@ -8,6 +8,7 @@ local fail        <const> = require 'hub.lib.fail'
 local nav         <const> = require 'hub.runtime.config_nav'
 local plural      <const> = require 'hub.lib.plural'
 local schema      <const> = require 'hub.lib.schema'
+local sorted      <const> = require 'hub.lib.sorted'
 local tablex      <const> = require 'pl.tablex'
 local dispatch    <const> = require 'hub.runtime.dispatch'
 local log         <const> = require 'hub.runtime.log'
@@ -75,8 +76,7 @@ local function key_names(s, v)
         end
         table.sort(names)
     elseif s ~= ANY and s.fields then
-        for name in pairs(s.fields) do names[#names + 1] = name end
-        table.sort(names)
+        names = sorted.keys(s.fields)
     elseif s ~= ANY and s.elements then
         for i = 1, #inside do
             names[i] = tostring(schema.entry_key(inside, s.name_by, i))
@@ -189,10 +189,7 @@ local function choices(s, add)
         add(true)
         add(false)
     elseif s.values then
-        local names = {}
-        for name in pairs(s.values) do names[#names + 1] = name end
-        table.sort(names)
-        for _, name in ipairs(names) do add(name) end
+        for name in sorted.pairs(s.values) do add(name) end
     elseif nav.only_value(s) then
         add(nav.only_value(s))
     end

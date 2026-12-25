@@ -349,15 +349,17 @@ end)
 
 T.case('prefilter strings take backslash escapes', function()
     T.boot {}
-    local matchdsl = T.require 'hub.lib.matchdsl'
+    local matchdsl = T.require 'hub.lib.matchdsl'.compile
     T.ok(matchdsl [[gecos 'it\'s']] {gecos = "it's"}, 'an escaped quote')
     T.ok(matchdsl [[gecos 'a\\']] {gecos = 'a\\'}, 'a value ending in a backslash')
     T.ok(not matchdsl [[gecos 'it\'s']] {gecos = "it\\'s"}, 'not the backslash itself')
+    local text = [[it's a \ in \' here]]
+    T.ok(matchdsl('gecos ' .. T.require 'hub.lib.matchdsl'.literal(text)) {gecos = text}, 'as literal writes one')
 end)
 
 T.case('prefilter queries: and binds tighter than or; not and parentheses', function()
     T.boot()
-    local q = T.require 'hub.lib.matchdsl'
+    local q = T.require 'hub.lib.matchdsl'.compile
     local function hits(query, entries)
         local p, names = q(query), {}
         for _, e in ipairs(entries) do
@@ -379,7 +381,7 @@ end)
 
 T.case('prefilter regexes are extended PCRE2, and I ignores case', function()
     T.boot()
-    local q = T.require 'hub.lib.matchdsl'
+    local q = T.require 'hub.lib.matchdsl'.compile
     if not pcall(require, 'rex_pcre2') then
         T.raises('got bad regex (regular expressions need rex_pcre2) expected a pattern', q, 'gecos |x|')
         return
@@ -393,7 +395,7 @@ end)
 
 T.case('prefilter ip takes an address range', function()
     T.boot()
-    local q = T.require 'hub.lib.matchdsl'
+    local q = T.require 'hub.lib.matchdsl'.compile
     T.ok(q 'ip 192.0.2.0/24' {ip = '192.0.2.7'}, 'in it')
     T.ok(not q 'ip 192.0.2.0/24' {ip = '192.0.3.7'}, 'not in it')
     T.ok(q 'ip 192.0.2.128/25' {ip = '192.0.2.200'}, 'a prefix that ends inside a byte')
@@ -410,7 +412,7 @@ end)
 
 T.case('a prefilter query that does not parse says what it expected', function()
     T.boot()
-    local q = T.require 'hub.lib.matchdsl'
+    local q = T.require 'hub.lib.matchdsl'.compile
     T.raises('got `end-of-input` expected a pattern', q, 'nick')
     T.raises('got `end-of-input` expected a pattern', q, '   ')
     T.raises('got bogus expected a pattern', q, [[bogus 'x']])
@@ -636,6 +638,15 @@ T.case("an escape's letter doesn't make a pattern case-sensitive", function()
     if matching.kind ~= 'pcre2' then
         T.eq({matching.safematch('BOB', '^%U+$'), matching.safematch('bob', '^%U+$')}, {false, true}, 'but %U is about case')
     end
+end)
+
+T.case('a Lua pattern may repeat at most two items', function()
+    T.boot()
+    local check = T.require 'hub.lib.luapattern'.check
+    local function repeats(pattern) return select(2, check(pattern)) end
+    T.eq({repeats 'abc', repeats 'a*b?c+', repeats '[]*+]-x', repeats '%f[%w*]a*', repeats '%b**'}, {0, 2, 1, 1, 0},
+        'counting *, + and - after an item')
+    T.eq(repeats '(a)*b', 0, 'not after a capture, where Lua takes them as text')
 end)
 
 T.run()

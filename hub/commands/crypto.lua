@@ -9,6 +9,7 @@ local bus      <const> = require 'hub.runtime.bus'
 local config   <const> = require 'hub.runtime.config'
 local fail     <const> = require 'hub.lib.fail'
 local files    <const> = require 'hub.runtime.files'
+local hex      <const> = require 'hub.lib.hex'
 local log      <const> = require 'hub.runtime.log'
 local task     <const> = require 'hub.runtime.task'
 
@@ -18,10 +19,6 @@ local M = {}
 local function check_ok(value, err)
     if value == nil then fail.raise(tostring(err)) end
     return value
-end
-
-local function hex(bytes)
-    return (bytes:gsub('.', function(c) return string.format('%02x', c:byte()) end))
 end
 
 --- What /key_show found in a file.
@@ -177,10 +174,10 @@ local function show(t, filename, method)
     if type == 'EC' then keys.group = pkey:export().group end
 
     if how and how.prefix then
-        keys.fingerprint = how.prefix .. hex(myopenssl.get_digest(how.digest):digest(pkey:to_public_der()))
+        keys.fingerprint = how.prefix .. hex.encode(myopenssl.get_digest(how.digest):digest(pkey:to_public_der()))
     elseif how then
         if not x509 then fail.raise(method .. ' fingerprints a certificate; ' .. filename .. ' has none') end
-        keys.fingerprint = hex(x509:fingerprint(myopenssl.get_digest(how.digest))):upper()
+        keys.fingerprint = hex.encode(x509:fingerprint(myopenssl.get_digest(how.digest))):upper()
     end
 
     if keys.fingerprint then

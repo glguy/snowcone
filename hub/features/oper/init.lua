@@ -35,6 +35,15 @@ M.name = 'oper'
 --- K-Line durations offered by the duration button
 M.durations = {'4h', '1d', '3d'}
 
+--- What each kind of ban is called.
+M.ban_names = {
+    kline = 'K-Line',
+    dline = 'D-Line',
+    xline = 'X-Line',
+    resv = 'RESV',
+    kill = 'kill',
+}
+
 --- A staged ban. count comes from TESTMASK.
 ---@class hub.Staged
 ---@field action 'kline'|'unkline'|'undline'|'unxline'|'unresv'

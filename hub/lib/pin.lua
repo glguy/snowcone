@@ -4,11 +4,9 @@
 -- do; the name says which. An extendable-output function (SHAKE) has
 -- no one length, so its pin's hex says how long it is.
 
-local M = {}
+local hex <const> = require 'hub.lib.hex'
 
-local function hex(bytes)
-    return (bytes:gsub('.', function(c) return string.format('%02x', c:byte()) end))
-end
+local M = {}
 
 --- A pin's digest and value, each in lower case. Raises, at level 0, for
 --- a digest OpenSSL doesn't know or a value not the digest's length (an
@@ -51,7 +49,7 @@ end
 ---@return string pin NAME:HEX
 function M.of(spki, name, bytes)
     name = name:lower()
-    return name .. ':' .. hex(myopenssl.get_digest(name):digest(spki, bytes))
+    return name .. ':' .. hex.encode(myopenssl.get_digest(name):digest(spki, bytes))
 end
 
 --- The pin of a key in another pin's digest and length, to compare with it.

@@ -8,6 +8,7 @@ local completion <const> = require 'hub.lib.complete'
 local log      <const> = require 'hub.runtime.log'
 local manager  <const> = require 'hub.net.manager'
 local send     <const> = require 'hub.net.send'
+local sorted     <const> = require 'hub.lib.sorted'
 
 local M = {}
 
@@ -28,10 +29,7 @@ function M.server_names(net)
         for name in pairs(topology.population) do seen[name] = true end
         for name in pairs(topology.links) do seen[name] = true end
     end
-    local t = {}
-    for name in pairs(seen) do table.insert(t, name) end
-    table.sort(t)
-    return t
+    return sorted.keys(seen)
 end
 
 --- Tab's candidates for a server: the network's servers starting with

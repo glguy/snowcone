@@ -45,7 +45,7 @@ local function prefilter_of(vs)
     if not src then return nil end
     local f = compiled[src]
     if f == nil then
-        local ok, result = pcall(matchdsl, src)
+        local ok, result = pcall(matchdsl.compile, src)
         f = ok and result or false
         compiled[src] = f
     end
@@ -299,7 +299,7 @@ return {
                     control.view_state(view).prefilter = nil
                     return
                 end
-                matchdsl(query) -- raises on a bad query
+                matchdsl.compile(query) -- raises on a bad query
                 control.view_state(view).prefilter = query
             end,
         },

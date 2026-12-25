@@ -10,6 +10,7 @@
 local common     <const> = require 'hub.features.common'
 local irc_model  <const> = require 'hub.net.irc'
 local opening    <const> = require 'hub.features.chat.opening'
+local sorted     <const> = require 'hub.lib.sorted'
 
 local M = {}
 
@@ -19,10 +20,7 @@ local query <const> = common.sender 'chat'
 local function refetch(net, channel)
     query(net, 'MODE', channel.name)
     query(net, 'TOPIC', channel.name)
-    local lists = {}
-    for mode in pairs(channel.list_modes) do table.insert(lists, mode) end
-    table.sort(lists)
-    for _, mode in ipairs(lists) do
+    for mode in sorted.pairs(channel.list_modes) do
         query(net, 'MODE', channel.name, '+' .. mode)
     end
 end

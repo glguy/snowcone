@@ -8,6 +8,7 @@
 
 local broken  <const> = require 'hub.net.broken'
 local check   <const> = require 'hub.lib.check'
+local hex     <const> = require 'hub.lib.hex'
 local ircd    <const> = require 'hub.net.ircd'
 local N       <const> = require 'hub.lib.numerics'
 local oper_reply <const> = require 'hub.net.oper_reply'
@@ -97,11 +98,10 @@ local function hybrid_response(t, user, key)
     end
     ---@cast msg -nil a command came, so a message did
 
-    local hex <const> = msg[2] or ''
-    check(#hex % 2 == 0 and not hex:find '%X', 'bad hex in the challenge from the server')
-    local envelope <const> = hex:gsub('..', function(h) return string.char(tonumber(h, 16)) end)
-    local secret <const> = key:decrypt(envelope, {['pad-mode'] = 'pkcs1'})
-    return (secret:gsub('.', function(c) return string.format('%02X', string.byte(c)) end))
+    local text <const> = msg[2] or ''
+    check(#text % 2 == 0 and not text:find '%X', 'bad hex in the challenge from the server')
+    local secret <const> = key:decrypt(hex.decode(text), {['pad-mode'] = 'pkcs1'})
+    return hex.encode(secret):upper()
 end
 
 ---@param t hub.Task
