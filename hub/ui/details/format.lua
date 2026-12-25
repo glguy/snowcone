@@ -14,10 +14,8 @@
 -- that makes the formatting asked for, so changing one's mind leaves
 -- nothing behind and a text color and a background picked one after the
 -- other make one code. Colors go in with two digits, so a digit typed
--- after one isn't read as part of its number, and a text color before a
--- comma brings the background, which the comma would otherwise start.
--- Where a code would still take in the text after it, a style on and off
--- again keeps them apart.
+-- after one isn't read as part of its number. Where a code would still
+-- take in the text after it, a style on and off again keeps them apart.
 --
 -- Detail state: target, 'text' or 'background'. The color being picked is
 -- in the state of the color key layer (hub.ColorPick), as it is for the
@@ -124,14 +122,13 @@ function M.accepted()
 end
 
 -- The codes that change the colors in effect from those of s to those of
--- t, both from state_at; `comma`, that a comma comes next. A code of one
--- kind can't name a color of the other, so mixed ones take two codes:
--- one for the background, then the text color's, which leaves it.
-local function color_codes(s, t, comma)
+-- t, both from state_at. A code of one kind can't name a color of the
+-- other, so mixed ones take two codes: one for the background, then the
+-- text color's, which leaves it.
+local function color_codes(s, t)
     if s.fg == t.fg and s.bg == t.bg then return '' end
     local fore = type(t.fg) == 'string' and '\x04' .. t.fg or string.format('\x03%02d', t.fg or 99)
-    local with_back = comma and type(t.fg) ~= 'string' and type(t.bg) ~= 'string'
-    if s.bg == t.bg and not with_back then return fore end
+    if s.bg == t.bg then return fore end
     if type(t.bg) == 'string' then
         if type(t.fg) == 'string' then return fore .. ',' .. t.bg end
         return '\x04000000,' .. t.bg .. fore
@@ -142,7 +139,7 @@ local function color_codes(s, t, comma)
 end
 
 -- The least codes that change the formatting in effect from s to t
-local function change_codes(s, t, comma)
+local function change_codes(s, t)
     local codes = {}
     for _, style in ipairs(styles) do
         if s[style[1]] ~= t[style[1]] then table.insert(codes, style[2]) end
@@ -150,7 +147,7 @@ local function change_codes(s, t, comma)
     local colors_changed = s.fg ~= t.fg or s.bg ~= t.bg
     if not next(t) and (colors_changed or codes[2]) then return '\x0f' end
     -- colors last, next to the text they must not run into
-    table.insert(codes, color_codes(s, t, comma))
+    table.insert(codes, color_codes(s, t))
     return table.concat(codes)
 end
 
@@ -179,7 +176,7 @@ local function change(f)
     if not M.accepted() then return end
     editor.replace_codes(control.editor(), function(before, codes, after)
         local wanted = f(M.state_at(before .. codes))
-        local new = change_codes(M.state_at(before), wanted, after:sub(1, 1) == ',')
+        local new = change_codes(M.state_at(before), wanted)
         if runs_on(before .. new, after) then new = new .. separator end
         return new
     end)

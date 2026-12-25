@@ -233,9 +233,8 @@ the history of what changed.
   before the cursor with the least that makes the formatting asked for,
   rather than adding another, so text and background make one code and a
   style turned on and off again leaves none. They write colors with two
-  digits and add the other color before a comma, and where a code would
-  still take in the text after it, a bold on and off again parts them, so
-  text after a code stays text. A hex color beside a numbered one takes two codes, as
+  digits, and where a code would still take in the text after it, a bold
+  on and off again parts them, so text after a code stays text. A hex color beside a numbered one takes two codes, as
   no code names both.
 - **Keys that mean something else for a while are a key layer**
   (hub.Layer, `ui/control.lua`): the key after C-x, picking a color,
