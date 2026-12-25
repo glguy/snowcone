@@ -769,4 +769,31 @@ end}]], version)},
     T.eq(texts, {'before', 'after'}, 'console has both')
 end)
 
+T.case('/connect while a QUIT waits connects again once the server closes', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    T.register(c)
+    T.command 'disconnect'
+    T.command 'connect'
+    T.eq({rec().phase, rec().target}, {'closing', 'connected'}, 'on its way down, wanted again')
+    c:finish 'closed'
+    T.eq(rec().phase, 'idle', 'down')
+    fire_reconnect 'test'
+    T.eq(#fake.conns, 2, 'and back')
+end)
+
+T.case('a network removed and added back while it closes connects again', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    T.register(c)
+    local cfg = {networks = {rec().cfg}}
+    manager().apply_config {networks = {}}
+    T.eq({rec().phase, rec().target}, {'closing', 'removed'}, 'going')
+    manager().apply_config(cfg)
+    c:finish 'closed'
+    T.ok(rec(), 'kept')
+    fire_reconnect 'test'
+    T.eq(#fake.conns, 2, 'and back')
+end)
+
 T.run()

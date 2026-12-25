@@ -352,8 +352,9 @@ end
 
 --- Why a connection ended, which decides what happens next:
 ---
----   local    we ended it (/disconnect, /reconnect, QUIT, shutdown): no
----            reconnect of its own
+---   local    we ended it (/disconnect, /reconnect, QUIT, shutdown), and
+---            the target is what we want since: a /connect while a QUIT
+---            waited reconnects
 ---   config   a problem in the configuration (give_up): no reconnect, and
 ---            the network stays down, unless a reload has changed its
 ---            connection settings since the attempt started
@@ -366,11 +367,8 @@ end
 ---@field text string as logged
 ---@field at number clock when it ended
 
--- Kinds that never reconnect by themselves
-local final_kinds <const> = {['local'] = true, config = true}
-
 --- End the current attempt: close the connection, cancel the network's
---- tasks, and reconnect if that is still the target and the kind allows.
+--- tasks, and reconnect if that is still the target.
 ---@param id string
 ---@param kind string a hub.CloseReason kind
 ---@param text string
@@ -417,7 +415,7 @@ function M.finish(id, kind, text)
         remove_record(id)
     elseif rec.shelved then
         discard(rec)
-    elseif rec.target == 'connected' and (replaced or not final_kinds[kind]) then
+    elseif rec.target == 'connected' then
         schedule_reconnect(rec)
     end
 end
@@ -565,7 +563,7 @@ end
 --- Drop the current connection, if any, and connect again now.
 function M.reconnect(id)
     local rec = get(id)
-    rec.target = 'connected'
+    rec.target = 'idle' -- finish leaves connecting to us
     if rec.phase ~= 'idle' then
         M.finish(id, 'local', 'reconnecting')
     end
