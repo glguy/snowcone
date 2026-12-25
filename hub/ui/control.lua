@@ -295,7 +295,6 @@ function M.click_failed(record, err)
     dispatch.report(record.origin or ('click in ' .. (record.id or record.kind)), err, true)
 end
 
---- Persistent state of a view, created on first use.
 --- A view's persistent state. Views keep their own fields here too.
 ---@class hub.ViewState
 ---@field scroll integer
@@ -311,6 +310,7 @@ end
 ---@field sorts hub.TableSorts|nil the order chosen for each table (ui/table.lua)
 ---@field [string] any
 
+--- Persistent state of a view, created on first use.
 ---@param id string
 ---@return hub.ViewState
 function M.view_state(id)

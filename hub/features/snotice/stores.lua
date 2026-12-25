@@ -356,11 +356,11 @@ function H.kill(S, ev)
     })
 end
 
--- Count a nick against the ban that matched it
 -- How many nicks a ban, or a flooder's entry, keeps by name; the rest are
 -- only counted, so a botnet against one ban can't grow it without end
 M.max_names = 50
 
+-- Count a nick against the ban that matched it
 local function ban_hit(S, key, ev)
     local entry = OrderedMap.lookup(S.klines, key)
     if not entry then return end

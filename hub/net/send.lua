@@ -310,11 +310,9 @@ local wants <const> = {JOIN = true, AWAY = true}
 -- leading @ and trailing space
 local max_tag_bytes <const> = 4094
 
--- how: nil to wait in turn, 'first' to go ahead of the queue, 'last' to
--- drop the queue and write at once. Tags don't count against the line
--- length; a chat line gets a label unless tags has one.
 -- The line to write and its record, and why it is too long, if it is:
--- the command past the server's length, or the tags past ours
+-- the command past the server's length, or the tags past ours, which don't
+-- count against it
 local function measured(rec, tags, cmd, ...)
     local raw, msg = M.build(cmd, ...)
     local linelen = rec.irc and rec.irc.linelen or 512
@@ -356,6 +354,9 @@ local function as_labeled(rec, tags, labeled)
     return next(tags) and tags or nil
 end
 
+-- how: nil to wait in turn, 'first' to go ahead of the queue, 'last' to
+-- drop the queue and write at once. A chat line gets a label unless tags
+-- has one.
 local function send(how, net, tags, cmd, ...)
     local rec, conn = connection(net)
     if type(cmd) == 'string' then cmd = cmd:upper() end -- /quote takes either case

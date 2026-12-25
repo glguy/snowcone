@@ -277,7 +277,7 @@ function entry.on_paste(paste, size)
     end
     local mode = control.input_mode()
     local layer = control.layer()
-    if layer and not layer.text then control.end_layer() end
+    if layer and not layer.text then control.end_layer(true) end
     if layer and layer.text then
         -- as typed, up to its first line break
         local first = paste:match '^[^%z\r\n]*'

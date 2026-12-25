@@ -26,7 +26,6 @@ local cmdline   <const> = require 'hub.ui.cmdline'
 local control   <const> = require 'hub.ui.control'
 local draw      <const> = require 'hub.ui.draw'
 local editor    <const> = require 'hub.ui.editor'
-local input_modes <const> = require 'hub.ui.input_modes'
 local ircd      <const> = require 'hub.net.ircd'
 local manager   <const> = require 'hub.net.manager'
 local matching  <const> = require 'hub.lib.matching'
@@ -360,7 +359,7 @@ function M.draw(win, textbox, layout, view, ctx)
 
     if mode then
         local ed = control.editor()
-        local traits = input_modes[mode]
+        local traits = control.input_mode() --[[@as hub.InputMode]]
         local input_mode_color = ncurses['COLOR_' .. traits.color]
         transition(win, titlecolor, input_mode_color)
         -- padded on either side, as M.fragment pads a fragment; talking
