@@ -319,11 +319,15 @@ function M.pick_credentials(cfg, name)
     return picked
 end
 
-local network_fields <const> = cschema.network.fields
 
 -- What the schema can't say about a network, which it has checked;
 -- `where` names it in errors as a KEY.PATH does
 local function normalize_network(net, where)
+    for _, section in ipairs {'buffers', 'layers', 'reconnect', 'registration'} do
+        net[section] = net[section] or {}
+    end
+    schema.fill_defaults(cschema.network, net)
+
     -- a key path reads digits as a list position (M.path_keys)
     if net.id:find '^%d+$' then
         error(string.format('%s.id: is all digits; a key path would take it for a position', where), 0)
@@ -342,10 +346,6 @@ local function normalize_network(net, where)
         error(string.format('%s.socket.type: SCTP is supported only on Linux', where), 0)
     end
 
-    if net.ircd == nil then
-        net.ircd = network_fields.ircd.default
-    end
-
     -- each feature is on unless turned off; the set of those on replaces
     -- the toggles
     local toggles = net.features or {}
@@ -362,21 +362,12 @@ local function normalize_network(net, where)
     end
     net.features = set
 
-    net.buffers = net.buffers or {}
-
-    if net.autoconnect == nil then net.autoconnect = network_fields.autoconnect.default end
-    if net.reclaim_nick == nil then net.reclaim_nick = network_fields.reclaim_nick.default end
-    local delays = network_fields.reconnect.fields
-    net.reconnect = net.reconnect or {}
-    net.reconnect.min_delay = net.reconnect.min_delay or delays.min_delay.default
-    net.reconnect.max_delay = net.reconnect.max_delay or delays.max_delay.default
     if net.reconnect.max_delay < net.reconnect.min_delay then
         error(string.format('%s.reconnect: max_delay is below min_delay', where), 0)
     end
     if net.rate_limit and net.rate_limit.interval <= 0 then
         error(string.format('%s.rate_limit: interval must be above 0', where), 0)
     end
-    net.layers = net.layers or {}
     for i, layer in ipairs(net.layers) do
         if layer.type == 'tls' and layer.pin then
             local ok, err = pcall(pin.parse, layer.pin)
@@ -385,7 +376,6 @@ local function normalize_network(net, where)
             end
         end
     end
-    net.registration = net.registration or {}
     -- the servers file's contents, or these defaults without one
     net.servers = {servers = {}, regions = {}, kline_reasons = {}, kline_tags = {}}
     return net
@@ -436,11 +426,8 @@ function M.normalize(raw)
         table.insert(networks, net)
     end
 
-    local ui = raw.ui or {}
-    ui.profile = ui.profile or cschema.file.fields.ui.fields.profile.default
-
     return {
-        ui = ui,
+        ui = schema.fill_defaults(cschema.file.fields.ui, raw.ui or {}),
         plugins = raw.plugins,
         notifications = raw.notifications,
         mention = raw.mention,

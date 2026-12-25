@@ -32,7 +32,6 @@ local batch        <const> = require 'hub.net.batch'
 local bus          <const> = require 'hub.runtime.bus'
 local clock        <const> = require 'hub.runtime.clock'
 local config       <const> = require 'hub.runtime.config'
-local cschema      <const> = require 'hub.runtime.config_schema'
 local dispatch     <const> = require 'hub.runtime.dispatch'
 local fail         <const> = require 'hub.lib.fail'
 local handlers     <const> = require 'hub.net.handlers'
@@ -526,8 +525,7 @@ function M.disconnect(id, quit_msg)
     cancel_timer(rec, 'reconnect_timer')
 
     if rec.phase == 'connected' then
-        local ok, err = pcall(send.send_last, id, 'QUIT', quit_msg or rec.cfg.quit_message
-            or cschema.network.fields.quit_message.default)
+        local ok, err = pcall(send.send_last, id, 'QUIT', quit_msg or rec.cfg.quit_message)
         if ok then
             M.set_phase(id, 'closing')
             rec.close_timer = timer.start('net', M.quit_grace_ms, 'net.force_close', id, rec.attempt)

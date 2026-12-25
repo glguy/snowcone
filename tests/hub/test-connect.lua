@@ -463,9 +463,9 @@ T.case('proxy layers reach the transport with where to resolve', function()
     }})}
     T.eq(fake.last().layers, {
         {type = 'socks4', host = 'a', port = 1, resolve = 'client'},
-        {type = 'socks5', host = 'b', port = 2},
+        {type = 'socks5', host = 'b', port = 2, resolve = 'proxy'},
         {type = 'http', host = 'c', port = 3, resolve = 'proxy'},
-    }, 'socks4 without credentials, and resolve passed as given')
+    }, 'socks4 without credentials, and resolve as given or by default')
 end)
 
 T.case('a socks4 layer is described in the transport', function()
@@ -794,6 +794,15 @@ T.case('a network removed and added back while it closes connects again', functi
     T.ok(rec(), 'kept')
     fire_reconnect 'test'
     T.eq(#fake.conns, 2, 'and back')
+end)
+
+T.case('stating a default leaves nothing pending', function()
+    local fake = boot {network('a')}
+    T.register(fake.last())
+    local stated = network('a')
+    stated.identity.bot = false
+    T.ok(T.reload {config = {networks = {stated}}}, 'reloaded')
+    T.eq(rec('a').restart_pending, false, 'nothing changed')
 end)
 
 T.run()

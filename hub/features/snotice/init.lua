@@ -214,12 +214,12 @@ local function apply_watches(id)
                 color = w.color,
                 beep = w.beep,
                 flash = w.flash,
-                active = w.active ~= false,
+                active = w.active,
                 hits = hits[w.pattern] or 0,
                 from_config = true,
                 config_index = i,
                 loaded = {pattern = w.pattern, color = w.color, beep = w.beep,
-                          flash = w.flash, active = w.active ~= false},
+                          flash = w.flash, active = w.active},
             })
         else
             log.add_net(id, 'config', 'bad watch pattern: %s', w.pattern)

@@ -241,7 +241,7 @@ T.case('hide rules are checked at load', function()
     end
     local ok, rules = load {{buffer = '#a', nick = {'b', 'c'}, pattern = '^x'}, {command = 'JOIN', action = 'show'}}
     T.ok(ok, tostring(rules))
-    T.eq(rules[1], {buffer = {'#a'}, nick = {'b', 'c'}, pattern = {'^x'}}, 'every field a list')
+    T.eq(rules[1], {buffer = {'#a'}, nick = {'b', 'c'}, pattern = {'^x'}, action = 'hide'}, 'every field a list')
     T.eq(rules[2].command, {'JOIN'}, 'command')
     local _, none = load(nil)
     T.eq(none, {}, 'none')

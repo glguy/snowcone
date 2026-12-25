@@ -1585,7 +1585,8 @@ T.case('api.network_entry: a copy of an entry, as api.add_network takes one', fu
         local entry = api.network_entry 'conf'
         T.eq(entry.servers, nil, 'not the servers file read into it')
         T.eq({entry.features.chat, entry.features.snotice}, {true, false}, 'features as toggles, those off too')
-        T.eq(entry.registration.password, {command = 'echo', arguments = {'pw'}}, 'secrets as configured')
+        T.eq(entry.registration.password, HUB.state.nets.conf.cfg.registration.password, 'secrets as configured')
+        T.eq(entry.registration.password.arguments, {'pw'}, 'not resolved')
         entry.identity.nick = 'changed'
         T.eq(HUB.state.nets.conf.cfg.identity.nick, 'me', 'a copy')
         T.eq(api.network_entry 'nope', nil, 'nil for a network that does not exist')
