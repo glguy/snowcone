@@ -331,6 +331,8 @@ M.commands = {
             local credentials = config.pick_credentials(rec.cfg.sasl, name)
             if not (rec.irc and irc_model.has_sasl(rec.irc)) then
                 fail.raise('SASL is not available')
+            elseif sasl.running(ctx.net) then
+                fail.raise('SASL is under way on ' .. ctx.net)
             end
             local opts <const> = {net = ctx.net, owner = 'commands'}
             if name then

@@ -45,10 +45,14 @@ local function waits_for(wanted, command)
     return false
 end
 
+HUB = {tasks = {}, state = {nets = {test = {irc = {}}}}}
+
 local function run(credentials, script)
     sent, statuses = {}, {}
     local i = 0
     local task = {
+        id = 1,
+        net = 'test',
         wait_irc = function(_, wanted)
             i = i + 1
             local msg = assert(script[i], 'driver kept waiting after the script ended')

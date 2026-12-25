@@ -23,6 +23,10 @@ local sasl_commands <const> = {
     "AUTHENTICATE",
 }
 
+-- How long the server may take to answer each step of an exchange, whose
+-- services may be on the far side of its network
+local reply_timeout_ms <const> = 30000
+
 -- Upper bound on a reassembled server message. Real challenges are tiny.
 local MAX_PAYLOAD_BASE64 = 64 * 1024
 
@@ -123,8 +127,11 @@ function M.first(t, credentials)
     for _, credential in ipairs(credentials) do
         if not irc_model.has_sasl_mech(irc, credential.mechanism) then
             table.insert(skipped, credential.mechanism)
-        elseif M.authenticate(t, credential) then
-            return true
+        else
+            local success, unanswered = M.authenticate(t, credential)
+            if success then return true end
+            -- the next would take the late answer for its own
+            if unanswered then return false end
         end
     end
     if #skipped > 0 then
@@ -136,11 +143,17 @@ function M.first(t, credentials)
     return false
 end
 
---- Authenticate with one credential.
----@param t hub.Task
----@param credentials table a `sasl.credentials` entry
----@return boolean # success
-function M.authenticate(t, credentials)
+--- Whether an exchange is under way on a network's connection. The
+--- server can't tell two apart, so another must wait.
+---@param net string
+---@return boolean
+function M.running(net)
+    local irc = irc_model.of(net)
+    return irc ~= nil and task.alive(irc.sasl_task)
+end
+
+-- One exchange, as M.authenticate gives it
+local function exchange(t, credentials)
     local mechanism = credentials.mechanism
 
     local pass_success, password = task.pcall(secrets.resolve, t, credentials.password)
@@ -190,7 +203,12 @@ function M.authenticate(t, credentials)
     end
 
     while true do
-        local irc = t:wait_irc(sasl_commands)
+        local irc = t:wait_irc(sasl_commands, reply_timeout_ms)
+        if not irc then
+            t:log('sasl', 'SASL failed: no answer in %d s', reply_timeout_ms // 1000)
+            abort_sasl(t)
+            return false, true
+        end
         local command = irc.command
         if command == 'AUTHENTICATE' then
             local chunk = irc[1]
@@ -269,6 +287,19 @@ function M.authenticate(t, credentials)
             return false
         end
     end
+end
+
+--- Authenticate with one credential.
+---@param t hub.Task
+---@param credentials table a `sasl.credentials` entry
+---@return boolean success
+---@return boolean|nil unanswered true when the server stopped answering
+function M.authenticate(t, credentials)
+    local irc <const> = HUB.state.nets[t.net].irc
+    irc.sasl_task = t.id
+    local success, unanswered = exchange(t, credentials)
+    irc.sasl_task = nil
+    return success, unanswered
 end
 
 return M

@@ -80,7 +80,7 @@ mechanism = 'EXTERNAL'
 
 include::partial$generated/config/networks.sasl.adoc[]
 
-`/sasl <name>` authenticates with one credential. `/sasl` alone tries the `automatic` list, or the first credential when there is none.
+`/sasl <name>` authenticates with one credential. `/sasl` alone tries the `automatic` list, or the first credential when there is none. Only one login runs at a time, and one that the server doesn't answer for 30 seconds is given up.
 
 === Credentials
 

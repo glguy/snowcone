@@ -137,6 +137,47 @@ T.case('a 903 after a failed exchange ends the session before the next credentia
     T.eq(T.tracebacks(), {}, 'nothing reported')
 end)
 
+T.case('one SASL exchange runs at a time, and one that gets no answer ends', function()
+    local fake = boot {network('test', {sasl = {automatic = {'first', 'second'}, credentials = {
+        {name = 'first', mechanism = 'PLAIN', username = 'a', password = 'pa'},
+        {name = 'second', mechanism = 'PLAIN', username = 'b', password = 'pb'},
+    }}})}
+    local c = fake.last()
+    local function expire() -- the exchange's wait
+        local id = rec().irc.sasl_task
+        HUB.current.routes['task.wake'](id, HUB.tasks[id].seq)
+    end
+    local function last_error()
+        local lines = T.log_lines 'error'
+        return lines[#lines]
+    end
+
+    c:con()
+    c:recv ':srv CAP * LS :sasl'
+    c:recv ':srv CAP me ACK :sasl'
+    c:take()
+    T.command 'sasl second'
+    T.eq(last_error(), '/sasl: SASL is under way on test', 'while registering')
+    T.eq(c:take(), {}, 'nothing sent')
+    expire()
+    T.eq(c:take(), {'AUTHENTICATE *', 'CAP END'}, 'given up, no other tried, and registration goes on')
+    c:recv ':srv 001 me :Welcome'
+    c:recv ':srv 376 me :End of MOTD'
+    c:take()
+
+    T.command 'sasl first'
+    T.command 'sasl second'
+    T.eq(#T.log_lines 'error', 2, 'refused')
+    c:recv 'AUTHENTICATE +'
+    T.eq(c:take(), {'AUTHENTICATE PLAIN', 'AUTHENTICATE ' .. mybase64.to_base64 '\0a\0pa'}, 'one payload')
+    T.require 'hub.runtime.task'.cancel(rec().irc.sasl_task)
+    T.command 'sasl second'
+    T.eq(c:take(), {'AUTHENTICATE PLAIN'}, 'one that was canceled is over')
+    expire()
+    T.eq(c:take(), {'AUTHENTICATE *'}, 'no answer')
+    T.eq(next(HUB.tasks), nil, 'finished')
+end)
+
 T.case('/sasl uses the named credential, or the automatic ones, or the first', function()
     local fake = boot {network('test', {sasl = {credentials = {
         {name = 'first', mechanism = 'PLAIN', username = 'a', password = 'pa'},
