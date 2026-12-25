@@ -36,7 +36,7 @@ jobs:
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DBUILD_TESTING=${{env.BUILD_TESTING}}
 
     - name: Build
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
+      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel "$(nproc)"
 
     # The runner's kernel has SCTP as a module. With SNOWCONE_REQUIRE_SCTP,
     # the SCTP tests fail where they would skip, so losing it is noticed

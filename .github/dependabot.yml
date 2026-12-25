@@ -10,3 +10,8 @@ updates:
    directory: "/docs"
    schedule:
      interval: weekly
+ # the actions the workflows use
+ - package-ecosystem: "github-actions"
+   directory: "/"
+   schedule:
+     interval: weekly

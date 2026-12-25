@@ -33,7 +33,7 @@ jobs:
     - name: Build snowcone
       run: |
         cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=Off
-        cmake --build ${{github.workspace}}/build --target snowcone
+        cmake --build ${{github.workspace}}/build --target snowcone --parallel "$(nproc)"
 
     - uses: actions/setup-node@v7
       with:
