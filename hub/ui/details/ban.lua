@@ -100,6 +100,7 @@ local function chips(ctx, win, entry)
     win:waddstr ' '
     local key_text = entry.kind .. ' ' .. entry.mask
     ctx.add_button(win, '→cliexit', function()
+        control.set_current_net(net) -- the view shows the current network's
         control.view_state('cliexit').prefilter = 'ban ' .. quoted(key_text)
         control.set_view 'cliexit'
     end, true)

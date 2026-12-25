@@ -3770,4 +3770,14 @@ T.case("shift-clicking a buffer the buffer view lists as unseen dismisses it", f
     T.eq(T.require 'hub.ui.talk'.target 'test', '#here', 'and we stay in the buffer we were in')
 end)
 
+T.case("the ban pane's →cliexit shows its own network's, after a switch to another", function()
+    local fake = FakeTransport.new()
+    T.boot {ui = true, transport = fake, config = {networks = {T.network('test'), T.network('other')}}}
+    local control = T.require 'hub.ui.control'
+    control.open_detail('ban', 'test', {entry = {kind = 'kline', mask = '*@192.0.2.9', timestamp = 0, time = '00:00:00'}})
+    control.set_current_net 'other'
+    click_detail '→cliexit'
+    T.eq({control.current_net(), HUB.state.ui.view}, {'test', 'cliexit'}, "the ban's network")
+end)
+
 T.run()
