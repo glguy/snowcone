@@ -173,23 +173,18 @@ local function haystack(columns, row)
     return table.concat(parts, ' ')
 end
 
-local hex <const> = {}
-for i = 0, 255 do hex[string.char(i)] = string.format('%02x', i) end
-
 -- A key that orders text as people read it: without ASCII case, and runs
--- of digits as numbers, each after its length. The key is in hex, whose
--- order is that of the bytes: < collates by the locale, which isn't a
--- consistent order for text that isn't UTF-8, as table.sort needs.
+-- of digits as numbers, each after its length. The rest goes by its bytes:
+-- the UI takes only the character encoding from the user's locale, not how
+-- < collates.
 local function natural(text)
-    text = text:gsub('[A-Z]+', string.lower):gsub('%d+', function(d)
+    return (text:gsub('[A-Z]+', string.lower):gsub('%d+', function(d)
         d = d:gsub('^0+', '')
         return '0' .. string.char(math.min(#d, 255)) .. d
-    end)
-    return (text:gsub('.', hex))
+    end))
 end
 
--- What a row sorts by in a column: a number, or text in hex; nil for
--- nothing
+-- What a row sorts by in a column: a number or text; nil for nothing
 local function key_of(col, row)
     local value = value_of(col, row)
     if value == nil then return nil end

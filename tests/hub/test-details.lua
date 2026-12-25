@@ -1284,7 +1284,7 @@ T.case("a click on a table's header sorts by the column, then reverses, then res
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
-T.case("a table's sort doesn't depend on the locale, and its wide headers can be clicked", function()
+T.case("a table sorts numbers in text by value and the rest by bytes, and its wide headers can be clicked", function()
     boot()
     local tables = T.require 'hub.ui.table'
     local columns = {{header = 'a', value = function(r) return r[1] end}}
@@ -1298,14 +1298,8 @@ T.case("a table's sort doesn't depend on the locale, and its wide headers can be
         return out
     end
     local n21, n20 = '1' .. string.rep('0', 21), '9' .. string.rep('0', 20)
-    local before = os.setlocale(nil)
-    for _, locale in ipairs {'C', 'en_US.UTF-8', 'C.UTF-8'} do
-        if os.setlocale(locale) then
-            local got = order {'日本', '\xff', 'Иван', n21, 'bob', 'É', n20, 'Alice', 'анна', 'b\xe9'}
-            os.setlocale(before)
-            T.eq(got, {n20, n21, 'Alice', 'bob', 'b\xe9', 'É', 'Иван', 'анна', '日本', '\xff'}, locale)
-        end
-    end
+    T.eq(order {'日本', '\xff', 'Иван', n21, 'bob', 'É', n20, 'Alice', 'анна', 'b\xe9'},
+        {n20, n21, 'Alice', 'bob', 'b\xe9', 'É', 'Иван', 'анна', '日本', '\xff'}, 'by bytes past ASCII')
 
     -- a last column that runs past the window's edge
     local clicks = T.require 'hub.ui.clicks'
