@@ -11,6 +11,7 @@ globals = {
     "myopenssl", "mybase64", "mytoml", "mystringprep", "mygeoip", "myhunspell",
 },
 files = {
+    ["watchdog.lua"] = {globals = {"WATCHDOG"}},
     -- its listener and timer are global so they outlive its reload
     ["script-httpd.lua"] = {globals = {"SERVER", "RELOAD_TIMER"}},
 },

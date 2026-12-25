@@ -208,7 +208,7 @@ T.case('a timer started before reload fires into new code', function()
     timer.start('test', 20, 'test.fire', 'bound', 7)
 
     T.ok(T.reload(with_marker 'v2'), 'reload')
-    T.sleep(50)
+    T.wait_until(function() return HUB.test_fired[1] end, 'the timer fires')
     T.eq(HUB.test_fired, {{'v2', 'bound', 7}}, 'fired once into v2 with bound args')
 
     local resources = T.require 'hub.runtime.resources'
@@ -351,7 +351,7 @@ T.case('/reload with a file reads that file from then on', function()
     T.eq(HUB.current.config.file, '(provided)', 'the boot configuration')
 
     T.command('reload ' .. chosen)
-    T.sleep(50)
+    T.wait_until(function() return HUB.current.config.file == chosen end, 'the reload')
     T.eq({HUB.current.config.file, HUB.current.config.ui.profile}, {chosen, 'chat'}, 'the chosen file')
     T.eq(HUB.config_file, chosen, 'remembered')
     T.eq(T.require 'hub.runtime.config'.resolve_path 'servers.toml', dir .. '/servers.toml',
@@ -362,7 +362,7 @@ T.case('/reload with a file reads that file from then on', function()
     T.eq(HUB.current.config.ui.profile, 'dashboard', 'reads the chosen file again')
 
     T.command('reload ' .. dir .. '/missing.toml')
-    T.sleep(50)
+    T.wait_until(function() return not HUB.last_reload.ok end, 'the failed reload')
     T.eq(HUB.last_reload.ok, false, 'a missing file fails the reload')
     T.eq(HUB.config_file, chosen, 'and is not remembered')
     T.ok(T.reload(), 'a reload without a file')

@@ -2,6 +2,8 @@
 -- Requests are made with curl through snowcone.execute. Any error fails the
 -- run; the script ends when the last listener is closed.
 
+local finished <const> = dofile((arg[0]:match '^(.*)/[^/]*$' or '.') .. '/watchdog.lua')(55)
+
 -- Two ports of this run's own, so runs at once don't meet, below those
 -- systems give to outgoing connections (from 32768 on Linux)
 local first <const> = 2 * math.random(5000, 16000)
@@ -210,4 +212,5 @@ sequence(function(step)
     expect('no unexpected httpd errors', take_errors(), '')
 
     SERVER:close()
+    finished()
 end)

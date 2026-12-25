@@ -138,8 +138,7 @@ T.case('handlers, commands, state and timers', function()
     T.command 'netgreet@test'
     T.eq(c:take(), {'PRIVMSG x :hi from a net task'}, 'a net command and a net task')
 
-    T.sleep(50)
-    T.ok(HUB.test_fired, 'timer fired')
+    T.wait_until(function() return HUB.test_fired end, 'timer fired')
     T.eq(HUB.state.features.plugins.good.loads, 1, 'state')
 end)
 
@@ -241,8 +240,11 @@ end
         T.boot {strict = false, ui = true, config = {plugins = {directory = dir, modules = {'badview'}}, networks = {}}}
         T.require 'hub.ui.control'.set_view 'broken'
         for _ = 1, 3 do HUB.current.routes['ui.draw']() end
-        T.sleep(10) -- the timer fires
-        local logged = table.concat(T.log_lines 'error', '\n')
+        local logged
+        T.wait_until(function()
+            logged = table.concat(T.log_lines 'error', '\n')
+            return logged:find('timer fails', 1, true)
+        end, 'the timer fires')
         local _, renders = logged:gsub('render fails', '')
         T.eq(renders, 1, 'the render failure once: ' .. logged)
         T.ok(logged:find('badview task t: ', 1, true), 'the task under the plugin')
@@ -273,7 +275,7 @@ end
         T.boot {config = {plugins = {directory = dir, modules = {'timers'}}, networks = {}}}
         local resources = T.require 'hub.runtime.resources'
         T.eq(resources.get(HUB.test_canceled), nil, 'a canceled timer is closed')
-        T.sleep(50)
+        T.wait_until(function() return #HUB.test_fired >= 3 end, 'the timers fire')
         T.eq(HUB.test_fired, {'fires', 'again 1', 'again 2'}, 'each fired once, and none was canceled')
 
         -- callbacks 1 to 4 are the timers above: they are gone, so a late
@@ -1054,9 +1056,10 @@ end
         T.eq(errors[#errors], 'plugin replies task quick: at once', "a task's failure, named for plugin and task")
         T.eq(count 'plugin replies task quick', 0, 'not counted as an error')
 
-        T.sleep(20)
-        errors = T.log_lines 'error'
-        T.ok(tablex.find(errors, 'plugin replies task later: after a wait'), 'after a wait too')
+        T.wait_until(function()
+            return tablex.find(T.log_lines 'error', 'plugin replies task later: after a wait')
+                and count 'plugin replies timer' > 0
+        end, 'after a wait too')
         T.eq(count 'plugin replies task later', 0, 'nor is that one')
         T.eq(count 'plugin replies timer', 1, 'a failure outside a command or a task is an error')
     end)

@@ -155,7 +155,7 @@ T.case('a labeled request gets its whole reply', function()
     T.eq(single, {'401 x', done = true}, 'a single labeled message')
 
     local late = requester({401}, 20, 'WHOIS', 'y')
-    T.sleep(100)
+    T.wait_until(function() return late.done end, 'the timeout')
     T.eq(late, {done = true}, 'a timeout ends the iteration')
     c:recv '@label=sc4 :srv 401 me y :No such nick' -- late, and harmless
     T.eq(next(HUB.tasks), nil, 'no tasks left')
@@ -200,7 +200,7 @@ T.case('without labeled-response a request waits for each reply', function()
     T.eq(result, {'311 nick', '318 nick', done = true}, 'the body ends it')
 
     local late = requester({311}, 20, 'WHOIS', 'y')
-    T.sleep(100)
+    T.wait_until(function() return late.done end, 'the timeout')
     T.eq(late, {done = true}, 'a timeout ends the iteration')
 end)
 

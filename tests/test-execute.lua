@@ -3,6 +3,7 @@
 -- max_output kills the child and reports an error.
 -- Run with:  snowcone tests/test-execute.lua
 
+local finished <const> = dofile((arg[0]:match '^(.*)/[^/]*$' or '.') .. '/watchdog.lua')(25)
 local noop = function() end
 
 local function rejects(what, pattern, ...)
@@ -31,10 +32,15 @@ local function run(command, args, opts)
     return h, coroutine.yield()
 end
 
-local function pause(ms)
-    local t = snowcone.newtimer()
-    t:start(ms, resume)
-    coroutine.yield()
+-- Wait for pred() to be true, and return it; the watchdog limits it
+local function wait_until(pred)
+    while true do
+        local v = pred()
+        if v then return v end
+        local t = snowcone.newtimer()
+        t:start(10, resume)
+        coroutine.yield()
+    end
 end
 
 co = coroutine.create(function()
@@ -66,15 +72,15 @@ co = coroutine.create(function()
     local pidfile = os.tmpname()
     h = snowcone.execute('sh', {'-c', 'sleep 60 & echo $! > "$0"; wait', pidfile},
         function() error 'canceled process called back' end, {input = '', group = true})
-    pause(200)
-    local f = assert(io.open(pidfile))
-    local pid = f:read 'l'
-    f:close()
-    assert(pid and pid ~= '', 'no background pid')
+    local pid = wait_until(function()
+        local f = assert(io.open(pidfile))
+        local line = f:read 'L'
+        f:close()
+        return line and line:match '^(%d+)\n'
+    end)
     h:cancel()
-    pause(200)
-    code = select(2, run('kill', {'-0', pid}))
-    assert(code ~= 0, 'background child survived its group being killed')
+    -- a background child that survived its group being killed never goes
+    wait_until(function() return select(2, run('kill', {'-0', pid})) ~= 0 end)
     os.remove(pidfile)
 
     -- output up to max_output is accepted; one byte more kills the child
@@ -98,6 +104,7 @@ co = coroutine.create(function()
 
     -- A canceled child left running would keep the script waiting past
     -- ctest's 30 second timeout
+    finished()
     print 'ok'
 end)
 resume()
