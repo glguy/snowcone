@@ -321,8 +321,7 @@ local function match_rule(rule, event, body)
     for name, value in pairs(rule) do
         local thing
         if 'project' == name then
-            thing = body.repository and body.repository.full_name
-                 or body.organization and body.organization.login
+            thing = body.repository.full_name
         elseif 'sender' == name then
             thing = body.sender and body.sender.login
         elseif 'event' == name then
@@ -382,7 +381,7 @@ local function run_target(body, run)
 end
 
 --- What a delivery's announcement starts with, unless the project's
---- show_repo is off; of a repository
+--- show_repo is off; of its repository
 local repo_prefix = '[{.owner.login}/\x02{.name}\x02] '
 
 --- What someone did, of values with who and action
@@ -644,18 +643,17 @@ local formatters = {
 --- @class github.Delivery
 --- @field event string as GitHub names it, without an action
 --- @field name string # <event> or <event>:<action>
---- @field repo string the repository's full name, or the organization's
+--- @field repo string the repository's full name
 --- @field project table? the project of that name, if there is one
 --- @field body table the payload, never changed
 
 --- Read a delivery
 --- @param event string Event name
 --- @param raw_body string JSON encoded object
---- @return github.Delivery? # nil when it is of no repository or organization
+--- @return github.Delivery? # nil when it is of no repository
 local function read_delivery(event, raw_body)
     local body = decode_json(raw_body)
     local repo = body.repository and body.repository.full_name
-              or body.organization and body.organization.login
     if not repo then return end
     return {
         event = event,
@@ -782,7 +780,7 @@ end
 local function do_notify(authid, event, raw_body)
     local delivery = read_delivery(event, raw_body)
     if not delivery then
-        api.log('Ignoring %s: no repository or organization', event)
+        api.log('Ignoring %s: no repository', event)
         return reply_no_content()
     end
     if delivery.project and not delivery.project.authorized[authid] then

@@ -373,10 +373,14 @@ T.case('null fields count as absent', function()
     }, 'a review without text')
 end)
 
-T.case('payloads without a repository or organization are ignored', function()
+T.case('payloads without a repository are ignored', function()
     local c, listener = boot()
     c:take()
-    T.eq(deliver(listener, 'sponsorship', to_json {action = 'created', sender = {login = 'x'}}), 204, 'accepted')
+    T.eq(deliver(listener, 'organization', to_json {
+        action = 'renamed', organization = {login = 'Libera-Chat'}, sender = {login = 'x'},
+    }), 204, 'accepted')
+    local lines = T.log_lines 'github'
+    T.eq(lines[#lines], 'Ignoring organization: no repository', 'logged')
     T.eq(c:take(), {}, 'nothing announced')
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)

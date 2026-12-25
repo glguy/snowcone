@@ -36,7 +36,7 @@ The plugin listens for HTTP on `[::1]` at port 8000. Change the port with `/gh_s
    /gh_set_credential <authid> <secret>
    ```
 
-2. Add the project (`owner/repository`, or an organization's login for organization webhooks), with the channel to announce in. The plugin joins the channel.
+2. Add the project (`owner/repository`), with the channel to announce in. The plugin joins the channel.
 
    ```
    /gh_add_project Libera-Chat/rutile #rutile
@@ -50,7 +50,7 @@ The plugin listens for HTTP on `[::1]` at port 8000. Change the port with `/gh_s
    /gh_event_on Libera-Chat/rutile pull_request:opened
    ```
 
-4. On GitHub, add a webhook to the repository or organization:
+4. On GitHub, add a webhook to the repository:
    - **Payload URL:** `https://<your proxy>/notify/<authid>`
    - **Content type:** `application/json`
    - **Secret:** the same secret
