@@ -166,8 +166,10 @@ M.commands = {
     command('wmsg', '$a $a $t', 'channel nick text',
         "Whisper to a nick: a message shown to them in a channel (channel-context)",
     function(ctx, channel, nick, text)
-        local irc = irc_model.of(ctx.net) --[[@as hub.Irc]]
-        if not irc_model.is_channel_name(irc, channel) then
+        local irc = irc_model.of(ctx.net)
+        if not irc then
+            fail.raise(ctx.net .. ' is not connected')
+        elseif not irc_model.is_channel_name(irc, channel) then
             fail.raise('not a channel: ' .. channel)
         elseif irc_model.is_channel_name(irc, nick) then
             fail.raise('not a nick: ' .. nick)

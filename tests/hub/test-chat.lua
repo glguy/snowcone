@@ -2295,4 +2295,13 @@ T.case('a + channel keeps its name where + is a STATUSMSG prefix too', function(
     T.eq({line.msg[2], line.msg.statusmsg}, {'ops', '@'}, 'both in +chan')
 end)
 
+T.case('/wmsg on a network not connected says so', function()
+    local c = boot()
+    c:finish 'reset'
+    T.command('wmsg #a bob hello', 'test', '#a')
+    local lines = T.log_lines()
+    T.eq(lines[#lines], '/wmsg: test is not connected', 'a failure, not an error')
+    T.eq(T.tracebacks(), {}, 'and no traceback')
+end)
+
 T.run()
