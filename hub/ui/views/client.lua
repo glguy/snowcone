@@ -18,16 +18,13 @@ local fields     <const> = require 'hub.ui.fields'
 local loader     <const> = require 'hub.runtime.loader'
 local log        <const> = require 'hub.runtime.log'
 local manager    <const> = require 'hub.net.manager'
+local ircd       <const> = require 'hub.net.ircd'
 local matching   <const> = require 'hub.lib.matching'
-local numerics   <const> = require 'hub.lib.numerics'
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local pretty     <const> = require 'pl.pretty'
 local resources  <const> = require 'hub.runtime.resources'
 local scrub      <const> = require 'hub.lib.scrub'
 local task       <const> = require 'hub.runtime.task'
-
-local numeric_names = {}
-for name, n in pairs(numerics) do numeric_names[n] = name end
 
 local function count(t)
     local n = 0
@@ -44,7 +41,7 @@ local function waiting_on(t)
     if t.wait == 'irc' then
         local names = {}
         for command in pairs(t.commands or {}) do
-            table.insert(names, numeric_names[command] or tostring(command))
+            table.insert(names, ircd.numeric_name(t.net, command) or tostring(command))
         end
         table.sort(names)
         return 'irc ' .. table.concat(names, ' ')
@@ -122,7 +119,7 @@ local function store_rows()
             for _, tracker in pairs(sn.net_trackers) do ranges = ranges + count(tracker) end
             -- what the rings' entries hold
             local ban_nicks, flagged = 0, 0
-            for entry in OrderedMap.each(sn.klines) do ban_nicks = ban_nicks + count(entry.nicks or {}) end
+            for entry in OrderedMap.each(sn.klines) do ban_nicks = ban_nicks + count(entry.hits) end
             for entry in OrderedMap.each(sn.new_channels) do flagged = flagged + #(entry.channels or {}) end
             row(id, 'snotice', 'users', ring(sn.users), 'exits', ring(sn.exits), 'bans', ring(sn.klines),
                 'channels', ring(sn.new_channels), 'watches', #sn.watches, 'ranges', ranges)

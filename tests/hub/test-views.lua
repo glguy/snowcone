@@ -3585,4 +3585,34 @@ T.case('/networks scrolls to networks past the screen, its heading kept', functi
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('a ban with as many nicks as are kept by name counts them', function()
+    local c = boot()
+    c:recv ':a.example NOTICE * :*** Notice -- op!o@staff/op{op} added global 60 min. K-Line for [*@192.0.2.11] [botnet]'
+    for i = 1, T.require 'hub.features.snotice.stores'.max_names do
+        c:recv(':a.example NOTICE * :*** Notice -- Disconnecting K-Lined user z' .. i .. '[~u@h] (*@192.0.2.11)')
+    end
+    T.require 'hub.ui.control'.set_view 'bans'
+    T.ok(ban_rows()[2]:find('50 nicks 50 hits', 1, true), 'not yet many')
+end)
+
+T.case("/client counts the nicks bans hit, and names a network's own numerics", function()
+    local c = boot(nil, nil, 'oftc-hybrid')
+    local ours, theirs = T.require 'hub.lib.numerics', T.require 'hub.lib.numerics_hybrid'
+    local names = {}
+    for name, n in pairs(ours) do names[n] = name end
+    local command, name
+    for hybrid_name, n in pairs(theirs) do
+        if names[n] and names[n] ~= hybrid_name and not ours[hybrid_name] then command, name = n, hybrid_name break end
+    end
+    T.ok(name, 'one named otherwise')
+    T.require 'hub.runtime.task'.spawn('waiter', {net = 'test'}, function(t) t:wait_irc({command}) end)
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    T.require 'hub.lib.OrderedMap'.insert(S.klines, 'kline *@h', {kind = 'kline', mask = '*@h', hits = {a = {count = 1}, b = {count = 2}}})
+    T.require 'hub.ui.control'.set_view 'client'
+    local text = view_text()
+    T.ok(text:find 'ban nicks%s+2', 'the nicks')
+    T.ok(text:find('irc ' .. name, 1, true), 'the numeric as hybrid names it')
+    c:take()
+end)
+
 T.run()

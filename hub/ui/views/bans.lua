@@ -209,9 +209,8 @@ local function draw_entry(ctx, win, entry)
             i = i + 1
             n = n + v
             xs[i] = v > 1 and string.format('%s:%d', nick, v) or nick
-            if i == 50 then break end
         end
-        if entry.more_hits or i >= 50 then
+        if entry.more_hits then
             -- more nicks than the entry keeps by name
             draw.magenta(win)
             clipped(ctx, win, 'many affected ')

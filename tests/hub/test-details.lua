@@ -1052,6 +1052,9 @@ T.case('PRIVS shows a privilege a row, and LUSERS a table per reply', function()
     T.ok(text:find('RPL_PRIVS 270  4', 1, true), 'a row each')
     T.ok(text:find('privilege', 1, true) and text:find('\noper:kline', 1, true), 'under its header')
     T.ok(not text:find('* oper', 1, true), 'without the more-to-come mark')
+    control.set_filter('detail', 'oper:')
+    T.ok(detail_text():find('2 of 4 rows match', 1, true), 'its rows counted, not its replies')
+    control.set_filter('detail', nil)
 
     cmdline.execute 'lusers'
     c:take()

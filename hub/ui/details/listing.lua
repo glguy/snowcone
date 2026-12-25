@@ -324,8 +324,9 @@ function M.runs(ctx, opts)
     local errors = opts.errors or {}
     run(#errors, function(win, j) draw_error(ctx, win, errors[j]) end)
 
-    local matched = 0
+    local matched, rows = 0, 0
     for _, section in ipairs(sections) do
+        rows = rows + #section.rows
         local t = tables.of {name = section.command, vs = ctx.vs, columns = section.columns,
             rows = section.rows, holder = section, sort = section.default, filter = pattern, net = ctx.net}
         local shown = t.shown
@@ -359,7 +360,9 @@ function M.runs(ctx, opts)
     if pattern then
         run(1, function(win)
             draw.yellow(win)
-            win:waddstr(string.format('%d of %s match', matched, plural(total, 'reply', 'replies')))
+            -- a reply may have several rows, as those read as lines do
+            win:waddstr(string.format('%d of %s match', matched,
+                rows == total and plural(total, 'reply', 'replies') or plural(rows, 'row')))
             draw.normal(win)
         end)
     end
