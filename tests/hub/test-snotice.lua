@@ -596,7 +596,7 @@ pattern = 'gone'
     T.boot {transport = FakeTransport.new()}
     T.ok(T.reload {config_file = file}, 'loaded from the file')
     local S = stores()
-    S.watches[1].active = false
+    T.require 'hub.features.snotice.stores'.set_watch_flag(S.watches[1], 'active', false)
     S.watches[1].hits = 3
     T.command "delwatch 2"
     T.command "addwatch 'new' red flash"

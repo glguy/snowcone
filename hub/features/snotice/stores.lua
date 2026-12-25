@@ -107,7 +107,7 @@ end
 ---@param field 'active'|'beep'|'flash'
 ---@param on boolean
 function M.set_watch_flag(watch, field, on)
-    watch[field] = on or nil
+    watch[field] = on -- false, not nil, for /savewatches to write
 end
 
 --- The stores of a network, created on first use.
