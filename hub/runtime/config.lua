@@ -578,18 +578,6 @@ function M.save(edit, staged)
     timer.start('config', 0, 'app.reload')
 end
 
---- Configuration of one network, from the active configuration.
----@param id string
----@return table|nil
-function M.network(id)
-    local cfg = HUB.state.config
-    if cfg then
-        for _, net in ipairs(cfg.networks) do
-            if net.id == id then return net end
-        end
-    end
-end
-
 --- A file's path as snowcone shows it: under the home directory, from
 --- `~`, as in ~/.config/snowcone/hub.toml.
 ---@param filename string

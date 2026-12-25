@@ -132,7 +132,6 @@ end
 ---@field modules string[]|nil extra module names loaded after the standard ones
 
 ---@class hub.Boot
----@field root string
 ---@field init string path of init.lua
 ---@field ui boolean
 ---@field tick boolean
@@ -227,7 +226,6 @@ function M.reload(root, init, app, opts)
         local tick = opts.tick
         if tick == nil then tick = ui end
         HUB.boot = {
-            root = root,
             init = init,
             ui = ui,
             tick = tick,

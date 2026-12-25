@@ -764,8 +764,7 @@ T.case('staged changes are checked against the schema as they are made', functio
     T.eq(#edit.changes(), 2, 'only what fits is staged')
     local preview = assert(edit.view().preview)
     T.eq({preview.ui.theme, preview.networks[1].quit_message}, {'classic', 'bye'}, 'the file with them applied')
-    T.eq(mytoml.parse_toml(require 'pl.file'.read(T.require 'hub.runtime.config'.network 'test' and HUB.state.config.file)).ui,
-        nil, 'the file itself unchanged')
+    T.eq(mytoml.parse_toml(require 'pl.file'.read(HUB.state.config.file)).ui, nil, 'the file itself unchanged')
 end)
 
 T.case('changes that undo each other leave nothing staged', function()

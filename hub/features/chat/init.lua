@@ -629,29 +629,24 @@ function M.talk(net, target)
     end
 end
 
--- Send a line, with tags when there are any
--- text is typed: too long, or offline, it is a failure (send.send_typed)
-local function send_line(net, tags, command, target, text)
-    send.send_typed(net, tags, command, target, text)
-end
-
 --- Send a message to a target, with client tags (+reply and the like)
---- when given.
+--- when given. The text of this, a notice or an action is typed: too long,
+--- or offline, it is a failure (send.send_typed).
 ---@param tags table<string, string>|nil
 function M.say(net, target, text, tags)
-    send_line(net, tags, 'PRIVMSG', target, text)
+    send.send_typed(net, tags, 'PRIVMSG', target, text)
 end
 
 --- Send a notice to a target.
 ---@param tags table<string, string>|nil
 function M.notice(net, target, text, tags)
-    send_line(net, tags, 'NOTICE', target, text)
+    send.send_typed(net, tags, 'NOTICE', target, text)
 end
 
 --- Send an action (CTCP ACTION, /me in other clients) to a target.
 ---@param tags table<string, string>|nil
 function M.action(net, target, text, tags)
-    send_line(net, tags, 'PRIVMSG', target, '\x01ACTION ' .. text .. '\x01')
+    send.send_typed(net, tags, 'PRIVMSG', target, '\x01ACTION ' .. text .. '\x01')
 end
 
 --- Why a network won't take a client-only tag, named with its +, or nil

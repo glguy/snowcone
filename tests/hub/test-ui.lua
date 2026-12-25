@@ -446,7 +446,7 @@ T.case('editor: line breaks, hex input and history', function()
     end
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     T.eq(OrderedMap.size(ed.history), 1000, 'history is bounded')
-    T.eq(utf8.char(table.unpack(OrderedMap.get_oldest(ed.history))), '6', 'oldest dropped first')
+    T.eq(OrderedMap.first(ed.history), 8, 'oldest dropped first')
     T.eq(OrderedMap.get(ed.history, 7), nil, 'a dropped line is gone by its number')
     T.eq(OrderedMap.get(ed.history, 8), {0x36}, 'the oldest held keeps its number')
     T.eq(OrderedMap.get(ed.history, 1008), nil, 'nothing past the newest')

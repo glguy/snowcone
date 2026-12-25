@@ -885,8 +885,6 @@ end
 local function update_record(rec, net)
     local old = rec.cfg
     if rec.phase ~= 'idle' then
-        -- none on a connection from before a reload of older code
-        rec.attempt_cfg = rec.attempt_cfg or old
         rec.restart_pending = needs_restart(rec.attempt_cfg, net)
     end
     if old.identity.nick ~= net.identity.nick then
@@ -1015,8 +1013,6 @@ M.routes = {
         end
     end,
     ['net.check_liveness'] = M.check_liveness,
-    ['net.connect'] = M.connect,
-    ['net.disconnect'] = M.disconnect,
 }
 
 return M

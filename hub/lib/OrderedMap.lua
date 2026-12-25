@@ -98,17 +98,6 @@ function M.lookup(om, key)
     return i and om.vals[i]
 end
 
---- The number of the entry with a key, for get and scrolling.
----@param om hub.OrderedMap
----@param key any
----@return integer|nil # nil when no entry has the key
-function M.number(om, key)
-    local i = getindex(om, key)
-    if i == nil then return end
-    -- the held numbers fill distinct slots, counting back from the newest
-    return om.n - (slot(om, om.n) - i) % om.max
-end
-
 --- Change the key of an entry, keeping its place in the order.
 ---@param om hub.OrderedMap
 ---@param old any
@@ -170,12 +159,6 @@ function M.get(om, k)
         local i = slot(om, k)
         return om.vals[i], om.keys[i]
     end
-end
-
----@param om hub.OrderedMap
----@return any # the oldest value, or nil when empty
-function M.get_oldest(om)
-    return (M.get(om, om.lo))
 end
 
 --- Remove the newest entry.
