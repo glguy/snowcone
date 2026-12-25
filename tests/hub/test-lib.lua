@@ -630,4 +630,16 @@ T.case('a diff gives every line, marked, the fewest changed', function()
     end
 end)
 
+T.case("an escape's letter doesn't make a pattern case-sensitive", function()
+    T.boot()
+    local matching = T.require 'hub.lib.matching'
+    local escape = matching.kind == 'pcre2' and '\\' or '%'
+    T.eq(matching.safematch('BOB SMITH', 'bob' .. escape .. 's' .. escape .. 'S'), true, 'nor is one')
+    T.eq(matching.safematch('BOB SMITH', 'Bob' .. escape .. 's' .. escape .. 'S'), false, 'a capital beside one is')
+    T.eq(matching.safematch('BOB', escape .. '.?bob'), true, 'nor an escaped point')
+    if matching.kind ~= 'pcre2' then
+        T.eq({matching.safematch('BOB', '^%U+$'), matching.safematch('bob', '^%U+$')}, {false, true}, 'but %U is about case')
+    end
+end)
+
 T.run()

@@ -84,7 +84,9 @@ end
 ---@param pat string
 ---@return (fun(str: string): boolean)|nil
 function M.compile(pat)
-    local insensitive = not pat:find '[A-Z]'
+    -- the letter of an escape isn't one to match, as in \S; but a Lua
+    -- pattern with %U or %L is about case
+    local insensitive = not pat:gsub(has_rex and '\\.' or '%%[^UL]', ''):find '[A-Z]'
     if has_rex then
         local ok, re = pcall(rex.new, pat, insensitive and 'i' or nil)
         if ok then
