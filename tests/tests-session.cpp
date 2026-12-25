@@ -530,7 +530,7 @@ end)
         [](Sock sock, auto seen) {
             write_then(sock, std::string{"PING :a\r\nPRIVMSG #a :before\0after\r\n", 35}, [sock, seen] { read_until_end(sock, seen); });
         },
-        "CON,END:NUL in a line", // the next line is read before the PING is given
+        "CON,MSG,END:NUL in a line", // after the message before it
         [](Observed const& o) { return o.server_saw_end; },
     });
 

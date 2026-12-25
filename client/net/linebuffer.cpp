@@ -1,29 +1,22 @@
 #include "net/linebuffer.hpp"
 
-#include <stdexcept>
-
-auto LineBuffer::next_line() -> char*
+auto LineBuffer::next_line() -> std::optional<std::span<char>>
 {
     auto const nl = std::find(search_, end_, '\n');
     if (nl == end_) // no newline found, line incomplete
     {
         search_ = end_;
-        return nullptr;
+        return std::nullopt;
     }
 
-    // The line ends at \n or \r\n. A NUL would cut the line short once it
-    // is a C string.
+    // The line ends at \n or \r\n
     auto const stop = start_ < nl && *std::prev(nl) == '\r' ? std::prev(nl) : nl;
-    if (std::find(start_, stop, '\0') != stop)
-    {
-        throw std::runtime_error{"NUL in a line"};
-    }
     *stop = '\0';
 
-    auto const result = start_;
+    std::span<char> const line{start_, stop};
     start_ = search_ = std::next(nl);
 
-    return std::to_address(result);
+    return line;
 }
 
 auto LineBuffer::shift() -> void

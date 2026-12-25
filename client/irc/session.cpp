@@ -20,7 +20,10 @@ extern "C" {
 #include <lua.h>
 }
 
+#include <algorithm>
 #include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -91,28 +94,30 @@ luaL_Reg const Methods[]{
     {}
 };
 
-/// Retrieve the next non-empty line from the buffer.
-///
-/// Leading spaces are trimmed from each line before checking for emptiness.
-/// The function returns a pointer to the first non-empty line found, or
-/// `nullptr` if no such line is available.
-///
-/// @param buff Reference to a LineBuffer to read lines from.
-/// @return Pointer to the next non-empty line, or nullptr if none remain.
-auto get_nonempty_line(LineBuffer& buff) -> char*
+/// The next line in buff that holds more than spaces, null-terminated and
+/// without its leading spaces, or nullopt when no such line is ready
+auto get_nonempty_line(LineBuffer& buff) -> std::optional<std::span<char>>
 {
-    while (auto line = buff.next_line())
+    while (auto const line = buff.next_line())
     {
-        while (' ' == *line)
+        auto const start = std::ranges::find_if(*line, [](char const c) { return ' ' != c; });
+        if (start != line->end())
         {
-            line++;
-        }
-        if ('\0' != *line)
-        {
-            return line;
+            return std::span{start, line->end()};
         }
     }
-    return nullptr;
+    return std::nullopt;
+}
+
+/// Parse a null-terminated line. Throws when it isn't a message; a NUL in
+/// it would hide what follows.
+auto parse_line(std::span<char> const line) -> ircmsg
+{
+    if (std::ranges::find(line, '\0') != line.end())
+    {
+        throw std::runtime_error{"NUL in a line"};
+    }
+    return parse_irc_message(line.data());
 }
 
 /// Push a table of what establishing a layer found out
@@ -232,15 +237,15 @@ auto run_session(
             throw connection_error{read_error, reason};
         }
         buff.commit(n);
-        for (auto line = get_nonempty_line(buff); nullptr != line; /* empty */)
+        for (auto line = get_nonempty_line(buff); line; /* empty */)
         {
-            auto const msg = parse_irc_message(line); // might throw
+            auto const msg = parse_line(*line); // might throw
             line = get_nonempty_line(buff); // pre-load next line
 
             cb.push(L);
             push_string(L, "MSG"sv);
             pushircmsg(L, msg);
-            lua_pushboolean(L, nullptr == line); // draw on last line
+            lua_pushboolean(L, not line); // draw on last line
             safecall(L, "irc message"sv, 3);
 
             if (irc->closed())

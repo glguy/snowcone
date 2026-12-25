@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <iterator>
 #include <memory>
+#include <optional>
+#include <span>
 #include <vector>
 
 /**
@@ -76,23 +78,23 @@ public:
     }
 
     /**
-     * @brief Return the next null-terminated line in the buffer
+     * @brief Return the next line in the buffer, null-terminated
      *
-     * The line ending, "\n" or "\r\n", is replaced by the terminator.
-     * Call this repeatedly until it returns nullptr, then call shift
+     * The line ending, "\n" or "\r\n", is replaced by the terminator. The
+     * line holds whatever else was sent, a NUL or a CR elsewhere included.
+     * Call this repeatedly until it returns nullopt, then call shift
      * before the next prepare.
      *
-     * @return null-terminated line or nullptr if no line is ready
-     * @throw std::runtime_error for a line holding a NUL
+     * @return the line without its terminator, or nullopt if none is ready
      */
-    auto next_line() -> char*;
+    auto next_line() -> std::optional<std::span<char>>;
 
     /**
      * @brief Reclaim the space of lines already returned
      *
      * Moves any incomplete line to the front of the buffer. This
      * invalidates every pointer returned by next_line. Call it once
-     * next_line has returned nullptr: shifting earlier is safe but
+     * next_line has returned nullopt: shifting earlier is safe but
      * moves complete lines that could have been returned first.
      */
     auto shift() -> void;
