@@ -54,7 +54,7 @@ end
 local function complete_wmsg(ctx, before, seed)
     if completion.words_before(before) ~= 1 then return nil end
     local irc = irc_model.of(ctx.net)
-    local channel = irc and irc_model.get_channel(irc, before:match '%S+')
+    local channel = irc and irc_model.get_channel(irc, before:match '[^ ]+')
     if not channel then return {} end
     ---@cast irc -nil the channel came from it
     local t = {}

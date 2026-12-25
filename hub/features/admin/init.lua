@@ -65,7 +65,7 @@ local shed_rate_min <const> = 5
 
 local function words_of(rest)
     local words = {}
-    for w in rest:gmatch '%S+' do table.insert(words, w) end
+    for w in rest:gmatch '[^ ]+' do table.insert(words, w) end
     return words
 end
 
@@ -92,7 +92,7 @@ end
 local function complete_rehash(ctx, before, seed)
     local n = completion.words_before(before)
     local servers = ircd.hybrid(ctx.net) and {} or common.complete_server(ctx.net, seed)
-    if n == 1 and is_option(ctx.net, before:match '%S+') then return servers end
+    if n == 1 and is_option(ctx.net, before:match '[^ ]+') then return servers end
     if n > 0 then return {} end
     local t = completion.starting(options_of(ctx.net), seed)
     table.move(servers, 1, #servers, #t + 1, t)

@@ -74,7 +74,7 @@ local function scalar(win, v)
 end
 
 local function key_text(win, k)
-    if type(k) == 'string' and k:match '^[%a_][%w_]*$' then
+    if type(k) == 'string' and k:match '^[A-Za-z_][A-Za-z0-9_]*$' then
         draw.cyan(win)
         win:waddstr(k)
         draw.normal(win)

@@ -173,7 +173,7 @@ end
 -- A value as it is written after KEY.PATH: text bare when it is one
 -- line that reads back as itself, else as TOML writes it on one line
 local function value_text(value)
-    if type(value) == 'string' and value:match '^%S' and not value:find '%c' then
+    if type(value) == 'string' and value:match '^[^ ]' and not value:find '[\0-\x1f\x7f]' then
         -- text that reads as TOML, or that TOML refuses, is quoted
         local ok, read = pcall(config.parse_value, value)
         if ok and read == value then return value end

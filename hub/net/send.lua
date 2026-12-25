@@ -507,7 +507,7 @@ local function raw_body(rec, text)
     if text:find '[\x00\r\n]' then
         error('prohibited character in raw line', 0)
     end
-    local body = text:gsub('^@%S*%s*', '')
+    local body = text:gsub('^@[^ ]* *', '')
     local linelen = rec.irc and rec.irc.linelen or 512
     if #body + 2 > linelen then
         error('line too long: ' .. #body + 2, 0)
@@ -539,7 +539,7 @@ function M.raw(net, text)
     }
     submit(rec, conn, text .. '\r\n', msg)
     intent.sent_raw(rec, text)
-    local cmd, nick = body:match '^(%S+)%s+:?(%S+)'
+    local cmd, nick = body:match '^([^ ]+) +:?([^ ]+)'
     if cmd and cmd:upper() == 'NICK' and rec.irc then
         irc_model.note_nick_sent(rec.irc, nick)
     end

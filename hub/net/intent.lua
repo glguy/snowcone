@@ -176,11 +176,11 @@ end
 ---@param rec hub.Network
 ---@param text string
 function M.sent_raw(rec, text)
-    local line = text:gsub('^@%S*%s*', '')
+    local line = text:gsub('^@[^ ]* *', '')
     local head, trailing = line:match '^(.-) :(.*)$'
     if not head then head = line end
     local words = {}
-    for word in head:gmatch '%S+' do table.insert(words, word) end
+    for word in head:gmatch '[^ ]+' do table.insert(words, word) end
     if trailing then table.insert(words, trailing) end
     local cmd = table.remove(words, 1)
     if cmd then M.sent(rec, cmd, words) end

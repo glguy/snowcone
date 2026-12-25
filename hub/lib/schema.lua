@@ -26,7 +26,7 @@ local M = {}
 ---@param key string
 ---@return boolean
 function M.nameable(key)
-    return key ~= '' and key ~= '+' and key ~= '$' and not key:find '[.=%s]' and not key:find '^%d+$'
+    return key ~= '' and key ~= '+' and key ~= '$' and not key:find '[.= \t\r\n]' and not key:find '^%d+$'
 end
 
 --- The position of the entry of list whose `by` field is name: nil when

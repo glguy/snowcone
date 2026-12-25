@@ -387,7 +387,7 @@ end
 -- matches either case; only ASCII letters have cases here.
 local function find(t, query)
     local text = chars(t, 1)
-    if not query:find '%u' then text = text:lower() end
+    if not query:find '[A-Z]' then text = text:gsub('[A-Z]+', string.lower) end
     local at = text:find(query, 1, true)
     return at and utf8.len(text, 1, at - 1) + 1
 end

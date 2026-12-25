@@ -311,7 +311,7 @@ local function interpolate(obj, str)
         cursor = tostring(cursor)
         if raw == '' then
             -- trim and consolidate whitespace, truncate, scrub controls
-            return scrub(truncate(cursor:gsub('%s+', ' '):match('^ ?(.-) ?$'), 100))
+            return scrub(truncate(cursor:gsub('[ \t-\r]+', ' '):match('^ ?(.-) ?$'), 100))
         end
         return cursor
     end))
@@ -628,7 +628,7 @@ local formatters = {
 
     -- Special event for r10k deployments
     deploy = function(body)
-        local _, count = body.environment:gsub("%S+", "")
+        local _, count = body.environment:gsub("[^ ]+", "")
         return {interpolate({
             count = count > 1 and (count .. " environments") or "1 environment",
             environment = body.environment,

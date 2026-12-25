@@ -217,7 +217,7 @@ M.commands = {
         name = 'key_new', spec = '$g $g', usage = 'type file', group = 'keys',
         complete = function(_, before, seed)
             if not before:find '%S' then return starting(type_words, seed) end
-            if before:match '^%S+%s+$' then return files.complete_path(seed) end
+            if before:match '^[^ ]+ +$' then return files.complete_path(seed) end
             return {}
         end,
         help = 'Make a private key file of the given type',
@@ -242,7 +242,7 @@ M.commands = {
         name = 'cert_new', spec = '$g $g', usage = 'keyfile certfile', group = 'keys',
         complete = function(_, before, seed)
             -- both arguments are paths
-            if before:match '^%s*%S*%s*$' then return files.complete_path(seed) end
+            if before:match '^ *[^ ]* *$' then return files.complete_path(seed) end
             return {}
         end,
         help = "Make a self-signed client certificate file for a key file's key",
@@ -287,7 +287,7 @@ M.commands = {
         name = 'key_show', spec = '$g $g?', usage = 'file [method]', group = 'keys',
         complete = function(_, before, seed)
             if not before:find '%S' then return files.complete_path(seed) end
-            if before:match '^%S+%s+$' then return starting(method_words, seed) end
+            if before:match '^[^ ]+ +$' then return starting(method_words, seed) end
             return {}
         end,
         help = "Show a key file's public key, or with a method (sha512, spki_sha256...) a certificate's fingerprint",

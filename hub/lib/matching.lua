@@ -84,7 +84,7 @@ end
 ---@param pat string
 ---@return (fun(str: string): boolean)|nil
 function M.compile(pat)
-    local insensitive = not pat:find '%u'
+    local insensitive = not pat:find '[A-Z]'
     if has_rex then
         local ok, re = pcall(rex.new, pat, insensitive and 'i' or nil)
         if ok then
@@ -98,7 +98,7 @@ function M.compile(pat)
 
     if M.check(pat) then return nil end
     return function(str)
-        if insensitive then str = str:lower() end
+        if insensitive then str = str:gsub('[A-Z]+', string.lower) end
         local ok, found = pcall(string.find, str, pat)
         return ok and found ~= nil
     end

@@ -37,16 +37,16 @@ return rules {
 
     -- "<oper> added temporary <n> min. K-Line for [<mask>] [<reason>]",
     -- and without "temporary <n> min." when permanent
-    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added temporary (%d+) min%. (%S+) for %[(.-)%] %[(.*)%]$',
+    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added temporary (%d+) min%. ([^ ]+) for %[(.-)%] %[(.*)%]$',
         'nick user host oper duration:integer kind mask reason', ban_set},
-    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added (%S+) for %[(.-)%] %[(.*)%]$',
+    {'ban', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} added ([^ ]+) for %[(.-)%] %[(.*)%]$',
         'nick user host oper kind mask reason', ban_set},
 
     -- "<oper> has placed a [<n> minute ]local RESV on channel: <name> [<reason>]",
     -- and "on nick <name> : [<reason>]"
-    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a (%d+) minute %S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$',
+    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a (%d+) minute [^ ]+ RESV on %a+:? ([^ ]+) :?%s?%[(.*)%]$',
         'nick user host oper duration:integer mask reason'},
-    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a %S+ RESV on %a+:? (%S+) :?%s?%[(.*)%]$',
+    {'resv', '^([^! ]+)!([^@ ]+)@([^{ ]+){([^}]*)} has placed a [^ ]+ RESV on %a+:? ([^ ]+) :?%s?%[(.*)%]$',
         'nick user host oper mask reason'},
 
     -- kind is k-line, d-line or x-line, and for one that expired, resv too
@@ -78,10 +78,10 @@ return rules {
     {'netjoin', '^Link with ([^[ ]+)%S* established: %(.*%) link$', 'server2', near_side},
 
     {'newmaxlocal', '^New Max Local Clients: (%d+)$', 'clients:integer'},
-    {'flooder', '^Possible Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$', 'nick user host target'},
-    {'flooder', '^Possible Join Flooder (%S+)%[([^@ %[]+)@([^%] ]+)%] on %S+ target: (%S+)$',
+    {'flooder', '^Possible Flooder ([^ ]+)%[([^@ %[]+)@([^%] ]+)%] on [^ ]+ target: ([^ ]+)$', 'nick user host target'},
+    {'flooder', '^Possible Join Flooder ([^ ]+)%[([^@ %[]+)@([^%] ]+)%] on [^ ]+ target: ([^ ]+)$',
         'nick user host target'},
-    {'spambot', '^User (%S+) %(([^@ ]+)@(%S*)%) trying to join (%S+) is a possible spambot$',
+    {'spambot', '^User ([^ ]+) %(([^@ ]+)@([^ ]*)%) trying to join ([^ ]+) is a possible spambot$',
         'nick user host target'},
     {'oper', '^(%S+) %(([^@ ]*)@(%S*)%) is now an operator %((.*)%)$', 'nick user host oper'},
     {'operspy', '^OPERSPY ([^! ]+)!([^@ ]+)@([^{ ]+){([^} ]*)} (%S+) (.*)$', 'nick user host oper token arg'},

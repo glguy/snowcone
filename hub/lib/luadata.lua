@@ -78,7 +78,7 @@ end
 ---@param k string|number|boolean
 ---@return string
 local function key(k)
-    if type(k) == 'string' and k:find '^[%a_][%w_]*$' and not keywords[k] then
+    if type(k) == 'string' and k:find '^[A-Za-z_][A-Za-z0-9_]*$' and not keywords[k] then
         return k
     end
     return '[' .. scalar(k) .. ']'

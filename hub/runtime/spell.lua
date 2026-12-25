@@ -53,7 +53,7 @@ local function read_personal(file)
     text = text:gsub('^\xef\xbb\xbf', '') -- a UTF-8 byte order mark
     local list = {}
     for line in text:gmatch '[^\n]+' do
-        local word = line:match '^%s*(.-)%s*$'
+        local word = line:match '^[ \t\r]*(.-)[ \t\r]*$'
         if word ~= '' then table.insert(list, word) end
     end
     return list

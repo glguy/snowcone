@@ -385,6 +385,16 @@ T.case('payloads without a repository are ignored', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('white space in a title becomes one space, and à stays whole', function()
+    local c, listener = boot()
+    c:take()
+    T.eq(deliver(listener, 'issues', payload {
+        action = 'opened',
+        issue = {number = 3, title = 'voilà   un  été', html_url = 'https://example.test/i'},
+    }), 204, 'accepted')
+    T.ok(plain(c:take()[1]):find('voilà un été', 1, true), 'as written')
+end)
+
 T.case('long text is cut on a character boundary', function()
     local c, listener = boot()
     c:take()

@@ -439,7 +439,7 @@ local function make_api(name, entry, current)
             scope = c.net and 'net' or nil,
             complete = complete and guarded(name, what .. ' complete', function(ctx, before, seed)
                 local words = {}
-                for word in before:gmatch '%S+' do table.insert(words, word) end
+                for word in before:gmatch '[^ ]+' do table.insert(words, word) end
                 return starting(ctx.net, seed, complete(ctx, before, seed, words))
             end),
             exists = exists and exists_hook(name, what, exists),

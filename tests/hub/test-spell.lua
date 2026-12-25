@@ -283,6 +283,17 @@ T.case('/spell_add takes effect for every form of the word', function()
     os.remove(personal)
 end)
 
+T.case('a personal word keeps a last letter past ASCII', function()
+    local personal = os.tmpname()
+    local f = assert(io.open(personal, 'w'))
+    f:write ' voilà \r\n'
+    f:close()
+    boot(personal)
+    T.eq(T.require 'hub.runtime.spell'.check 'voilà', true, 'known')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+    os.remove(personal)
+end)
+
 T.case('an unreadable personal list is logged, not raised', function()
     local where = os.tmpname()
     os.remove(where)

@@ -23,7 +23,7 @@ end
 ---@param before string the arguments before it
 ---@return integer
 function M.words_before(before)
-    return select(2, before:gsub('%S+', ''))
+    return select(2, before:gsub('[^ ]+', ''))
 end
 
 --- A complete function for a command of one argument: the names

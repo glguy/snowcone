@@ -533,7 +533,7 @@ local function reply_field(ctx, win, label, kind, value)
         local name = replies.of(ctx.net).line_types[value]
         line(ctx, win, label, {{name or scrub(value), draw.bold}})
     elseif kind == 'reasons' then
-        local public, private = value:match '^(.-)%s*|%s*(.*)$'
+        local public, private = value:match '^(.-) *| *(.*)$'
         formatted(ctx, win, label, public or value)
         if private and private ~= '' then formatted(ctx, win, 'oper why', private) end
     elseif kind == 'addr' then

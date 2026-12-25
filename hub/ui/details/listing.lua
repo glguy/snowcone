@@ -123,7 +123,7 @@ local function by_fields(meant, fields, relabel)
             value = nonempty(value)
             if kind == 'reasons' then
                 -- "reason|oper reason"; hybrid puts spaces about the |
-                local public, private = (value or ''):match '^(.-)%s*|%s*(.*)$'
+                local public, private = (value or ''):match '^(.-) *| *(.*)$'
                 if public then
                     cells[c], cells[c + 1] = nonempty(public), nonempty(private)
                 else
@@ -225,7 +225,7 @@ local function line_texts(lines, msg)
     if lines.strip then text = text:gsub(lines.strip, '', 1) end
     if not lines.words then return {text} end
     local words = {}
-    for word in text:gmatch '%S+' do table.insert(words, word) end
+    for word in text:gmatch '[^ ]+' do table.insert(words, word) end
     return words
 end
 

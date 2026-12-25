@@ -45,7 +45,7 @@ function M.path_keys(keypath, src)
         if key == '' then
             error('empty key in ' .. src, 0)
         end
-        if key:find '[=%s]' then
+        if key:find '[= \t\r\n]' then
             error('= or a space in a key in ' .. src, 0)
         end
         table.insert(keys, key:find '^%d+$' and math.tointeger(tonumber(key)) or key)
@@ -165,7 +165,7 @@ end
 
 -- A key as TOML writes it: bare when it can be
 local function key_literal(k)
-    if type(k) == 'string' and k:match '^[%w_-]+$' then return k end
+    if type(k) == 'string' and k:match '^[A-Za-z0-9_-]+$' then return k end
     local out = mytoml.format_toml {[tostring(k)] = true}
     return out and out:match '^(.-) = true\n$' or tostring(k)
 end

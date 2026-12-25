@@ -53,7 +53,7 @@ local function once(t)
         if msg.command == N.RPL_ACCEPTLIST then
             -- every argument after our nick
             for i = 2, #msg do
-                for nick in msg[i]:gmatch '%S+' do table.insert(list.nicks, nick) end
+                for nick in msg[i]:gmatch '[^ ]+' do table.insert(list.nicks, nick) end
             end
         elseif msg.command == N.RPL_ENDOFACCEPT then
             list.at = os.time()

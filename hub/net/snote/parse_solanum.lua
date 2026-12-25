@@ -53,9 +53,9 @@ return rules {
 
     -- "<oper> added global|temporary <n> min. K-Line for [<mask>] [<reason>]",
     -- and without "global|temporary <n> min." when permanent
-    {'ban', '^([^!]+)!([^@]+)@([^{]+){([^}]*)} added %a+ (%d+) min%. (%S+) for %[(%S*)%] %[(.*)%]$',
+    {'ban', '^([^!]+)!([^@]+)@([^{]+){([^}]*)} added %a+ (%d+) min%. ([^ ]+) for %[([^ ]*)%] %[(.*)%]$',
         'nick user host oper duration:integer kind mask reason', ban_set},
-    {'ban', '^([^!]+)!([^@]+)@([^{]+){([^}]*)} added (%S+) for %[(%S*)%] %[(.*)%]$',
+    {'ban', '^([^!]+)!([^@]+)@([^{]+){([^}]*)} added ([^ ]+) for %[([^ ]*)%] %[(.*)%]$',
         'nick user host oper kind mask reason', ban_set},
 
     -- the server's answer to our own ban, without the header, to our nick:
@@ -103,13 +103,13 @@ return rules {
         'nick user host from reason'},
 
     {'newmaxlocal', '^New Max Local Clients: (%d+)$', 'clients:integer'},
-    {'flooder', '^Possible Flooder (%S+)%[([^@ ]+)@(%S+)%] on %S+ target: (%S+)$', 'nick user host target'},
-    {'spambot', '^User (%S+) %(([^@ ]+)@(%S*)%) trying to join (%S+) is a possible spambot$',
+    {'flooder', '^Possible Flooder ([^ ]+)%[([^@ ]+)@([^ ]+)%] on [^ ]+ target: ([^ ]+)$', 'nick user host target'},
+    {'spambot', '^User ([^ ]+) %(([^@ ]+)@([^ ]*)%) trying to join ([^ ]+) is a possible spambot$',
         'nick user host target'},
     {'targetchange', '^Excessive target change from (%S+) %(([^@ ]+)@(.*)%)$', 'nick user host'},
-    {'create_channel', '^(%S+) is creating new channel (%S+)$', 'nick channel'},
+    {'create_channel', '^([^ ]+) is creating new channel ([^ ]+)$', 'nick channel'},
     {'operspy', '^OPERSPY ([^! ]+)!([^@ ]+)@([^{ ]+){([^} ]*)} (%S+) (.*)$', 'nick user host oper token arg'},
-    {'override', '^([^! ]+)!([^@ ]+)@([^{]+){([^}]*)} is using oper%-override on (%S+) %((.*)%)$',
+    {'override', '^([^! ]+)!([^@ ]+)@([^{]+){([^}]*)} is using oper%-override on ([^ ]+) %((.*)%)$',
         'nick user host oper target kind'},
     {'toomany', '^Too many (%S+) connections for (%S+)%[([^@ ]+)@(%S+)%] %[(.*)%]$',
         'kind nick user host ip:address'},

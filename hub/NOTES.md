@@ -42,6 +42,11 @@ the history of what changed.
 - **`scrub` replaces C1 controls too** (U+0080 to U+009F), which some
   terminals obey. It matters where text leaves curses: the iTerm2 OSC 9
   notification and the stderr fallbacks of `dispatch.report` and the log.
+- **Patterns over text name the ASCII they mean,** `[^ ]` and `[A-Z]`
+  rather than `%S` and `%u`, and lower case with `gsub('[A-Z]+',
+  string.lower)`. ncurses needs the user's locale, Lua's character classes
+  follow it, and on macOS a UTF-8 one puts bytes past ASCII in them: `%s`
+  matches the last byte of `à`. Classes are fine where only ASCII comes.
 - **Tests have a watchdog** because snowcone exits 0 when nothing is
   pending, so a case that never finishes would pass.
 - **Type annotations.** Records that cross modules are `hub.*` classes,

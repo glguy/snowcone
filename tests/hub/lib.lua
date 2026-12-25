@@ -19,6 +19,10 @@
 ---@field test_touched boolean|nil
 ---@field test_bad table|nil
 
+-- The UI takes the user's locale, nearly always a UTF-8 one, and Lua's
+-- character classes follow it; a script has the C locale
+assert(os.setlocale('C.UTF-8', 'ctype') or os.setlocale('en_US.UTF-8', 'ctype'), 'no UTF-8 locale')
+
 local T = {}
 
 T.here = (arg and arg[0] or ''):match '^(.*)/[^/]*$' or '.'

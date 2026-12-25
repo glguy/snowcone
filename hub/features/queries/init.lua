@@ -235,7 +235,7 @@ local function scan_command()
         if not modes:find '^[+-]' then fail.raise('modes start with + or -: ' .. modes) end
         local args = {modes}
         local words = {}
-        for w in rest:gmatch '%S+' do table.insert(words, w) end
+        for w in rest:gmatch '[^ ]+' do table.insert(words, w) end
         local i = 1
         while i <= #words do
             local option = words[i]:lower()
@@ -290,7 +290,7 @@ local function list_command()
         ---@cast irc -nil fail.raise raised otherwise
         if listing_channels(ctx.net) then fail.raise('a LIST is running on ' .. ctx.net) end
         local words = {}
-        for w in rest:gmatch '[^%s,]+' do table.insert(words, w) end
+        for w in rest:gmatch '[^ ,]+' do table.insert(words, w) end
         local filter = list.parse(ctx.net, irc, words)
         task.spawn('list', {net = ctx.net, owner = M.name}, listing.list, filter)
     end, nil, {
@@ -597,7 +597,7 @@ M.commands = {
         'Let nicks message you past +g (caller ID), or with - no longer, then show the list; with none, show it',
     function(ctx, rest)
         local words = {}
-        for word in rest:gmatch '%S+' do
+        for word in rest:gmatch '[^ ]+' do
             -- the server reads a , as between nicks and a * first as the list
             if not word:match '^%-?[^,*-][^,*]*$' then fail.raise('not a nick or -nick: ' .. word) end
             table.insert(words, word)

@@ -136,7 +136,7 @@ end
 ---@param cols integer
 function M.wrap(win, text, column, cols)
     local first = true
-    for word in text:gmatch '%S+' do
+    for word in text:gmatch '[^ ]+' do
         local _, x = ncurses.getyx(win)
         local len = draw.width(word)
         if not first and x + 1 + len >= cols then
