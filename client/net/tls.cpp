@@ -173,7 +173,7 @@ auto tls::connect(Stream& stream, TlsLayer const& tls_layer) -> boost::asio::awa
         openssl_error("SSL_CTX_set_min_proto_version");
     }
 
-    // Upgrade stream_ to use TLS and invalidate socket
+    // From here on the stream reads and writes through TLS
     auto& tls = stream.upgrade(ssl_context);
 
     // Set the client certificate, if specified

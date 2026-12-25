@@ -18,8 +18,8 @@ struct ircmsg;
 auto pushtags(lua_State* L, std::vector<irctag> const& tags) -> void;
 
 /// Push a message table: `tags` (always present), `source` (only when
-/// non-empty), `command` (an integer when the whole command parses as a
-/// decimal integer, as numerics do, else the string) and the arguments at 1..n
+/// non-empty), `command` (an integer for a numeric, three digits, else
+/// the string) and the arguments at 1..n
 auto pushircmsg(lua_State* L, ircmsg const& msg) -> void;
 
 /// snowcone.parse_irc(line) --> message | nil, error;
