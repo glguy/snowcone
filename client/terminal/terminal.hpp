@@ -69,8 +69,9 @@ public:
     /// was stopped is handled once the caller returns to the event loop.
     auto start_input() -> void;
 
-    /// Stop reading the terminal and leave curses mode, for example to hand
-    /// the tty to a child process. Takes effect at once, even from inside an
+    /// Stop reading the terminal, leave curses mode and turn off bracketed
+    /// paste and focus reporting, for example to hand the tty to a child
+    /// process, which would read both as keys. Takes effect at once, even from inside an
     /// input callback: no further key is read or delivered. Does nothing
     /// unless open, while input is stopped, or after close().
     auto stop_input() -> void;

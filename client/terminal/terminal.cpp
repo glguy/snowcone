@@ -252,6 +252,7 @@ auto Terminal::start_input() -> void
         return;
     }
     input_running_ = true;
+    BracketedPaste::enable();
     if (running_)
     {
         spawn_reader();
@@ -276,6 +277,7 @@ auto Terminal::stop_input() -> void
     boost::system::error_code ignored;
     stdin_poll_.cancel(ignored);
     endwin();
+    BracketedPaste::disable();
 }
 
 auto Terminal::set_title(std::string_view const title) -> void

@@ -939,6 +939,21 @@ TEST_F(Screen, StoppedInputLeavesTheTitleAlone)
     EXPECT_EQ(std::string::npos, term.output().find("while stopped")) << shown(term.output());
 }
 
+// A child given the terminal would read pastes and focus changes as keys
+TEST_F(Screen, StoppedInputTurnsPasteAndFocusReportingOff)
+{
+    term.send("s");
+    expect_events(term, {"stopped", "drawn 80 24", "started"});
+    auto const output = term.output();
+    for (std::string const mode : {"\x1b[?2004", "\x1b[?1004"})
+    {
+        auto const off = output.find(mode + "l");
+        ASSERT_NE(std::string::npos, off) << shown(output);
+        EXPECT_NE(std::string::npos, output.find(mode + "h", off)) << shown(output);
+    }
+    finish(term);
+}
+
 TEST_F(Screen, Sigterm)
 {
     term.signal(SIGTERM);
