@@ -406,4 +406,15 @@ do
     fails('out of range', shake.digest, shake, 'abc', 0)
 end
 
+-- A closed digest is refused
+do
+    local kept
+    do
+        local digest <close> = myopenssl.get_digest 'sha256'
+        kept = digest
+    end
+    fails('digest already closed', kept.digest, kept, 'abc')
+    fails('digest already closed', kept.xof, kept)
+end
+
 print 'ok'

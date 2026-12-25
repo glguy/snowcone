@@ -1,6 +1,9 @@
 /***
 digest object, from myopenssl.get_digest
 
+Closing (or collecting) a digest frees it, and later use raises
+"digest already closed".
+
 @classmod digest
 */
 
@@ -29,7 +32,9 @@ static char const digest_name[] = "EVP_MD*";
 
 auto check_digest(lua_State* const L, int const arg) -> EVP_MD const*
 {
-    return *static_cast<EVP_MD const**>(luaL_checkudata(L, arg, digest_name));
+    auto const md = *static_cast<EVP_MD const**>(luaL_checkudata(L, arg, digest_name));
+    luaL_argcheck(L, nullptr != md, arg, "digest already closed");
+    return md;
 }
 
 auto test_digest(lua_State* const L, int const arg) -> EVP_MD const*
@@ -216,8 +221,7 @@ namespace {
         {}
     };
 
-    /// __gc: free the fetched digest. Registered without the dispatch
-    /// boundary, so it leaves the OpenSSL error queue alone.
+    /// __gc and __close: free the fetched digest
     auto l_gc(lua_State* const L) -> int
     {
         auto const digestPtr = static_cast<EVP_MD**>(luaL_checkudata(L, 1, digest_name));
@@ -225,6 +229,14 @@ namespace {
         *digestPtr = nullptr;
         return 0;
     }
+
+    /// Digest metamethods, registered without the dispatch boundary, so
+    /// they leave the OpenSSL error queue alone
+    luaL_Reg const DigestMT[]{
+        {"__gc", l_gc},
+        {"__close", l_gc},
+        {}
+    };
 
     /// Push an empty digest userdata and return its slot. A digest stored
     /// there is owned by the userdata and freed by its __gc, so store a
@@ -236,8 +248,7 @@ namespace {
 
         if (luaL_newmetatable(L, digest_name))
         {
-            lua_pushcfunction(L, l_gc);
-            lua_setfield(L, -2, "__gc");
+            luaL_setfuncs(L, DigestMT, 0);
             luaL_newlibtable(L, DigestMethods);
             setfuncs(L, DigestMethods);
             lua_setfield(L, -2, "__index");
