@@ -320,4 +320,11 @@ T.case('a command typed in lower case is known for what it is', function()
     T.eq(rec().intent.away, 'lunch', 'away')
 end)
 
+T.case('NICK without a nick is sent and recorded', function()
+    local c, send = registered()
+    send.send('test', 'NICK')
+    T.eq(c:take(), {'NICK'}, 'sent')
+    T.eq(newest_console().command, 'NICK', 'recorded')
+end)
+
 T.run()

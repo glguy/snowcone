@@ -362,8 +362,9 @@ local function send(how, net, tags, cmd, ...)
     else
         submit(rec, conn, raw, msg, how == 'first')
     end
-    if cmd == 'NICK' and rec.irc and type(...) == 'string' then
-        irc_model.note_nick_sent(rec.irc, (...))
+    local first = ...
+    if cmd == 'NICK' and rec.irc and type(first) == 'string' then
+        irc_model.note_nick_sent(rec.irc, first)
     end
     if wants[cmd] then
         local args = {}
