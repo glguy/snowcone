@@ -708,11 +708,12 @@ end
 function M.swap(self)
     local b = self.buffer
     local i = self.cursor
-    if #b == 0 then return end
-    if i > #b then i = #b end
+    local first, past = line_bounds(self)
+    if first == past then return end
+    if i >= past then i = past - 1 end
     i = unit_at(b, i)
-    if i == 1 then i = select(2, unit_at(b, 1)) + 1 end
-    if i > #b then return end -- only one
+    if i == first then i = select(2, unit_at(b, first)) + 1 end
+    if i >= past then return end -- only one
 
     save(self)
     local lo = unit_at(b, i - 1)
@@ -899,15 +900,22 @@ end
 -- the last two, leaving the cursor after them
 ---@param self hub.Editor
 function M.swap_words(self)
-    local s2 = M.search_prev_word(self, nil, M.search_next_word(self))
-    local e2 = M.search_next_word(self, s2)
-    local s1 = M.search_prev_word(self, nil, s2)
-    local e1 = M.search_next_word(self, s1)
+    local b = self.buffer
+    -- the line alone, for the searches to stay in it
+    local first, past = line_bounds(self)
+    local line = {buffer = table.move(b, first, past - 1, 1, {}), cursor = self.cursor - first + 1}
+    ---@cast line hub.Editor the searches read no more of one
+    local s2 = M.search_prev_word(line, nil, M.search_next_word(line))
+    local e2 = M.search_next_word(line, s2)
+    local s1 = M.search_prev_word(line, nil, s2)
+    local e1 = M.search_next_word(line, s1)
     if s2 < e1 then return end -- fewer than two words
+    local before = first - 1
+    s1, e1, s2, e2 = s1 + before, e1 + before, s2 + before, e2 + before
 
     save(self)
     -- a plain list, as state is: tablex.sub makes a pl.List
-    local b, t = self.buffer, {}
+    local t = {}
     for _, span in ipairs {{1, s1 - 1}, {s2, e2 - 1}, {e1, s2 - 1}, {s1, e1 - 1}, {e2, #b}} do
         table.move(b, span[1], span[2], #t + 1, t)
     end

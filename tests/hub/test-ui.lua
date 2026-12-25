@@ -676,6 +676,23 @@ T.case('editor: a formatting code is edited as one', function()
     T.eq(edit(editor.swap, 'ab'), 'ba|', 'plain text as ever')
     T.eq(edit(editor.swap, '|abc'), 'ba|c', 'from the start too')
 
+    -- with every line, not only the cursor's
+    local function lines(f, text)
+        edit(f, text)
+        local all = editor.content(ed)
+        local at = utf8.offset(all, ed.cursor)
+        return all:sub(1, at - 1) .. '|' .. all:sub(at)
+    end
+    T.eq(lines(editor.swap, 'ab|\ncd'), 'ba|\ncd', 'C-t at the end of a line above another')
+    T.eq(lines(editor.swap, 'ab\n|cd'), 'ab\ndc|', 'at the start of the second')
+    T.eq(lines(editor.swap, 'ab\n|\ncd'), 'ab\n|\ncd', 'on an empty one')
+    T.eq(lines(editor.swap, 'ab\nc|\nd'), 'ab\nc|\nd', 'and on one of a character')
+    T.eq(lines(editor.swap_words, 'one two|\nthree'), 'two one|\nthree', 'M-t at the end of a line above another')
+    T.eq(lines(editor.swap_words, 'one\n|two three'), 'one\n|two three',
+        'nothing before the first word of the second')
+    T.eq(lines(editor.swap_words, 'one\ntwo| three'), 'one\nthree two|', 'after it')
+    T.eq(lines(editor.swap_words, 'one\ntwo|\nthree'), 'one\ntwo|\nthree', 'and on one of a word')
+
     local seen
     local function names(prefix, seed)
         seen = {prefix, seed}
