@@ -417,4 +417,14 @@ do
     fails('digest already closed', kept.xof, kept)
 end
 
+-- An encrypted key is written only with a password that can read it back
+do
+    local key = myopenssl.gen_pkey 'ED25519'
+    local longest = string.rep('p', 1024)
+    local read = myopenssl.read_pem(key:to_private_pem('aes256', longest), true, longest)
+    assert(read:to_public_pem() == key:to_public_pem())
+    fails('too long', key.to_private_pem, key, 'aes256', longest .. 'p')
+    fails('contains a NUL byte', key.to_private_pem, key, 'aes256\0x', 'p')
+end
+
 print 'ok'

@@ -564,18 +564,20 @@ namespace {
         password are given
         @function pkey:to_private_pem
         @tparam[opt] string cipher OpenSSL cipher name, such as "aes256"
-        @tparam[opt] string password required exactly when cipher is given
+        @tparam[opt] string password required exactly when cipher is given,
+        at most 1024 bytes
         @treturn string PEM text
-        @raise when only one of cipher and password is given, or openssl
-        error on failure, including an unknown cipher
+        @raise when only one of cipher and password is given, on a longer
+        password, or openssl error on failure, including an unknown cipher
         */
         {"to_private_pem", [](auto const L) {
              auto const pkey = check_pkey(L, 1);
-             auto const cipher_name = luaL_optlstring(L, 2, nullptr, nullptr);
+             auto const cipher_name = lua_isnoneornil(L, 2) ? nullptr : check_c_string(L, 2).data();
              std::size_t pass_len;
              auto const pass = reinterpret_cast<unsigned char const*>(luaL_optlstring(L, 3, nullptr, &pass_len));
 
-             luaL_argcheck(L, pass_len <= INT_MAX, 3, "too long");
+             // the longest that OpenSSL asks for when reading a PEM
+             luaL_argcheck(L, pass_len <= PEM_BUFSIZE, 3, "too long");
 
              if (nullptr == cipher_name && nullptr != pass)
              {

@@ -165,7 +165,7 @@ local again = myopenssl.read_pem(private_pem, true, 'a password')
 
 |+key:to_private_pem(cipher?, password?)+
 |`cipher`: string, such as `'aes256'` +
-`password`: string
+`password`: string, at most 1024 bytes
 |A string: the private key as PEM, encrypted when both are given. Giving only one raises an error.
 
 |+key:type_name()+
