@@ -171,8 +171,10 @@ local registration_schema <const> = table_({
 
 local layer_type_doc <const> =
     "Each layer's `type` says what it is: `'tls'`, `'socks4'`, `'socks5'` or `'http'`."
-local proxy_host_schema <const> = {type = 'string', pattern = '^[^\x00-\x20\x7f]+$', expected = 'a host name', required = true,
-                                   doc = 'The host to reach through the proxy: a hostname or address.'}
+local proxy_host_schema <const> = {
+    type = 'string', pattern = '^[^\x00-\x20\x7f]+$', expected = 'a host name', required = true,
+    doc = 'The host to reach through the proxy: a hostname or address.',
+}
 local proxy_port_schema <const> = required_port 'The port to reach through the proxy.'
 local proxy_username_doc <const> = 'The username to authenticate with.'
 local proxy_password_doc <const> = 'A secret: the password to authenticate with.'
