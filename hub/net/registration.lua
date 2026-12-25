@@ -50,16 +50,15 @@ local function temporary_nick(wanted, nicklen)
 end
 
 -- Wait for the welcome. A nick that is taken or held gets a random
--- replacement, and the wanted one is reclaimed later. A nick or password
+-- replacement, and the wanted one, which a /nick may change meanwhile, is
+-- reclaimed later. A nick or password
 -- the server refuses is a problem in the configuration: the network
 -- gives up, and this returns nil.
 ---@param t hub.Task
 ---@param rec hub.Network
 ---@param irc hub.Irc
----@param wanted string
 ---@return hub.Message|nil # RPL_WELCOME
-local function await_welcome(t, rec, irc, wanted)
-    local sent = wanted
+local function await_welcome(t, rec, irc)
     local nicklen
     while true do
         local msg = t:wait_irc(until_welcome)
@@ -72,11 +71,12 @@ local function await_welcome(t, rec, irc, wanted)
         elseif command == N.ERR_NICKNAMEINUSE or command == N.ERR_UNAVAILRESOURCE then
             -- "<client> <nick> :...", naming the nick as the server cut it
             local refused = msg[2]
+            local wanted = own_nick.registering(rec)
+            local sent = irc.nicks_sent[#irc.nicks_sent]
             if refused and #refused < #sent then
                 nicklen = math.min(nicklen or #refused, #refused)
             end
             local nick = temporary_nick(wanted, nicklen)
-            sent = nick
             t:send('NICK', nick)
             irc.recover_nick = wanted
             irc.nick = nick -- optimistic
@@ -188,7 +188,7 @@ return function(t)
     t:send('USER', user, '0', '*', realname)
     irc.nick = nick -- optimistic
 
-    local welcome = await_welcome(t, rec, irc, nick)
+    local welcome = await_welcome(t, rec, irc)
     if not welcome then return end
     irc.nick = welcome[1] -- first confirmation
 

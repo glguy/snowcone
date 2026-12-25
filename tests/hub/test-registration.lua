@@ -592,4 +592,18 @@ T.case('a secret command that fails is logged; PASS takes registration.username'
         'and why')
 end)
 
+T.case('a /nick taken during registration is the one reclaimed', function()
+    local fake = boot {network('test')}
+    local c = fake.last()
+    c:con()
+    c:recv ':srv CAP * LS :'
+    c:take()
+    T.command 'nick zed'
+    T.eq(c:take(), {'NICK zed'}, 'sent')
+    c:recv ':srv 433 * zed :Nickname is already in use'
+    local sent = c:take()
+    T.ok(sent[1]:find '^NICK zed%-%d+$', sent[1])
+    T.eq(rec().irc.recover_nick, 'zed', 'waited for')
+end)
+
 T.run()
