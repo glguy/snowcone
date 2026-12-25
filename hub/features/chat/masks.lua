@@ -2,7 +2,7 @@
 -- The cases are tested in tests/hub/test-chat.lua.
 --
 -- Unlike a K-Line, a channel ban never reveals an address behind a
--- cloak, so it works with the address hidden (255.255.255.255). Gateway
+-- cloak, so it works with the address hidden (nil). Gateway
 -- cloaks are banned like any other.
 
 return function(username, ipaddress, hostname)
@@ -18,7 +18,7 @@ return function(username, ipaddress, hostname)
     end
 
     -- Don't decloak users or match spoofed IPs
-    if hostname:find('/', 1, true) or ipaddress == '255.255.255.255' then
+    if hostname:find('/', 1, true) or ipaddress == nil then
         return '*@' .. hostname
     end
 

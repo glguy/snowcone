@@ -1037,7 +1037,7 @@ T.case('a lookup falls back to WHOWAS for a user who has left', function()
     r = gone 'b'
     c:recv ':srv 314 me b u h.example * :Real Name'
     c:recv ':srv 369 me b :End of WHOWAS'
-    T.eq(r.found, {nick = 'b', user = 'u', host = 'h.example', ip = '255.255.255.255'}, 'without it')
+    T.eq(r.found, {nick = 'b', user = 'u', host = 'h.example'}, 'without it')
 
     r = gone 'c'
     c:recv ':srv 406 me c :There was no such nickname'

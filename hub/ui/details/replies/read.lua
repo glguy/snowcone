@@ -5,6 +5,8 @@
 -- (ui/details/replies/solanum.lua, hybrid.lua) name the readers of its
 -- numerics in `readers`; `meant` is that table.
 
+local shown_address <const> = require 'hub.lib.shown_address'
+
 local M = {}
 
 --- An auth block (STATS I, or TESTLINE matching no ban).
@@ -32,7 +34,7 @@ function M.auth_block(meant, msg)
     for sigil in pairs(meant.auth_flags) do table.insert(sigils, '%' .. sigil) end
     local prefix, user, host = mask:match('^([' .. table.concat(sigils) .. ']*)([^@]*)@(.*)$')
     if not prefix then prefix, user, host = '', mask, nil end
-    local block = {user = user, host = host, hidden = host == '255.255.255.255', flags = {}, class = class}
+    local block = {user = user, host = host, hidden = host ~= nil and shown_address(host) == nil, flags = {}, class = class}
     local spoofed = false
     for sigil in prefix:gmatch '.' do
         table.insert(block.flags, {sigil, meant.auth_flags[sigil]})

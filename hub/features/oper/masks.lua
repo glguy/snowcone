@@ -11,12 +11,8 @@ local function compute_kline_mask(username, ipaddress, hostname, trust_uname)
         return '*@' .. hostname
     end
 
+    -- The server won't say: the user is spoofed, as staff are, or hidden
     if ipaddress == nil then
-        error('K-line failed: Missing IP address', 0)
-    end
-
-    -- Either I missed a case or I'm trying to k-line staff
-    if ipaddress == '255.255.255.255' then
         error('K-line failed: Spoofed IP address', 0)
     end
 

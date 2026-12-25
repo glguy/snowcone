@@ -92,7 +92,7 @@ T.case('K-Line mask rules', function()
     boot()
     local masks = T.require 'hub.features.oper.masks'
     T.eq(masks('~0a000001', '10.0.0.1', '10.0.0.1'), '*@10.0.0.1', 'simple')
-    T.eq(masks('user', '255.255.255.255', 'gateway/something/somethingelse'), '*@gateway/something/somethingelse', 'account gateway')
+    T.eq(masks('user', nil, 'gateway/something/somethingelse'), '*@gateway/something/somethingelse', 'account gateway')
     T.eq(masks('user', '10.0.0.1', 'localhost.localdomain'), 'user@10.0.0.1', 'no cloak with rDNS')
     T.eq(masks('user', '10.0.0.1', '10.0.0.1'), 'user@10.0.0.1', 'no cloak no rDNS')
     T.eq(masks('~user', '10.0.0.1', 'localhost.localdomain'), '*@10.0.0.1', 'no identd')
@@ -100,8 +100,8 @@ T.case('K-Line mask rules', function()
     T.raises('Immune', masks, 'user', '127.0.0.1', 'freenode/bot/target')
     T.eq(masks('~user', '2001:470:7857:c::6667', '2001:470:7857:c::6667'), '*@2001:470:7857:c::6667', 'ipv6')
     T.eq(masks('~user', '1.2.3.4', 'gateway/vpn/provider/user'), '*@gateway/vpn/provider/user', 'VPN account')
-    T.eq(masks('user', '255.255.255.255', 'gateway/tor-sasl/user'), '*@gateway/tor-sasl/user', 'Tor, ident ignored')
-    T.raises('Spoofed', masks, 'user', '255.255.255.255', 'staff/host')
+    T.eq(masks('user', nil, 'gateway/tor-sasl/user'), '*@gateway/tor-sasl/user', 'Tor, ident ignored')
+    T.raises('Spoofed', masks, 'user', nil, 'staff/host')
     T.eq(masks('~user', '10.0.0.1', 'h', true), '~user@10.0.0.1', 'trusting the username')
 end)
 
@@ -970,6 +970,15 @@ T.case('while a network is down a nick in the store can be staged, but not looke
     T.eq({oper.can_kline_nick('test', 'Someone'), oper.can_kline_nick('test', 'known')}, {false, true},
         'a lookup needs the server')
     T.eq(oper.can_send 'test', false, 'and so does sending')
+end)
+
+T.case('kline stages nothing for a spoofed user, whose address the server gives as 0', function()
+    local c, oper = boot()
+    T.command 'kline Someone'
+    c:take()
+    c:recv ':srv 354 me 696 ~u 0 staff/someone Someone'
+    T.eq(oper.get('test').staged, nil, 'no *@0')
+    T.ok(table.concat(T.log_lines(), '\n'):find('Spoofed IP address', 1, true), 'and says why')
 end)
 
 T.run()
