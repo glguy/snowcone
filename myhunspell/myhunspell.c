@@ -32,12 +32,11 @@ static int fail(lua_State* L, char const* fmt, ...)
 }
 
 // The open handle at argument 1; raises an argument error if it isn't a
-// handle, and an error if it has been closed.
+// handle, or has been closed.
 static Hunhandle* check_handle(lua_State* L)
 {
     Hunhandle** h = luaL_checkudata(L, 1, handle_type_name);
-    if (NULL == *h)
-        luaL_error(L, "hunspell handle is closed");
+    luaL_argcheck(L, *h != NULL, 1, "dictionary is closed");
     return *h;
 }
 
@@ -48,7 +47,7 @@ static char const* check_word(lua_State* L, int arg)
 {
     size_t len;
     char const* word = luaL_checklstring(L, arg, &len);
-    luaL_argcheck(L, strlen(word) == len, arg, "contains NUL");
+    luaL_argcheck(L, strlen(word) == len, arg, "contains a NUL byte");
     return word;
 }
 
@@ -70,9 +69,9 @@ static int close_handle(lua_State* L)
 // files are checked first: regular files that can be read, the .dic
 // starting with its word count.
 //
-// Raises "<path>: <reason>" unless path names a regular file this process
-// can open for reading.
-static void check_regular(lua_State* L, char const* path)
+// Opens path for reading. Raises "<path>: <reason>" unless it names a
+// regular file this process can read.
+static FILE* open_regular(lua_State* L, char const* path)
 {
     struct stat st;
     if (0 != stat(path, &st))
@@ -82,17 +81,15 @@ static void check_regular(lua_State* L, char const* path)
     FILE* f = fopen(path, "r");
     if (NULL == f)
         fail(L, "%s: %s", path, strerror(errno));
-    fclose(f);
+    return f;
 }
 
 // Raises "<path>: not a hunspell dictionary (no word count)" unless the
 // file's first line (after any UTF-8 byte order mark) starts with a
-// positive integer; raises "<path>: <reason>" if it can't be opened.
+// positive integer; raises "<path>: <reason>" if open_regular does.
 static void check_dic(lua_State* L, char const* path)
 {
-    FILE* f = fopen(path, "r");
-    if (NULL == f)
-        fail(L, "%s: %s", path, strerror(errno));
+    FILE* f = open_regular(L, path);
     char line[64];
     char* got = fgets(line, sizeof line, f);
     fclose(f);
@@ -114,8 +111,7 @@ static int open_handle(lua_State* L)
 {
     char const* aff = check_word(L, 1);
     char const* dic = check_word(L, 2);
-    check_regular(L, aff);
-    check_regular(L, dic);
+    fclose(open_regular(L, aff));
     check_dic(L, dic);
 
     // the userdata comes first so that, should allocating it raise, no

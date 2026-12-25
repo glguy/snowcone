@@ -68,7 +68,7 @@ endif()
 
 # Lua tests run inside the real client, without a UI: snowcone exits once
 # the test has no work left, and nonzero after any uncaught Lua error.
-set(lua_tests test-dnslookup test-escape test-execute test-execute-dns test-files test-myopenssl test-print test-sasl test-scram test-search-path test-strings)
+set(lua_tests test-dnslookup test-escape test-execute test-execute-dns test-files test-hunspell test-myopenssl test-print test-sasl test-scram test-search-path test-strings)
 # mygeoip is only built with libGeoIP
 if(GEOIP_FOUND)
   list(APPEND lua_tests test-geoip)
@@ -80,6 +80,8 @@ foreach(name ${lua_tests})
     COMMAND snowcone "${CMAKE_CURRENT_SOURCE_DIR}/${name}.lua")
   set_tests_properties(${name} PROPERTIES TIMEOUT 30)
 endforeach()
+# skips when snowcone is built without hunspell
+set_tests_properties(test-hunspell PROPERTIES SKIP_RETURN_CODE 77)
 
 # hub's tests share tests/hub/lib.lua and load hub from the source tree;
 # every hub/test-*.lua is one, found again when one is added
