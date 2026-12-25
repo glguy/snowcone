@@ -43,6 +43,7 @@ M.durations = {'4h', '1d', '3d'}
 ---@field user string|nil
 ---@field host string|nil
 ---@field ip string|nil
+---@field account string|nil the user's when they connected, * for none
 ---@field count integer|nil
 
 ---@class hub.OperSettings
@@ -188,8 +189,10 @@ local function count_matches(t, staged)
     t:log('kline', 'no TESTMASK count for %s', mask)
 end
 
---- Stage a K-Line for a user and ask how many users it matches.
-function M.prepare_kline(net, nick, user, host, ip)
+--- Stage a K-Line for a user and ask how many users it matches. The
+--- account, when known, is kept for FREEZE: by the time it is sent,
+--- someone else may have the nick.
+function M.prepare_kline(net, nick, user, host, ip, account)
     local O = M.get(net)
     local ok, mask = pcall(masks, user, ip, host, O.settings.trust_uname)
     if not ok then
@@ -197,7 +200,8 @@ function M.prepare_kline(net, nick, user, host, ip)
         O.staged = nil
         return
     end
-    local staged = {action = 'kline', mask = mask, nick = nick, user = user, host = host, ip = ip}
+    local staged = {action = 'kline', mask = mask, nick = nick, user = user, host = host, ip = ip,
+        account = account}
     stage(net, staged)
     task.spawn('kline count', {net = net, owner = M.name}, count_matches, staged)
 end
@@ -223,7 +227,8 @@ end
 
 --- Stage a K-Line for a connection entry from the notice stores.
 function M.entry_to_kline(net, entry)
-    M.prepare_kline(net, entry.nick, entry.user, entry.host, entry.ip)
+    M.prepare_kline(net, entry.nick, entry.user, entry.host, entry.ip,
+        entry.account or entry.connect_account)
 end
 
 -- TESTLINE or TESTKLINE a mask, queued with /testline and the rest, which
@@ -414,17 +419,14 @@ function M.can_send(net)
 end
 
 --- The account to freeze with a staged K-Line: when freezing is on, a tag
---- is chosen and the user's connection recorded an account.
+--- is chosen and the user staged connected with an account.
 function M.freeze_account(net)
     local O = M.get(net)
     local staged = O.staged
-    if not (staged and staged.action == 'kline' and O.settings.add_freeze and O.settings.tag and staged.nick) then
-        return nil
-    end
-    local user = OrderedMap.lookup(stores.get(net).users, staged.nick)
-    local account = user and user.account
-    if account and account ~= '*' then
-        return account
+    if staged and staged.action == 'kline' and O.settings.add_freeze and O.settings.tag
+        and staged.account ~= '*'
+    then
+        return staged.account
     end
 end
 
@@ -508,7 +510,7 @@ function M.toggle_trust(net)
     O.settings.trust_uname = not O.settings.trust_uname
     local staged = O.staged
     if staged and staged.action == 'kline' and staged.user then
-        M.prepare_kline(net, staged.nick, staged.user, staged.host, staged.ip)
+        M.prepare_kline(net, staged.nick, staged.user, staged.host, staged.ip, staged.account)
     end
 end
 

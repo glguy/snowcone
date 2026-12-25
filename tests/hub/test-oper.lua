@@ -131,6 +131,40 @@ T.case('stage, count and send a K-Line', function()
     T.raises('nothing ready', oper.commit, 'test')
 end)
 
+T.case('FREEZE is for the account of the user staged, whoever has the nick since', function()
+    local c, oper = boot()
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local S = T.require 'hub.features.snotice.stores'.get 'test'
+    local function connect(address, account)
+        c:recv(':srv NOTICE * :*** Notice -- Client connecting: bad (~b@' .. address .. ') ['
+            .. address .. '] {users} <' .. account .. '> [Bad]')
+    end
+    local function exit(host, address)
+        c:recv(':srv NOTICE * :*** Notice -- Client exiting: bad (~b@' .. host .. ') [Quit: ] [' .. address .. ']')
+        return OrderedMap.get(S.exits, OrderedMap.last(S.exits))
+    end
+    oper.cycle_tag('test')
+    oper.toggle_freeze('test')
+
+    connect('192.0.2.5', 'spammer')
+    local connected = OrderedMap.lookup(S.users, 'bad')
+    -- a cloak set since they connected
+    local exited = exit('user/spammer', '192.0.2.5')
+    oper.entry_to_kline('test', connected)
+    connect('198.51.100.9', 'victim')
+    T.eq(oper.freeze_account('test'), 'spammer', 'the nick reused after staging')
+    oper.toggle_trust('test')
+    T.eq(oper.freeze_account('test'), 'spammer', 'and restaged')
+    c:take()
+    oper.commit('test')
+    T.eq(c:take()[2], 'NS FREEZE spammer ON %tagged', 'sent')
+
+    oper.entry_to_kline('test', exited)
+    T.eq(oper.freeze_account('test'), 'spammer', 'from their exit')
+    oper.entry_to_kline('test', exit('192.0.2.77', '192.0.2.77'))
+    T.eq(oper.freeze_account('test'), nil, "an exit that isn't the connection known by that nick")
+end)
+
 T.case('a bad mask stages nothing', function()
     local c, oper = boot()
     oper.prepare_kline('test', 'n', 'u', 'host.example', nil)

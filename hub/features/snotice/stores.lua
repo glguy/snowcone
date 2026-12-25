@@ -212,6 +212,15 @@ function H.connect(S, ev)
     check_watches(S, ev, entry)
 end
 
+-- Whether an exit is of the connection an entry records, and not of
+-- another with its nick. The host is a poor guide: a cloak may have been
+-- set since they connected.
+local function same_connection(entry, ev)
+    if entry.user ~= ev.user then return false end
+    if entry.ip and ev.ip then return entry.ip == ev.ip end
+    return entry.host == ev.host
+end
+
 function H.disconnect(S, ev)
     local entry = OrderedMap.lookup(S.users, ev.nick)
     loadavg.track(S.trackers.exit, ev.server)
@@ -238,6 +247,8 @@ function H.disconnect(S, ev)
         asn = math.tointeger(asn),
         mask = ev.nick .. '!' .. ev.user .. '@' .. ev.host,
         gecos = entry and entry.gecos,
+        -- apart from a connection's account, which the views show
+        connect_account = entry and same_connection(entry, ev) and entry.account or nil,
         ban = entry and entry.ban,
         ban_key = entry and entry.ban_key,
     })
