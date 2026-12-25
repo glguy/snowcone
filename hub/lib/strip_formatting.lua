@@ -12,6 +12,7 @@ return function(str)
     while true do
         local at, after = formatting.next(str, i)
         if not at then break end
+        ---@cast after -nil a code that starts also ends
         table.insert(out, str:sub(i, at - 1))
         i = after
     end

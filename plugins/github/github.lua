@@ -643,7 +643,7 @@ local formatters = {
 --- A webhook delivery, on its way to being announced
 --- @class github.Delivery
 --- @field event string as GitHub names it, without an action
---- @field name string <event> or <event>:<action>
+--- @field name string # <event> or <event>:<action>
 --- @field repo string the repository's full name, or the organization's
 --- @field project table? the project of that name, if there is one
 --- @field body table the payload, never changed

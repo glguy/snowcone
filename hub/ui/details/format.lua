@@ -60,6 +60,7 @@ function M.state_at(str)
     while true do
         local at, after, fore, back = formatting.next(str, i)
         if not at then break end
+        ---@cast after -nil a code that starts also ends
         i = after
         local c = str:sub(at, at)
         if style_of[c] then
@@ -159,6 +160,7 @@ local function runs_on(text, after)
     local all = tail .. after:sub(1, formatting.longest)
     local at, stop = formatting.next(all, 1)
     while at and at <= #tail do
+        ---@cast stop -nil a code that starts also ends
         if stop > #tail + 1 then return true end
         at, stop = formatting.next(all, stop)
     end
@@ -265,7 +267,7 @@ function M.type_digit(digit)
     local typed = (pick.typed or '') .. digit
     if #typed > 2 then typed = digit end
     pick.typed = typed
-    pick.color = math.tointeger(tonumber(typed))
+    pick.color = math.tointeger(tonumber(typed)) --[[@as integer]] -- digits
 end
 
 -- Where the swatches were last drawn: {row, first column, last column}

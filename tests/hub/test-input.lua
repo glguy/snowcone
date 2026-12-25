@@ -1281,6 +1281,7 @@ T.case('key layers end by the same rules', function()
         T.eq(on(), name, name .. ': not a prompt nothing waits for')
         local task = T.require 'hub.runtime.task'
         local alive = task.alive
+        ---@diagnostic disable-next-line: duplicate-set-field
         task.alive = function() return true end
         control.add_prompt {task = -1, label = 'x'}
         T.eq({on(), HUB.state.ui.input.mode}, {nil, 'password'}, name .. ': a prompt ends it')

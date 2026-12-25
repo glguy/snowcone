@@ -98,6 +98,7 @@ function M.shown(str)
     while true do
         local at, after = M.next(str, i)
         if not at then break end
+        ---@cast after -nil a code that starts also ends
         table.insert(out, str:sub(i, at - 1))
         table.insert(out, mark(str:sub(at, at)))
         i = after

@@ -3106,6 +3106,7 @@ T.case('monospace and strikethrough show as marks, unlike typed ones', function(
     end
 
     local modern = theme.modern
+    ---@diagnostic disable-next-line: duplicate-set-field
     theme.modern = function() return false end
     check()
     eq('`\x0304\x11m', '``m`', 'one typed, one a mark')
@@ -3113,6 +3114,7 @@ T.case('monospace and strikethrough show as marks, unlike typed ones', function(
     T.eq({cell(1)}, {9, -1, true}, 'the mark dim on the classic theme')
     T.eq({cell(2)}, {9, -1, false}, 'and the text not')
 
+    ---@diagnostic disable-next-line: duplicate-set-field
     theme.modern = function() return true end
     check()
     local muted = theme.text 'muted'
