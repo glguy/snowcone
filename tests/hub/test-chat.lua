@@ -2304,4 +2304,21 @@ T.case('/wmsg on a network not connected says so', function()
     T.eq(T.tracebacks(), {}, 'and no traceback')
 end)
 
+T.case('Tab on members and masks goes through them in order', function()
+    local c = boot()
+    c:recv ':srv 005 me PREFIX=(ov)@+ CHANMODES=bq,k,l,imnst :are supported'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv ':srv 353 me = #chan :@me dave alice carol bob'
+    c:recv ':srv 367 me #chan z!*@* op 1700000000'
+    c:recv ':srv 367 me #chan a!*@* op 1700000000'
+    c:recv ':srv 368 me #chan :End of Channel Ban List'
+    T.eq(select(2, T.complete_args('voice ', '', nil, '#chan')), true, 'names, for the cycle to sort')
+    T.complete_args('unban ', '', nil, '#chan') -- asks for the list
+    c:recv ':srv 367 me #chan z!*@* op 1700000000'
+    c:recv ':srv 367 me #chan a!*@* op 1700000000'
+    c:recv ':srv 368 me #chan :End of Channel Ban List'
+    T.eq(T.complete_args('unban ', '', nil, '#chan'),
+        {'a!*@*', 'alice', 'bob', 'carol', 'dave', 'me', 'z!*@*'}, 'masks and nicks, sorted')
+end)
+
 T.run()

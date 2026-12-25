@@ -78,6 +78,7 @@ local function complete_unset(mode)
         end
         for mask in pairs(entries) do offer(mask) end
         for _, member in pairs(channel.members) do offer(member.user.nick) end
+        table.sort(t)
         return t[1] and t or nil
     end
 end
@@ -149,7 +150,8 @@ local function complete_prefix(change)
                 table.insert(t, nick)
             end
         end
-        return t
+        -- names, cycled from whoever spoke last
+        return t, true
     end
 end
 
