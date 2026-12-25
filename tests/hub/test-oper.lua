@@ -114,6 +114,8 @@ T.case('stage, count and send a K-Line', function()
     T.eq(c:take(), {'TESTMASK *@192.0.2.5'}, 'TESTMASK')
     T.eq(oper.get('test').staged.mask, '*@192.0.2.5', 'staged')
 
+    c:recv ':srv 727 me 9 9 *!*@192.0.2.5 *spam* :Local/remote clients match'
+    T.eq(oper.get('test').staged.count, nil, 'the count of a mask with a realname is another')
     c:recv ':srv 727 me 2 3 *!*@192.0.2.5 * :Local/remote clients match'
     T.eq(oper.get('test').staged.count, 5, 'counted')
 

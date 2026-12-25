@@ -308,6 +308,28 @@ T.case('rotations come from DNS', function()
     T.ok(main['127.0.0.1'] or main['::1'], 'localhost resolved')
 end)
 
+T.case('a rotation whose lookup fails keeps the addresses it had', function()
+    boot()
+    local callbacks = {}
+    local dnslookup = snowcone.dnslookup
+    T.cleanup(function() snowcone.dnslookup = dnslookup end)
+    ---@diagnostic disable-next-line: duplicate-set-field
+    snowcone.dnslookup = function(name, callback)
+        callbacks[name] = callback
+        return {cancel = function() end}
+    end
+    HUB.current.routes['topology.refresh']()
+    callbacks.localhost(nil, '192.0.2.1', '192.0.2.2')
+    callbacks['eu.invalid']('Host not found')
+    T.eq({topo().rotations.MAIN, topo().rotations.EU}, {{['192.0.2.1'] = true, ['192.0.2.2'] = true}, {}},
+        'one found, one not')
+
+    HUB.current.routes['topology.refresh']()
+    callbacks.localhost('Host not found (authoritative)')
+    T.eq(topo().rotations.MAIN, {['192.0.2.1'] = true, ['192.0.2.2'] = true}, 'kept')
+    T.eq(T.log_lines 'dns'[2], 'localhost: Host not found (authoritative)', 'and logged')
+end)
+
 T.case('feature commands need the feature', function()
     boot {features = {oper = false, admin = false, topology = false, chat = false}}
     T.command 'sync'
