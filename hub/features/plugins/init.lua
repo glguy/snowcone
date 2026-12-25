@@ -260,9 +260,6 @@ local function plugin_schema(s, where)
     return copy
 end
 
--- The STATUSMSG prefixes before ISUPPORT says, as net/irc.lua has them
-local default_statusmsg <const> = '@+'
-
 -- Of a plugin's Tab candidates, those starting with seed: names as the
 -- network folds them, and other text in any ASCII case. nil, for the
 -- default, passes through.
@@ -305,22 +302,6 @@ local function exists_hook(name, what, exists)
         end
         return result
     end
-end
-
--- A target's STATUSMSG prefix, nil without one, and the name after it.
--- A prefix is only before a channel's name, and the target is tried as a
--- name before each character comes off: '+' can be both a STATUSMSG
--- prefix and a channel type.
-local function split_target(irc, target)
-    local statusmsg = irc and irc.statusmsg or default_statusmsg
-    local at = 1
-    while not irc_model.is_channel_name(irc, target:sub(at)) do
-        local c = target:sub(at, at)
-        if c == '' or not statusmsg:find(c, 1, true) then return nil, target end
-        at = at + 1
-    end
-    if at == 1 then return nil, target end
-    return target:sub(1, at - 1), target:sub(at)
 end
 
 -- Of a value api.settings checked, where each secret given as a table
@@ -553,7 +534,7 @@ local function make_api(name, entry, current)
         return irc_model.is_channel_name(net_record(net, 2).irc, channel)
     end
     function api.split_target(net, target)
-        return split_target(net_record(net, 2).irc, target)
+        return irc_model.split_statusmsg(net_record(net, 2).irc, target)
     end
 
     -- what add_network takes: the normalized entry less the servers file

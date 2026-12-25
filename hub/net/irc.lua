@@ -103,6 +103,7 @@ end
 
 -- Channel name sigils until ISUPPORT CHANTYPES says otherwise
 local default_chantypes <const> = '&#'
+local default_statusmsg <const> = '@+'
 
 --- A network's model; nil for one without a connection, or no network.
 ---@param net string|nil
@@ -173,7 +174,7 @@ function M.new()
         monitor = nil, -- [folded nick] = {user = user or nil}, when MONITOR is supported
         max_chat_history = nil,
 
-        statusmsg = '@+',
+        statusmsg = default_statusmsg,
         prefix_to_mode = {['@'] = 'o', ['+'] = 'v'},
         mode_to_prefix = {o = '@', v = '+'},
         prefixes = '@+', -- highest first, from PREFIX
@@ -906,22 +907,24 @@ function M.del_monitor(irc, nick)
     end
 end
 
---- Split leading STATUSMSG prefixes off a target.
----@param irc hub.Irc
+--- A target's STATUSMSG prefix, nil without one, and the name after it.
+--- A prefix is only before a channel's name, and the target is tried as a
+--- name before each character comes off: '+' can be both a STATUSMSG
+--- prefix and a channel type.
+---@param irc hub.Irc|nil the defaults without one
 ---@param target string
 ---@return string|nil prefix
 ---@return string target
 function M.split_statusmsg(irc, target)
-    ---@type string|nil
-    local prefix = ''
-    while target ~= '' and irc.statusmsg:find(target:sub(1, 1), 1, true) do
-        prefix = prefix .. target:sub(1, 1)
-        target = target:sub(2)
+    local statusmsg = irc and irc.statusmsg or default_statusmsg
+    local at = 1
+    while not M.is_channel_name(irc, target:sub(at)) do
+        local c = target:sub(at, at)
+        if c == '' or not statusmsg:find(c, 1, true) then return nil, target end
+        at = at + 1
     end
-    if prefix == '' then
-        prefix = nil
-    end
-    return prefix, target
+    if at == 1 then return nil, target end
+    return target:sub(1, at - 1), target:sub(at)
 end
 
 --- Record the STATUSMSG prefix of a PRIVMSG or NOTICE's target on the

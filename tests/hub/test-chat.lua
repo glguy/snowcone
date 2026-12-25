@@ -2284,4 +2284,15 @@ if pcall(myopenssl.gen_pkey, 'ML-DSA-44') then
     end)
 end
 
+T.case('a + channel keeps its name where + is a STATUSMSG prefix too', function()
+    local c = T.boot_registered {isupport = 'CHANTYPES=#+ STATUSMSG=@+'}
+    local chat = T.require 'hub.features.chat'
+    c:recv ':me!u@h JOIN +chan'
+    c:recv ':alice!a@h PRIVMSG +chan :hello'
+    c:recv ':alice!a@h PRIVMSG @+chan :ops'
+    T.eq(chat.buffer('test', 'chan'), nil, 'no buffer for chan')
+    local line = chat.newest(chat.buffer('test', '+chan'))
+    T.eq({line.msg[2], line.msg.statusmsg}, {'ops', '@'}, 'both in +chan')
+end)
+
 T.run()
