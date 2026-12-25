@@ -81,7 +81,7 @@ The program always reads the Lua code installed under the prefix it was configur
 
 == A Debian package
 
-`Containerfile.debian` builds snowcone on Debian stable, runs its tests and makes a `.deb`. The file's comments give the command. The package depends on Penlight and recommends rex_pcre2, mmdb, a JSON module and an English dictionary.
+`Containerfile.debian` builds snowcone on Debian stable, runs its tests and makes a `.deb`. The file's comments give the command. The package holds the program, its Lua code and manual page, and the GitHub plugin, in `/usr/share/snowcone/plugins`. It depends on Penlight and recommends rex_pcre2, mmdb, a JSON module and an English dictionary.
 
 == Next
 

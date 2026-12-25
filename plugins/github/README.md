@@ -6,7 +6,7 @@ This plugin (known on IRC as rutile) receives GitHub webhook notifications and a
 
 The plugin needs a Lua module that reads JSON: `dkjson` (`apt install lua-dkjson` on Debian and Ubuntu, or `luarocks install dkjson`) or `luajson`.
 
-Put `github.lua` and `github.events.txt` in the plugins directory, `~/.config/snowcone/plugins/` by default. Symlinks to this directory work. Then enable the plugin in `~/.config/snowcone/hub.toml` and name the network it works on:
+Put `github.lua` and `github.events.txt` in the plugins directory, `~/.config/snowcone/plugins/` by default. Symlinks to them work, here or where snowcone installs them: `share/snowcone/plugins/github` under its prefix, `/usr` for the Debian package. Then enable the plugin in `~/.config/snowcone/hub.toml` and name the network it works on:
 
 ```toml
 [plugins]

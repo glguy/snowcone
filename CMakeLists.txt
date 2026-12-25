@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project(snowcone
     VERSION 1
-    DESCRIPTION "IRC server notice console"
+    DESCRIPTION "IRC client and solanum server notice console"
     HOMEPAGE_URL "https://github.com/glguy/snowcone"
     LANGUAGES C CXX
 )
@@ -87,11 +87,22 @@ install(
     DIRECTORY   "hub"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/snowcone"
     PATTERN     ".luacheckrc" EXCLUDE
+    PATTERN     "NOTES.md" EXCLUDE
     PATTERN     "types.lua" EXCLUDE)
+
+# For the user to link to from their plugins directory
+install(
+    DIRECTORY   "plugins"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/snowcone"
+    PATTERN     ".luacheckrc" EXCLUDE)
+
+install(FILES "LICENSE" DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 
 install(FILES "snowcone.1" DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
 
 set(CPACK_GENERATOR "DEB")
+set(CPACK_STRIP_FILES ON)
+set(CPACK_DEBIAN_PACKAGE_SECTION "net")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Eric Mertens <emertens@gmail.com>")
 # dpkg-shlibdeps finds the shared libraries this build linked, optional ones
 # included; Penlight is loaded at run time, so it is named here
