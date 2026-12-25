@@ -5,6 +5,6 @@
     "runtime.special": {
         "T.require": "require"
     },
-    "workspace.ignoreDir": ["out", ".git"],
+    "workspace.ignoreDir": ["out", "build", ".git"],
     "workspace.checkThirdParty": false
 }
