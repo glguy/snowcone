@@ -21,6 +21,7 @@
 #include <util.h>
 #endif
 
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -136,6 +137,7 @@ class Terminal
     int events_ = -1;
     std::string pending_; // event bytes read past the last line
     std::thread reader_;
+    std::atomic<bool> drained_ = false; // the reader has read all there is
     mutable std::mutex mutex_; // for output_, vterm_ and altscreen_
     std::string output_; // everything the client wrote to the terminal
     std::unique_ptr<VTerm, decltype(&vterm_free)> vterm_{nullptr, vterm_free};
@@ -233,6 +235,7 @@ public:
                 }
                 else if (n == 0 || errno != EINTR)
                 {
+                    drained_ = true;
                     return;
                 }
             }
@@ -391,7 +394,8 @@ public:
         }
     }
 
-    /// The exit status, once the client exits within the timeout
+    /// The exit status, once the client exits within the timeout and the
+    /// last of its output is read
     auto wait(std::chrono::milliseconds const timeout = 10s) -> std::optional<int>
     {
         auto const deadline = steady::now() + timeout;
@@ -406,6 +410,10 @@ public:
             {
                 std::this_thread::sleep_for(10ms);
             }
+        }
+        while (not drained_ && steady::now() < deadline)
+        {
+            std::this_thread::sleep_for(1ms);
         }
         return status_;
     }
@@ -850,7 +858,7 @@ TEST_F(Screen, PadKeepsItsColors)
 {
     term.send("p");
     expect_events(term, {"padded"});
-    ASSERT_TRUE(term.wait_until([&] { return term.row(23).starts_with("xxxx"); })) << term.screen();
+    ASSERT_TRUE(term.wait_until([&] { return term.row(23) == std::string(80, 'x'); })) << term.screen();
     std::string wrong;
     for (int y = 0; y < 24; ++y)
     {
@@ -965,12 +973,14 @@ TEST_F(Screen, StoppedInputTurnsPasteAndFocusReportingOff)
 {
     term.send("s");
     expect_events(term, {"stopped", "drawn 80 24", "started"});
-    auto const output = term.output();
     for (std::string const mode : {"\x1b[?2004", "\x1b[?1004"})
     {
-        auto const off = output.find(mode + "l");
-        ASSERT_NE(std::string::npos, off) << shown(output);
-        EXPECT_NE(std::string::npos, output.find(mode + "h", off)) << shown(output);
+        // the events can come before the output written ahead of them
+        EXPECT_TRUE(term.wait_until([&] {
+            auto const output = term.output();
+            auto const off = output.find(mode + "l");
+            return off != std::string::npos && output.find(mode + "h", off) != std::string::npos;
+        })) << shown(mode) << '\n' << shown(term.output());
     }
     finish(term);
 }
@@ -980,7 +990,7 @@ TEST_F(Screen, AnErrorWhileInputIsStoppedLeavesTheModesAlone)
 {
     term.send("e");
     expect_events(term, {"echo off", "drawn 80 24"});
-    EXPECT_NE(std::string::npos, term.output().find("while stopped")) << shown(term.output());
+    EXPECT_TRUE(term.wait_output("while stopped")) << shown(term.output());
     term.send("\x04");
     auto const status = term.wait();
     ASSERT_TRUE(status) << "the client did not exit\n" << shown(term.output());
