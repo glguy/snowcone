@@ -97,6 +97,11 @@ xref:libraries/index.adoc#function-tables[How to read these tables]
 |`win`: window
 |Two integers: how many rows and columns there are.
 
+|+ncurses.width(text, max?)+
+|`text`: string, without control characters +
+`max`: integer
+|Two integers: how many columns `text` takes when drawn, and its length in bytes. With `max`, those of the longest start of `text` that takes at most `max` columns. CJK and most emoji take two columns, and combining marks and joiners none.
+
 |+ncurses.erase(win?)+
 |`win`: window
 |Nothing. Blanks the screen or window.
@@ -228,7 +233,7 @@ ncurses.doupdate()
 |`row`, `col`: integers, the first cell of the pad to show +
 `top`, `left`: integers, the first cell of the screen to use +
 `bottom`, `right`: integers, the last
-|Nothing. Gets that part of the pad ready to show, for `doupdate`.
+|Nothing. Gets that part of the pad ready to show, for `doupdate`. A character two columns wide with only half of it in that part shows as a blank.
 
 |+pad:prefresh(row, col, top, left, bottom, right)+
 |The same

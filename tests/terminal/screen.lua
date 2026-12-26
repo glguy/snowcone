@@ -8,10 +8,11 @@
 --   z   suspend, as hub's ^Z does
 --   t   set the window title, with a control character to drop
 --   p   show the top of a pad of more color pairs than a screen's worth
+--   w   show 80 columns of a pad whose wide characters its edges cut
 --   C-d shut down
 --
 -- Events on descriptor 3: ready, drawn <width> <height>, stopped, started,
--- titled, padded, echo <on|off>
+-- titled, padded, cut, echo <on|off>
 
 local out = assert(io.open('/dev/fd/3', 'w'))
 out:setvbuf 'line'
@@ -87,6 +88,24 @@ snowcone.setmodule(function(event, ...)
             ncurses.refresh()
             pad:prefresh(0, 0, 0, 0, tty_height - 1, tty_width - 1)
             emit 'padded'
+        elseif key == 'w' then
+            local pad = ncurses.newpad(5, 200)
+            for y, text in ipairs {
+                'x' .. ('a'):rep(79) .. '漢字', -- cut on the right
+                'x' .. ('b'):rep(78) .. '漢字', -- whole
+                'x' .. ('漢'):rep(60), -- even, and whole
+                '漢' .. ('漢'):rep(60), -- odd, and cut on both sides
+            } do
+                pad:wmove(y - 1, 0)
+                pad:waddstr(text)
+            end
+            pad:wmove(4, 1)
+            pad:waddstr 'next'
+            ncurses.erase()
+            ncurses.refresh()
+            pad:prefresh(0, 1, 0, 0, 4, 79)
+            local y, x = ncurses.getyx(pad)
+            emit('cut', y, x)
         elseif key == 't' then
             snowcone.set_title 'screen\a test'
             emit 'titled'

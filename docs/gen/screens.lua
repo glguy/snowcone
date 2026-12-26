@@ -252,21 +252,6 @@ local function html(text)
     return (text:gsub('[&<>]', {['&'] = '&amp;', ['<'] = '&lt;', ['>'] = '&gt;'}))
 end
 
--- Characters a terminal draws in no cell or in two, which the fake
--- terminal, like snowcone, gives one: combining marks, joiners and
--- variation selectors; and wide CJK and emoji
-local odd_widths <const> = {
-    {0x0300, 0x036F}, {0x200B, 0x200F}, {0xFE00, 0xFE0F},
-    {0x1100, 0x115F}, {0x2E80, 0xA4CF}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF},
-    {0xFE30, 0xFE4F}, {0xFF00, 0xFF60}, {0xFFE0, 0xFFE6}, {0x1F300, 0x1FAFF}, {0x20000, 0x3FFFD},
-}
-local function odd_width(cp)
-    for _, r in ipairs(odd_widths) do
-        if cp >= r[1] and cp <= r[2] then return true end
-    end
-    return false
-end
-
 -- The Powerline glyphs screen.css draws, by code point
 local drawn <const> = {
     [0xE0B0] = 'e0b0', [0xE0B1] = 'e0b1', [0xE0B4] = 'e0b4',
@@ -314,10 +299,13 @@ local function draw_row(scene, row, cols, cursor_x)
         local cell = row[x]
         local c = cell and cell[1] or ' '
         local style, classes, fore = look(cell, x == cursor_x)
-        local cp = utf8.codepoint(c)
-        if odd_width(cp) then
-            fail('%s: U+%04X takes no cell or two in a terminal, but one here', scene.name, cp)
+        -- the second cell of a wide character is '', and a cell with a
+        -- combining mark holds both characters
+        if utf8.len(c) ~= 1 then
+            fail('%s: %s at column %d takes no cell or two, but each has one here', scene.name,
+                c == '' and row[x - 1][1] or c, x)
         end
+        local cp = utf8.codepoint(c)
         if cp < 0x80 and x ~= cursor_x then
             local key = style .. '|' .. table.concat(classes, ' ')
             if key ~= run_key then

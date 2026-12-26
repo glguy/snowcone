@@ -188,7 +188,7 @@ local function render_line(ctx, win, buffer, line)
     message_line.draw(win, msg)
 end
 
--- Longest a hidden message's text gets on the divider, in characters
+-- Longest a hidden message's text gets on the divider, in cells
 local divider_text_limit <const> = 100
 
 -- The newest hidden line, and how many more were hidden since the
@@ -214,7 +214,7 @@ local function hidden_divider(ctx, buffer)
     return function(win)
         local attrs, pair = ncurses.attrget(win)
         local verb, rest = message_line.plain(msg)
-        -- the limit's characters, then … when there are more
+        -- the limit's cells, then … when there are more
         rest = draw.cut(rest, divider_text_limit + 1)
         -- the marker's column, then the sender's, the ruler showing in its
         -- padding up to a space before the name

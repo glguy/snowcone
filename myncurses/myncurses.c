@@ -13,7 +13,11 @@
 #include <lualib.h>
 #include <ncurses.h>
 
+#include <limits.h>
 #include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include <wctype.h>
 
 // Lua: erase([win]). Blanks the window.
 static int l_erase(lua_State* const L)
@@ -211,6 +215,70 @@ static int l_getmaxyx(lua_State* const L)
     return 2;
 }
 
+// Lua: width(text, [max]) -> cells, bytes. The cells text takes when drawn
+// away from a window's edge, and its length in bytes; with max, those of
+// the longest start of it that takes at most max cells. Wide characters
+// take two cells and combining ones none, by the wcwidth ncurses draws by.
+// Bytes that aren't valid in the locale's encoding count as what waddnstr
+// writes for them, such as ~? for 0xff. Text is without control characters.
+static int l_width(lua_State* const L)
+{
+    size_t len;
+    char const* const str = luaL_checklstring(L, 1, &len);
+    lua_Integer const max = luaL_optinteger(L, 2, LUA_MAXINTEGER);
+
+    lua_Integer cells = 0;
+    size_t start = 0; // of the character being read
+    size_t i = 0;
+    while (i < len)
+    {
+        unsigned char const c = (unsigned char)str[i++];
+        int width;
+        if (start == i - 1 && c < 0x80)
+        {
+            width = 1;
+        }
+        else
+        {
+            // As ncurses does: bytes gather until they make a character,
+            // and once they can't, all but the last are dropped
+            mbstate_t state;
+            memset(&state, 0, sizeof state);
+            wchar_t wc;
+            size_t const n = mbrtowc(&wc, str + start, i - start, &state);
+            if (n == (size_t)-2 && i - start < MB_LEN_MAX)
+            {
+                continue;
+            }
+            if (n == (size_t)-1 || n == (size_t)-2)
+            {
+                width = c < 0x80 ? 1 : (int)strlen(unctrl(c));
+            }
+            else
+            {
+                width = wcwidth(wc);
+                if (width < 0)
+                {
+                    // A lone byte, in a locale that isn't UTF-8, is written
+                    // as an invalid one is; ncurses gives others a cell
+                    width = i - start == 1 && !iswprint((wint_t)wc) ? (int)strlen(unctrl(c)) : 1;
+                }
+            }
+        }
+        if (width > max - cells)
+        {
+            lua_pushinteger(L, cells);
+            lua_pushinteger(L, (lua_Integer)start);
+            return 2;
+        }
+        cells += width;
+        start = i;
+    }
+    lua_pushinteger(L, cells);
+    lua_pushinteger(L, (lua_Integer)len);
+    return 2;
+}
+
 // Lua: doupdate(). Shows the virtual screen on the terminal.
 static int l_doupdate(lua_State* const L)
 {
@@ -296,6 +364,7 @@ static luaL_Reg lib[] = {
     {"mvaddstr", l_mvaddstr},
     {"getyx", l_getyx},
     {"getmaxyx", l_getmaxyx},
+    {"width", l_width},
 
     {"refresh", l_refresh},
     {"noutrefresh", l_noutrefresh},

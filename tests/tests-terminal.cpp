@@ -878,6 +878,27 @@ TEST_F(Screen, WideCharacters)
     finish(term);
 }
 
+// ncurses would send a wide character whose second half is past the edge,
+// for the terminal to wrap onto the next row
+TEST_F(Screen, WideCharactersCutAtTheEdgesOfAPad)
+{
+    term.send("w");
+    expect_events(term, {"cut 4 5"}); // the pad's cursor stays
+    ASSERT_TRUE(term.wait_until([&] { return term.row(4) == "next"; })) << term.screen();
+    auto const repeat = [](std::string const& text, int const n) {
+        std::string result;
+        for (int i = 0; i < n; ++i) result += text;
+        return result;
+    };
+    EXPECT_EQ(repeat("a", 79), term.row(0));
+    // libvterm drops what doesn't fit, so look at what it was sent
+    EXPECT_EQ(std::string::npos, term.output().find("a\u6f22")) << shown(term.output());
+    EXPECT_EQ(repeat("b", 78) + "\u6f22", term.row(1));
+    EXPECT_EQ(repeat("\u6f22", 40), term.row(2));
+    EXPECT_EQ(" " + repeat("\u6f22", 39), term.row(3));
+    finish(term);
+}
+
 TEST_F(Screen, Resize)
 {
     term.resize(30, 100);

@@ -355,7 +355,7 @@ function M.draw(win, textbox, layout, view, ctx)
 
     ncurses.colorset(ncurses.COLOR_BLACK, titlecolor, win)
     win:wmove(0, 0)
-    win:waddstr(string.format('%-8.8s', view.title or view.id))
+    win:waddstr(draw.cell(view.title or view.id, 8))
 
     if mode then
         local ed = control.editor()

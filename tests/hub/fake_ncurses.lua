@@ -17,7 +17,7 @@ local M = {}
 M.functions = {
     'addstr', 'attrget', 'attroff', 'attron', 'attrset', 'beep', 'clear',
     'colorset', 'cursset', 'doupdate', 'erase', 'flash', 'getmaxyx', 'getyx',
-    'move', 'mvaddstr', 'newpad', 'newwin', 'noutrefresh', 'refresh',
+    'move', 'mvaddstr', 'newpad', 'newwin', 'noutrefresh', 'refresh', 'width',
 }
 M.methods = {
     'delwin', 'pnoutrefresh', 'prefresh', 'waddstr', 'wclear', 'werase',
@@ -60,6 +60,48 @@ end
 local color_pairs = {[0] = {-1, -1}}
 local pair_numbers = {['-1,-1'] = 0}
 
+-- Characters that take no cell: combining marks, joiners and variation
+-- selectors; and those that take two: CJK and emoji. The real module asks
+-- the C library, which knows more of them.
+local no_cell <const> = {
+    {0x0300, 0x036F}, {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F}, {0x20D0, 0x20F0}, {0xFE00, 0xFE0F},
+}
+local two_cells <const> = {
+    {0x1100, 0x115F}, {0x231A, 0x231B}, {0x2329, 0x232A}, {0x23E9, 0x23EC}, {0x23F0, 0x23F0}, {0x23F3, 0x23F3},
+    {0x25FD, 0x25FE}, {0x2614, 0x2615}, {0x2648, 0x2653}, {0x267F, 0x267F}, {0x2693, 0x2693},
+    {0x26A1, 0x26A1}, {0x26AA, 0x26AB}, {0x26BD, 0x26BE}, {0x26C4, 0x26C5}, {0x26CE, 0x26CE},
+    {0x26D4, 0x26D4}, {0x26EA, 0x26EA}, {0x26F2, 0x26F3}, {0x26F5, 0x26F5}, {0x26FA, 0x26FA},
+    {0x26FD, 0x26FD}, {0x2705, 0x2705}, {0x270A, 0x270B}, {0x2728, 0x2728}, {0x274C, 0x274C},
+    {0x274E, 0x274E}, {0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27B0, 0x27B0},
+    {0x27BF, 0x27BF}, {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50}, {0x2B55, 0x2B55}, {0x2E80, 0xA4CF}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF},
+    {0xFE30, 0xFE4F}, {0xFF00, 0xFF60}, {0xFFE0, 0xFFE6}, {0x1F300, 0x1FAFF}, {0x20000, 0x3FFFD},
+}
+local function within(ranges, c)
+    for _, r in ipairs(ranges) do
+        if r[1] <= c and c <= r[2] then return true end
+    end
+    return false
+end
+local function cells_of(c)
+    return within(no_cell, c) and 0 or within(two_cells, c) and 2 or 1
+end
+
+-- As the real width, but text that isn't UTF-8 takes a cell a byte
+local function text_width(text, max)
+    max = max or math.huge
+    if not utf8.len(text) then
+        local n = math.min(#text, max)
+        return n, n
+    end
+    local cells = 0
+    for i, c in utf8.codes(text) do
+        local n = cells_of(c)
+        if cells + n > max then return cells, i - 1 end
+        cells = cells + n
+    end
+    return cells, #text
+end
+
 -- Every window made, in order
 M.windows = {}
 
@@ -69,20 +111,38 @@ M.windows = {}
 -- row's text is kept for M.row, and each cell's colors and attributes as
 -- {fore, back, attrs}. As in ncurses, writing the last column of a row
 -- moves the cursor to the start of the next at once, and on the last row
--- it stays in the last column.
+-- it stays in the last column. A wide character takes two cells, the second
+-- '', and goes to the next row when only one is left; a combining mark joins
+-- the character before it in its cell.
 local function new_window(kind, h, w, at_y, at_x)
     local win = {kind = kind, y = 0, x = 0, h = h or math.huge, w = w or math.huge, at_y = at_y or 0, at_x = at_x or 0,
         text = {}, style = {}, shown = {}, attrs = 0, fore = -1, back = -1}
     table.insert(M.windows, win)
-    local function put(self, c)
+    local function put(self, c, cells)
         if self.y >= self.h then return end
+        if cells == 0 then
+            local row = self.text[self.y]
+            local x = self.x
+            if row and row[x] == '' then x = x - 1 end
+            if row and row[x] then row[x] = row[x] .. c end
+            return
+        elseif cells == 2 and self.x + 2 > self.w then
+            if self.y + 1 >= self.h then return end
+            self.y, self.x = self.y + 1, 0
+        end
         local row = self.text[self.y] or {}
         self.text[self.y] = row
+        -- half of a wide character written over leaves the other blank
+        if row[self.x + 1] == '' then row[self.x] = ' ' end
+        if row[self.x + cells + 1] == '' then row[self.x + cells + 1] = ' ' end
         row[self.x + 1] = c
         local style = self.style[self.y] or {}
         self.style[self.y] = style
         style[self.x + 1] = {self.fore, self.back, self.attrs}
-        self.x = self.x + 1
+        if cells == 2 then
+            row[self.x + 2], style[self.x + 2] = '', style[self.x + 1]
+        end
+        self.x = self.x + cells
         if self.x >= self.w then
             if self.y + 1 < self.h then
                 self.y, self.x = self.y + 1, 0
@@ -101,7 +161,7 @@ local function new_window(kind, h, w, at_y, at_x)
                         if c == 10 then
                             if self.y + 1 < self.h then self.y, self.x = self.y + 1, 0 end
                         else
-                            put(self, utf8.char(c))
+                            put(self, utf8.char(c), cells_of(c))
                         end
                     end
                 end
@@ -139,7 +199,8 @@ M.cursor = nil
 M.cursor_shown = false
 
 --- Copy a window's cells from row top and column left onto the screen's
---- rows y0 to y1 and columns x0 to x1, blanks and all.
+--- rows y0 to y1 and columns x0 to x1, blanks and all. A wide character
+--- with only half of it in there is a blank.
 function M.copy(win, top, left, y0, x0, y1, x1)
     for y = y0, y1 do
         local text, style = win.text[top + y - y0] or {}, win.style[top + y - y0] or {}
@@ -148,6 +209,7 @@ function M.copy(win, top, left, y0, x0, y1, x1)
         for x = x0, x1 do
             local c = text[left + x - x0 + 1]
             local st = style[left + x - x0 + 1]
+            if x == x0 and c == '' or x == x1 and text[left + x - x0 + 2] == '' then c = ' ' end
             row[x] = c and {c, st[1], st[2], st[3]} or nil
         end
     end
@@ -244,6 +306,7 @@ local defined = {
             M.cursor = nil
         end
     end,
+    width = text_width,
     cursset = function(n) M.cursor_shown = n ~= 0 end,
 }
 

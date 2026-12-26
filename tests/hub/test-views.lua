@@ -1284,7 +1284,54 @@ T.case('a list wraps under its value column, even when a word ends at the edge',
     end
 end)
 
-T.case('a cell counts characters, not bytes, cutting and padding', function()
+T.case('wide characters take two cells and combining marks none', function()
+    boot()
+    local draw = T.require 'hub.ui.draw'
+    for text, cells in pairs {
+        ['日本語'] = 6, ['한국어'] = 6, ['😀 hi'] = 5, ['e\u{301}te\u{301}'] = 3,
+        ['a\u{300}\u{301}\u{302}'] = 1, ['❤\u{fe0f}'] = 1, ['👩\u{200d}💻'] = 4,
+    } do
+        T.eq(draw.width(text), cells, text)
+        for _, right in ipairs {false, true} do
+            local win = ncurses.newpad(1, 20)
+            win:waddstr(draw.cell(text, 8, right), '|')
+            T.eq(select(2, ncurses.getyx(win)), 9, text .. ' fills its column')
+        end
+    end
+    T.eq(draw.cut('日本語', 5), '日本…', 'cut between characters')
+    T.eq(draw.cut('日本語', 4), '日…', 'a cell short, as 本 would straddle the cut')
+    T.eq(draw.cell('日本語', 4), '日… ', 'which a cell fills')
+    T.eq(draw.cut('日本語', 6), '日本語', 'no wider than its cells')
+    T.eq({draw.clip('日本語', 3), draw.clip('abc', 2), draw.clip('ab', 2)}, {'日', 'ab', 'ab'}, 'clipped without …')
+    T.eq(draw.cut('日本語', 1), '…', 'no room for one')
+    T.eq(draw.cut('ae\u{301}bc', 3), 'ae\u{301}…', 'a mark stays with its letter')
+    T.eq(draw.cut('abe\u{301}', 3), 'abe\u{301}', 'and takes no cell at the end')
+end)
+
+T.case('text wraps by the cells of wide characters and combining marks', function()
+    boot()
+    local draw = T.require 'hub.ui.draw'
+    local function wrapped(text, cols, indent)
+        local win = ncurses.newpad(10, cols)
+        draw.wrap_text(win, text, cols, indent)
+        local rows = {}
+        for y = 0, win.y do table.insert(rows, fake_ncurses.row(win, y)) end
+        return rows
+    end
+    T.eq(wrapped('日本 日本 日本 日本', 16, 2), {'日本 日本 日本', '  日本'}, 'words')
+    T.eq(wrapped('日本語日本語日本語', 10, 2), {'日本語日', '  本語日', '  本語'}, 'a long word, between characters')
+    T.eq(wrapped(('e\u{301}'):rep(12), 10, 2), {('e\u{301}'):rep(9), '  ' .. ('e\u{301}'):rep(3)},
+        'marks take no room and stay with their letters')
+    T.eq(wrapped('日本', 4, 2), {'日', '  本', ''}, 'and ends where no row has room for a character')
+    T.eq(draw.wrap_breaks(' ', 20, 20, 2), {{from = 1, to = 1, newline = false}}, 'a space past the row')
+    -- text in another encoding, as a topic can be
+    local scrub = T.require 'hub.lib.scrub'
+    T.eq(wrapped(scrub(('\xcf\xf0\xe8 '):rep(4)), 13, 2),
+        {'\u{fffd}\u{fffd}\u{fffd} \u{fffd}\u{fffd}\u{fffd} \u{fffd}\u{fffd}\u{fffd}', '  \u{fffd}\u{fffd}\u{fffd} '},
+        'bytes that are not UTF-8')
+end)
+
+T.case('a cell counts cells, not bytes, cutting and padding', function()
     boot()
     local draw = T.require 'hub.ui.draw'
     local scrub = T.require 'hub.lib.scrub'
@@ -1350,6 +1397,13 @@ T.case('wrapped text continues under its column, breaking a word too long for a 
     addircstr(win, 'aaaa \x02bbbb\x02 cccc', nil, {cols = 20, indent = 7})
     T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
         {'label: aaaa bbbb', '       cccc'}, 'through the formatting')
+
+    -- spaces that fill the first row still end it
+    win = ncurses.newpad(10, 20)
+    win:waddstr 'label: '
+    draw.wrap_text(win, (' '):rep(30) .. 'aaaa bbbb', 20, 7)
+    T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
+        {'label: ' .. (' '):rep(12), '       aaaa bbbb'}, 'the word starts the next row')
 
     -- a code inside a word at the end of a row doesn't break it there
     win = ncurses.newpad(10, 20)
@@ -1951,7 +2005,7 @@ local function divider_row()
     end
 end
 
-T.case('the divider cuts a long hidden message short, by characters', function()
+T.case('the divider cuts a long hidden message short, by cells', function()
     local c = boot()
     local talk = T.require 'hub.ui.talk'
     local control = T.require 'hub.ui.control'
@@ -1962,7 +2016,7 @@ T.case('the divider cuts a long hidden message short, by characters', function()
     control.set_view 'buffer'
     local row = divider_row()
     T.ok(row:find('alice quit ' .. string.rep('é', 100) .. '… +1 ··', 1, true),
-        'cut at 100 characters')
+        'cut at 100 cells')
 end)
 
 T.case('the divider tells a hidden message while it would be on screen were it shown', function()
@@ -2865,9 +2919,9 @@ T.case('a log row cut at the edge of the screen ends in ›', function()
     end
     c:recv(':bob!b@h PRIVMSG #chan :' .. row 'FITS')
     c:recv(':bob!b@h PRIVMSG #chan :' .. row 'OVER' .. '!')
-    c:recv(':bob!b@h PRIVMSG #chan :' .. ('漢'):rep(room + 1))
-    -- the characters in the screen's last column, but for blanks and the
-    -- divider's
+    c:recv(':bob!b@h PRIVMSG #chan :' .. ('x'):rep(room % 2 + 1) .. ('漢'):rep(room // 2)) -- one cell over
+    -- the characters in the screen's last column, but for blanks, the
+    -- divider's and the second cells of wide ones
     local function edge()
         HUB.current.routes['ui.draw']()
         local list = {}
@@ -2883,7 +2937,7 @@ T.case('a log row cut at the edge of the screen ends in ›', function()
     -- scrolled, the edge is further right
     local vs = control.view_state 'buffer'
     vs.hscroll = 1
-    T.eq(edge(), {'!', '漢'}, 'the end in sight: no mark')
+    T.eq(edge(), {'!'}, 'the end in sight: no mark')
     -- out of range, as after the terminal widens
     vs.hscroll = 10000
     T.eq(edge(), {}, 'nothing past the pad')

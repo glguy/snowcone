@@ -61,7 +61,7 @@ return {
             shown = true
             win:waddstr(id == current and '▶ ' or '  ')
             draw.bold(win)
-            ctx.add_button(win, string.format('%-16.16s', id), function()
+            ctx.add_button(win, draw.cell(id, 16), function()
                 control.set_current_net(id)
                 control.set_view 'session'
             end, true)

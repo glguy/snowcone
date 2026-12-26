@@ -257,6 +257,44 @@ check('wrong types', function()
     raises(ncurses.cursset)
 end)
 
+check('width is what drawing takes', function()
+    local pad <close> = ncurses.newpad(1, 200)
+    local function same(text)
+        pad:werase()
+        pad:waddstr(text)
+        local _, x = ncurses.getyx(pad)
+        local cells, bytes = ncurses.width(text)
+        if cells ~= x or bytes ~= #text then
+            error(string.format('%q: width %d, %d bytes; drew %d', text, cells, bytes, x))
+        end
+    end
+    -- a letter first, for a mark to combine with
+    for c = 0xa0, 0x1ffff do
+        if c < 0xd800 or 0xdfff < c then same('a' .. utf8.char(c)) end
+    end
+    for _, text in ipairs {
+        '', 'plain', '日本語', 'e\u{301}te\u{301}', 'a\u{300}\u{301}\u{302}b', '漢\u{301}字',
+        '❤\u{fe0f}', '❤\u{fe0e}', '👩\u{200d}💻', '👍\u{1f3fd}', '🇯🇵', '1\u{fe0f}\u{20e3}',
+        -- not UTF-8; the last byte ends a character it leaves unfinished
+        '\xff|', 'caf\xe9 au lait', '日\xe6\x97|', '\xc3\xc3\xa9|', '\x80\x80|', '\xf0\x9f\x98|',
+    } do same(text) end
+
+    local function start(text, max, cells, bytes)
+        local c, b = ncurses.width(text, max)
+        equal(c, cells)
+        equal(b, bytes)
+    end
+    start('日本語', 6, 6, 9)
+    start('日本語', 5, 4, 6)
+    start('日本語', 1, 0, 0)
+    start('ae\u{301}b', 2, 2, 4) -- the mark goes with its letter
+    start('abc', 0, 0, 0)
+    start('abc', -1, 0, 0)
+    raises(ncurses.width)
+    raises(ncurses.width, {})
+    raises(ncurses.width, 'a', 'b')
+end)
+
 check('strings with NUL', function()
     ncurses.addstr('a\0b')
     local win <close> = ncurses.newwin(1, 10, 0, 0)

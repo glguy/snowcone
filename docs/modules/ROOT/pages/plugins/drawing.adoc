@@ -79,7 +79,7 @@ What happens at the edges depends on the view:
 
 Text that exactly fills a row of a document has already moved the cursor to the next one, so a `'\n'` after it leaves an empty row.
 
-Lua's own functions count bytes, not columns: `#'é'` is 2, and `+string.format('%-14s', text)+` pads such text short. Emoji and Chinese, Japanese and Korean characters are two columns wide. To line up columns, measure with the cursor, as `cell` does above.
+Lua's own functions count bytes, not columns: `#'é'` is 2, and `+string.format('%-14s', text)+` pads such text short. Emoji and Chinese, Japanese and Korean characters are two columns wide. To line up columns, measure with the cursor, as `cell` does above, or with `+ncurses.width+`.
 
 == Colors and attributes
 
@@ -133,6 +133,7 @@ Use the pair from `attrget` soon, in the same draw. Its number can stand for oth
 |===
 |Function |Does
 |ncurses.getyx(win) |Returns the cursor's row and column, from 0.
+|ncurses.width(text, max) |Returns the columns `text` takes, and its length in bytes. `#text` counts only bytes, so it is right only for ASCII. With `max`, which can be left out, both are for the longest start of `text` that fits in `max` columns: `+text:sub(1, bytes)+` cuts it there.
 |win:wmove(y, x) |Moves the cursor. Outside the window raises an error. `+ncurses.move(y, x, win)+` is the same.
 |===
 

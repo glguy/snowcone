@@ -185,12 +185,17 @@ function M.wrap_breaks(text, x, cols, indent)
     local room = cols - 1
     local breaks, pos = {}, 0
     local chars = characters(text)
+    local widths = {}
+    for k, c in ipairs(chars) do widths[k] = c < '\x80' and 1 or M.width(c) end
     local i = 1
     while i <= #chars do
-        local gap, len = 0, 0
+        local gap, len, cells = 0, 0, 0 -- a word's characters and cells
         while chars[i + gap] == ' ' do gap = gap + 1 end
-        while chars[i + gap + len] and chars[i + gap + len] ~= ' ' do len = len + 1 end
-        if len > 0 and x > indent and x + gap + len > room then
+        while chars[i + gap + len] and chars[i + gap + len] ~= ' ' do
+            cells = cells + widths[i + gap + len]
+            len = len + 1
+        end
+        if len > 0 and x > indent and x + gap + cells > room then
             table.insert(breaks, {from = pos + 1, to = pos + gap, newline = true})
             x = indent
         else
@@ -204,12 +209,22 @@ function M.wrap_breaks(text, x, cols, indent)
         pos = pos + gap
         i = i + gap + len
         -- a word longer than a whole row
-        while x + len > room and room > indent do
-            local fits = room - x
+        while cells > 0 and x + cells > room and room > indent do
+            local fits = 0
+            while x + widths[pos + fits + 1] <= room do
+                fits = fits + 1
+                x, cells = x + widths[pos + fits], cells - widths[pos + fits]
+            end
+            if fits == 0 and x <= indent then break end -- too wide for any row
             pos, len, x = pos + fits, len - fits, indent
-            table.insert(breaks, {from = pos + 1, to = pos, newline = true})
+            local last = breaks[#breaks]
+            if fits == 0 and last and last.to == pos then
+                last.newline = true -- after spaces that filled the row
+            else
+                table.insert(breaks, {from = pos + 1, to = pos, newline = true})
+            end
         end
-        pos, x = pos + len, x + len
+        pos, x = pos + len, x + cells
     end
     return breaks
 end
@@ -529,25 +544,32 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
     end
 end
 
---- The cells text takes: one a character, or one a byte of text that
---- isn't UTF-8.
+--- The cells text takes: two for a wide character (CJK, most emoji), none
+--- for a combining mark or a joiner. Text is already scrubbed.
 ---@param text string
 ---@return integer
 function M.width(text)
-    return utf8.len(text) or #text
+    return (ncurses.width(text))
 end
 
---- Text cut to n cells, ending in … when cut. Text that isn't UTF-8 is
---- cut by bytes, as width counts it: utf8.offset would skip its stray
---- continuation bytes, and cut it late. No cells, no text.
+--- The start of text that fits in n cells, with nothing to show it is cut.
+---@param text string
+---@param n integer
+---@return string
+function M.clip(text, n)
+    local _, stop = ncurses.width(text, n)
+    return text:sub(1, stop)
+end
+
+--- Text cut to n cells, ending in … when cut; a cell short of n when a
+--- wide character would straddle the cut. No cells, no text.
 ---@param text string
 ---@param n integer
 ---@return string
 function M.cut(text, n)
     if n <= 0 then return '' end
-    if M.width(text) <= n then return text end
-    local stop = utf8.len(text) and utf8.offset(text, n) or n
-    return text:sub(1, stop - 1) .. '…'
+    if M.clip(text, n) == text then return text end
+    return M.clip(text, n - 1) .. '…'
 end
 
 --- Text as a column's cell: cut to n cells, as cut does, and padded with

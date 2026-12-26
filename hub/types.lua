@@ -293,6 +293,14 @@ function ncurses_lib.getyx(win) end
 ---@return integer columns
 function ncurses_lib.getmaxyx(win) end
 
+--- The cells text takes when drawn, and its length in bytes; with max,
+--- those of its longest start that takes at most max cells.
+---@param text string without control characters
+---@param max integer|nil
+---@return integer cells
+---@return integer bytes
+function ncurses_lib.width(text, max) end
+
 --- Colors run from -1 (the default) to COLORS - 1.
 ---@param fore integer|nil
 ---@param back integer|nil

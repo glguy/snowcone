@@ -186,7 +186,7 @@ local function columns_of(spec)
             -- an alias, or the start of the name: two letters, not cut
             cell = function(row, link)
                 local alias = (row.servers.servers[link] or {}).alias
-                return {{string.format('%.2s', scrub(alias or link)), color = row.uplink_color[link]}}
+                return {{draw.clip(scrub(alias or link), 2), color = row.uplink_color[link]}}
             end,
         },
         {

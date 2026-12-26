@@ -159,9 +159,9 @@ local function make_view(id, title, store, tracker)
         draw.blue(win)
         local info_server = manager.servers(net).servers[entry.server] or {}
         local _, server_x = ncurses.getyx(win)
-        local server = info_server.alias or scrub(entry.server)
-        win:waddstr(string.format('%.' .. server_cells .. 's', server))
-        ctx.add_click(y, server_x, server_x + math.min(server_cells, draw.width(server)),
+        local server = draw.clip(scrub(info_server.alias or entry.server), server_cells)
+        win:waddstr(server)
+        ctx.add_click(y, server_x, server_x + draw.width(server),
             function() vs.server_filter = entry.server end)
 
         -- account and gecos, the spaces before them only with them, so the
