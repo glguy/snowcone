@@ -455,10 +455,6 @@ Failures arrive at the same function, as `fn(nil, what, message)`: `what` is a w
 |+snowcone.parse_irc_tags(text)+
 |`text`: string, tags as they are in a message, without the `@`
 |A table of strings: the value of each tag by its name, `''` for one without a value. On failure, nil and a string: the message.
-
-|+snowcone.irccase(text)+
-|`text`: string
-|A string: `text` in upper case by IRC's rules (RFC 1459), in which `{`, `}`, `~` and the vertical bar are the lower case of `[`, `]`, `^` and `\`. Two nicks are the same when this gives the same for both.
 |===
 
 [source,lua]

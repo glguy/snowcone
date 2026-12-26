@@ -27,6 +27,7 @@
 
 local sha256 = myopenssl.get_digest 'sha256'
 local tablex = require 'pl.tablex'
+local casemap = HUB.current.gen.require 'hub.lib.casemap'
 
 --- Decode a JSON text: null is nil, so an absent field and a null one are
 --- the same, and a bad text raises an error. By luajson ('json') where it is
@@ -915,9 +916,9 @@ end
 --- @param name string
 --- @return string?
 local function find_name(set, name)
-    local key = snowcone.irccase(name)
+    local key = casemap.fold('rfc1459', name)
     for candidate in pairs(set) do
-        if snowcone.irccase(candidate) == key then return candidate end
+        if casemap.fold('rfc1459', candidate) == key then return candidate end
     end
 end
 

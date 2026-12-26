@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file message.hpp
- * @brief IRC messages in Lua: parsing them, pushing them, and case mapping
+ * @brief IRC messages in Lua: parsing them and pushing them
  */
 
 extern "C" {
@@ -23,6 +23,5 @@ auto pushtags(lua_State* L, std::vector<irctag> const& tags) -> void;
 auto pushircmsg(lua_State* L, ircmsg const& msg) -> void;
 
 /// snowcone.parse_irc(line) --> message | nil, error;
-/// snowcone.parse_irc_tags(tags) --> table | nil, error;
-/// snowcone.irccase(text) --> text in RFC 1459 upper case
+/// snowcone.parse_irc_tags(tags) --> table | nil, error
 extern luaL_Reg const message_lib[];

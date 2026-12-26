@@ -141,11 +141,6 @@ function snowcone.start_httpd(host, service, handler) end
 ---@return snowcone.Timer
 function snowcone.newtimer() end
 
---- RFC 1459 upper case.
----@param s string
----@return string
-function snowcone.irccase(s) end
-
 ---@param line string without CR LF
 ---@return snowcone.Message|nil
 ---@return string|nil error

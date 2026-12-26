@@ -11,7 +11,7 @@ stds = {
         read_globals = {
             snowcone = {
                 fields = {"dnslookup", "pton", "shutdown", "newtimer",
-                    "setmodule", "raise", "irccase", "parse_irc", "parse_irc_tags",
+                    "setmodule", "raise", "parse_irc", "parse_irc_tags",
                     "SIGINT", "SIGTSTP", "sctp", "connect", "execute", "time", "monotime",
                     "start_input", "stop_input", "set_title", "start_ui", "catch_signals", "start_httpd",
                     "write_private", "replace_file"},

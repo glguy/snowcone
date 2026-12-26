@@ -5,28 +5,36 @@
 
 local M = {}
 
-local function ascii(s)
-    return (string.gsub(s, '[a-z]', string.upper))
-end
-
-local strict_map <const> = {['{'] = '[', ['}'] = ']', ['|'] = '\\'}
-local function rfc1459_strict(s)
-    return (string.gsub(s, '[a-z{}|]', function(c)
-        return strict_map[c] or string.upper(c)
-    end))
+-- Folds a-z to upper case, and each byte of from to the one at the same
+-- place in to. A table and not string.upper, which follows the locale and
+-- can change the bytes of UTF-8 text.
+---@param from string bytes in the range {-~
+---@param to string
+---@return fun(s: string): string
+local function mapping(from, to)
+    local map = {}
+    for b = string.byte 'a', string.byte 'z' do
+        map[string.char(b)] = string.char(b - 32)
+    end
+    for i = 1, #from do
+        map[from:sub(i, i)] = to:sub(i, i)
+    end
+    return function(s)
+        return (string.gsub(s, '[a-~]', map))
+    end
 end
 
 M.mappings = {
-    ['ascii'] = ascii,
-    ['rfc1459'] = snowcone.irccase,
-    ['rfc1459-strict'] = rfc1459_strict,
+    ['ascii'] = mapping('', ''),
+    ['rfc1459'] = mapping('{}|~', '[]\\^'),
+    ['rfc1459-strict'] = mapping('{}|', '[]\\'),
 }
 
 --- Find a mapping by name. Unknown names fall back to rfc1459, the IRC default.
 ---@param name string|nil
 ---@return fun(s: string): string
 function M.get(name)
-    return M.mappings[name] or snowcone.irccase
+    return M.mappings[name] or M.mappings.rfc1459
 end
 
 --- Normalize a string under the named mapping.

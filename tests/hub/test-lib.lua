@@ -81,6 +81,20 @@ T.case('fail.call passes on a message for the user as a failure, and a fault as 
     T.eq(fail.message(caught(error, {})), nil, 'nor a value that is no string')
 end)
 
+T.case('each casemapping folds its own bytes and no others', function()
+    T.boot {}
+    local casemap = T.require 'hub.lib.casemap'
+    local bytes = {}
+    for b = 0, 255 do bytes[b + 1] = string.char(b) end
+    local all = table.concat(bytes)
+    local letters = all:sub(1, 97) .. 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    local rest = all:sub(128)
+    T.eq(casemap.fold('ascii', all), letters .. '{|}~' .. rest, 'ascii')
+    T.eq(casemap.fold('rfc1459-strict', all), letters .. '[\\]~' .. rest, 'rfc1459-strict')
+    T.eq(casemap.fold('rfc1459', all), letters .. '[\\]^' .. rest, 'rfc1459')
+    T.eq(casemap.fold(nil, all), casemap.fold('rfc1459', all), 'rfc1459 without a name')
+end)
+
 T.case('OrderedMap numbers entries and drops the oldest', function()
     local OrderedMap, om = ordered_map(3)
     T.eq({OrderedMap.first(om), OrderedMap.last(om), OrderedMap.size(om)}, {1, 0, 0}, 'empty')
