@@ -349,6 +349,9 @@ T.case('an invalid configuration on reload leaves the old one active', function(
     ok, err = T.reload {config = {notifications = {backend = 'growl'}}}
     T.eq(ok, false, 'an unknown notification backend')
     T.ok(err:find('notifications.backend must be one of bell, iterm2, mac, not growl', 1, true), err)
+    ok, err = T.reload {config = {notifications = {backend = 'mac', activate = '-execute'}}}
+    T.eq(ok, false, 'an option for a bundle identifier')
+    T.ok(err:find('notifications.activate', 1, true) and err:find('a bundle identifier', 1, true), err)
 end)
 
 T.case('the SASL mechanisms configuration takes are the ones hub speaks', function()

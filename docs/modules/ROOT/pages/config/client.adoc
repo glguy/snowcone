@@ -43,6 +43,7 @@ snowcone learns about focus from the terminal, which must report focus changes: 
 ----
 [notifications]
 backend = 'mac'
+activate = 'com.googlecode.iterm2'
 ----
 
 include::partial$generated/config/notifications.adoc[]

@@ -25,7 +25,7 @@ local function group(id)
 end
 
 function M.notify(n)
-    run {
+    local args = {
         '-title', 'Snowcone',
         -- terminal-notifier reads arguments as property lists: a title
         -- that starts with a network's id or a plugin's name can't be read
@@ -37,6 +37,14 @@ function M.notify(n)
         '-message', '\\' .. scrub(n.text),
         '-group', group(n.id),
     }
+    -- The terminal is configured, not guessed: what the environment says
+    -- of it can be missing, or wrong inside tmux
+    local cfg = HUB.state.config and HUB.state.config.notifications
+    if cfg and cfg.activate then
+        table.insert(args, '-activate')
+        table.insert(args, cfg.activate)
+    end
+    run(args)
 end
 
 function M.dismiss(id)

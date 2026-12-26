@@ -2090,6 +2090,19 @@ T.case('mac notifications are scrubbed as iTerm2 ones are', function()
     T.eq(options['-message'], '\\' .. harmless, 'message')
     T.eq(options['-group'], 'irc.snowcone.plugin:p.a␀b', 'a group without NUL')
     T.eq(runs[2], {'-remove', options['-group']}, 'removed by the same')
+    T.eq(options['-activate'], nil, 'a click activates nothing unless configured')
+end)
+
+T.case('a mac notification activates the configured application', function()
+    boot(nil, {notifications = {backend = 'mac', activate = 'com.googlecode.iterm2'}})
+    local mac = T.require 'hub.features.notify.mac'
+    local args
+    local methods = HUB.current.task_methods
+    local execute = methods.execute
+    methods.execute = function(_, _, a) args = a return 0, '', '' end
+    T.cleanup(function() methods.execute = execute end)
+    mac.notify {id = 'test.BOB', title = 'test bob', text = 'hi'}
+    T.eq({args[#args - 1], args[#args]}, {'-activate', 'com.googlecode.iterm2'}, 'by its bundle identifier')
 end)
 
 -- A scratch directory, the task module, the prompts asked, and the

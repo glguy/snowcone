@@ -1,3 +1,6 @@
 // tag::backend[]
 `'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`, and withdraws a notification once you see its buffer. `'iterm2'` uses iTerm2's notification escape: clicking the notification shows the session it came from, but it can't be withdrawn.
 // end::backend[]
+// tag::activate[]
+Give your terminal's, such as `'com.googlecode.iterm2'` for iTerm2 or `'com.apple.Terminal'` for Terminal. `osascript -e 'id of app "iTerm"'` prints an application's. It brings the application forward, but doesn't choose the window or tab snowcone is in. The other backends don't use it.
+// end::activate[]
