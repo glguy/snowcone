@@ -475,6 +475,25 @@ T.case('an SCTP socket loads only where snowcone.sctp says it is built', functio
         'refused elsewhere, saying why: ' .. tostring(err_not))
 end)
 
+T.case("a socket's local_address is an IP address", function()
+    T.boot()
+    local function load(socket)
+        return pcall(check, {networks = {{id = 'x', socket = socket, identity = {nick = 'n'}}}})
+    end
+    for _, address in ipairs {'192.0.2.7', '2001:db8::7', 'fe80::1%en0', '0.0.0.0', '::'} do
+        local ok, err = load {type = 'tcp', host = 'h', port = 1, local_address = address}
+        T.ok(ok, address .. ' accepted: ' .. tostring(err))
+    end
+    for _, address in ipairs {'irc.test', 'en0', '192.0.2', '192.0.2.7%en0', 'fe80::1%', '192.0.2.7:0',
+                              '[::1]', '192.0.2.7\0'} do
+        local ok, err = load {type = 'tcp', host = 'h', port = 1, local_address = address}
+        T.ok(not ok and err:find('networks.x.socket.local_address: not an IP address: ' .. address, 1, true),
+            address .. ' refused: ' .. tostring(err))
+    end
+    T.ok(not load {type = 'tcp', host = 'h', port = 1, local_address = ''}, 'empty refused')
+    T.ok(not load {type = 'unix', path = '/p', local_address = '192.0.2.7'}, 'a UNIX socket has none')
+end)
+
 T.case('the schema accepts network settings in every form, and refuses what would break a line', function()
     T.boot()
     T.ok(pcall(check, {networks = {{id = 'x', socket = {type = 'tcp', host = 'h', port = 1}, identity = {nick = 'n'}}}}),
@@ -1164,7 +1183,7 @@ T.case('/set fills in a setting of several forms a setting at a time, the key sa
     T.eq(T.complete_args('set networks.test.socket.type ', ''), {'tcp', 'sctp', 'unix'},
         'Tab offers the types a socket not given can take')
     T.eq(T.complete_args('set ', 'networks.test.soc'),
-        {'networks.test.socket.host ', 'networks.test.socket.path ', 'networks.test.socket.port ',
+        {'networks.test.socket.host ', 'networks.test.socket.local_address ', 'networks.test.socket.path ', 'networks.test.socket.port ',
          'networks.test.socket.type '},
         'Tab goes into it, offering the keys of each form')
     T.eq(T.complete_args('set ', 'networks.test.registration.p'), {'networks.test.registration.password '},

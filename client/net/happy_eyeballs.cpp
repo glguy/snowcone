@@ -51,6 +51,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol
 
     Socket& socket_;
     happy_eyeballs::Setup<Protocol> setup_;
+    std::optional<tcp> family_; ///< the only family to try, if one is
     tcp::resolver ipv4_resolver_;
     tcp::resolver ipv6_resolver_;
     asio::steady_timer timer_;
@@ -82,6 +83,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol
     ConnectOperation(
         Socket& socket,
         happy_eyeballs::Setup<Protocol> setup,
+        std::optional<tcp> const family,
         Handler handler,
         asio::cancellation_slot associated_cancellation,
         std::string host,
@@ -89,6 +91,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol
     )
         : socket_{socket}
         , setup_{std::move(setup)}
+        , family_{family}
         , ipv4_resolver_{socket.get_executor()}
         , ipv6_resolver_{socket.get_executor()}
         , timer_{socket.get_executor()}
@@ -101,7 +104,7 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol
     }
 
     /// Hook up the caller's cancellation slot, then start the AAAA and A
-    /// queries. Must be called owned by a shared_ptr.
+    /// queries, or the one for family_. Must be called owned by a shared_ptr.
     auto start() -> void
     {
         // Weak, so an operation that has finished isn't kept alive by a slot
@@ -118,24 +121,34 @@ struct ConnectOperation : std::enable_shared_from_this<ConnectOperation<Protocol
             });
         }
 
+        // A family that isn't to be tried counts as answered, with nothing
+        ipv6_resolved_ = family_ == tcp::v4();
+        ipv4_resolved_ = family_ == tcp::v6();
+
         // RFC 8305: send the AAAA query first.
         auto self = this->shared_from_this();
-        ipv6_resolver_.async_resolve(
-            tcp::v6(),
-            host_,
-            service_,
-            [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
-                self->resolved(true, error, results);
-            }
-        );
-        ipv4_resolver_.async_resolve(
-            tcp::v4(),
-            host_,
-            service_,
-            [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
-                self->resolved(false, error, results);
-            }
-        );
+        if (not ipv6_resolved_)
+        {
+            ipv6_resolver_.async_resolve(
+                tcp::v6(),
+                host_,
+                service_,
+                [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
+                    self->resolved(true, error, results);
+                }
+            );
+        }
+        if (not ipv4_resolved_)
+        {
+            ipv4_resolver_.async_resolve(
+                tcp::v4(),
+                host_,
+                service_,
+                [self](boost::system::error_code const error, tcp::resolver::results_type const& results) {
+                    self->resolved(false, error, results);
+                }
+            );
+        }
     }
 
     /// Record one family's answer (dropping v4-mapped addresses from the
@@ -492,7 +505,8 @@ auto happy_eyeballs::async_connect(
     boost::asio::basic_stream_socket<Protocol>& socket,
     std::string host,
     std::string service,
-    std::type_identity_t<Setup<Protocol>> setup
+    std::type_identity_t<Setup<Protocol>> setup,
+    std::optional<boost::asio::ip::tcp> const family
 ) -> boost::asio::awaitable<boost::asio::ip::basic_endpoint<Protocol>>
 {
     using Signature = void(boost::system::error_code, boost::asio::ip::basic_endpoint<Protocol>);
@@ -519,12 +533,13 @@ auto happy_eyeballs::async_connect(
         // host, service and setup are captured by reference: the initiation
         // runs synchronously inside co_await, while this coroutine frame is
         // alive. (Moving them via init-captures miscompiles on GCC 11.)
-        [&socket, &host, &service, &setup](auto handler) mutable {
+        [&socket, &host, &service, &setup, &family](auto handler) mutable {
             using Handler = decltype(handler);
             auto const associated_cancellation = boost::asio::get_associated_cancellation_slot(handler);
             auto operation = std::make_shared<ConnectOperation<Protocol, Handler>>(
                 socket,
                 std::move(setup),
+                family,
                 std::move(handler),
                 associated_cancellation,
                 host,
@@ -537,11 +552,11 @@ auto happy_eyeballs::async_connect(
 }
 
 template auto happy_eyeballs::async_connect<boost::asio::ip::tcp>(
-    boost::asio::ip::tcp::socket&, std::string, std::string, Setup<boost::asio::ip::tcp>
+    boost::asio::ip::tcp::socket&, std::string, std::string, Setup<boost::asio::ip::tcp>, std::optional<boost::asio::ip::tcp>
 ) -> boost::asio::awaitable<boost::asio::ip::tcp::endpoint>;
 
 #ifdef SNOWCONE_HAVE_KERNEL_SCTP
 template auto happy_eyeballs::async_connect<net::sctp>(
-    net::sctp::socket&, std::string, std::string, Setup<net::sctp>
+    net::sctp::socket&, std::string, std::string, Setup<net::sctp>, std::optional<boost::asio::ip::tcp>
 ) -> boost::asio::awaitable<net::sctp::endpoint>;
 #endif

@@ -39,6 +39,26 @@ include::partial$generated/config/networks.socket.unix.adoc[]
 
 `/session` shows the description of the current connection under `transport`, for example `tcp=192.0.2.7:6697 tls` or `sctp=[2001:db8::7]:6697 tls`. Each TLS layer adds `tls`, and a WebSocket adds `ws=` and the subprotocol the server chose. A proxy layer that resolved its `host` here adds `target=` and the address it sent (see <<resolving-a-proxy-layers-host>>).
 
+[#local-address]
+=== Connecting from a particular address
+
+On a host with several addresses, `local_address` picks the one a TCP or SCTP connection comes from, which is the one the server, or the proxy, sees:
+
+[source,toml]
+----
+[networks.socket]
+type = 'tcp'
+host = 'irc.libera.chat'
+port = 6697
+local_address = '2001:db8::7'
+----
+
+It is an IPv4 or IPv6 address, not a hostname or an interface's name. A link-local IPv6 address names its interface after a `%`, as `fe80::1%eth0`. The port is still the system's choice.
+
+Only the server's addresses of the same family are tried, so with an IPv6 `local_address` there is no falling back to IPv4. `'0.0.0.0'` and `'::'` are every address of their family: they leave the address to the system, and only keep the connection to IPv4 or to IPv6.
+
+When this host doesn't have the address, the connection fails with `cannot use the local address` and the system's reason, and is tried again as after any other failure.
+
 [#sctp]
 === SCTP
 

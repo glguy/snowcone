@@ -1,0 +1,7 @@
+// fields: type host port local_address
+// tag::local_address-default[]
+chosen by the system
+// end::local_address-default[]
+// tag::local_address[]
+See <<local-address>>.
+// end::local_address[]

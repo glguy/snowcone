@@ -8,6 +8,8 @@
 #include "net/socks.hpp"
 #include "net/websocket.hpp"
 
+#include <boost/asio/ip/address.hpp>
+
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 
@@ -15,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -108,6 +111,9 @@ struct WebSocketLayer {
 struct IpLayer {
     std::string host;
     std::uint16_t port;
+    /// The address to connect from; only the host's addresses of its family
+    /// are tried. Without one, the system picks.
+    std::optional<boost::asio::ip::address> local_address{};
 };
 
 /// The base connection: SCTP to host:port, resolved with happy eyeballs.
@@ -115,6 +121,9 @@ struct IpLayer {
 struct SctpLayer {
     std::string host;
     std::uint16_t port;
+    /// The address to connect from; only the host's addresses of its family
+    /// are tried. Without one, the system picks.
+    std::optional<boost::asio::ip::address> local_address{};
 };
 
 /// The base connection: a Unix domain socket at path

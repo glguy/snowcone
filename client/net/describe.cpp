@@ -1,5 +1,6 @@
 #include "net/describe.hpp"
 
+#include <optional>
 #include <string>
 
 namespace {
@@ -12,16 +13,22 @@ auto host_port(std::string const& host, std::uint16_t const port) -> std::string
     return (is_ipv6 ? "[" + host + "]" : host) + ":" + std::to_string(port);
 }
 
+/// " from ADDRESS" for a local address to connect from, else empty
+auto from_local(std::optional<boost::asio::ip::address> const& local) -> std::string
+{
+    return local ? " from " + local->to_string() : "";
+}
+
 } // namespace
 
 auto describe_layer(IpLayer const& layer) -> std::string
 {
-    return "connecting to " + host_port(layer.host, layer.port);
+    return "connecting to " + host_port(layer.host, layer.port) + from_local(layer.local_address);
 }
 
 auto describe_layer(SctpLayer const& layer) -> std::string
 {
-    return "connecting to " + host_port(layer.host, layer.port) + " over SCTP";
+    return "connecting to " + host_port(layer.host, layer.port) + " over SCTP" + from_local(layer.local_address);
 }
 
 auto describe_layer(LocalLayer const& layer) -> std::string

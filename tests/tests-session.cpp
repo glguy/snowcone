@@ -445,6 +445,20 @@ end)
     });
 
     ok &= run({
+        "local_address is connected from",
+        R"lua(
+conn = connect_raw({type = 'tcp', host = '127.0.0.1', port = port, local_address = '127.0.0.1'}, {}, function(ev, a, b)
+  if ev == 'PROGRESS' and a == 'start' then log((b:gsub(':%d+', '')))
+  elseif ev == 'CON' then log('CON'); conn:close()
+  elseif ev == 'END' then log('END:' .. tostring(a)) end
+end)
+)lua",
+        [](Sock sock, auto seen) { read_until_end(sock, seen); },
+        "connecting to 127.0.0.1 from 127.0.0.1,CON,END:nil",
+        any,
+    });
+
+    ok &= run({
         "close inside CON gets a clean end",
         R"lua(
 conn = connect({type = 'tcp', host = '127.0.0.1', port = port}, {}, function(ev, a)
@@ -798,6 +812,13 @@ end)
     ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host', port = 6667, path = '/run/irc.sock'}").c_str(), "a socket of type sctp takes no 'path'");
     ok &= check_arguments(args("{}", "{type = 'sctp', host = 'host'}").c_str(), "'port' must be an integer from 1 to 65535");
     ok &= check_accepted(args("{}", "{type = 'sctp', host = 'host', port = 6667}").c_str());
+    ok &= check_accepted(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = '127.0.0.1'}").c_str());
+    ok &= check_accepted(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = '::1'}").c_str());
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = 'localhost'}").c_str(), "'local_address' must be an IP address");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = ''}").c_str(), "'local_address' must be an IP address");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = '127.0.0.1\\0'}").c_str(), "'local_address' must be an IP address");
+    ok &= check_arguments(args("{}", "{type = 'tcp', host = 'host', port = 6667, local_address = 7}").c_str(), "'local_address' must be an IP address");
+    ok &= check_arguments(args("{}", "{type = 'unix', path = '/run/irc.sock', local_address = '127.0.0.1'}").c_str(), "a socket of type unix takes no 'local_address'");
     ok &= check_arguments(args("{}", "{type = 'unix'}").c_str(), "'path' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'unix', path = ''}").c_str(), "'path' must be a non-empty string");
     ok &= check_arguments(args("{}", "{type = 'unix', path = 7}").c_str(), "'path' must be a non-empty string");

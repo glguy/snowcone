@@ -253,6 +253,26 @@ TEST(Sctp, ConnectionCarriesLargeWritesWhole)
     EXPECT_EQ(line, "PING :x\r\n");
 }
 
+// The association comes from the socket's local address
+TEST(Sctp, ConnectsFromLocalAddress)
+{
+    if (not kernel_has_sctp()) SKIP_WITHOUT_SCTP("no SCTP in this kernel");
+
+    asio::io_context io;
+    sctp::acceptor acceptor{io, sctp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+    sctp::socket server{io};
+    acceptor.async_accept(server, asio::detached);
+    auto const local = asio::ip::make_address("127.0.0.2");
+    auto conn = connection::create(io);
+    auto result = asio::co_spawn(io,
+        conn->connect(Settings{.base = SctpLayer{"127.0.0.1", acceptor.local_endpoint().port(), local}, .layers = {}}),
+        asio::use_future);
+    io.run_for(std::chrono::seconds{10});
+    ASSERT_TRUE(io.stopped()) << "timed out";
+    result.get();
+    EXPECT_EQ(server.remote_endpoint().address(), local);
+}
+
 // One write_some through the stream takes at most max_write bytes: handed
 // to the socket whole, a buffer larger than its send buffer is refused
 // (EMSGSIZE), and one of Asio's 64 KiB chunks stalls on acknowledgements

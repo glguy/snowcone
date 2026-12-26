@@ -1429,6 +1429,21 @@ T.case('/session opens the pane of a channel clicked', function()
     T.eq(T.log_lines 'error', {}, 'no errors')
 end)
 
+T.case('/session says which local address the connection is made from', function()
+    boot()
+    local rec = HUB.state.nets.test
+    T.require 'hub.ui.control'.set_view 'session'
+    local function text()
+        HUB.current.routes['ui.draw']()
+        return table.concat(rows_of(document_pad()), '\n')
+    end
+    T.ok(not text():find(' from 192.0.2.9', 1, true), 'nothing without one')
+    local socket = (rec.attempt_cfg or rec.cfg).socket
+    socket.local_address = '192.0.2.9'
+    T.ok(text():find(socket.host .. ':' .. socket.port .. ' from 192.0.2.9', 1, true), 'after the host and port')
+    T.eq(T.log_lines 'error', {}, 'no errors')
+end)
+
 T.case("/session lists a bouncer's networks, the one this connection is bound to, and why there are none", function()
     local c = boot()
     local control = T.require 'hub.ui.control'

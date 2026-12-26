@@ -349,6 +349,16 @@ local function normalize_network(net, where)
         error(string.format('%s.socket.type: SCTP is supported only on Linux', where), 0)
     end
 
+    local local_address = net.socket.local_address
+    if local_address then
+        -- an IPv6 address may name its interface, as fe80::1%en0; macOS's
+        -- pton takes one with a bare %
+        local plain = local_address:match '^(.*:.*)%%[^%%]+$' or local_address
+        if plain:find '[%%\0]' or not snowcone.pton(plain) then
+            error(string.format('%s.socket.local_address: not an IP address: %s', where, local_address), 0)
+        end
+    end
+
     -- each feature is on unless turned off; the set of those on replaces
     -- the toggles
     local toggles = net.features or {}

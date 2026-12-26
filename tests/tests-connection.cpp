@@ -562,6 +562,82 @@ auto connect_failure(asio::io_context& io, Settings settings) -> std::pair<boost
     return {};
 }
 
+// A local address is what the server sees the connection come from. Only
+// Linux has all of 127.0.0.0/8 on its loopback to tell that by.
+TEST(Connection, ConnectsFromLocalAddress)
+{
+    asio::io_context io;
+    auto const local = asio::ip::make_address("127.0.0.2");
+    {
+        tcp::socket probe{io, tcp::v4()};
+        boost::system::error_code ec;
+        probe.bind({local, 0}, ec);
+        if (ec) GTEST_SKIP() << "no 127.0.0.2 here: " << ec.message();
+    }
+
+    auto acceptor = loopback_acceptor(io);
+    tcp::socket server{io};
+    acceptor.async_accept(server, asio::detached);
+    auto const port = acceptor.local_endpoint().port();
+    auto conn = connection::create(io);
+    std::vector<std::string> progress;
+    auto result = asio::co_spawn(io,
+        conn->connect(Settings{.base = IpLayer{"127.0.0.1", port, local}, .layers = {}},
+            [&](std::string const& text, LayerInfo const*) { progress.push_back(text); }),
+        asio::use_future);
+    io.run();
+    result.get();
+    EXPECT_EQ(server.remote_endpoint().address(), local);
+    auto const where = "127.0.0.1:" + std::to_string(port);
+    EXPECT_EQ(progress, (std::vector<std::string>{"connecting to " + where + " from 127.0.0.2", "TCP connected to " + where}));
+}
+
+// The local address's family is the only one tried: localhost, which may
+// be ::1 first, is reached over IPv4
+TEST(Connection, LocalAddressPicksTheFamily)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    tcp::socket server{io};
+    acceptor.async_accept(server, asio::detached);
+    auto conn = connection::create(io);
+    auto result = asio::co_spawn(io,
+        conn->connect(Settings{
+            .base = IpLayer{"localhost", acceptor.local_endpoint().port(), asio::ip::make_address("127.0.0.1")},
+            .layers = {}}),
+        asio::use_future);
+    io.run();
+    result.get();
+    EXPECT_TRUE(server.is_open());
+}
+
+TEST(Connection, LocalAddressNeedsAHostAddressOfItsFamily)
+{
+    for (auto const& [host, local, message] : std::vector<std::array<std::string, 3>>{
+        {"::1", "127.0.0.1", "connecting to [::1]:6667 from 127.0.0.1: "
+            "no IPv4 address found for the host, and the local address is IPv4"},
+        {"127.0.0.1", "::1", "connecting to 127.0.0.1:6667 from ::1: "
+            "no IPv6 address found for the host, and the local address is IPv6"}})
+    {
+        asio::io_context io;
+        auto const failure = connect_failure(io,
+            Settings{.base = IpLayer{host, 6667, asio::ip::make_address(local)}, .layers = {}});
+        EXPECT_EQ(failure.second, message);
+    }
+}
+
+TEST(Connection, ReportsALocalAddressThisHostLacks)
+{
+    asio::io_context io;
+    auto acceptor = loopback_acceptor(io);
+    auto const port = acceptor.local_endpoint().port();
+    auto const [code, text] = connect_failure(io,
+        Settings{.base = IpLayer{"127.0.0.1", port, asio::ip::make_address("192.0.2.1")}, .layers = {}});
+    EXPECT_EQ(code, boost::system::errc::address_not_available);
+    EXPECT_EQ(text, "connecting to 127.0.0.1:" + std::to_string(port)
+        + " from 192.0.2.1: cannot use the local address: " + code.message());
+}
+
 auto socks4_request_for(std::string target, Resolve const resolve = Resolve::Proxy) -> std::vector<std::uint8_t>
 {
     asio::io_context io;

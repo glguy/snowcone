@@ -308,8 +308,9 @@ auto session_thread(
  * @brief Start a new IRC session
  *
  * param:       table       Socket to connect: {type = "tcp" or "sctp",
- *                          host = string, port = integer}, or {type = "unix",
- *                          path = string} for a local socket
+ *                          host = string, port = integer, local_address =
+ *                          string?}, or {type = "unix", path = string} for a
+ *                          local socket
  * param:       table       Array of layers; each has a `type` of "tls", "socks4",
  *                          "socks5", "http" or "websocket"
  * param:       function    Callback function for events on IRC session
@@ -317,8 +318,10 @@ auto session_thread(
  * A missing or unknown socket `type` raises a Lua error. The socket's `host`
  * and `path` must be non-empty and free of NUL bytes, and `port` an integer
  * from 1 to 65535. A tcp or sctp socket takes no `path`, and a unix socket
- * no `host` or `port`. "sctp" connects only where snowcone.sctp is true:
- * elsewhere the session ends with an error saying so.
+ * no `host`, `port` or `local_address`. `local_address` is the IP address to
+ * connect from: only the host's addresses of its family are tried. "sctp"
+ * connects only where snowcone.sctp is true: elsewhere the session ends with
+ * an error saying so.
  *
  * Layers are applied in order on top of the base connection:
  * - { type = "tls", client_cert = X509?, client_key = PKey?,

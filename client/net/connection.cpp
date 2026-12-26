@@ -114,16 +114,76 @@ struct ConnectContext
     std::optional<boost::asio::ip::tcp> hop_protocol{};
 };
 
+/**
+ * @brief Connect socket to the layer's host with happy eyeballs, from its
+ * local address when it has one.
+ *
+ * @param socket Unopened socket
+ * @param layer IpLayer or SctpLayer
+ * @param setup Prepares each attempt, before it is bound; may be empty
+ * @throws connection_error when the local address can't be used, or the host
+ * has no address of its family; otherwise as happy_eyeballs::async_connect
+ */
+template <typename Protocol, typename Layer>
+auto connect_host(
+    boost::asio::basic_stream_socket<Protocol>& socket,
+    Layer const& layer,
+    happy_eyeballs::Setup<Protocol> setup
+) -> boost::asio::awaitable<boost::asio::ip::basic_endpoint<Protocol>>
+{
+    using boost::asio::ip::tcp;
+
+    auto const& local = layer.local_address;
+    std::optional<tcp> family;
+    if (local)
+    {
+        family = local->is_v4() ? tcp::v4() : tcp::v6();
+    }
+
+    boost::system::error_code bind_error;
+    // By reference: no attempt is prepared once this has resumed
+    happy_eyeballs::Setup<Protocol> const prepare =
+        [&setup, &local, &bind_error](boost::asio::basic_stream_socket<Protocol>& attempt, boost::system::error_code& ec) {
+            if (setup)
+            {
+                setup(attempt, ec);
+            }
+            if (local && not ec)
+            {
+                attempt.bind({*local, 0}, ec);
+                if (ec)
+                {
+                    bind_error = ec;
+                }
+            }
+        };
+
+    try
+    {
+        co_return co_await happy_eyeballs::async_connect(socket, layer.host, std::to_string(layer.port), prepare, family);
+    }
+    catch (boost::system::system_error const& e)
+    {
+        if (bind_error && e.code() == bind_error)
+        {
+            throw connection_error{e.code(), "cannot use the local address: " + describe_error(e.code())};
+        }
+        if (local && (e.code() == boost::asio::error::host_not_found || e.code() == boost::asio::error::no_data))
+        {
+            throw connection_error{e.code(), local->is_v4()
+                ? "no IPv4 address found for the host, and the local address is IPv4"
+                : "no IPv6 address found for the host, and the local address is IPv6"};
+        }
+        throw;
+    }
+}
+
 /// Reset the stream to TCP and connect to the host with happy eyeballs,
 /// then set TCP_NODELAY and the buffer sizes
 auto connect_layer(ConnectContext& ctx, IpLayer& layer) -> boost::asio::awaitable<LayerInfo>
 {
     auto& socket = ctx.stream.reset_ip();
-    auto const endpoint = co_await happy_eyeballs::async_connect(
-        socket,
-        layer.host,
-        std::to_string(layer.port)
-    );
+    auto const endpoint = co_await connect_host<boost::asio::ip::tcp>(socket, layer, {});
 
     // The socket was opened close-on-exec by happy_eyeballs.
     boost::system::error_code ignored;
@@ -143,12 +203,7 @@ auto connect_layer(ConnectContext& ctx, SctpLayer& layer) -> boost::asio::awaita
     net::sctp::endpoint endpoint;
     try
     {
-        endpoint = co_await happy_eyeballs::async_connect(
-            socket,
-            layer.host,
-            std::to_string(layer.port),
-            net::set_irc_options
-        );
+        endpoint = co_await connect_host<net::sctp>(socket, layer, net::set_irc_options);
     }
     catch (boost::system::system_error const& e)
     {

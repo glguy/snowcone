@@ -78,6 +78,7 @@ function Listener:close() end
 ---@field host string|nil non-empty, without NUL bytes
 ---@field port integer|nil 1 to 65535
 ---@field path string|nil non-empty, without NUL bytes
+---@field local_address string|nil the IP address to connect from, for a host and port
 
 ---@class snowcone.ExecuteOptions
 ---@field input string|nil written to stdin; without it the child gets the terminal

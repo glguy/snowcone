@@ -89,7 +89,9 @@ local function render_network(ctx, win, rec, now)
     label(win, 'socket')
     -- the connection's, which a changed one waits to replace
     local socket = (rec.attempt_cfg or cfg).socket
-    win:waddstr(socket.path and scrub(socket.path) or scrub(socket.host) .. ':' .. socket.port, '\n')
+    win:waddstr(socket.path and scrub(socket.path) or scrub(socket.host) .. ':' .. socket.port)
+    if socket.local_address then win:waddstr(' from ', scrub(socket.local_address)) end
+    win:waddstr '\n'
 
     label(win, 'state')
     local color = phase_color[rec.phase] or draw.yellow

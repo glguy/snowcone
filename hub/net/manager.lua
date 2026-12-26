@@ -473,7 +473,7 @@ local function connect_body(t, attempt)
     -- a plain copy: the native connect reads the table raw
     local configured = cfg.socket
     local socket = {type = configured.type, host = configured.host, port = configured.port,
-                    path = configured.path}
+                    path = configured.path, local_address = configured.local_address}
 
     local cb = dispatch.trampoline('net.on_event', id, attempt)
     local called, conn = pcall(transport_connect, socket, layers, cb)
@@ -487,7 +487,8 @@ local function connect_body(t, attempt)
     rec.irc = irc_model.new()
     rec.liveness = clock.now()
     M.set_phase(id, 'connecting')
-    log.add_net(id, 'irc', 'connecting to %s', socket.path or socket.host .. ':' .. socket.port)
+    log.add_net(id, 'irc', 'connecting to %s%s', socket.path or socket.host .. ':' .. socket.port,
+        socket.local_address and ' from ' .. socket.local_address or '')
 
     -- this task registers, with the secrets it holds; it ends with the attempt
     t:wait_event('net.connected', function(ev) return ev.net == id end)

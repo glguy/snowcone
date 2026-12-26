@@ -368,17 +368,20 @@ struct SocketArg
     std::string_view path;
     std::string_view host;
     std::uint16_t port = 0;
+    /// The address to connect to the host from, if given
+    std::optional<boost::asio::ip::address> local_address{};
     /// SCTP to host and port, not TCP
     bool sctp = false;
 };
 
 /// Raise a Lua argument error unless the value at the absolute stack index
 /// arg is a socket table: {type = "tcp" or "sctp", host = string, port =
-/// integer}, or {type = "unix", path = string} for a local socket.
-/// "sctp" is accepted where SCTP isn't built: connecting then fails. A missing or unknown
-/// type is an error, as it is for a layer. Strings must be non-empty and free
-/// of NUL bytes, since the resolver and the socket API stop at one. Raw
-/// access only.
+/// integer, local_address = string?}, or {type = "unix", path = string} for
+/// a local socket. "sctp" is accepted where SCTP isn't built: connecting then
+/// fails. A missing or unknown type is an error, as it is for a layer. A
+/// local_address must be an IP address, not a name. Strings must be non-empty
+/// and free of NUL bytes, since the resolver and the socket API stop at one.
+/// Raw access only.
 auto check_socket(lua_State* const L, int const arg) -> SocketArg
 {
     luaL_checktype(L, arg, LUA_TTABLE);
@@ -393,14 +396,17 @@ auto check_socket(lua_State* const L, int const arg) -> SocketArg
     raw_field(L, arg, "path");
     raw_field(L, arg, "host");
     raw_field(L, arg, "port");
-    auto const path_given = lua_type(L, -3) > LUA_TNIL;
-    auto const path = to_string_view(L, -3);
-    auto const host_given = lua_type(L, -2) > LUA_TNIL;
-    auto const host = to_string_view(L, -2);
-    auto const port_given = lua_type(L, -1) > LUA_TNIL;
+    raw_field(L, arg, "local_address");
+    auto const path_given = lua_type(L, -4) > LUA_TNIL;
+    auto const path = to_string_view(L, -4);
+    auto const host_given = lua_type(L, -3) > LUA_TNIL;
+    auto const host = to_string_view(L, -3);
+    auto const port_given = lua_type(L, -2) > LUA_TNIL;
     int isinteger;
-    auto const port = lua_tointegerx(L, -1, &isinteger);
-    lua_pop(L, 3);
+    auto const port = lua_tointegerx(L, -2, &isinteger);
+    auto const local_given = lua_type(L, -1) > LUA_TNIL;
+    auto const local = to_string_view(L, -1);
+    lua_pop(L, 4);
 
     auto const good = [](std::optional<std::string_view> const str) {
         return str && not str->empty() && not has_nul(*str);
@@ -410,6 +416,7 @@ auto check_socket(lua_State* const L, int const arg) -> SocketArg
     {
         luaL_argcheck(L, good(path), arg, "'path' must be a non-empty string without NUL bytes");
         luaL_argcheck(L, not host_given && not port_given, arg, "a socket of type unix takes no 'host' or 'port'");
+        luaL_argcheck(L, not local_given, arg, "a socket of type unix takes no 'local_address'");
         return SocketArg{.path = *path};
     }
 
@@ -419,7 +426,23 @@ auto check_socket(lua_State* const L, int const arg) -> SocketArg
     }
     luaL_argcheck(L, good(host), arg, "'host' must be a non-empty string without NUL bytes");
     luaL_argcheck(L, isinteger && 1 <= port && port <= 65535, arg, "'port' must be an integer from 1 to 65535");
-    return SocketArg{.host = *host, .port = static_cast<std::uint16_t>(port), .sctp = is_sctp};
+
+    std::optional<boost::asio::ip::address> local_address;
+    if (local_given)
+    {
+        boost::system::error_code ec;
+        if (good(local))
+        {
+            local_address = boost::asio::ip::make_address(*local, ec);
+        }
+        luaL_argcheck(L, local_address && not ec, arg, "'local_address' must be an IP address");
+    }
+    return SocketArg{
+        .host = *host,
+        .port = static_cast<std::uint16_t>(port),
+        .local_address = local_address,
+        .sctp = is_sctp,
+    };
 }
 
 } // namespace
@@ -446,6 +469,7 @@ auto check_settings(lua_State* const L, int const socket_arg, int const layers_a
         base = SctpLayer{
             .host = std::string{socket.host},
             .port = socket.port,
+            .local_address = socket.local_address,
         };
     }
     else
@@ -453,6 +477,7 @@ auto check_settings(lua_State* const L, int const socket_arg, int const layers_a
         base = IpLayer{
             .host = std::string{socket.host},
             .port = socket.port,
+            .local_address = socket.local_address,
         };
     }
 

@@ -482,9 +482,11 @@ T.case('an SCTP socket is passed on as configured, and described in the transpor
     local built = snowcone.sctp
     snowcone.sctp = true
     local ok, err = pcall(function()
-        local fake = boot {network('test', {socket = {type = 'sctp', host = 'irc.test', port = 6697}})}
+        local fake = boot {network('test', {socket = {
+            type = 'sctp', host = 'irc.test', port = 6697, local_address = '192.0.2.9'}})}
         local c = fake.last()
-        T.eq(c.socket, {type = 'sctp', host = 'irc.test', port = 6697}, 'the socket as configured')
+        T.eq(c.socket, {type = 'sctp', host = 'irc.test', port = 6697, local_address = '192.0.2.9'},
+            'the socket as configured')
         c:progress('done', 'SCTP connected to 192.0.2.1:6697', {layer = 0, type = 'sctp', endpoint = '192.0.2.1:6697'})
         c:con()
         T.eq(rec().transport, 'sctp=192.0.2.1:6697', 'described')

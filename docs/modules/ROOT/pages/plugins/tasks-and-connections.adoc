@@ -101,7 +101,7 @@ conn = api.connect({type = 'tcp', host = 'irc.example.net', port = 6697}, {{type
 end)
 ----
 
-* *Socket:* `+{type = 'tcp', host = h, port = p}+` connects over TCP, `+{type = 'sctp', host = h, port = p}+` over SCTP where `snowcone.sctp` is true (Linux), and `+{type = 'unix', path = p}+` to a UNIX domain socket.
+* *Socket:* `+{type = 'tcp', host = h, port = p}+` connects over TCP, `+{type = 'sctp', host = h, port = p}+` over SCTP where `snowcone.sctp` is true (Linux), and `+{type = 'unix', path = p}+` to a UNIX domain socket. With a host and port, `local_address` is the IP address to connect from.
 * *Layers* go over the socket in order; `{}` is none. Each is a table whose `type` says what it is: `+{type = 'tls', verify = name, sni = name, alpn = {...}}+` (`verify` is the name the certificate must match, `''` for none), `+{type = 'socks4' | 'socks5' | 'http', host = h, port = p, username = u, password = pw}+` for a proxy to reach `host` and `port` through, or `+{type = 'websocket', path = '/', subprotocols = {...}}+`. `snowcone.Layer` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
 * *Events:* `'PROGRESS'` as each layer connects, `'CON'` once all have, `'MSG'` with each message, parsed as for `irc.message` (`a.command`, `+a[1]+` and the rest), and `'END'` with the reason, or nil when it was closed here. Nothing comes after `'END'`.
 * *Sending:* `conn:send(cmd, ...)` takes its arguments as `api.send` does, so none can break a line. After the end it raises an error.

@@ -132,11 +132,18 @@ local identity_fields <const> = {
 
 local socket_type_doc <const> = "The socket's `type` says what it is: `'tcp'`, `'sctp'` or `'unix'`."
 
+-- That it is an address is for config.lua to check
+local local_address_schema <const> = {
+    type = 'string', pattern = '.', expected = 'an IP address',
+    doc = "The IP address of this host's to connect from.",
+}
+
 local tcp_socket <const> = table_ {
     type = {type = 'string', pattern = '^tcp$', required = true, doc = socket_type_doc},
     host = {type = 'string', pattern = '.', expected = 'a host name', required = true,
             doc = 'The hostname or address to connect to.'},
     port = required_port 'The TCP port.',
+    local_address = local_address_schema,
 }
 tcp_socket.label = 'tcp'
 
@@ -145,6 +152,7 @@ local sctp_socket <const> = table_ {
     host = {type = 'string', pattern = '.', expected = 'a host name', required = true,
             doc = 'The hostname or address to connect to.'},
     port = required_port 'The SCTP port.',
+    local_address = local_address_schema,
 }
 sctp_socket.label = 'sctp'
 
