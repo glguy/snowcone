@@ -288,6 +288,12 @@ check('width is what drawing takes', function()
     start('日本語', 5, 4, 6)
     start('日本語', 1, 0, 0)
     start('ae\u{301}b', 2, 2, 4) -- the mark goes with its letter
+    -- vowel signs beside their consonant have a column, as in terminals,
+    -- and those above or below it none
+    start('ক\u{9be}ক\u{9bf}ক\u{9c7}', nil, 6, 18)
+    start('ক\u{9c1}ক\u{9cd}', nil, 2, 12)
+    start('क\u{93e}', nil, 2, 6)
+    start('க\u{bbe}', nil, 2, 6)
     start('abc', 0, 0, 0)
     start('abc', -1, 0, 0)
     raises(ncurses.width)

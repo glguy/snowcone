@@ -25,6 +25,18 @@ find_package(PkgConfig REQUIRED)
 
 pkg_search_module(LUA      REQUIRED IMPORTED_TARGET lua>=5.4 lua5.4 lua-5.4 lua54)
 pkg_check_modules(NCURSESW REQUIRED IMPORTED_TARGET ncursesw>=6.1)
+
+# macOS's wcwidth, which ncurses draws by, is wrong for some scripts, and
+# only a static ncurses takes ours in its place (myncurses/wcwidth.c)
+if(APPLE)
+    find_library(NCURSESW_STATIC libncursesw.a PATHS ${NCURSESW_LIBRARY_DIRS} ${NCURSESW_LIBDIR} NO_DEFAULT_PATH)
+    if(NCURSESW_STATIC)
+        set_target_properties(PkgConfig::NCURSESW PROPERTIES INTERFACE_LINK_LIBRARIES "${NCURSESW_STATIC}")
+    else()
+        message(WARNING "No static ncursesw: rows of Bengali, Hindi and similar scripts will be drawn too long")
+    endif()
+endif()
+
 pkg_check_modules(GEOIP             IMPORTED_TARGET geoip)
 pkg_check_modules(LIBIDN            IMPORTED_TARGET libidn)
 pkg_check_modules(HUNSPELL          IMPORTED_TARGET hunspell)

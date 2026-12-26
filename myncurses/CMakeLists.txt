@@ -1,3 +1,6 @@
 add_library(myncurses STATIC myncurses.c colorpairs.c window.c)
+if(NCURSESW_STATIC)
+target_sources(myncurses PRIVATE wcwidth.c)
+endif()
 target_include_directories(myncurses PUBLIC include)
 target_link_libraries(myncurses PRIVATE PkgConfig::LUA PkgConfig::NCURSESW)
