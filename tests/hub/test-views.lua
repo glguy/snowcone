@@ -1427,6 +1427,12 @@ T.case('wrapped text continues under its column, breaking a word too long for a 
     T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
         {'label: aaaa bb', '       `ccc`'}, 'marks measured too')
 
+    -- zero-width spaces, left out, move no break
+    win = ncurses.newpad(10, 20)
+    addircstr(win, 'aaaa\u{200b} \x02\u{200b}bbbb\u{200b}\x02 cccc dddd eeee', nil, {cols = 20, indent = 2})
+    T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
+        {'aaaa bbbb cccc dddd', '  eeee'}, 'without zero-width spaces')
+
     -- bytes that would be one character without the code between them
     win = ncurses.newpad(10, 20)
     addircstr(win, '\x02\xdf\x0f\xbb aaaa bbbb cccc dddd eeee', nil, {cols = 20, indent = 2})

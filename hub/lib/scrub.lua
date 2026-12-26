@@ -27,5 +27,8 @@ return function(str)
     if string.find(str, '\xc2', 1, true) then
         str = string.gsub(str, '\xc2[\x80-\x9f]', '\u{fffd}')
     end
-    return str
+    -- A zero-width space is left out: ncurses gives it no cell, but iTerm2,
+    -- Terminal.app and Konsole give it one, which pushes the rest of the
+    -- row over and its end onto the next.
+    return (string.gsub(str, '\u{200b}', ''))
 end

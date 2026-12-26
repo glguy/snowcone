@@ -65,7 +65,7 @@ end
 
 `+win:waddstr(...)+` writes each of its arguments, strings or numbers, at the cursor, and moves the cursor past them. `'\n'` moves to the start of the next row. Nil and booleans raise an error, so give them a `tostring`.
 
-Text from a server, someone on IRC, a webhook or a file goes through `api.scrub(text)` first, which makes control characters visible. Without it, a line break in the text starts a new row, a tab jumps to the next multiple of 8 columns, and a NUL ends the text early. Scrub the text and add your own `'\n'` after it, since scrubbing would show that as `␤` too.
+Text from a server, someone on IRC, a webhook or a file goes through `api.scrub(text)` first, which makes control characters visible and leaves out zero-width spaces, which some terminals give a column. Without it, a line break in the text starts a new row, a tab jumps to the next multiple of 8 columns, and a NUL ends the text early. Scrub the text and add your own `'\n'` after it, since scrubbing would show that as `␤` too.
 
 What happens at the edges depends on the view:
 
