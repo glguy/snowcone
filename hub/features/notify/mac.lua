@@ -1,7 +1,8 @@
 -- macOS notifications through terminal-notifier. The program runs in a
 -- task, since only the runtime may start processes.
 
-local task <const> = require 'hub.runtime.task'
+local scrub <const> = require 'hub.lib.scrub'
+local task  <const> = require 'hub.runtime.task'
 
 local M = {}
 
@@ -16,9 +17,11 @@ local function run(args)
     end)
 end
 
--- One group for each thing notified about
+-- One group for each thing notified about. It isn't shown, so it is not
+-- scrubbed, which could give two things one group; but an argument can't
+-- hold the NUL a plugin's key may.
 local function group(id)
-    return 'irc.snowcone.' .. id
+    return 'irc.snowcone.' .. id:gsub('\0', '␀')
 end
 
 function M.notify(n)
@@ -27,11 +30,11 @@ function M.notify(n)
         -- terminal-notifier reads arguments as property lists: a title
         -- that starts with a network's id or a plugin's name can't be read
         -- as [a], {b} or (c)
-        '-subtitle', n.title,
+        '-subtitle', scrub(n.title),
         '-sound', 'default',
         -- terminal-notifier takes one backslash off the front of the
         -- message, for one that starts as a property list or an option
-        '-message', '\\' .. n.text,
+        '-message', '\\' .. scrub(n.text),
         '-group', group(n.id),
     }
 end

@@ -1,3 +1,3 @@
 // tag::backend[]
-`'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`. `'iterm2'` uses iTerm2's notification escape.
+`'bell'` rings the terminal bell. `'mac'` uses `terminal-notifier`, and withdraws a notification once you see its buffer. `'iterm2'` uses iTerm2's notification escape: clicking the notification shows the session it came from, but it can't be withdrawn.
 // end::backend[]

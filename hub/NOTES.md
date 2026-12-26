@@ -40,8 +40,8 @@ the history of what changed.
   has the terminal is the child's. There is no fallback in C++: exiting
   cleanly is Lua's job, and a broken client is killed from outside.
 - **`scrub` replaces C1 controls too** (U+0080 to U+009F), which some
-  terminals obey. It matters where text leaves curses: the iTerm2 OSC 9
-  notification and the stderr fallbacks of `dispatch.report` and the log.
+  terminals obey. It matters where text leaves curses: desktop
+  notifications and the stderr fallbacks of `dispatch.report` and the log.
 - **Patterns over text name the ASCII they mean,** `[^ ]` and `[A-Z]`
   rather than `%S` and `%u`, and lower case with `gsub('[A-Z]+',
   string.lower)`. ncurses needs the user's locale, Lua's character classes

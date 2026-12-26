@@ -2057,15 +2057,39 @@ T.case('a bell waits while a child process has the terminal', function()
     T.eq(HUB.tty_held, nil, 'none held')
 end)
 
-T.case('iTerm2 notifications carry no control characters of the message', function()
+-- Text with what a notification must not carry, and as it is shown
+local hostile <const> = '<bob> hi\x07\x1b]0;owned\x07\0\xff\u{9c}'
+local harmless <const> = '<bob> hi␇␛]0;owned␇␀\u{fffd}\u{fffd}'
+
+T.case('iTerm2 notifications have a title, subtitle and scrubbed message', function()
     boot()
     local written = capture_stdout()
     local iterm2 = T.require 'hub.features.notify.iterm2'
-    iterm2.notify {id = 'test.#C', title = 'test #c', text = '<bob> hi\x07\x1b]0;owned\x07'}
+    iterm2.notify {id = 'test.#C', title = 'test #c\x07', text = hostile}
     T.eq(#written, 1, 'one escape')
-    local text = written[1]
-    T.ok(text:find '^\x1b%]9;test #c <bob> ' and text:find '\x07$', 'an OSC 9 sequence: ' .. text)
-    T.eq(select(2, text:gsub('[\x07\x1b]', '')), 2, 'only its own ESC and BEL')
+    local title, subtitle, message = written[1]:match
+        '^\x1b%]1337;Notification=title=([%w+/=]+);subtitle=([%w+/=]+);message=([%w+/=]+)\x07$'
+    T.ok(title, 'an OSC 1337 sequence: ' .. written[1])
+    T.eq({mybase64.from_base64(title), mybase64.from_base64(subtitle), mybase64.from_base64(message)},
+        {'Snowcone', 'test #c␇', harmless}, 'scrubbed')
+end)
+
+T.case('mac notifications are scrubbed as iTerm2 ones are', function()
+    boot()
+    local mac = T.require 'hub.features.notify.mac'
+    local runs = {}
+    local methods = HUB.current.task_methods
+    local execute = methods.execute
+    methods.execute = function(_, _, args) table.insert(runs, args) return 0, '', '' end
+    T.cleanup(function() methods.execute = execute end)
+    mac.notify {id = 'plugin:p.a\0b', title = 'test #c\x07', text = hostile}
+    mac.dismiss 'plugin:p.a\0b'
+    local options = {}
+    for i = 1, #runs[1], 2 do options[runs[1][i]] = runs[1][i + 1] end
+    T.eq(options['-subtitle'], 'test #c␇', 'subtitle')
+    T.eq(options['-message'], '\\' .. harmless, 'message')
+    T.eq(options['-group'], 'irc.snowcone.plugin:p.a␀b', 'a group without NUL')
+    T.eq(runs[2], {'-remove', options['-group']}, 'removed by the same')
 end)
 
 -- A scratch directory, the task module, the prompts asked, and the
