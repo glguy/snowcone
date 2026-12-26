@@ -1977,16 +1977,16 @@ T.case('mentions notify once until seen, and dismiss', function()
     T.eq(calls[5], {'dismiss', 'test.CAROL'}, 'followed the rename')
 end)
 
-T.case('mac notifications group by network and buffer, with a plain subtitle', function()
+T.case('terminal-notifier notifications group by network and buffer, with a plain subtitle', function()
     boot()
-    local mac = T.require 'hub.features.notify.mac'
+    local notifier = T.require 'hub.features.notify.terminal-notifier'
     local runs = {}
     local methods = HUB.current.task_methods
     local execute = methods.execute
     methods.execute = function(_, command, args) table.insert(runs, {command, args}) return 0, '', '' end
     local ok, err = pcall(function()
-        mac.notify {id = 'test.{AFK}BOB', title = 'test [afk]bob', text = '<bob> hi'}
-        mac.dismiss 'test.{AFK}BOB'
+        notifier.notify {id = 'test.{AFK}BOB', title = 'test [afk]bob', text = '<bob> hi'}
+        notifier.dismiss 'test.{AFK}BOB'
     end)
     methods.execute = execute
     assert(ok, err)
@@ -2031,13 +2031,13 @@ end)
 
 T.case('a notification of the backend before is dismissed as the one now', function()
     local dismissed = {}
-    local c, chat = boot(nil, {notifications = {backend = 'bell'}}, {['hub.features.notify.mac'] = function()
+    local c, chat = boot(nil, {notifications = {backend = 'bell'}}, {['hub.features.notify.terminal-notifier'] = function()
         return {notify = function() end, dismiss = function(id) table.insert(dismissed, id) end}
     end})
     T.require 'hub.runtime.tty'.set_focus(false)
     chat.open('test', 'bob')
     c:recv ':bob!b@h PRIVMSG me :hi'
-    HUB.state.config.notifications.backend = 'mac'
+    HUB.state.config.notifications.backend = 'terminal-notifier'
     T.require 'hub.features.notify'.dismiss('test', 'bob')
     T.eq(dismissed, {'test.BOB'}, 'by what it was about')
 end)
@@ -2074,16 +2074,16 @@ T.case('iTerm2 notifications have a title, subtitle and scrubbed message', funct
         {'Snowcone', 'test #c␇', harmless}, 'scrubbed')
 end)
 
-T.case('mac notifications are scrubbed as iTerm2 ones are', function()
+T.case('terminal-notifier notifications are scrubbed as iTerm2 ones are', function()
     boot()
-    local mac = T.require 'hub.features.notify.mac'
+    local notifier = T.require 'hub.features.notify.terminal-notifier'
     local runs = {}
     local methods = HUB.current.task_methods
     local execute = methods.execute
     methods.execute = function(_, _, args) table.insert(runs, args) return 0, '', '' end
     T.cleanup(function() methods.execute = execute end)
-    mac.notify {id = 'plugin:p.a\0b', title = 'test #c\x07', text = hostile}
-    mac.dismiss 'plugin:p.a\0b'
+    notifier.notify {id = 'plugin:p.a\0b', title = 'test #c\x07', text = hostile}
+    notifier.dismiss 'plugin:p.a\0b'
     local options = {}
     for i = 1, #runs[1], 2 do options[runs[1][i]] = runs[1][i + 1] end
     T.eq(options['-subtitle'], 'test #c␇', 'subtitle')
@@ -2093,15 +2093,15 @@ T.case('mac notifications are scrubbed as iTerm2 ones are', function()
     T.eq(options['-activate'], nil, 'a click activates nothing unless configured')
 end)
 
-T.case('a mac notification activates the configured application', function()
-    boot(nil, {notifications = {backend = 'mac', activate = 'com.googlecode.iterm2'}})
-    local mac = T.require 'hub.features.notify.mac'
+T.case('a terminal-notifier notification activates the configured application', function()
+    boot(nil, {notifications = {backend = 'terminal-notifier', activate = 'com.googlecode.iterm2'}})
+    local notifier = T.require 'hub.features.notify.terminal-notifier'
     local args
     local methods = HUB.current.task_methods
     local execute = methods.execute
     methods.execute = function(_, _, a) args = a return 0, '', '' end
     T.cleanup(function() methods.execute = execute end)
-    mac.notify {id = 'test.BOB', title = 'test bob', text = 'hi'}
+    notifier.notify {id = 'test.BOB', title = 'test bob', text = 'hi'}
     T.eq({args[#args - 1], args[#args]}, {'-activate', 'com.googlecode.iterm2'}, 'by its bundle identifier')
 end)
 

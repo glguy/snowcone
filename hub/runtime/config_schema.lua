@@ -404,7 +404,7 @@ M.feature_requires = {
 M.ircds = {'solanum', 'oftc-hybrid'}
 
 --- The notification backends, each a module hub.features.notify.<name>
-M.notification_backends = {'bell', 'mac', 'iterm2'}
+M.notification_backends = {'bell', 'iterm2', 'terminal-notifier'}
 
 --- One entry of [[networks]].
 M.network = table_ {
@@ -500,7 +500,7 @@ M.file = table_ {
         backend = {type = 'string', required = true, values = set_of(M.notification_backends),
                    doc = 'How to notify'},
         activate = {type = 'string', pattern = '^[A-Za-z0-9][A-Za-z0-9._%-]*$', expected = 'a bundle identifier',
-                    doc = "The application that clicking a `'mac'` notification brings forward, "
+                    doc = "The application that clicking a `'terminal-notifier'` notification brings forward, "
                         .. 'by its bundle identifier.'},
     }, "Notifications are sent for mentions while the terminal doesn't have focus."),
     mention = mention_schema,

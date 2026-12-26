@@ -24,7 +24,7 @@ These are optional, and each turns something on:
 |rex_pcre2 (lrexlib-pcre2) |Regular expressions. `/filter` and watches use PCRE2 when it is installed, and Lua patterns otherwise. `regex` in hide rules, `regexes` in mention settings and `+\|...\|+` in xref:reference/prefilter.adoc[prefilter queries] need it.
 |mmdb (mmdblua), or libGeoIP |The organization and AS number of an address, shown in cliconn and cliexit, in the repeats view, and in the WHO, WHOIS and WHOWAS panes. With mmdb, put MaxMind's free `GeoLite2-ASN.mmdb` in the configuration directory. libGeoIP instead reads the legacy GeoIP ISP and IPv6 ASNum databases, if you have them, and gives an organization but no AS number.
 |dkjson, or luajson |The GitHub plugin.
-|terminal-notifier |Desktop notifications on macOS, with xref:config/client.adoc#notifications[`backend = 'mac'`].
+|terminal-notifier |Desktop notifications on macOS, with xref:config/client.adoc#notifications[`backend = 'terminal-notifier'`].
 |===
 
 == Debian and Ubuntu

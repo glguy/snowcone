@@ -1,8 +1,8 @@
 -- Notifications of mentions, and of what plugins post, while the
 -- terminal is unfocused.
 --
--- `[notifications] backend` picks one of: bell, mac (terminal-notifier)
--- or iterm2. A buffer gets one notification until it is seen; viewing it
+-- `[notifications] backend` picks one of: bell, iterm2
+-- or terminal-notifier. A buffer gets one notification until it is seen; viewing it
 -- with the terminal focused dismisses it.
 --
 -- Muted entries are keyed by the folded target, both when a notification
@@ -40,7 +40,7 @@ M.name = 'notify'
 local backends <const> = {
     bell = require 'hub.features.notify.bell',
     iterm2 = require 'hub.features.notify.iterm2',
-    mac = require 'hub.features.notify.mac',
+    ['terminal-notifier'] = require 'hub.features.notify.terminal-notifier',
 }
 
 ---@class hub.NotifyState
