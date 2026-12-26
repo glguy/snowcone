@@ -1,0 +1,501 @@
+= Events and connections with snowcone
+
+`snowcone` is what the program itself offers Lua: events from the terminal, timers, DNS lookups, child processes, connections, an HTTP server and a few helpers. It is a global, so it needs no `require`.
+
+This page is for xref:libraries/index.adoc#your-own-program[a program of your own]. A plugin should use its `api` instead, which has the same things and cleans up after them on a reload: read xref:plugins/tasks-and-connections.adoc[Tasks and connections].
+
+Contents:
+
+* <<what-to-know-first,What to know first>>
+* <<the-terminal,The terminal>>
+* <<events,Events>>
+* <<signals,Signals>>
+* <<timers-and-clocks,Timers and clocks>>
+* <<dns-lookups,DNS lookups>>
+* <<child-processes,Child processes>>
+* <<connections,Connections>>
+* <<http-server,HTTP server>>
+* <<irc-messages,IRC messages>>
+* <<files-and-addresses,Files and addresses>>
+
+== What to know first
+
+* *Slow work goes on in the background.* A function that starts a timer, a lookup, a child process or a connection returns at once, and calls the function you gave it later, once your running code has returned. Your functions are called one at a time, so one that takes long holds up everything else. `write_private` and `replace_file` are the exception: they finish writing before they return.
+* *Bad arguments raise errors.* Other failures don't: they give nil and a message, or arrive as arguments of the function that was waiting.
+* *Keep timers and listeners.* A timer or an HTTP listener that Lua collects stops. Keep it in a global, or in a local that a function still to be called uses: any other local ends with the file. A lookup, a child process or a connection goes on without its object.
+* *An error in a function called later doesn't end the program.* It goes to standard error with a traceback, and the program exits with a failure when it ends. An HTTP listener's function is <<http-server,told of its own errors>> instead. After `start_ui`, an error also leaves the screen: xref:libraries/ncurses.adoc#a-small-program[A small program] says what to do.
+
+== The terminal
+
+xref:libraries/index.adoc#function-tables[How to read these tables]
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.start_ui()+
+|None
+|Nothing. Takes over the terminal, and defines the globals `ncurses`, `tty_width` and `tty_height`. Calling it again does nothing.
+
+|+snowcone.shutdown()+
+|None
+|Nothing. Puts the terminal back and stops events from it, for good. The program ends once nothing else is under way.
+
+|+snowcone.stop_input()+
+|None
+|Nothing. Puts the terminal back for a while and stops reading it, to let a <<child-processes,child process>> have it.
+
+|+snowcone.start_input()+
+|None
+|Nothing. Takes the terminal again after `stop_input`. Draw afterwards.
+
+|+snowcone.set_title(text)+
+|`text`: string
+|Nothing. Sets the title of the terminal's window. ASCII control characters are dropped.
+|===
+
+`stop_input`, `start_input` and `set_title` do nothing before `start_ui` or after `shutdown`. `stop_input` does nothing when input is already stopped, and `start_input` when it isn't. `set_title` does nothing while it is stopped.
+
+xref:libraries/ncurses.adoc[Terminal programs with ncurses] has a small program that uses these, and describes drawing.
+
+== Events
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.setmodule(fn?)+
+|`fn`: function
+|Nothing. Makes `fn` the one function that gets every event, in place of any before it. Nil leaves none.
+|===
+
+`fn` is called with the event's name, a string, and then its values:
+
+[%header,cols="2m,3,4"]
+|===
+|Event |Values |When
+
+|on_key
+|`key`: string
+|A key was pressed. A character is itself, such as `'a'` or `'é'`, and any other key has a name, such as `'enter'`, `'C-a'` or `'S-f1'`. xref:plugins/views.adoc#views[Views] lists the names.
+
+|on_paste
+|`text`: string
+|Text was pasted. It is as the terminal sent it, control characters included.
+
+|on_paste
+|`nil` +
+`size`: integer, in bytes
+|A paste of more than 64 KiB was dropped.
+
+|on_mouse
+|`y`: integer, the row from 0 +
+`x`: integer, the column from 0 +
+`shifted`: boolean
+|The left button was clicked. `shifted` is whether Shift was held.
+
+|on_wheel
+|`y`: integer, the row from 0 +
+`x`: integer, the column from 0 +
+`delta`: integer
+|The wheel was turned: 1 is up and -1 is down.
+
+|on_focus
+|`focused`: boolean
+|The terminal's window gained or lost focus, if the terminal tells.
+
+|on_resize
+|None
+|The terminal has to be drawn again: its size changed, or the program continues after being stopped. `tty_width` and `tty_height` already hold the size.
+
+|on_signal
+|`name`: string, `'SIGINT'`, `'SIGTERM'` or `'SIGHUP'`
+|The signal arrived, after `+catch_signals(true)+`.
+
+|print
+|`text`: string
+|`print` was called. Its arguments are joined with tabs, with no line end.
+|===
+
+Events come only after `start_ui`. Until then `print` writes to standard output. From then on it only makes this event, even after `shutdown`, and its text is lost when no function gets events. To write to the terminal after `shutdown`, use `io.write`.
+
+== Signals
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.catch_signals(on)+
+|`on`: boolean, and nothing else
+|Nothing. When true, SIGINT, SIGTERM and SIGHUP arrive as the event `'on_signal'` rather than ending the program. It takes effect with `start_ui`, and `shutdown` ends it.
+
+|+snowcone.raise(signal)+
+|`signal`: integer, the signal's number
+|Nothing. Sends the program a signal. Raises an error for a number out of range.
+|===
+
+The integers `snowcone.SIGINT` and `snowcone.SIGTSTP` are signals for `raise`: `+snowcone.raise(snowcone.SIGTSTP)+` stops the program as kbd:[C-z] in a shell does.
+
+After `start_ui`, kbd:[C-c] and kbd:[C-z] are keys like any other and send no signal. The exception is kbd:[C-c] when no function gets events or the function raises an error, which sends SIGINT. When SIGINT, SIGTERM or SIGHUP ends the program, or SIGTSTP stops it, the terminal is put back first.
+
+While input is stopped, SIGINT is ignored, since a kbd:[C-c] then is meant for the child. SIGUSR1 runs the program's file again, as xref:libraries/ncurses.adoc#a-small-program[A small program] describes.
+
+== Timers and clocks
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.newtimer()+
+|None
+|A timer, not yet started.
+
+|+timer:start(ms, fn)+
+|`ms`: integer, in milliseconds +
+`fn`: function
+|Nothing. Calls `fn()` once, after that long. A timer has one wait at a time, so this replaces one under way.
+
+|+timer:cancel()+
+|None
+|Nothing. Ends the wait, so that its function isn't called. Does nothing when there is none.
+
+|+snowcone.time()+
+|None
+|Two integers: the seconds since 1970, and the nanoseconds past that second.
+
+|+snowcone.monotime()+
+|None
+|A float: seconds on a clock that only goes forward, even when the system's time is set. Only the difference between two readings means anything.
+|===
+
+To repeat, start the timer again:
+
+[source,lua]
+----
+local timer = snowcone.newtimer()
+local started = snowcone.monotime()
+
+local function tick()
+    print(string.format('%.0f s', snowcone.monotime() - started))
+    timer:start(1000, tick)
+end
+
+tick()
+----
+
+== DNS lookups
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.dnslookup(name, fn)+
+|`name`: string, a host name or an address +
+`fn`: function
+|A lookup. Calls `+fn(nil, address...)+` with each address as a string, or `fn(message)` when it fails.
+
+|+lookup:cancel()+
+|None
+|Nothing. Keeps `fn` from being called. Does nothing once it has been.
+|===
+
+[source,lua]
+----
+snowcone.dnslookup('localhost', function(err, ...)
+    print('localhost', err or table.concat({...}, ' '))
+end)
+----
+
+== Child processes
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.execute(command, args, fn, options?)+
+|`command`: string, a program's path, or a name to find in `PATH` +
+`args`: list of strings or numbers +
+`fn`: function +
+`options`: table, as below
+|A process. Calls `fn(code, stdout, stderr)` when it has exited and its output has ended, with an integer and two strings, or `fn(nil, message)` when it couldn't be started, was killed by a signal or wrote too much.
+
+|+process:cancel()+
+|None
+|Nothing. Kills the child and keeps `fn` from being called. Does nothing once it has been.
+|===
+
+No shell is involved, so each argument reaches the program as it is. An exit code other than 0 is no failure here, so check it:
+
+[source,lua]
+----
+snowcone.execute('sort', {'-r'}, function(code, stdout, stderr)
+    if code == 0 then
+        print(stdout)
+    elseif code then
+        print('sort failed: ' .. stderr)
+    else
+        print(stdout)  -- the message
+    end
+end, {input = 'a\nb\n'})
+----
+
+The options:
+
+[%header,cols="2m,3,4"]
+|===
+|Option |Value |Meaning
+
+|input
+|A string
+|What the child reads from standard input; `''` is nothing. Without this option the child reads the program's own standard input. If the program has the terminal, call `stop_input` first, and `start_input` once the child is done. The child's output is collected either way, so it shows something only if it opens the terminal itself.
+
+|group
+|A boolean, and nothing else
+|Puts the child in a process group of its own, so that `cancel` also kills what it started. It needs `input`. What is still running after the child exits isn't killed.
+
+|max_output
+|An integer, in bytes
+|The most it may write to each of standard output and standard error, 16 MiB unless given. A child that writes more is killed.
+|===
+
+An option of any other name raises an error.
+
+== Connections
+
+A connection carries IRC, a line at a time, over a socket and any layers on top of it, such as TLS:
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.connect(socket, layers, fn)+
+|`socket`: table, as below +
+`layers`: list of tables, as below, and `{}` for none +
+`fn`: function
+|A connection, which isn't open yet. Calls `fn(event, ...)` as below. A socket or layer that isn't right raises an error; a failure to connect arrives as `'END'`.
+
+|+conn:send(line)+
+|`line`: string, with its CR LF
+|True. Text sent before the connection is open waits until it is. On failure, nil and a string: the message. It fails once the connection has ended. It also fails when more than 4 MiB would be waiting to be sent, which closes the connection; `'END'` then gives the same message.
+
+|+conn:close()+
+|None
+|True. On failure, nil and a string: the message. It fails when the connection was already closed or has ended.
+|===
+
+[source,lua]
+----
+local conn
+conn = snowcone.connect(
+    {type = 'tcp', host = 'irc.example.net', port = 6697},
+    {{type = 'tls'}},
+    function(event, message)
+        if event == 'CON' then
+            conn:send 'NICK checker\r\nUSER checker 0 * :a check\r\n'
+        elseif event == 'MSG' and message.command == 'PING' then
+            conn:send('PONG :' .. message[1] .. '\r\n')
+        elseif event == 'MSG' and message.command == 1 then
+            print('welcomed by ' .. message.source)
+            conn:close()
+        elseif event == 'END' then
+            print('ended: ' .. (message or 'closed here'))
+        end
+    end)
+----
+
+`send` sends what it is given. A line end in text from elsewhere would start another command, so take those out first.
+
+=== Sockets
+
+[%header,cols="1m,3,4"]
+|===
+|Type |Fields |Connects
+
+|tcp
+|`host`: string +
+`port`: integer +
+`local_address`: string, optional
+|Over TCP. `local_address` is the IP address to connect from.
+
+|sctp
+|The same
+|Over SCTP. It works only where the boolean `snowcone.sctp` is true, which is on Linux. Elsewhere the connection ends with a message saying so.
+
+|unix
+|`path`: string
+|To a UNIX domain socket.
+|===
+
+=== Layers
+
+Layers go over the socket in the order listed. Every field is optional except `type` and a proxy's `host` and `port`:
+
+[%header,cols="1m,3,4"]
+|===
+|Type |Fields |Adds
+
+|tls
+|`verify`: string +
+`sni`: string +
+`client_cert`: certificate +
+`client_key`: key +
+`alpn`: list of strings
+|TLS.
+
+|socks4, socks5, http
+|`host`: string +
+`port`: integer +
+`username`: string +
+`password`: string +
+`resolve`: string
+|A proxy. The socket or layer before it connects to the proxy, and the proxy connects to `host` and `port`.
+
+|websocket
+|`host`: string +
+`path`: string +
+`origin`: string +
+`subprotocols`: list of strings
+|A WebSocket. It must be the last layer.
+|===
+
+The _target_ of a layer is the `host` and `port` of the nearest proxy layer before it, or the socket's when there is none. A UNIX domain socket has none.
+
+For `tls`:
+
+* *`verify`* is the name the server's certificate must match. `''` turns the check off.
+* *`sni`* is the server name to ask for. `''` asks for none.
+* *When only one of the two is given,* the other is the same, or the target's host if the one given is `''`. When neither is given, both are the target's host. Without a target, `verify` is required.
+* *`client_cert` and `client_key`* go together, and come from xref:libraries/myopenssl.adoc[myopenssl].
+* *`alpn`* lists the protocols to offer.
+
+For a proxy:
+
+* *`username` and `password`* go together. `socks4` takes neither.
+* *`resolve`* says where `host` is looked up: `'proxy'`, the default, or `'client'`, which is here.
+
+For `websocket`:
+
+* *`host`* is the `Host` header. It is the target's host and port unless given, and required without a target.
+* *`path`* is `'/'` unless given.
+* *`origin`* is the `Origin` header, which is sent only when given.
+* *`subprotocols`* lists those to offer, of `'binary.ircv3.net'` and `'text.ircv3.net'`. Both are offered unless it is given, and `{}` offers none.
+
+=== What the function gets
+
+[%header,cols="2m,3,4"]
+|===
+|Event |Values |When
+
+|PROGRESS
+|`'start'` +
+`text`: string
+|The socket, or a layer, begins to connect. `text` describes it for people.
+
+|PROGRESS
+|`'done'` +
+`text`: string +
+`info`: table
+|It has connected. `info.type` is its type, but `'local'` for a `unix` socket. `info.layer` is its place in `layers`, or 0 for the socket. The other fields are what was found out, such as `endpoint`, the address, or `server_cert`, the certificate as DER. `snowcone.LayerInfo` in https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] lists every field.
+
+|CON
+|None
+|Everything has connected.
+
+|MSG
+|`message`: table, as from <<irc-messages,`parse_irc`>> +
+`last`: boolean
+|A message arrived. `last` is false when more have arrived with it, so a program can draw once for them all.
+
+|END
+|`message`: string or nil
+|The connection has ended, and nothing comes after this. The message says why, and is nil when `close` ended it. A line that isn't an IRC message ends it too.
+|===
+
+== HTTP server
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.start_httpd(host, port, fn)+
+|`host`: string, a name or address to listen on +
+`port`: string, a port or a service's name +
+`fn`: function
+|A listener. Calls `fn(method, target, body, headers)` for each request, with three strings and a table of strings. It answers with what `fn` returns: `status, body, headers`, an integer, a string and a table of strings. The last two can be left out.
+
+|+listener:close()+
+|None
+|Nothing. Stops listening and drops every open connection; closing it again does nothing.
+|===
+
+[source,lua]
+----
+-- a global: a local here would end with the file, and the listener with it
+listener = snowcone.start_httpd('::1', '8000', function(method, target, body, headers)
+    if not method then
+        print('http error: ' .. target .. ': ' .. body)
+        return
+    end
+    return 200, 'hello\n', {['Content-Type'] = 'text/plain'}
+end)
+----
+
+Failures arrive at the same function, as `fn(nil, what, message)`: `what` is a word for the step that failed, such as `'bind'` when the port is taken, or `'handler'` when the function itself raised an error. What it returns then is ignored. xref:plugins/tasks-and-connections.adoc#http-listeners[HTTP listeners] has the rules for requests and replies, which are the same here.
+
+== IRC messages
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.parse_irc(line)+
+|`line`: string, without its CR LF
+|A table: the message. On failure, nil and a string: the message.
+
+|+snowcone.parse_irc_tags(text)+
+|`text`: string, tags as they are in a message, without the `@`
+|A table of strings: the value of each tag by its name, `''` for one without a value. On failure, nil and a string: the message.
+
+|+snowcone.irccase(text)+
+|`text`: string
+|A string: `text` in upper case by IRC's rules (RFC 1459), in which `{`, `}`, `~` and the vertical bar are the lower case of `[`, `]`, `^` and `\`. Two nicks are the same when this gives the same for both.
+|===
+
+[source,lua]
+----
+local msg = assert(snowcone.parse_irc '@time=12:00 :alice!a@example.net PRIVMSG #snowcone :hello there')
+assert(msg.tags.time == '12:00')
+assert(msg.source == 'alice!a@example.net')
+assert(msg.command == 'PRIVMSG')
+assert(msg[1] == '#snowcone' and msg[2] == 'hello there')
+----
+
+`command` is a string, or an integer for a numeric: 1, not `'001'`. The arguments are at `[1]`, `[2]` and on. `tags` is always a table, and `source` is nil when the line has none.
+
+== Files and addresses
+
+[%header,cols="3m,3,4"]
+|===
+|Function |Arguments |Result
+
+|+snowcone.write_private(path, content)+
+|`path`: string +
+`content`: string
+|True. Makes a new file that only its owner can read and write. On failure, nil and a string: the message. A file that is already there is a failure, and is left as it was.
+
+|+snowcone.replace_file(path, content, private?)+
+|`path`: string +
+`content`: string +
+`private`: boolean, true to let only its owner read and write it
+|True. Makes the file hold `content`, or makes a new one. On failure, nil and a string: the message.
+
+|+snowcone.pton(address)+
+|`address`: string, an IPv4 or IPv6 address
+|A string: its 4 or 16 bytes. On failure, nil and a string: the message.
+|===
+
+`replace_file` writes a new file beside the old one and renames it, so that a crash or a full disk leaves the old file or the new one, never part of one:
+
+* *A read-only file stays as it is.* That is a failure, even where the directory's permissions would allow replacing it.
+* *Its permissions carry over,* unless `private` is true, and so do its owner and group where the system allows it.
+* *A symbolic link stays,* and the file it leads to is replaced. One that leads to no file is a failure.

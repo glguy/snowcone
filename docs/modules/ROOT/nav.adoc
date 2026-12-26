@@ -50,6 +50,7 @@
 
 .Libraries
 * xref:libraries/index.adoc[]
+* xref:libraries/snowcone.adoc[]
 * xref:libraries/ncurses.adoc[]
 * xref:libraries/mytoml.adoc[]
 * xref:libraries/mybase64.adoc[]

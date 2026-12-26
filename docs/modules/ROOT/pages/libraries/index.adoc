@@ -5,6 +5,7 @@ The snowcone program has a set of Lua libraries built in. snowcone's own code is
 [%header,cols="1m,4"]
 |===
 |Library |For
+|xref:libraries/snowcone.adoc[snowcone] |Events from the terminal, timers, DNS lookups, child processes, connections and an HTTP server.
 |xref:libraries/ncurses.adoc[ncurses] |Drawing on the terminal. It is there once a program takes over the terminal.
 |xref:libraries/mytoml.adoc[mytoml] |Reading and writing TOML, comments and layout included.
 |xref:libraries/mybase64.adoc[mybase64] |Turning bytes into Base64 and back.
@@ -14,7 +15,7 @@ The snowcone program has a set of Lua libraries built in. snowcone's own code is
 |xref:libraries/myhunspell.adoc[myhunspell] |Checking spelling. Optional.
 |===
 
-Each is a global, so nothing needs a `require`. An optional one is nil when snowcone was built without the library it binds.
+Each is a global, so nothing needs a `require`. An optional one is nil when snowcone was built without the library it binds. A plugin should use its `api` in place of the `snowcone` table.
 
 [#function-tables]
 == Reading the function tables
@@ -38,11 +39,7 @@ Each library's page starts with what to know about its errors and its objects, a
 * *An argument of the wrong type raises an error.* What happens when a call fails for another reason differs between libraries, so each page says.
 * *A result of "Nothing"* means the function returns no value, and is called for what it does.
 
-== The snowcone global
-
-`snowcone` has the rest of what the program offers: connections, timers, DNS lookups, child processes, an HTTP server, and the keyboard and mouse. xref:internals/native-api.adoc[Native API] describes it. A plugin shouldn't use that one directly, as its `api` has the same things and cleans up after them on a reload.
-
-https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] declares every function of them all for the Lua Language Server, so an editor can complete and check calls.
+https://github.com/glguy/snowcone/blob/main/hub/types.lua[hub/types.lua] declares every function of these libraries for the Lua Language Server, so an editor can complete and check calls.
 
 [#your-own-program]
 == A program of your own
@@ -78,6 +75,6 @@ local here = arg[0]:match '^(.*)/' or '.'
 package.path = here .. '/?.lua;' .. package.path
 ----
 
-Only the program itself is needed for this, not the Lua code installed with it. To take over the terminal, see xref:libraries/ncurses.adoc[Terminal programs with ncurses].
+Only the program itself is needed for this, not the Lua code installed with it. xref:libraries/snowcone.adoc[Events and connections with snowcone] describes the timers, connections and child processes that keep a program running, and xref:libraries/ncurses.adoc[Terminal programs with ncurses] shows how to take over the terminal.
 
 snowcone changes these libraries when its own code needs it, without keeping the old form working, so a program built on them should keep to a version of snowcone it was tested with.

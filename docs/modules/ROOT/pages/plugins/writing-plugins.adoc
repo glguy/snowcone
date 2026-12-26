@@ -118,7 +118,7 @@ if api.net(net).registered then join_channels() end   -- usually, on a reload
 
 Plugins are trusted code. They run in snowcone's process with its global environment: `HUB`, `snowcone`, `ncurses` (with a terminal), `myopenssl`, `mybase64`, `mytoml` and the rest, along with any Lua library `require` finds, such as Penlight. A plugin can assign globals, but those outlive reloads and can collide with other plugins, so keep to locals.
 
-xref:libraries/index.adoc[Libraries] describes the ones built in, such as `myopenssl` for digests and signatures and `mytoml` for TOML. For `ncurses`, read xref:plugins/drawing.adoc[Drawing in a view].
+xref:libraries/index.adoc[Libraries] describes the ones built in, such as `myopenssl` for digests and signatures and `mytoml` for TOML. For `ncurses`, read xref:plugins/drawing.adoc[Drawing in a view]. In place of the `snowcone` table, use the `api`, which cleans up on a reload: xref:plugins/tasks-and-connections.adoc[Tasks and connections].
 
 `require` in a plugin is the real one and can't see snowcone's own modules. To reach one, use `HUB.current.gen.require 'hub.lib.numerics'` from the start function or file, or `t:api 'hub.lib.numerics'` in a task, and fetch it again after every reload (which happens by itself, as the file runs again).
 

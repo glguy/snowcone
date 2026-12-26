@@ -49,7 +49,7 @@ draw()
 ----
 
 * `+snowcone.start_ui()+` takes over the terminal. The globals `ncurses`, `tty_width` and `tty_height` are nil until then.
-* `+snowcone.setmodule(fn)+` names the function that gets every event, as its name, a string, and then its values: keys, pastes, the mouse and changes of size. xref:internals/native-api.adoc[Native API] lists them. After `'on_resize'`, `tty_width` and `tty_height` have the new size, and the program draws again.
+* `+snowcone.setmodule(fn)+` names the function that gets every event, as its name, a string, and then its values: keys, pastes, the mouse and changes of size. xref:libraries/snowcone.adoc#events[Events] lists them. After `'on_resize'`, `tty_width` and `tty_height` have the new size, and the program draws again.
 * `+snowcone.shutdown()+` puts the terminal back. The program then ends once nothing else is under way.
 * `print` no longer writes to the terminal. Its text arrives as the event `'print'`.
 * SIGUSR1 runs the program's file again in the same Lua state, which is how snowcone reloads. Calling `+start_ui+` again does nothing.

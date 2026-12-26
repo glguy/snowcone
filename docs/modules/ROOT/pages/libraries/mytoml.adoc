@@ -39,7 +39,6 @@ xref:libraries/index.adoc#function-tables[How to read this table]
 
 == Reading
 
-
 [source,lua]
 ----
 local doc = assert(mytoml.parse_toml [==[

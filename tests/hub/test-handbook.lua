@@ -78,6 +78,54 @@ local libraries = {
             assert(package.path == 'dir/?.lua;old')
         ]],
     },
+    ['snowcone.adoc'] = {
+        env = function()
+            local printed = {}
+            -- no network: the connection's and listener's functions are
+            -- called at the end
+            local sent, given = {}, {}
+            local fake = {
+                connect = function(_, _, fn)
+                    given.connection = fn
+                    return {
+                        send = function(_, line) table.insert(sent, line) end,
+                        close = function() fn('END', nil) end,
+                    }
+                end,
+                start_httpd = function(_, _, fn)
+                    given.request = fn
+                    return {close = function() end}
+                end,
+            }
+            return {
+                snowcone = setmetatable(fake, {__index = snowcone}),
+                T = T, sent = sent, given = given, printed = printed,
+                print = function(...) table.insert(printed, table.concat({...}, ' ')) end,
+            }
+        end,
+        after = [[
+            local function has(pattern)
+                for _, line in ipairs(printed) do
+                    if line:find(pattern) then return true end
+                end
+            end
+            timer:cancel()
+            assert(has '^0 s$')
+            T.wait_until(function() return has '^b\na\n$' end, 'the child process')
+            T.wait_until(function() return has '^localhost .' end, 'the lookup')
+
+            local event = given.connection
+            event('CON')
+            event('MSG', snowcone.parse_irc 'PING :x', true)
+            T.eq(sent, {'NICK checker\r\nUSER checker 0 * :a check\r\n', 'PONG :x\r\n'})
+            event('MSG', snowcone.parse_irc ':irc.example.net 001 checker :Welcome', true)
+            assert(has '^welcomed by irc.example.net$' and has '^ended: closed here$')
+
+            assert(given.request('GET', '/', '', {}) == 200)
+            given.request(nil, 'bind', 'in use')
+            assert(has '^http error: bind: in use$')
+        ]],
+    },
     ['mybase64.adoc'] = {},
     ['mytoml.adoc'] = {
         env = function()
@@ -178,6 +226,24 @@ T.case('libraries/mygeoip.adoc, with a database', function()
         end,
     }})
     T.eq(asked, {'192.0.2.1'})
+end)
+
+T.case('the page on snowcone has everything in it, and nothing else', function()
+    local text = assert(file.read(path.join(handbook.pages, 'libraries/snowcone.adoc')))
+    local rows = {}
+    for name in ('\n' .. text):gmatch '\n|%+snowcone%.([%w_]+)%(' do table.insert(rows, name) end
+    table.sort(rows)
+
+    local functions = {}
+    for name, value in pairs(snowcone) do
+        if type(value) == 'function' then
+            table.insert(functions, name)
+        else
+            T.ok(text:find('`snowcone.' .. name .. '`', 1, true), 'snowcone.' .. name .. ' is described')
+        end
+    end
+    table.sort(functions)
+    T.eq(rows, functions, 'the functions in its tables, by name')
 end)
 
 ------------------------------------------------------------------------

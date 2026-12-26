@@ -90,6 +90,17 @@ The generator fails on a group no page includes or one included twice, a notes f
 
 A page links to a command as `#cmd.NAME` on its group's page (`+xref:reference/commands/snotice.adoc#cmd.addwatch[]+`) and to a group as `#commands.GROUP`.
 
+== The library pages
+
+Each library has a page in `libraries/`, listed in its index and in `nav.adoc`. The `snowcone` table, the program's own functions, counts as a library. All have one form:
+
+* *The title* says what it is for, and then `with` and its name.
+* *The introduction* says that it is a global, whether it is optional, and what a plugin should use instead, if anything.
+* *What to know first* comes before any function table. It says how failures are reported, and what is closed or collected.
+* *Every function is in a table,* in the form xref:libraries/index.adoc#function-tables[the index] describes. Above the page's first is a link to that description.
+
+A function is documented in three places, which change together: its comment in C{plus}{plus}, in the source or its header, its declaration in `hub/types.lua`, and its library's page. Only that page describes it in full. Another page says what differs there and links to it: a page on plugins, what the `api` does differently, and one in Internals, what matters to snowcone's own code.
+
 == Screenshots
 
 The screenshots are drawn by snowcone itself, not captured from a terminal. `gen/screens.lua` plays each scene of `gen/scenes.lua` against snowcone, using the tests' stand-ins for ncurses and the network, and writes the screen to `partials/generated/screens/NAME.adoc` as HTML: rows of cells, each in its colors. A scene gives the terminal's size, the networks and what happens before the screen is taken:
@@ -132,6 +143,7 @@ The generator fails on a scene that raises or logs an error, leaves one of its n
 The tests run the handbook's Lua and load its TOML, so an example that stops working fails them. `tests/hub/test-handbook.lua` reads the examples from the pages, and a new one is found by itself:
 
 * *A library's page* is run as one program, its examples in order. Later ones see the locals of earlier ones.
+* *The page on the `snowcone` table* must have each of its functions in a function table, and name each of its other fields.
 * *Each example about plugins* is loaded as a plugin, and then its commands, keys and views are used. One that isn't a whole plugin is given the names the page's examples share, such as `net`. The index at the end of Writing plugins must list everything the `api` has, by name, each with the section that describes it.
 * *The views in xref:internals/adding-a-view.adoc[Adding a view]* are drawn in place of one of snowcone's own.
 * *TOML* is loaded as a configuration file is, with all of its checks. One that is part of a network is given the rest of one. The examples of the servers file and of secrets are checked as those.
