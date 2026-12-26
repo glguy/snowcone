@@ -16,6 +16,9 @@
 -- whispered sends no typing notices. A server's buffer and the inbox
 -- take no lines, and say so; a broadcast mask's does.
 --
+-- Times are UTC; an earlier day's tells the day in place of the seconds,
+-- or of the time when over a week old (draw.day_time).
+--
 -- Messages: click a sender to inspect the message in the detail pane; [
 -- and ] step through the messages shown ([ with none inspected starts at
 -- the newest). Before the sender, ▸ marks each message whose text

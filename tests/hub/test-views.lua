@@ -716,6 +716,57 @@ T.case('C-l lays a rolling view out from the top', function()
     T.eq(screen(vs), {'-', 'm10', 'm11', 'm12', 'm13'}, 'and rolling from there')
 end)
 
+T.case('the time column tells the day of entries from before today', function()
+    boot()
+    local draw = T.require 'hub.ui.draw'
+    local OrderedMap = T.require 'hub.lib.OrderedMap'
+    local day <const> = 86400
+    local midnight <const> = 1798156800 -- Friday 2026-12-25
+    local now <const> = midnight + 9 * 3600
+    local afternoon <const> = 14 * 3600 + 3 * 60 + 22
+
+    for _, case in ipairs {
+        {midnight, nil, 'the first second of today'},
+        {now + day, nil, 'ahead of our clock'},
+        {midnight - 1, 'Th 23:59', 'the last second of yesterday'},
+        {midnight - 6 * day, 'Sa 00:00', 'six days ago'},
+        {midnight - 7 * day + afternoon, 'Dec 18  ', 'a week ago'},
+        {midnight - 364 * day, 'Dec 26  ', 'most of a year ago'},
+        {midnight - 365 * day, 'Dec 2025', 'a year ago'},
+    } do
+        T.eq(draw.day_time(case[1], now), case[2], case[3])
+    end
+
+    local time = os.time
+    ---@diagnostic disable-next-line: duplicate-set-field
+    os.time = function(t) return t and time(t) or now end -- luacheck: ignore 122
+    T.cleanup(function() os.time = time end) -- luacheck: ignore 122
+    local om = OrderedMap.new(100)
+    local function add(epoch, dated)
+        OrderedMap.insert(om, nil, {text = 'x', time = os.date('!%H:%M:%S', epoch), timestamp = -100,
+            epoch = dated and epoch or nil})
+    end
+    add(midnight - 2 * day + 60, true)
+    add(midnight - day + 60, true) -- the same time of the next day
+    add(midnight - day + 60, true)
+    add(midnight - day + 61, true)
+    add(midnight + 60, true)
+    add(midnight - day + 62, false)
+    local win = ncurses.newwin(8, 1000)
+    draw.draw_rotation(win, {scroll = 0}, 0, 8, om, nil, function(w) w:waddstr '|' end)
+    local column = {}
+    for y = 0, 5 do column[y + 1] = fake_ncurses.row(win, y):match '^(.-)|' end
+    T.eq(column, {'We 00:01', 'Th 00:01', '        ', 'Th 00:01', '00:01:00', '00:01:02'},
+        'blank only for the same second of the same day, and as before without a date')
+
+    -- an earlier day's is dim on the classic theme, muted on the modern
+    local function style(y) return win.style[y][1] end
+    T.eq({fake_ncurses.has(style(0)[3], 'dim'), fake_ncurses.has(style(4)[3], 'dim')}, {true, false}, 'classic')
+    HUB.state.config.ui.theme = 'modern'
+    draw.draw_rotation(win, {scroll = 0}, 0, 8, om, nil, function(w) w:waddstr '|' end)
+    T.eq({style(0)[1], style(4)[1]}, {T.require 'hub.ui.theme'.text 'muted', ncurses.COLOR_CYAN}, 'modern')
+end)
+
 T.case('a rolling view realigns when the rows or what it shows change', function()
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'

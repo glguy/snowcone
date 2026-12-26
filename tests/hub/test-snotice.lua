@@ -68,7 +68,8 @@ for _, name in ipairs(fixtures) do
                 local got = events[#events]
                 T.eq(got.net, 'test', 'network')
                 T.ok(got.timestamp, 'timestamp')
-                got.net, got.timestamp = nil, nil
+                T.eq(os.date('!%H:%M:%S', got.epoch), got.time, 'epoch, the same time')
+                got.net, got.timestamp, got.epoch = nil, nil, nil
                 T.eq(got, want, 'line ' .. i .. ': ' .. line)
                 covered[want.name] = true
             else
@@ -909,7 +910,7 @@ T.case('OFTC hybrid notices', function()
         T.eq(#events, before + 1, 'event for notice ' .. i .. ': ' .. case[1])
         local got = events[#events]
         if got then
-            got.net, got.timestamp, got.time = nil, nil, nil
+            got.net, got.timestamp, got.time, got.epoch = nil, nil, nil, nil
             T.eq(got, case[2], case[1])
         end
     end

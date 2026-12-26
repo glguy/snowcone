@@ -346,6 +346,7 @@ T.case('hide rules classify messages as they reach each buffer', function()
     c:recv '@batch=h;msgid=x1;time=2026-01-01T00:00:00.000Z :OperServ!s@services PRIVMSG #audit :KLINE:EXPIRE: *@192.0.2.9'
     c:recv ':srv BATCH -h'
     T.eq(#hidden '#audit', 2, 'from history too')
+    T.eq(chat.find(chat.buffer('test', '#audit'), 'x1').epoch, 1767225600, 'with the day it happened')
 
     -- a reload applies to later messages only
     T.ok(T.reload {config = {networks = {{id = 'test', socket = {type = 'tcp', host = 'h', port = 1},

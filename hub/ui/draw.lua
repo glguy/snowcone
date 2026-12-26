@@ -275,6 +275,44 @@ function M.fade_time(win, timestamp, time)
     end
 end
 
+local day_seconds <const> = 86400
+
+--- What the time column shows for an entry of an earlier day, in the
+--- eight cells of an HH:MM:SS: `Th 14:03` in the last week, `Dec 03` in
+--- the last year, else `Dec 2025`. Days are UTC's, as the times are. Nil
+--- for today's, and for one ahead of our clock.
+---@param epoch integer when the entry happened, epoch seconds
+---@param now integer epoch seconds
+---@return string|nil
+function M.day_time(epoch, now)
+    local days = now // day_seconds - epoch // day_seconds
+    if days <= 0 then return nil end
+    local text
+    if days < 7 then
+        text = M.date('!%a', epoch):sub(1, 2) .. M.date('! %H:%M', epoch)
+    else
+        text = M.date(days < 365 and '!%b %d' or '!%b %Y', epoch)
+    end
+    return M.cell(text, 8)
+end
+
+-- An entry's time: an earlier day's (day_time) muted, or dim on the
+-- classic theme, whose muted is too dark to read; else as fade_time does
+local function entry_time(win, entry, now)
+    local earlier = entry.epoch and M.day_time(entry.epoch, now)
+    if not earlier then
+        M.fade_time(win, entry.timestamp or 0, entry.time)
+        return
+    end
+    if theme.modern() then
+        M.muted(win)
+    else
+        M.cyan(win)
+        M.dim(win)
+    end
+    win:waddstr(earlier)
+end
+
 -- The entries to place, newest first, from entry number newest back:
 -- `skip` matching ones passed over, then as many as rows leave room for
 -- beside the divider. Also the number of matching entries up to newest.
@@ -441,7 +479,8 @@ end
 ---@param vs hub.ViewState scroll is read, and pin maintained here
 ---@param start integer first row
 ---@param rows integer
----@param data hub.OrderedMap entries with time and timestamp
+---@param data hub.OrderedMap entries with time and timestamp, and epoch
+--- (epoch seconds) for the time to tell an earlier day's
 ---@param show_entry (fun(entry: table): boolean)|nil selects entries
 ---@param draw_entry fun(win: ncurses.Window, entry: table) draws after the time
 ---@param draw_divider fun(win: ncurses.Window)|nil draws over the divider's
@@ -453,7 +492,10 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
     vs.cut = vs.cut or false -- a heading may be cut already
     local window, matching = rotating_window(vs, data, rows, show_entry)
     vs.max_scroll = math.max(0, matching - (rows - 1))
-    local last_time
+    local now = os.time()
+    -- when the row above was, by epoch where it has one, so the same time
+    -- of another day isn't taken for it
+    local last
     for i = 1, rows do
         local entry = window[i]
         local y = start + i - 1
@@ -461,24 +503,25 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
         if entry == 'divider' then
             -- the time in yellow, to find; the ruler after it muted on
             -- the modern theme
-            last_time = os.date '!%H:%M:%S' --[[@as string]]
+            last = now
+            local time = os.date('!%H:%M:%S', now) --[[@as string]]
             M.yellow(win)
-            win:waddstr(last_time)
+            win:waddstr(time)
             if theme.modern() then M.muted(win) end
             win:waddstr(vs.scroll == 0 and divider_string or scrolled_divider_string)
             if draw_divider then
-                win:wmove(y, #last_time)
+                win:wmove(y, #time)
                 draw_divider(win)
                 M.mark_cut(win, vs, y, 1)
             end
         elseif entry then
             M.normal(win)
-            local time = entry.time
-            if time == last_time then
+            local at = entry.epoch or entry.time
+            if at == last then
                 win:waddstr '        '
             else
-                last_time = time
-                M.fade_time(win, entry.timestamp or 0, entry.time)
+                last = at
+                entry_time(win, entry, now)
             end
             M.normal(win)
             draw_entry(win, entry)

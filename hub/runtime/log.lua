@@ -17,6 +17,8 @@ local M = {}
 
 ---@class hub.LogEntry
 ---@field time string HH:MM:SS
+---@field epoch integer|nil the same in epoch seconds; nil on one from
+--- before a reload brought the field
 ---@field timestamp number
 ---@field category string
 ---@field text string
@@ -55,8 +57,10 @@ local function add(net, category, detail, fmt, ...)
         io.stderr:write('snowcone: ', scrub(net and net .. ': ' .. text or text), '\n')
     end
 
+    local epoch = os.time()
     local entry = {
-        time = os.date '!%H:%M:%S',
+        time = os.date('!%H:%M:%S', epoch) --[[@as string]],
+        epoch = epoch,
         timestamp = clock.now(),
         category = category,
         text = text,

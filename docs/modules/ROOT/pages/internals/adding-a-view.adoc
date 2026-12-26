@@ -98,7 +98,7 @@ return {
 
 == A stream
 
-A stream hands an `OrderedMap` (`lib/OrderedMap.lua`) to `+draw.draw_rotation+`, which draws each entry's time, places the divider, and does the scrolling. An entry needs `time`, the text shown, and `timestamp`, from `clock.now()`. This one shows the notices among a network's raw messages:
+A stream hands an `OrderedMap` (`lib/OrderedMap.lua`) to `+draw.draw_rotation+`, which draws each entry's time, places the divider, and does the scrolling. An entry needs `time`, the text shown, and `timestamp`, from `clock.now()`. With `epoch` too, the same time in epoch seconds, an entry from before today shows its day. This one shows the notices among a network's raw messages:
 
 .hub/ui/views/notices.lua
 [source,lua]

@@ -95,11 +95,11 @@ From the `snotice` feature, on networks where snowcone is an operator receiving 
 [%header,cols="2,3,5"]
 |===
 |Topic |Fields |When
-|`snote` |`net`, `name`, `server`, `time`, `timestamp`, and the notice's own |Any notice came. `name` says which.
+|`snote` |`net`, `name`, `server`, `time`, `epoch`, `timestamp`, and the notice's own |Any notice came. `name` says which.
 |`+snote.<name>+` |The same |A notice of that name came, such as `snote.connect`.
 |===
 
-`server` is the server that sent the notice and `time` is its time of day, `HH:MM:SS` in UTC. `timestamp` is a clock for measuring the time between events, not a date.
+`server` is the server that sent the notice and `time` is its time of day, `HH:MM:SS` in UTC. `epoch` is the same time with its date, in seconds since 1970. `timestamp` is a clock for measuring the time between events, not a date.
 
 The names, and each notice's own fields. In the fields, _user_ stands for `nick`, `user` and `host`. A ban's `kind` is `'k-line'`, `'d-line'`, `'x-line'` or `'resv'`, unlike the notice names:
 

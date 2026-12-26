@@ -44,6 +44,8 @@ A buffer keeps its label in the jump pane for as long as it is open. Give one a 
 
 A message longer than its row ends in `›` at the edge of the screen: kbd:[Right] scrolls to the rest and kbd:[Left] back, or click its sender to read it whole in the detail pane.
 
+Each message starts with its time, in UTC. One from before today shows its day instead of the seconds, as `Th 14:03`; from a week ago or more, only the date, as `Dec 03`; and from a year ago or more, the month and year, as `Dec 2025`. Click the sender to see its time of day in the detail pane, with the date when the server sent one.
+
 == Unseen messages and mentions
 
 Other people's messages mark their buffer unseen: its name turns yellow in the status bar and the jump pane, and its network shows `{plus}` in the status bar. A _mention_ turns the name magenta, and the network shows `!`. A mention is a channel message matching your xref:config/client.adoc#mentions[mention patterns], or any message sent to you directly. Joins, parts and your own lines mark nothing, and neither does chat history.

@@ -203,6 +203,7 @@ function H.connect(S, ev)
         org = org,
         asn = math.tointeger(asn),
         time = ev.time,
+        epoch = ev.epoch,
         count = prev and prev.count + 1 or 1,
         mask = ev.nick .. '!' .. ev.user .. '@' .. ev.host .. '#' .. ev.gecos,
         timestamp = ev.timestamp,
@@ -242,6 +243,7 @@ function H.disconnect(S, ev)
         reason = ev.reason,
         timestamp = ev.timestamp,
         time = ev.time,
+        epoch = ev.epoch,
         server = ev.server,
         org = org,
         asn = math.tointeger(asn),
@@ -270,6 +272,7 @@ end
 --- channel or nick), or the nick killed
 ---@field timestamp number|nil
 ---@field time string|nil
+---@field epoch integer|nil its time, epoch seconds
 ---@field server string|nil the server that reported it
 ---@field oper string|nil who set, removed or killed: an oper's name, or
 --- a killer's nick or server
@@ -323,6 +326,7 @@ local function add_ban(S, ev, kind)
     OrderedMap.insert(S.klines, key, {
         timestamp = ev.timestamp,
         time = ev.time,
+        epoch = ev.epoch,
         server = ev.server,
         setter = setter_of(ev),
         oper = ev.oper,
@@ -346,6 +350,7 @@ function H.kill(S, ev)
     OrderedMap.insert(S.klines, 'kill ' .. ev.nick, {
         timestamp = ev.timestamp,
         time = ev.time,
+        epoch = ev.epoch,
         server = ev.server,
         user = ev.user,
         host = ev.host,
@@ -471,6 +476,7 @@ function H.removed(S, ev)
         OrderedMap.insert(S.klines, key, {
             timestamp = ev.timestamp,
             time = ev.time,
+            epoch = ev.epoch,
             server = ev.server,
             setter = setter_of(ev),
             oper = ev.oper,
@@ -499,6 +505,7 @@ local function channel_flag(S, ev, channel, flag)
     if entry == nil or entry.nick ~= ev.nick then
         OrderedMap.insert(S.new_channels, nil, {
             time = ev.time,
+            epoch = ev.epoch,
             timestamp = ev.timestamp,
             nick = ev.nick,
             channels = {channel},
@@ -506,6 +513,7 @@ local function channel_flag(S, ev, channel, flag)
         })
     else
         entry.time = ev.time
+        entry.epoch = ev.epoch
         entry.timestamp = ev.timestamp
         for i, c in ipairs(entry.channels) do
             if c == channel then
