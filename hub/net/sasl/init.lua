@@ -88,7 +88,7 @@ local function mechanism_factory(mechanism, authcid, password, key, authzid, use
             -- outside the alphabet, such as URL-safe base64's - and _, is
             -- refused rather than skipped, which would give another key
             key = check(mybase64.from_base64((key:gsub('%s+', ''))), 'bad base64 in private sasl `key`')
-            key = myopenssl.read_raw(myopenssl.types.EVP_PKEY_X25519, true, key --[[@as string]])
+            key = myopenssl.read_raw('X25519', true, key --[[@as string]])
         end
         return require 'hub.net.sasl.ecdh' (authzid, authcid, key)
     elseif mechanism == 'SCRAM-SHA-1'   then

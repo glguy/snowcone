@@ -23,7 +23,7 @@ assert(
     sha256:hmac('Hi There', '\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b')
 )
 
-assert(not pcall(myopenssl.read_raw, myopenssl.types.EVP_PKEY_X25519, true, ''))
+assert(not pcall(myopenssl.read_raw, 'X25519', true, ''))
 
 do
     local priv_key_raw =
@@ -32,8 +32,8 @@ do
     local pub_key_raw =
         "\xc8\x5b\x24\x85\x07\x76\x25\x69\x36\x2f\x93\x2c\x2f\x29\xaf\x22\z
         \xa5\x03\x4c\xc4\xcb\xb3\x90\x4e\x27\xd3\xe5\x5b\xbd\x05\x9a\x7c"
-    local priv_key = myopenssl.read_raw(myopenssl.types.EVP_PKEY_X25519, true, priv_key_raw)
-    local pub_key = myopenssl.read_raw(myopenssl.types.EVP_PKEY_X25519, false, pub_key_raw)
+    local priv_key = myopenssl.read_raw('X25519', true, priv_key_raw)
+    local pub_key = myopenssl.read_raw('X25519', false, pub_key_raw)
     assert(priv_key:export().pub == pub_key_raw)
     assert(pub_key:export().pub == pub_key_raw)
 end
@@ -42,8 +42,8 @@ do
     local priv_key_raw =
         "\x40\x37\xf1\x1e\x67\xe1\x8d\x2a\x01\x31\x25\x7d\x7a\xc5\x43\xe3\z
         \x17\xed\x6a\x92\xe7\x90\xe0\xc1\x55\x8d\xe8\xdc\x24\xfa\xbd\x5a"
-    local priv_key = myopenssl.read_raw(myopenssl.types.EVP_PKEY_ED25519, true, priv_key_raw)
-    local pub_key = myopenssl.read_raw(myopenssl.types.EVP_PKEY_ED25519, false, priv_key:export().pub)
+    local priv_key = myopenssl.read_raw('ED25519', true, priv_key_raw)
+    local pub_key = myopenssl.read_raw('ED25519', false, priv_key:export().pub)
     local tbs = 'Hello world'
     local sig = priv_key:digest_sign(nil, tbs)
     print(sig)
@@ -430,6 +430,40 @@ do
     assert(read:to_public_pem() == key:to_public_pem())
     fails('too long', key.to_private_pem, key, 'aes256', longest .. 'p')
     fails('contains a NUL byte', key.to_private_pem, key, 'aes256\0x', 'p')
+    fails('EVP_CIPHER_fetch', key.to_private_pem, key, 'no-such-cipher', 'p')
+end
+
+-- Raw keys are read by type name
+do
+    for _, type in ipairs {'no-such-type', 'x25519', '1.3.101.110', 'HMAC', 'SM2'} do
+        fails("unknown key type '" .. type .. "'", myopenssl.read_raw, type, true, ('k'):rep(32))
+    end
+    fails('EVP_PKEY_new_raw_private_key_ex', myopenssl.read_raw, 'X25519', true, 'short')
+    fails('contains a NUL byte', myopenssl.read_raw, 'X25519\0x', true, 'x')
+
+    for _, type in ipairs {'X25519', 'X448', 'ED25519', 'ED448', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'} do
+        local made, key = pcall(myopenssl.gen_pkey, type)
+        assert(made or type:find '^ML%-DSA', key) -- from OpenSSL 3.5
+        if made then
+            local parts = key:export()
+            local private = myopenssl.read_raw(type, true, parts.priv)
+            local public = myopenssl.read_raw(type, false, parts.pub)
+            assert(private:type_name() == type)
+            assert(private:to_public_pem() == key:to_public_pem())
+            assert(public:to_public_pem() == key:to_public_pem())
+        end
+    end
+end
+
+-- A certificate's public key outlives the certificate
+do
+    local key = myopenssl.gen_pkey 'ED25519'
+    local cert = myopenssl.new_x509()
+    fails('X509_get0_pubkey', cert.get_pubkey, cert)
+    cert:set_pubkey(key)
+    local public = cert:get_pubkey()
+    do local _ <close> = cert end
+    assert(public:to_public_pem() == key:to_public_pem())
 end
 
 print 'ok'

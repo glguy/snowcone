@@ -16,7 +16,6 @@ the failing call, followed by OpenSSL's queued errors, one per line.
 #include "x509.hpp"
 
 #include <openssl/crypto.h>
-#include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/ui.h>
 #include <openssl/x509.h>
@@ -43,11 +42,12 @@ Get a digest object by name
 /***
 Read a key from raw bytes.
 @function read_raw
-@tparam int type Type of key (constants in the myopenssl.types table)
+@tparam string type "X25519", "X448", "ED25519", "ED448", or from OpenSSL 3.5
+"ML-DSA-44", "ML-DSA-65" or "ML-DSA-87"
 @tparam bool private true for private key
 @tparam string bytes raw key bytes
 @treturn pkey parsed key
-@raise openssl error on failure
+@raise on an unknown type, or openssl error on failure
 */
 
 /***
@@ -123,16 +123,6 @@ Read a certificate from DER format.
 @tparam string DER DER encoded certificate, and nothing after it
 @treturn x509 parsed certificate
 @raise openssl error on failure, or when bytes follow the certificate
-*/
-
-/***
-Types for use with read_raw
-
-@table types
-@field EVP_PKEY_X25519 X25519 type
-@field EVP_PKEY_ED25519 ED25519 type
-@field EVP_PKEY_X448 X448 type
-@field EVP_PKEY_ED448 ED448 type
 */
 
 /***
@@ -248,17 +238,6 @@ extern "C" auto luaopen_myopenssl(lua_State* const L) -> int
 
     luaL_newlibtable(L, LIB);
     myopenssl::setfuncs(L, LIB);
-
-    lua_createtable(L, 0, 4);
-    lua_pushinteger(L, EVP_PKEY_X25519);
-    lua_setfield(L, -2, "EVP_PKEY_X25519");
-    lua_pushinteger(L, EVP_PKEY_ED25519);
-    lua_setfield(L, -2, "EVP_PKEY_ED25519");
-    lua_pushinteger(L, EVP_PKEY_X448);
-    lua_setfield(L, -2, "EVP_PKEY_X448");
-    lua_pushinteger(L, EVP_PKEY_ED448);
-    lua_setfield(L, -2, "EVP_PKEY_ED448");
-    lua_setfield(L, -2, "types");
 
     lua_pushinteger(L, X509_VERSION_3);
     lua_setfield(L, -2, "X509_VERSION_3");

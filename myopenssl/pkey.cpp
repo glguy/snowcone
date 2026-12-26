@@ -37,6 +37,7 @@ extern "C" {
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <string_view>
 
 namespace myopenssl {
@@ -62,6 +63,7 @@ namespace {
     using PkeyCtx = Owned<EVP_PKEY_CTX, EVP_PKEY_CTX_free>;
     using MdCtx = Owned<EVP_MD_CTX, EVP_MD_CTX_free>;
     using Params = Owned<OSSL_PARAM, OSSL_PARAM_free>;
+    using Cipher = Owned<EVP_CIPHER, EVP_CIPHER_free>;
 
     /// __gc and __close: free the key and mark the userdata closed. Safe to
     /// run again on a closed key.
@@ -348,6 +350,24 @@ namespace {
         return 1;
     }
 
+    /// Whether type names a key type that has raw keys and needs nothing
+    /// more to generate one. OpenSSL would also take other spellings, and
+    /// MACs as if they were keys.
+    auto is_raw_type(char const* const type) -> bool
+    {
+        for (auto const name : {
+                 "X25519", "X448", "ED25519", "ED448",
+                 "ML-DSA-44", "ML-DSA-65", "ML-DSA-87", // from OpenSSL 3.5; an older one fails to make them
+             })
+        {
+            if (0 == strcmp(name, type))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Pkey metamethods, registered without the dispatch boundary
     luaL_Reg const PkeyMT[]{
         {"__gc", l_gc},
@@ -589,19 +609,20 @@ namespace {
                  return luaL_argerror(L, 3, "missing password");
              }
 
-             EVP_CIPHER const* cipher = nullptr;
+             auto& cipher = Cipher::push(L);
              if (nullptr != cipher_name)
              {
-                 cipher = EVP_get_cipherbyname(cipher_name);
+                 cipher = EVP_CIPHER_fetch(nullptr, cipher_name, nullptr);
                  if (nullptr == cipher)
                  {
-                     openssl_failure(L, "EVP_get_cipherbyname");
+                     openssl_failure(L, "EVP_CIPHER_fetch");
                  }
              }
 
              push_written(L, "PEM_write_bio_PrivateKey", [&](auto const bio) {
                  return PEM_write_bio_PrivateKey(bio, pkey, cipher, pass, static_cast<int>(pass_len), nullptr, nullptr);
              });
+             Cipher::reset(cipher);
              return 1;
          }},
 
@@ -805,17 +826,20 @@ auto push_evp_pkey(lua_State* const L) -> EVP_PKEY*&
 
 auto l_read_raw(lua_State* const L) -> int
 {
-    auto const type = luaL_checkinteger(L, 1);
-    luaL_argcheck(L, INT_MIN <= type && type <= INT_MAX, 1, "out of range");
+    auto const type = check_c_string(L, 1).data();
     auto const priv = lua_toboolean(L, 2);
     std::size_t raw_len;
     auto const raw = reinterpret_cast<unsigned char const*>(luaL_checklstring(L, 3, &raw_len));
+    if (not is_raw_type(type))
+    {
+        return luaL_error(L, "unknown key type '%s'", type);
+    }
 
     auto& pkey = push_evp_pkey(L);
-    pkey = (priv ? EVP_PKEY_new_raw_private_key : EVP_PKEY_new_raw_public_key)(static_cast<int>(type), nullptr, raw, raw_len);
+    pkey = (priv ? EVP_PKEY_new_raw_private_key_ex : EVP_PKEY_new_raw_public_key_ex)(nullptr, type, nullptr, raw, raw_len);
     if (nullptr == pkey)
     {
-        openssl_failure(L, priv ? "EVP_PKEY_new_raw_private_key" : "EVP_PKEY_new_raw_public_key");
+        openssl_failure(L, priv ? "EVP_PKEY_new_raw_private_key_ex" : "EVP_PKEY_new_raw_public_key_ex");
     }
     return 1;
 }
@@ -850,9 +874,7 @@ auto l_gen_pkey(lua_State* const L) -> int
         auto& pkey = push_evp_pkey(L);
         pkey = EVP_PKEY_Q_keygen(nullptr, nullptr, type, curve);
     }
-    else if (0 == strcmp("X25519", type) || 0 == strcmp("X448", type) || 0 == strcmp("ED25519", type) || 0 == strcmp("ED448", type) || 0 == strcmp("SM2", type)
-             // from OpenSSL 3.5; an older one fails to make them
-             || 0 == strcmp("ML-DSA-44", type) || 0 == strcmp("ML-DSA-65", type) || 0 == strcmp("ML-DSA-87", type))
+    else if (is_raw_type(type) || 0 == strcmp("SM2", type))
     {
         auto& pkey = push_evp_pkey(L);
         pkey = EVP_PKEY_Q_keygen(nullptr, nullptr, type);

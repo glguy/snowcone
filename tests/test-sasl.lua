@@ -361,7 +361,7 @@ do
         local client_pub, server_pub = client:export().pub, server:export().pub
         local salt, challenge = ('s'):rep(32), ('c'):rep(31) .. 'C'
 
-        local shared = server:derive(ossl.read_raw(ossl.types.EVP_PKEY_X25519, false, client_pub))
+        local shared = server:derive(ossl.read_raw('X25519', false, client_pub))
         local prk = sha256:hmac(sha256:digest(shared .. client_pub .. server_pub), salt)
         local okm = sha256:hmac('ECDH-X25519-CHALLENGE\1', prk)
         local masked = ossl.xor(challenge, okm)

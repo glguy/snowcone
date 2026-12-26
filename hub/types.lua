@@ -576,7 +576,6 @@ function X509:add_authorityKeyIdentifier(identifier) end
 
 ---@class myopenssl.lib
 ---@field X509_VERSION_3 integer
----@field types table<string, integer> EVP_PKEY_* key types
 myopenssl = {}
 
 ---@param name string
@@ -596,7 +595,9 @@ function myopenssl.gen_pkey(type, arg) end
 ---@return myopenssl.Pkey
 function myopenssl.read_pem(pem, private, password) end
 
----@param type integer from myopenssl.types
+--- 'X25519', 'X448', 'ED25519' or 'ED448'. 'ML-DSA-44', 'ML-DSA-65' and
+--- 'ML-DSA-87' need OpenSSL 3.5.
+---@param type string
 ---@param private boolean
 ---@param raw string
 ---@return myopenssl.Pkey

@@ -117,7 +117,7 @@ These make or read a key object. They raise an error when they can't:
 |The first such key there.
 
 |+myopenssl.read_raw(type, private, bytes)+
-|`type`: integer, `EVP_PKEY_X25519`, `EVP_PKEY_ED25519`, `EVP_PKEY_X448` or `EVP_PKEY_ED448` from `myopenssl.types` +
+|`type`: string, `'X25519'`, `'ED25519'`, `'X448'`, `'ED448'` or an ML-DSA type from the table below +
 `private`: boolean, true for a private key and false for a public one +
 `bytes`: string
 |The key with those raw bytes.
@@ -182,7 +182,7 @@ local again = myopenssl.read_pem(private_pem, true, 'a password')
 |Nothing. Changes a parameter of the key.
 |===
 
-For an ED25519, X25519, ED448 or X448 key, `key:export().pub` and `key:export().priv` are the raw bytes that `read_raw` takes.
+For an ED25519, X25519, ED448, X448 or ML-DSA key, `key:export().pub` and `key:export().priv` are the raw bytes that `read_raw` takes.
 
 To make a key for yourself rather than in a program, use `/key_new` (xref:reference/commands/keys.adoc#cmd.key_new[commands]). A plugin that needs a key file's password should take it as a xref:plugins/settings-and-data.adoc#secrets[secret].
 

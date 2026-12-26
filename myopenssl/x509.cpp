@@ -314,11 +314,16 @@ namespace {
         {"get_pubkey", [](auto const L) {
              auto const x509 = check_x509(L, 1);
              auto& pkey = push_evp_pkey(L);
-             pkey = X509_get_pubkey(x509);
-             if (nullptr == pkey)
+             auto const borrowed = X509_get0_pubkey(x509);
+             if (nullptr == borrowed)
              {
-                 openssl_failure(L, "X509_get_pubkey");
+                 openssl_failure(L, "X509_get0_pubkey");
              }
+             if (1 != EVP_PKEY_up_ref(borrowed))
+             {
+                 openssl_failure(L, "EVP_PKEY_up_ref");
+             }
+             pkey = borrowed;
              return 1;
          }},
         /***
