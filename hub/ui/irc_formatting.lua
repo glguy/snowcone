@@ -5,6 +5,7 @@ local draw             <const> = require 'hub.ui.draw'
 local formatting       <const> = require 'hub.lib.formatting'
 local scrub            <const> = require 'hub.lib.scrub'
 local theme            <const> = require 'hub.ui.theme'
+local valid            <const> = require 'hub.lib.valid_utf8'
 
 -- A color as sent, an IRC color number or a 0xRRGGBB value with this bit,
 -- to the terminal's color; nil is the default
@@ -47,6 +48,10 @@ return function(win, str, edit, wrap)
     local on_r, on_r_
     local on_i, on_i_
     local foreground, background
+
+    -- whole, as the codes can part bytes that are UTF-8 without them; the
+    -- line being typed is valid already
+    if not edit then str = valid(str) end
 
     -- draws text shown, broken as the whole of it shown would be
     local wrapped

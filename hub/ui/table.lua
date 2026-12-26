@@ -47,6 +47,7 @@ local formatting <const> = require 'hub.lib.formatting'
 local matching   <const> = require 'hub.lib.matching'
 local scrub      <const> = require 'hub.lib.scrub'
 local strip      <const> = require 'hub.lib.strip_formatting'
+local valid      <const> = require 'hub.lib.valid_utf8'
 
 local M = {}
 
@@ -123,7 +124,7 @@ local function width_of(col, content)
     if type(content) == 'table' then
         content = draw.pieces_text(content)
     elseif col.formatted then
-        content = formatting.shown(content)
+        content = formatting.shown(valid(content)) -- as addircstr draws it
     end
     return draw.width(scrub(content))
 end

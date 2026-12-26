@@ -6,6 +6,7 @@
 
 local OrderedMap <const> = require 'hub.lib.OrderedMap'
 local bus      <const> = require 'hub.runtime.bus'
+local byte_cut   <const> = require 'hub.lib.byte_cut'
 local certs    <const> = require 'hub.net.certs'
 local completion <const> = require 'hub.lib.complete'
 local config   <const> = require 'hub.runtime.config'
@@ -35,7 +36,7 @@ local function summarize(v)
         for _ in next, v do n = n + 1 end
         return string.format('table (%s)', plural(n, 'entry', 'entries'))
     elseif type(v) == 'string' then
-        return string.format('%q', #v > 60 and v:sub(1, 60) .. '…' or v)
+        return string.format('%q', #v > 60 and byte_cut(v, 60) .. '…' or v)
     end
     local ok, text = pcall(tostring, v)
     return ok and text or '?'

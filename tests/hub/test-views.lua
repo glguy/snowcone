@@ -1372,6 +1372,12 @@ T.case('wrapped text continues under its column, breaking a word too long for a 
     addircstr(win, 'aaaa bb \x11ccc\x11', nil, {cols = 20, indent = 7})
     T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
         {'label: aaaa bb', '       `ccc`'}, 'marks measured too')
+
+    -- bytes that would be one character without the code between them
+    win = ncurses.newpad(10, 20)
+    addircstr(win, '\x02\xdf\x0f\xbb aaaa bbbb cccc dddd eeee', nil, {cols = 20, indent = 2})
+    T.eq({fake_ncurses.row(win, 0), fake_ncurses.row(win, 1)},
+        {'\u{fffd}\u{fffd} aaaa bbbb cccc', '  dddd eeee'}, 'measured apart, as drawn')
 end)
 
 -- The text the current view drew: a document view's pad, or the main

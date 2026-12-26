@@ -11,6 +11,7 @@
 -- opened leaves it no row).
 
 local addircstr     <const> = require 'hub.ui.irc_formatting'
+local byte_cut      <const> = require 'hub.lib.byte_cut'
 local command_color <const> = require 'hub.ui.command_color'
 local control       <const> = require 'hub.ui.control'
 local draw          <const> = require 'hub.ui.draw'
@@ -60,7 +61,7 @@ local function render_msg(ctx, win, net, msg)
         draw.cyan(win)
         win:waddstr ':'
         draw.normal(win)
-        addircstr(win, snote_text:sub(1, 400))
+        addircstr(win, byte_cut(snote_text, 400))
         return
     end
 
@@ -76,7 +77,7 @@ local function render_msg(ctx, win, net, msg)
             draw.cyan(win)
             win:waddstr ' :'
             draw.normal(win)
-            addircstr(win, arg:sub(1, 400))
+            addircstr(win, byte_cut(arg, 400))
         else
             addircstr(win, ' ' .. arg)
         end

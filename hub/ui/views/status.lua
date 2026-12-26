@@ -8,6 +8,7 @@
 -- View state: scroll, hscroll, filter.
 
 local addircstr  <const> = require 'hub.ui.irc_formatting'
+local byte_cut   <const> = require 'hub.lib.byte_cut'
 local control    <const> = require 'hub.ui.control'
 local draw       <const> = require 'hub.ui.draw'
 local matching   <const> = require 'hub.lib.matching'
@@ -29,7 +30,7 @@ local function draw_entry(ctx, win, entry)
         draw.normal(win)
     end
     -- cut so it fits the pad: a longer one would wrap onto the rows below
-    addircstr(win, entry.text:sub(1, 400))
+    addircstr(win, byte_cut(entry.text, 400))
     if detail then
         local y2, x2 = ncurses.getyx(win)
         ctx.add_click(y, x, y2 == y and x2 or ctx.cols, function()

@@ -5,6 +5,7 @@
 -- ones, so the pane shows them as they are now. A table inside itself
 -- shows as a cycle.
 
+local byte_cut<const> = require 'hub.lib.byte_cut'
 local draw  <const> = require 'hub.ui.draw'
 local plural <const> = require 'hub.lib.plural'
 local scrub <const> = require 'hub.lib.scrub'
@@ -45,14 +46,9 @@ local function key_id(k)
     return type(k):sub(1, 1) .. ':' .. safe_tostring(k)
 end
 
--- The first `limit` bytes of a string, not ending inside a character
+-- The first `limit` bytes of a string, with … when there are more
 local function cut(s, limit)
-    if #s <= limit then return s end
-    local n = limit
-    while n > 0 and s:byte(n + 1) and s:byte(n + 1) & 0xc0 == 0x80 do
-        n = n - 1
-    end
-    return s:sub(1, n) .. '…'
+    return #s <= limit and s or byte_cut(s, limit) .. '…'
 end
 
 local function scalar(win, v)

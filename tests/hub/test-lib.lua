@@ -81,6 +81,28 @@ T.case('fail.call passes on a message for the user as a failure, and a fault as 
     T.eq(fail.message(caught(error, {})), nil, 'nor a value that is no string')
 end)
 
+T.case('scrub shows controls and bytes that are not UTF-8', function()
+    T.boot {}
+    local scrub = T.require 'hub.lib.scrub'
+    T.eq(scrub 'plain é 漢', 'plain é 漢', 'valid text as it is')
+    T.eq(scrub 'a\nb\x1b\u{85}', 'a␤b␛\u{fffd}', 'controls')
+    T.eq(scrub 'caf\xe9', 'caf\u{fffd}', 'Latin-1 at the end')
+    T.eq(scrub '\xe9t\xe9 é\n', '\u{fffd}t\u{fffd} é␤', 'and mixed with UTF-8')
+    T.eq(scrub '日\xe6\x97', '日\u{fffd}\u{fffd}', 'a character cut short: one a byte')
+    T.eq(scrub '\xed\xa0\x80', ('\u{fffd}'):rep(3), 'a surrogate')
+end)
+
+T.case('byte_cut keeps whole characters', function()
+    T.boot {}
+    local byte_cut = T.require 'hub.lib.byte_cut'
+    T.eq(byte_cut('abc', 3), 'abc', 'all of it')
+    T.eq(byte_cut('abcd', 3), 'abc', 'cut')
+    T.eq({byte_cut('漢字', 3), byte_cut('漢字', 4), byte_cut('漢字', 5)}, {'漢', '漢', '漢'}, 'not inside a character')
+    T.eq({byte_cut('漢字', 2), byte_cut('漢字', 0)}, {'', ''}, 'no room for one')
+    T.eq(byte_cut('a😀', 4), 'a', 'of four bytes')
+    T.eq(byte_cut(('\x80'):rep(9), 6), ('\x80'):rep(6), 'bytes that are not UTF-8, anywhere')
+end)
+
 T.case('each casemapping folds its own bytes and no others', function()
     T.boot {}
     local casemap = T.require 'hub.lib.casemap'
