@@ -281,6 +281,39 @@ T.case('the message detail decodes server notices', function()
     T.eq(T.log_lines 'error', {}, 'drawn')
 end)
 
+T.case('the raw level copies the whole line, escaped', function()
+    local c = boot()
+    local control = T.require 'hub.ui.control'
+    local chat = T.require 'hub.features.chat'
+    local text = ('some words '):rep(30) .. '\u{200b}"end"'
+    c:recv ':me!u@h JOIN #chan'
+    c:recv('@msgid=long;odd_key=a\\sb\\:c :alice!a@h PRIVMSG #chan :' .. text)
+    local msg = chat.find(chat.buffer('test', '#chan'), 'long').msg
+    control.open_detail('message', 'test', msg)
+    HUB.current.routes['ui.draw']()
+    T.ok(not detail_text():find('[copy]', 1, true), 'only at the raw level')
+    control.detail().level = 'raw'
+    HUB.current.routes['ui.draw']()
+    local _, chips = detail_text():gsub('%[copy%]', '')
+    T.eq(chips, 1, 'one for the message')
+
+    -- held, as while a child has the terminal, to see what is written
+    HUB.tty_holder = 0
+    click_detail('[copy]', 1)
+    local held = HUB.tty_held
+    HUB.tty_holder, HUB.tty_held = nil, nil
+    T.eq(#held, 1, 'one escape a click')
+    local copied = mybase64.from_base64(held[1]:match '^\x1b%]52;c;([%w+/=]+)\x07$')
+    T.eq(copied, '"@msgid=long;odd_key=a\\\\sb\\\\:c :alice!a@h PRIVMSG #chan :'
+        .. ('some words '):rep(30) .. '\\xe2\\x80\\x8b\\"end\\""', 'in one line, with its tags')
+    local again = assert(snowcone.parse_irc(assert(load('return ' .. copied))()))
+    T.eq({again.tags, again.source, again.command, again[1], again[2]},
+        {msg.tags, msg.source, msg.command, '#chan', text}, 'and reads back as the same message')
+    T.ok(control.detail().copied, 'the chip is lit')
+    HUB.current.routes['ui.draw']()
+    T.eq(T.log_lines 'error', {}, 'drawn')
+end)
+
 T.case('a reply names the message it answers and shows its text; →parent opens it, ← back', function()
     local c = boot()
     local control = T.require 'hub.ui.control'

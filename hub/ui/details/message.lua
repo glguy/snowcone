@@ -7,7 +7,9 @@
 --            click for their panes, ← coming back
 --   message  as the server sent it: tags, source, our delivery and the
 --            server's receipt, command and arguments
---   raw      that with its strings escaped
+--   raw      that with its strings escaped, and a chip that copies the
+--            whole line, tags and all, as one escaped string: selected on
+--            the screen, it would come in pieces with line breaks
 --
 -- After it, the places the message can be shown, each marked with an
 -- arrow as a jump and not a mode: →buffer, for a message a chat buffer
@@ -19,6 +21,7 @@
 -- message in that buffer (chat/hide.lua), when one did.
 
 local chat        <const> = require 'hub.features.chat'
+local clicks      <const> = require 'hub.ui.clicks'
 local command_color <const> = require 'hub.ui.command_color'
 local control     <const> = require 'hub.ui.control'
 local draw        <const> = require 'hub.ui.draw'
@@ -31,10 +34,12 @@ local OrderedMap  <const> = require 'hub.lib.OrderedMap'
 local read        <const> = require 'hub.ui.details.replies.read'
 local replies     <const> = require 'hub.ui.details.replies'
 local scrub       <const> = require 'hub.lib.scrub'
+local send        <const> = require 'hub.net.send'
 local snote       <const> = require 'hub.net.snote'
 local sorted      <const> = require 'hub.lib.sorted'
 local tablex      <const> = require 'pl.tablex'
 local talk        <const> = require 'hub.ui.talk'
+local tty         <const> = require 'hub.runtime.tty'
 
 local M = {kind = 'message'}
 
@@ -729,6 +734,15 @@ function M.render(ctx, win)
         ctx.add_button(win, '→parent', function()
             control.open_detail('message', net, parent)
         end, true)
+        win:waddstr ' '
+    end
+    if shown == 'raw' then
+        fields.fit(ctx, win, clicks.chip_width 'copy')
+        -- lit once clicked, as nothing says what the terminal did
+        ctx.add_chip(win, 'copy', function()
+            tty.copy(rawstr(send.wire(msg)))
+            detail.copied = true
+        end, detail.copied and 'ok' or nil)
     end
     win:waddstr '\n'
     local decision = held and held.hide

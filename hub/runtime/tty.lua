@@ -94,6 +94,14 @@ function M.write_escape(escape)
     io.stdout:flush()
 end
 
+--- Put text on the clipboard, by the terminal (OSC 52). A terminal that
+--- doesn't do that, or isn't allowed to, ignores it, and none says whether
+--- it did.
+---@param text string any bytes
+function M.copy(text)
+    M.write_escape('\x1b]52;c;' .. mybase64.to_base64(text) .. '\x07')
+end
+
 --- Set the window title and icon name (OSC 0), unless it is the one last
 --- written. The native side saves the titles it found and restores them at
 --- exit.
