@@ -1,5 +1,10 @@
 // tag::backend[]
-`'bell'` rings the terminal bell. `'terminal-notifier'` uses the program of that name, and withdraws a notification once you see its buffer. `'iterm2'` uses iTerm2's notification escape: clicking the notification shows the session it came from, but it can't be withdrawn.
+* `'bell'` rings the terminal bell.
+* `'iterm2'` uses iTerm2's notification escape, which works over SSH too. Clicking the notification shows the session it came from, but it can't be withdrawn.
+* `'notify-send'` posts a desktop notification on Linux with libnotify's `notify-send`, version 0.8 or later, and withdraws it with `dbus-send` once you see its buffer.
+* `'terminal-notifier'` posts a macOS notification with the program of that name, and withdraws it once you see its buffer.
+
+The last two post on the machine snowcone runs on.
 // end::backend[]
 // tag::activate[]
 Give your terminal's, such as `'com.googlecode.iterm2'` for iTerm2 or `'com.apple.Terminal'` for Terminal. `osascript -e 'id of app "iTerm"'` prints an application's. It brings the application forward, but doesn't choose the window or tab snowcone is in. The other backends don't use it.

@@ -1,8 +1,8 @@
 -- Notifications of mentions, and of what plugins post, while the
 -- terminal is unfocused.
 --
--- `[notifications] backend` picks one of: bell, iterm2
--- or terminal-notifier. A buffer gets one notification until it is seen; viewing it
+-- `[notifications] backend` picks one of: bell, iterm2,
+-- notify-send or terminal-notifier. A buffer gets one notification until it is seen; viewing it
 -- with the terminal focused dismisses it.
 --
 -- Muted entries are keyed by the folded target, both when a notification
@@ -40,6 +40,7 @@ M.name = 'notify'
 local backends <const> = {
     bell = require 'hub.features.notify.bell',
     iterm2 = require 'hub.features.notify.iterm2',
+    ['notify-send'] = require 'hub.features.notify.notify-send',
     ['terminal-notifier'] = require 'hub.features.notify.terminal-notifier',
 }
 
@@ -48,11 +49,14 @@ local backends <const> = {
 --- notification standing for each buffer, by network id, then folded target
 ---@field posted table<string, table<string, string>> that of each post, by
 --- owner, then key
+---@field sent table<string, {number: string|nil, withdrawn: true|nil}> what
+--- notify-send sent and still stands, by id
 
 function M.init_state(S)
     S.features.notify = S.features.notify or {}
     S.features.notify.muted = S.features.notify.muted or {}
     S.features.notify.posted = S.features.notify.posted or {}
+    S.features.notify.sent = S.features.notify.sent or {}
 end
 
 -- The configured backend module, or nil

@@ -404,7 +404,7 @@ M.feature_requires = {
 M.ircds = {'solanum', 'oftc-hybrid'}
 
 --- The notification backends, each a module hub.features.notify.<name>
-M.notification_backends = {'bell', 'iterm2', 'terminal-notifier'}
+M.notification_backends = {'bell', 'iterm2', 'notify-send', 'terminal-notifier'}
 
 --- One entry of [[networks]].
 M.network = table_ {

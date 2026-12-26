@@ -91,7 +91,7 @@ backend = 'bell'
 
 The pattern is a https://www.lua.org/manual/5.4/manual.html#6.4.1[Lua pattern], which matches case for case. This one finds `mynick` or `Mynick` as a whole word. With rex_pcre2 installed, `regexes` takes PCRE2 regular expressions as well.
 
-A mention turns its buffer's name magenta, and kbd:[M-a] goes to it first. While the terminal is in the background, a mention sends a notification: `bell` rings the terminal bell, `terminal-notifier` posts a macOS notification through xref:start/install.adoc#what-you-need[the program of that name], and `iterm2` asks iTerm2 for one. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
+A mention turns its buffer's name magenta, and kbd:[M-a] goes to it first. While the terminal is in the background, a mention sends a notification: `bell` rings the terminal bell, `notify-send` and `terminal-notifier` post a desktop notification on Linux and macOS through xref:start/install.adoc#what-you-need[the program of that name], and `iterm2` asks iTerm2 for one. See xref:config/client.adoc#mentions[Mentions] and xref:config/client.adoc#notifications[Notifications].
 
 == A second network
 

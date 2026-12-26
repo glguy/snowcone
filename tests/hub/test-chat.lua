@@ -2105,6 +2105,41 @@ T.case('a terminal-notifier notification activates the configured application', 
     T.eq({args[#args - 1], args[#args]}, {'-activate', 'com.googlecode.iterm2'}, 'by its bundle identifier')
 end)
 
+T.case('notify-send notifications are escaped, and closed by number', function()
+    boot()
+    local sender = T.require 'hub.features.notify.notify-send'
+    local runs, during = {}, nil
+    local methods = HUB.current.task_methods
+    local execute = methods.execute
+    methods.execute = function(_, command, args)
+        table.insert(runs, {command, args})
+        if during then during() end
+        return 0, command == 'notify-send' and '42\n' or '', ''
+    end
+    T.cleanup(function() methods.execute = execute end)
+
+    sender.notify {id = 'test.#C', title = '-t <#c>\x07', text = hostile .. [[ & \074b\076]]}
+    T.eq(runs[1], {'notify-send', {'--print-id', '--app-name=Snowcone', '--', '-t <#c>␇',
+        '&lt;bob&gt;' .. harmless:sub(#'<bob>' + 1) .. [[ &amp; \\074b\\076]]}},
+        'the body without markup or C escapes, the title as it is')
+
+    sender.dismiss 'test.#C'
+    T.eq({#runs, runs[2][1], runs[2][2][#runs[2][2]]}, {2, 'dbus-send', 'uint32:42'}, 'closed')
+    sender.dismiss 'test.#C'
+    sender.dismiss 'test.OTHER'
+    T.eq(#runs, 2, 'only once, and only what was sent')
+
+    -- seen before notify-send has said its number
+    during = function()
+        during = nil
+        sender.dismiss 'test.BOB'
+        T.eq(#runs, 3, 'nothing to close yet')
+    end
+    sender.notify {id = 'test.BOB', title = 'test bob', text = 'hi'}
+    T.eq({#runs, runs[4][1]}, {4, 'dbus-send'}, 'closed once it is known')
+    T.eq(HUB.state.features.notify.sent, {}, 'none standing')
+end)
+
 -- A scratch directory, the task module, the prompts asked, and the
 -- last crypto line, for the key and certificate commands
 local function crypto_setup()

@@ -1,20 +1,12 @@
--- macOS notifications through terminal-notifier. The program runs in a
--- task, since only the runtime may start processes.
+-- macOS notifications through terminal-notifier.
 
-local scrub <const> = require 'hub.lib.scrub'
-local task  <const> = require 'hub.runtime.task'
+local program <const> = require 'hub.features.notify.program'
+local scrub   <const> = require 'hub.lib.scrub'
 
 local M = {}
 
 local function run(args)
-    task.spawn('terminal-notifier', {owner = 'notify'}, function(t)
-        local code, stdout, stderr = t:execute('terminal-notifier', args, '')
-        if code == nil then
-            t:log('notify', 'execute error: %s', stdout)
-        elseif code ~= 0 then
-            t:log('notify', 'unexpected exit: %d %s %s', code, stdout or '', stderr or '')
-        end
-    end)
+    program.run('terminal-notifier', args)
 end
 
 -- One group for each thing notified about. It isn't shown, so it is not
