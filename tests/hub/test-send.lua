@@ -195,6 +195,10 @@ T.case('tags are escaped and not counted in the line length', function()
     T.eq(send.tag_prefix {}, '', 'no tags')
     T.eq(send.tag_prefix {b = 'x y;z\\', a = ''}, '@a;b=x\\sy\\:z\\\\ ', 'escaped, in order')
     T.eq(send.tag_prefix {a = true}, '@a ', 'a tag the parser gives without a value')
+    T.eq({pcall(send.tag_prefix, {a_b = '1'})}, {false, 'bad tag key: "a_b"'}, 'a key not to send')
+    local odd = assert(snowcone.parse_irc '@a_b=1 PING :x')
+    ---@cast odd hub.Message
+    T.eq(send.wire(odd), '@a_b=1 PING :x', 'which a server may have')
 
     local c = fake.last()
     T.register(c, {caps = 'batch labeled-response'})
