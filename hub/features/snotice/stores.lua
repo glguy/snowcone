@@ -202,7 +202,6 @@ function H.connect(S, ev)
         ip = ev.ip,
         org = org,
         asn = math.tointeger(asn),
-        time = ev.time,
         epoch = ev.epoch,
         count = prev and prev.count + 1 or 1,
         mask = ev.nick .. '!' .. ev.user .. '@' .. ev.host .. '#' .. ev.gecos,
@@ -242,7 +241,6 @@ function H.disconnect(S, ev)
         ip = ev.ip,
         reason = ev.reason,
         timestamp = ev.timestamp,
-        time = ev.time,
         epoch = ev.epoch,
         server = ev.server,
         org = org,
@@ -271,8 +269,7 @@ end
 ---@field mask string the ban's mask (user@host, address, gecos, or
 --- channel or nick), or the nick killed
 ---@field timestamp number|nil
----@field time string|nil
----@field epoch integer|nil its time, epoch seconds
+---@field epoch integer|nil when it was reported, epoch seconds
 ---@field server string|nil the server that reported it
 ---@field oper string|nil who set, removed or killed: an oper's name, or
 --- a killer's nick or server
@@ -291,7 +288,7 @@ end
 ---@field removed_by_setter string|nil their nick!user@host
 ---@field undoes 'kline'|'dline'|'xline'|'resv'|nil a removal's kind of ban
 ---@field removes hub.BanEntry|nil a removal's ban, when the store had it in force
----@field tested {command: string, minutes: integer|nil, timestamp: number, time: string}|nil
+---@field tested {command: string, minutes: integer|nil, timestamp: number}|nil
 --- what the server said of a K-Line found for a user (oper.find_kline),
 --- in an entry the store doesn't hold
 
@@ -325,7 +322,6 @@ local function add_ban(S, ev, kind)
     end
     OrderedMap.insert(S.klines, key, {
         timestamp = ev.timestamp,
-        time = ev.time,
         epoch = ev.epoch,
         server = ev.server,
         setter = setter_of(ev),
@@ -349,7 +345,6 @@ function H.resv(S, ev) add_ban(S, ev, 'resv') end
 function H.kill(S, ev)
     OrderedMap.insert(S.klines, 'kill ' .. ev.nick, {
         timestamp = ev.timestamp,
-        time = ev.time,
         epoch = ev.epoch,
         server = ev.server,
         user = ev.user,
@@ -475,7 +470,6 @@ function H.removed(S, ev)
     if ban or not shown or shown.removes ~= OrderedMap.lookup(S.klines, ban_key) then
         OrderedMap.insert(S.klines, key, {
             timestamp = ev.timestamp,
-            time = ev.time,
             epoch = ev.epoch,
             server = ev.server,
             setter = setter_of(ev),
@@ -504,7 +498,6 @@ local function channel_flag(S, ev, channel, flag)
     local entry = OrderedMap.each(S.new_channels)()
     if entry == nil or entry.nick ~= ev.nick then
         OrderedMap.insert(S.new_channels, nil, {
-            time = ev.time,
             epoch = ev.epoch,
             timestamp = ev.timestamp,
             nick = ev.nick,
@@ -512,7 +505,6 @@ local function channel_flag(S, ev, channel, flag)
             flags = {flag},
         })
     else
-        entry.time = ev.time
         entry.epoch = ev.epoch
         entry.timestamp = ev.timestamp
         for i, c in ipairs(entry.channels) do

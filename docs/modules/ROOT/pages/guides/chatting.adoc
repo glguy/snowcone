@@ -44,7 +44,7 @@ A buffer keeps its label in the jump pane for as long as it is open. Give one a 
 
 A message longer than its row ends in `›` at the edge of the screen: kbd:[Right] scrolls to the rest and kbd:[Left] back, or click its sender to read it whole in the detail pane.
 
-Each message starts with its time, in UTC. One from before today shows its day instead of the seconds, as `Th 14:03`; from a week ago or more, only the date, as `Dec 03`; and from a year ago or more, the month and year, as `Dec 2025`. Click the sender to see its time of day in the detail pane, with the date when the server sent one.
+Each message starts with its time, in UTC. One from before today shows its day instead of the seconds, as `Th 14:03`; from a week ago or more, only the date, as `Dec 03`; and from a year ago or more, the month and year, as `Dec 2025`. Click the sender to see its full date and time in the detail pane.
 
 == Unseen messages and mentions
 

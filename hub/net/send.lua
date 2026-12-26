@@ -53,14 +53,12 @@ end
 ---@return string raw line with CRLF
 ---@return hub.Message msg as recorded
 function M.build(cmd, ...)
-    local epoch = os.time()
     local msg = {
         tags = {},
         command = cmd,
         source = '>>>',
         timestamp = clock.now(),
-        time = os.date('!%H:%M:%S', epoch) --[[@as string]],
-        epoch = epoch,
+        epoch = os.time(),
     }
 
     -- a command is letters or a three-digit numeric, as the parser has it
@@ -541,14 +539,12 @@ end
 function M.raw(net, text)
     local rec, conn = connection(net)
     local body = raw_body(rec, text)
-    local epoch = os.time()
     local msg = {
         tags = {},
         command = 'RAW',
         source = '>>>',
         timestamp = clock.now(),
-        time = os.date('!%H:%M:%S', epoch) --[[@as string]],
-        epoch = epoch,
+        epoch = os.time(),
         text,
     }
     submit(rec, conn, text .. '\r\n', msg)

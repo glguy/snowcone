@@ -9,7 +9,7 @@ return {
     name = "rejected",
     nick = "nick1",
     server = "uranium.libera.chat",
-    time = "00:00:00",
+    epoch = 1767225600,
     user = "~user1"
   },
   {
@@ -19,7 +19,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:00",
+    epoch = 1767225600,
     user = "~user2"
   },
   {
@@ -30,7 +30,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "gallium.libera.chat",
-    time = "00:00:00",
+    epoch = 1767225600,
     user = "~user3"
   },
   {
@@ -41,7 +41,7 @@ return {
     name = "rejected",
     nick = "nick4",
     server = "uranium.libera.chat",
-    time = "00:00:00",
+    epoch = 1767225600,
     user = "~user4"
   },
   {
@@ -53,7 +53,7 @@ return {
     name = "connect",
     nick = "nick5",
     server = "calcium.libera.chat",
-    time = "00:00:00",
+    epoch = 1767225600,
     user = "~user5"
   },
   {
@@ -64,7 +64,7 @@ return {
     name = "rejected",
     nick = "nick6",
     server = "uranium.libera.chat",
-    time = "00:00:01",
+    epoch = 1767225601,
     user = "~user6"
   },
   {
@@ -76,7 +76,7 @@ return {
     name = "connect",
     nick = "nick7",
     server = "uranium.libera.chat",
-    time = "00:00:01",
+    epoch = 1767225601,
     user = "~user5"
   },
   {
@@ -85,7 +85,7 @@ return {
     new = "nick9",
     old = "nick8",
     server = "uranium.libera.chat",
-    time = "00:00:01",
+    epoch = 1767225601,
     user = "~user7"
   },
   {
@@ -96,7 +96,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "lead.libera.chat",
-    time = "00:00:01",
+    epoch = 1767225601,
     user = "~user8"
   },
   {
@@ -106,7 +106,7 @@ return {
     nick = "nick11",
     reason = "Ping timeout: 274 seconds",
     server = "mercury.libera.chat",
-    time = "00:00:01",
+    epoch = 1767225601,
     user = "~user9"
   },
   {
@@ -118,7 +118,7 @@ return {
     name = "connect",
     nick = "nick12",
     server = "uranium.libera.chat",
-    time = "00:00:02",
+    epoch = 1767225602,
     user = "~user5"
   },
   {
@@ -130,7 +130,7 @@ return {
     name = "connect",
     nick = "nick13",
     server = "uranium.libera.chat",
-    time = "00:00:02",
+    epoch = 1767225602,
     user = "~user5"
   },
   {
@@ -141,7 +141,7 @@ return {
     name = "rejected",
     nick = "nick14",
     server = "uranium.libera.chat",
-    time = "00:00:02",
+    epoch = 1767225602,
     user = "~user10"
   },
   {
@@ -153,7 +153,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:02",
+    epoch = 1767225602,
     user = "~user2"
   },
   {
@@ -163,7 +163,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:02",
+    epoch = 1767225602,
     user = "~user2"
   },
   {
@@ -174,7 +174,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "uranium.libera.chat",
-    time = "00:00:03",
+    epoch = 1767225603,
     user = "~user11"
   },
   {
@@ -184,7 +184,7 @@ return {
     nick = "nick16",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:03",
+    epoch = 1767225603,
     user = "~user12"
   },
   {
@@ -196,7 +196,7 @@ return {
     name = "connect",
     nick = "nick17",
     server = "lead.libera.chat",
-    time = "00:00:03",
+    epoch = 1767225603,
     user = "~user13"
   },
   {
@@ -204,14 +204,14 @@ return {
     name = "create_channel",
     nick = "nick7",
     server = "uranium.libera.chat",
-    time = "00:00:03"
+    epoch = 1767225603
   },
   {
     kind = "propagated",
     mask = "*@198.18.0.15",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:00:03"
+    epoch = 1767225603
   },
   {
     host = "198.18.0.1",
@@ -221,7 +221,7 @@ return {
     name = "rejected",
     nick = "nick18",
     server = "uranium.libera.chat",
-    time = "00:00:04",
+    epoch = 1767225604,
     user = "~user14"
   },
   {
@@ -233,7 +233,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "lead.libera.chat",
-    time = "00:00:04",
+    epoch = 1767225604,
     user = "~user2"
   },
   {
@@ -243,7 +243,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:04",
+    epoch = 1767225604,
     user = "~user2"
   },
   {
@@ -254,7 +254,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "gallium.libera.chat",
-    time = "00:00:04",
+    epoch = 1767225604,
     user = "~user15"
   },
   {
@@ -265,7 +265,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "lead.libera.chat",
-    time = "00:00:04",
+    epoch = 1767225604,
     user = "~user16"
   },
   {
@@ -275,7 +275,7 @@ return {
     nick = "nick21",
     reason = "Ping timeout: 255 seconds",
     server = "cadmium.libera.chat",
-    time = "00:00:05",
+    epoch = 1767225605,
     user = "~user5"
   },
   {
@@ -286,7 +286,7 @@ return {
     name = "rejected",
     nick = "nick22",
     server = "gallium.libera.chat",
-    time = "00:00:05",
+    epoch = 1767225605,
     user = "~user17"
   },
   {
@@ -298,7 +298,7 @@ return {
     name = "connect",
     nick = "nick23",
     server = "lead.libera.chat",
-    time = "00:00:05",
+    epoch = 1767225605,
     user = "~user5"
   },
   {
@@ -307,7 +307,7 @@ return {
     nick = "nick24",
     reason = "Remote host closed the connection",
     server = "palladium.libera.chat",
-    time = "00:00:05",
+    epoch = 1767225605,
     user = "~user18"
   },
   {
@@ -319,7 +319,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:05",
+    epoch = 1767225605,
     user = "~user2"
   },
   {
@@ -329,7 +329,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:06",
+    epoch = 1767225606,
     user = "~user2"
   },
   {
@@ -341,7 +341,7 @@ return {
     name = "connect",
     nick = "nick25",
     server = "tungsten.libera.chat",
-    time = "00:00:06",
+    epoch = 1767225606,
     user = "~user19"
   },
   {
@@ -352,7 +352,7 @@ return {
     name = "rejected",
     nick = "nick26",
     server = "lead.libera.chat",
-    time = "00:00:06",
+    epoch = 1767225606,
     user = "~user20"
   },
   {
@@ -363,7 +363,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "gallium.libera.chat",
-    time = "00:00:06",
+    epoch = 1767225606,
     user = "~user21"
   },
   {
@@ -374,7 +374,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "lead.libera.chat",
-    time = "00:00:06",
+    epoch = 1767225606,
     user = "~user22"
   },
   {
@@ -384,7 +384,7 @@ return {
     nick = "nick29",
     reason = "Ping timeout: 248 seconds",
     server = "gallium.libera.chat",
-    time = "00:00:07",
+    epoch = 1767225607,
     user = "~user23"
   },
   {
@@ -396,7 +396,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "uranium.libera.chat",
-    time = "00:00:07",
+    epoch = 1767225607,
     user = "~user2"
   },
   {
@@ -407,7 +407,7 @@ return {
     name = "rejected",
     nick = "nick30",
     server = "molybdenum.libera.chat",
-    time = "00:00:07",
+    epoch = 1767225607,
     user = "~user24"
   },
   {
@@ -417,7 +417,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "uranium.libera.chat",
-    time = "00:00:07",
+    epoch = 1767225607,
     user = "~user2"
   },
   {
@@ -428,7 +428,7 @@ return {
     name = "rejected",
     nick = "nick31",
     server = "molybdenum.libera.chat",
-    time = "00:00:07",
+    epoch = 1767225607,
     user = "~user25"
   },
   {
@@ -439,7 +439,7 @@ return {
     name = "rejected",
     nick = "nick32",
     server = "molybdenum.libera.chat",
-    time = "00:00:08",
+    epoch = 1767225608,
     user = "~user26"
   },
   {
@@ -450,7 +450,7 @@ return {
     name = "rejected",
     nick = "nick33",
     server = "molybdenum.libera.chat",
-    time = "00:00:08",
+    epoch = 1767225608,
     user = "~user27"
   },
   {
@@ -460,7 +460,7 @@ return {
     nick = "nick12",
     reason = "Client Quit",
     server = "uranium.libera.chat",
-    time = "00:00:08",
+    epoch = 1767225608,
     user = "~user5"
   },
   {
@@ -471,7 +471,7 @@ return {
     name = "rejected",
     nick = "nick34",
     server = "molybdenum.libera.chat",
-    time = "00:00:08",
+    epoch = 1767225608,
     user = "~user28"
   },
   {
@@ -481,7 +481,7 @@ return {
     nick = "nick35",
     reason = "Client Quit",
     server = "uranium.libera.chat",
-    time = "00:00:08",
+    epoch = 1767225608,
     user = "~user29"
   },
   {
@@ -492,7 +492,7 @@ return {
     name = "rejected",
     nick = "nick36",
     server = "mercury.libera.chat",
-    time = "00:00:09",
+    epoch = 1767225609,
     user = "~user30"
   },
   {
@@ -502,7 +502,7 @@ return {
     nick = "nick37",
     reason = "Ping timeout: 257 seconds",
     server = "calcium.libera.chat",
-    time = "00:00:09",
+    epoch = 1767225609,
     user = "~user5"
   },
   {
@@ -512,7 +512,7 @@ return {
     nick = "nick38",
     reason = "Ping timeout: 257 seconds",
     server = "calcium.libera.chat",
-    time = "00:00:09",
+    epoch = 1767225609,
     user = "~user31"
   },
   {
@@ -523,7 +523,7 @@ return {
     name = "rejected",
     nick = "nick39",
     server = "iridium.libera.chat",
-    time = "00:00:09",
+    epoch = 1767225609,
     user = "~user32"
   },
   {
@@ -534,7 +534,7 @@ return {
     name = "rejected",
     nick = "nick40",
     server = "molybdenum.libera.chat",
-    time = "00:00:09",
+    epoch = 1767225609,
     user = "~user33"
   },
   {
@@ -545,7 +545,7 @@ return {
     name = "rejected",
     nick = "nick41",
     server = "uranium.libera.chat",
-    time = "00:00:10",
+    epoch = 1767225610,
     user = "~user34"
   },
   {
@@ -555,7 +555,7 @@ return {
     nick = "nick42",
     reason = "reason 1",
     server = "zirconium.libera.chat",
-    time = "00:00:10",
+    epoch = 1767225610,
     user = "~user5"
   },
   {
@@ -566,7 +566,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "gallium.libera.chat",
-    time = "00:00:10",
+    epoch = 1767225610,
     user = "~user3"
   },
   {
@@ -578,7 +578,7 @@ return {
     name = "connect",
     nick = "nick35",
     server = "tungsten.libera.chat",
-    time = "00:00:10",
+    epoch = 1767225610,
     user = "~user29"
   },
   {
@@ -590,7 +590,7 @@ return {
     name = "connect",
     nick = "nick43",
     server = "lead.libera.chat",
-    time = "00:00:10",
+    epoch = 1767225610,
     user = "~user5"
   },
   {
@@ -601,7 +601,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "lead.libera.chat",
-    time = "00:00:11",
+    epoch = 1767225611,
     user = "~user8"
   },
   {
@@ -612,7 +612,7 @@ return {
     name = "rejected",
     nick = "nick44",
     server = "tungsten.libera.chat",
-    time = "00:00:11",
+    epoch = 1767225611,
     user = "~user35"
   },
   {
@@ -623,7 +623,7 @@ return {
     name = "rejected",
     nick = "nick45",
     server = "tungsten.libera.chat",
-    time = "00:00:11",
+    epoch = 1767225611,
     user = "~user36"
   },
   {
@@ -634,7 +634,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "lead.libera.chat",
-    time = "00:00:11",
+    epoch = 1767225611,
     user = "~user11"
   },
   {
@@ -646,7 +646,7 @@ return {
     name = "connect",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:11",
+    epoch = 1767225611,
     user = "~user37"
   },
   {
@@ -656,7 +656,7 @@ return {
     nick = "nick47",
     reason = "Client Quit",
     server = "gold.libera.chat",
-    time = "00:00:12",
+    epoch = 1767225612,
     user = "~user38"
   },
   {
@@ -666,7 +666,7 @@ return {
     nick = "nick48",
     reason = "reason 2",
     server = "gold.libera.chat",
-    time = "00:00:12",
+    epoch = 1767225612,
     user = "~user39"
   },
   {
@@ -677,7 +677,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "tungsten.libera.chat",
-    time = "00:00:12",
+    epoch = 1767225612,
     user = "~user32"
   },
   {
@@ -688,7 +688,7 @@ return {
     name = "rejected",
     nick = "nick50",
     server = "tungsten.libera.chat",
-    time = "00:00:12",
+    epoch = 1767225612,
     user = "~user40"
   },
   {
@@ -699,7 +699,7 @@ return {
     name = "rejected",
     nick = "nick51",
     server = "gallium.libera.chat",
-    time = "00:00:12",
+    epoch = 1767225612,
     user = "~user41"
   },
   {
@@ -711,7 +711,7 @@ return {
     oper = "nick52",
     reason = "reason 3",
     server = "gallium.libera.chat",
-    time = "00:00:13",
+    epoch = 1767225613,
     user = "nick52"
   },
   {
@@ -720,7 +720,7 @@ return {
     name = "kline_active",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:13",
+    epoch = 1767225613,
     user = "~user37"
   },
   {
@@ -730,7 +730,7 @@ return {
     nick = "nick46",
     reason = "K-Lined",
     server = "tungsten.libera.chat",
-    time = "00:00:13",
+    epoch = 1767225613,
     user = "~user37"
   },
   {
@@ -741,7 +741,7 @@ return {
     name = "rejected",
     nick = "nick53",
     server = "molybdenum.libera.chat",
-    time = "00:00:13",
+    epoch = 1767225613,
     user = "~user42"
   },
   {
@@ -753,7 +753,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:13",
+    epoch = 1767225613,
     user = "~user2"
   },
   {
@@ -763,7 +763,7 @@ return {
     nick = "nick54",
     reason = "Ping timeout: 256 seconds",
     server = "tungsten.libera.chat",
-    time = "00:00:14",
+    epoch = 1767225614,
     user = "~user5"
   },
   {
@@ -774,7 +774,7 @@ return {
     name = "rejected",
     nick = "nick55",
     server = "tungsten.libera.chat",
-    time = "00:00:14",
+    epoch = 1767225614,
     user = "~user43"
   },
   {
@@ -784,7 +784,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:14",
+    epoch = 1767225614,
     user = "~user2"
   },
   {
@@ -792,7 +792,7 @@ return {
     name = "create_channel",
     nick = "nick43",
     server = "lead.libera.chat",
-    time = "00:00:14"
+    epoch = 1767225614
   },
   {
     host = "2001:db8::25",
@@ -802,7 +802,7 @@ return {
     name = "rejected",
     nick = "nick56",
     server = "tungsten.libera.chat",
-    time = "00:00:14",
+    epoch = 1767225614,
     user = "~user44"
   },
   {
@@ -813,7 +813,7 @@ return {
     name = "rejected",
     nick = "nick57",
     server = "molybdenum.libera.chat",
-    time = "00:00:15",
+    epoch = 1767225615,
     user = "~user45"
   },
   {
@@ -823,7 +823,7 @@ return {
     nick = "nick58",
     reason = "Ping timeout: 260 seconds",
     server = "uranium.libera.chat",
-    time = "00:00:15",
+    epoch = 1767225615,
     user = "~user46"
   },
   {
@@ -834,7 +834,7 @@ return {
     name = "rejected",
     nick = "nick59",
     server = "molybdenum.libera.chat",
-    time = "00:00:15",
+    epoch = 1767225615,
     user = "~user47"
   },
   {
@@ -845,7 +845,7 @@ return {
     name = "rejected",
     nick = "nick60",
     server = "lead.libera.chat",
-    time = "00:00:15",
+    epoch = 1767225615,
     user = "~user48"
   },
   {
@@ -857,7 +857,7 @@ return {
     name = "connect",
     nick = "nick11",
     server = "tungsten.libera.chat",
-    time = "00:00:15",
+    epoch = 1767225615,
     user = "~user9"
   },
   {
@@ -869,7 +869,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "lead.libera.chat",
-    time = "00:00:16",
+    epoch = 1767225616,
     user = "~user2"
   },
   {
@@ -879,7 +879,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:16",
+    epoch = 1767225616,
     user = "~user2"
   },
   {
@@ -890,7 +890,7 @@ return {
     name = "rejected",
     nick = "nick61",
     server = "molybdenum.libera.chat",
-    time = "00:00:16",
+    epoch = 1767225616,
     user = "~user49"
   },
   {
@@ -901,7 +901,7 @@ return {
     name = "rejected",
     nick = "nick62",
     server = "tantalum.libera.chat",
-    time = "00:00:16",
+    epoch = 1767225616,
     user = "~user50"
   },
   {
@@ -913,7 +913,7 @@ return {
     name = "connect",
     nick = "nick63",
     server = "tungsten.libera.chat",
-    time = "00:00:16",
+    epoch = 1767225616,
     user = "~user5"
   },
   {
@@ -924,7 +924,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "lead.libera.chat",
-    time = "00:00:17",
+    epoch = 1767225617,
     user = "~user16"
   },
   {
@@ -935,7 +935,7 @@ return {
     name = "rejected",
     nick = "nick64",
     server = "molybdenum.libera.chat",
-    time = "00:00:17",
+    epoch = 1767225617,
     user = "~user51"
   },
   {
@@ -946,7 +946,7 @@ return {
     name = "rejected",
     nick = "nick65",
     server = "molybdenum.libera.chat",
-    time = "00:00:17",
+    epoch = 1767225617,
     user = "~user52"
   },
   {
@@ -957,7 +957,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tantalum.libera.chat",
-    time = "00:00:17",
+    epoch = 1767225617,
     user = "~user21"
   },
   {
@@ -967,7 +967,7 @@ return {
     nick = "nick66",
     reason = "Client Quit",
     server = "gold.libera.chat",
-    time = "00:00:17",
+    epoch = 1767225617,
     user = "~user53"
   },
   {
@@ -977,7 +977,7 @@ return {
     nick = "nick67",
     reason = "Ping timeout: 243 seconds",
     server = "lead.libera.chat",
-    time = "00:00:18",
+    epoch = 1767225618,
     user = "~user5"
   },
   {
@@ -987,7 +987,7 @@ return {
     nick = "nick68",
     reason = "Ping timeout: 276 seconds",
     server = "lead.libera.chat",
-    time = "00:00:18",
+    epoch = 1767225618,
     user = "~user54"
   },
   {
@@ -998,7 +998,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "lead.libera.chat",
-    time = "00:00:18",
+    epoch = 1767225618,
     user = "~user22"
   },
   {
@@ -1010,7 +1010,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "lead.libera.chat",
-    time = "00:00:18",
+    epoch = 1767225618,
     user = "~user2"
   },
   {
@@ -1021,7 +1021,7 @@ return {
     name = "rejected",
     nick = "nick69",
     server = "molybdenum.libera.chat",
-    time = "00:00:18",
+    epoch = 1767225618,
     user = "~user55"
   },
   {
@@ -1031,7 +1031,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:19",
+    epoch = 1767225619,
     user = "~user2"
   },
   {
@@ -1042,7 +1042,7 @@ return {
     name = "rejected",
     nick = "nick70",
     server = "molybdenum.libera.chat",
-    time = "00:00:19",
+    epoch = 1767225619,
     user = "~user56"
   },
   {
@@ -1053,7 +1053,7 @@ return {
     name = "rejected",
     nick = "nick71",
     server = "lead.libera.chat",
-    time = "00:00:19",
+    epoch = 1767225619,
     user = "~user57"
   },
   {
@@ -1063,7 +1063,7 @@ return {
     nick = "nick72",
     reason = "Client Quit",
     server = "gallium.libera.chat",
-    time = "00:00:19",
+    epoch = 1767225619,
     user = "~user5"
   },
   {
@@ -1075,7 +1075,7 @@ return {
     name = "connect",
     nick = "nick73",
     server = "gold.libera.chat",
-    time = "00:00:19",
+    epoch = 1767225619,
     user = "~user58"
   },
   {
@@ -1086,7 +1086,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:20",
+    epoch = 1767225620,
     user = "~user37"
   },
   {
@@ -1097,7 +1097,7 @@ return {
     name = "rejected",
     nick = "nick39",
     server = "molybdenum.libera.chat",
-    time = "00:00:20",
+    epoch = 1767225620,
     user = "~user32"
   },
   {
@@ -1108,7 +1108,7 @@ return {
     name = "rejected",
     nick = "nick74",
     server = "molybdenum.libera.chat",
-    time = "00:00:20",
+    epoch = 1767225620,
     user = "~user59"
   },
   {
@@ -1119,7 +1119,7 @@ return {
     name = "rejected",
     nick = "nick75",
     server = "iridium.libera.chat",
-    time = "00:00:20",
+    epoch = 1767225620,
     user = "~user32"
   },
   {
@@ -1129,7 +1129,7 @@ return {
     nick = "nick76",
     reason = "reason 4",
     server = "gallium.libera.chat",
-    time = "00:00:20",
+    epoch = 1767225620,
     user = "~user5"
   },
   {
@@ -1140,7 +1140,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "tungsten.libera.chat",
-    time = "00:00:21",
+    epoch = 1767225621,
     user = "~user32"
   },
   {
@@ -1151,7 +1151,7 @@ return {
     name = "rejected",
     nick = "nick77",
     server = "iridium.libera.chat",
-    time = "00:00:21",
+    epoch = 1767225621,
     user = "~user60"
   },
   {
@@ -1162,7 +1162,7 @@ return {
     name = "rejected",
     nick = "nick78",
     server = "molybdenum.libera.chat",
-    time = "00:00:21",
+    epoch = 1767225621,
     user = "~user61"
   },
   {
@@ -1173,7 +1173,7 @@ return {
     name = "rejected",
     nick = "nick78",
     server = "molybdenum.libera.chat",
-    time = "00:00:21",
+    epoch = 1767225621,
     user = "~user61"
   },
   {
@@ -1183,7 +1183,7 @@ return {
     nick = "nick79",
     reason = "Ping timeout: 244 seconds",
     server = "iridium.libera.chat",
-    time = "00:00:21",
+    epoch = 1767225621,
     user = "~user5"
   },
   {
@@ -1194,7 +1194,7 @@ return {
     name = "rejected",
     nick = "nick80",
     server = "molybdenum.libera.chat",
-    time = "00:00:22",
+    epoch = 1767225622,
     user = "~user62"
   },
   {
@@ -1205,7 +1205,7 @@ return {
     name = "rejected",
     nick = "nick78",
     server = "molybdenum.libera.chat",
-    time = "00:00:22",
+    epoch = 1767225622,
     user = "~user61"
   },
   {
@@ -1215,7 +1215,7 @@ return {
     nick = "nick81",
     reason = "Ping timeout: 251 seconds",
     server = "zirconium.libera.chat",
-    time = "00:00:22",
+    epoch = 1767225622,
     user = "~user63"
   },
   {
@@ -1227,7 +1227,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "lead.libera.chat",
-    time = "00:00:22",
+    epoch = 1767225622,
     user = "~user2"
   },
   {
@@ -1237,7 +1237,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:22",
+    epoch = 1767225622,
     user = "~user2"
   },
   {
@@ -1249,7 +1249,7 @@ return {
     name = "connect",
     nick = "nick66",
     server = "gold.libera.chat",
-    time = "00:00:23",
+    epoch = 1767225623,
     user = "~user53"
   },
   {
@@ -1260,7 +1260,7 @@ return {
     name = "rejected",
     nick = "nick82",
     server = "uranium.libera.chat",
-    time = "00:00:23",
+    epoch = 1767225623,
     user = "~user64"
   },
   {
@@ -1271,7 +1271,7 @@ return {
     name = "rejected",
     nick = "nick36",
     server = "cadmium.libera.chat",
-    time = "00:00:23",
+    epoch = 1767225623,
     user = "~user30"
   },
   {
@@ -1282,7 +1282,7 @@ return {
     name = "rejected",
     nick = "nick78",
     server = "molybdenum.libera.chat",
-    time = "00:00:23",
+    epoch = 1767225623,
     user = "~user61"
   },
   {
@@ -1293,7 +1293,7 @@ return {
     name = "rejected",
     nick = "nick83",
     server = "molybdenum.libera.chat",
-    time = "00:00:23",
+    epoch = 1767225623,
     user = "~user65"
   },
   {
@@ -1303,7 +1303,7 @@ return {
     nick = "nick84",
     reason = "reason 2",
     server = "gold.libera.chat",
-    time = "00:00:24",
+    epoch = 1767225624,
     user = "~user58"
   },
   {
@@ -1314,7 +1314,7 @@ return {
     name = "rejected",
     nick = "nick85",
     server = "molybdenum.libera.chat",
-    time = "00:00:24",
+    epoch = 1767225624,
     user = "~user66"
   },
   {
@@ -1325,7 +1325,7 @@ return {
     name = "rejected",
     nick = "nick85",
     server = "molybdenum.libera.chat",
-    time = "00:00:24",
+    epoch = 1767225624,
     user = "~user66"
   },
   {
@@ -1336,7 +1336,7 @@ return {
     name = "rejected",
     nick = "nick85",
     server = "molybdenum.libera.chat",
-    time = "00:00:24",
+    epoch = 1767225624,
     user = "~user66"
   },
   {
@@ -1348,7 +1348,7 @@ return {
     name = "connect",
     nick = "nick72",
     server = "gallium.libera.chat",
-    time = "00:00:24",
+    epoch = 1767225624,
     user = "~user5"
   },
   {
@@ -1360,7 +1360,7 @@ return {
     name = "connect",
     nick = "nick86",
     server = "molybdenum.libera.chat",
-    time = "00:00:25",
+    epoch = 1767225625,
     user = "~user5"
   },
   {
@@ -1371,7 +1371,7 @@ return {
     name = "rejected",
     nick = "nick87",
     server = "molybdenum.libera.chat",
-    time = "00:00:25",
+    epoch = 1767225625,
     user = "~user67"
   },
   {
@@ -1382,7 +1382,7 @@ return {
     name = "rejected",
     nick = "nick88",
     server = "molybdenum.libera.chat",
-    time = "00:00:25",
+    epoch = 1767225625,
     user = "~user68"
   },
   {
@@ -1393,7 +1393,7 @@ return {
     name = "rejected",
     nick = "nick85",
     server = "molybdenum.libera.chat",
-    time = "00:00:25",
+    epoch = 1767225625,
     user = "~user66"
   },
   {
@@ -1404,7 +1404,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "tungsten.libera.chat",
-    time = "00:00:25",
+    epoch = 1767225625,
     user = "~user69"
   },
   {
@@ -1415,7 +1415,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "lead.libera.chat",
-    time = "00:00:26",
+    epoch = 1767225626,
     user = "~user8"
   },
   {
@@ -1426,7 +1426,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "gallium.libera.chat",
-    time = "00:00:26",
+    epoch = 1767225626,
     user = "~user11"
   },
   {
@@ -1438,7 +1438,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "lead.libera.chat",
-    time = "00:00:26",
+    epoch = 1767225626,
     user = "~user2"
   },
   {
@@ -1448,7 +1448,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "lead.libera.chat",
-    time = "00:00:26",
+    epoch = 1767225626,
     user = "~user2"
   },
   {
@@ -1459,7 +1459,7 @@ return {
     name = "rejected",
     nick = "nick4",
     server = "molybdenum.libera.chat",
-    time = "00:00:26",
+    epoch = 1767225626,
     user = "~user4"
   },
   {
@@ -1467,7 +1467,7 @@ return {
     mask = "*@2001:db8::41",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:00:27"
+    epoch = 1767225627
   },
   {
     host = "host20.example.net",
@@ -1477,7 +1477,7 @@ return {
     name = "rejected",
     nick = "nick90",
     server = "uranium.libera.chat",
-    time = "00:00:27",
+    epoch = 1767225627,
     user = "~user70"
   },
   {
@@ -1488,7 +1488,7 @@ return {
     name = "rejected",
     nick = "nick91",
     server = "molybdenum.libera.chat",
-    time = "00:00:27",
+    epoch = 1767225627,
     user = "~user71"
   },
   {
@@ -1499,7 +1499,7 @@ return {
     name = "rejected",
     nick = "nick92",
     server = "lead.libera.chat",
-    time = "00:00:27",
+    epoch = 1767225627,
     user = "~user72"
   },
   {
@@ -1510,7 +1510,7 @@ return {
     name = "rejected",
     nick = "nick93",
     server = "lead.libera.chat",
-    time = "00:00:27",
+    epoch = 1767225627,
     user = "~user73"
   },
   {
@@ -1521,7 +1521,7 @@ return {
     name = "rejected",
     nick = "nick94",
     server = "tantalum.libera.chat",
-    time = "00:00:28",
+    epoch = 1767225628,
     user = "~user74"
   },
   {
@@ -1532,7 +1532,7 @@ return {
     name = "rejected",
     nick = "nick95",
     server = "uranium.libera.chat",
-    time = "00:00:28",
+    epoch = 1767225628,
     user = "~user75"
   },
   {
@@ -1543,7 +1543,7 @@ return {
     name = "rejected",
     nick = "nick96",
     server = "molybdenum.libera.chat",
-    time = "00:00:28",
+    epoch = 1767225628,
     user = "~user76"
   },
   {
@@ -1554,7 +1554,7 @@ return {
     name = "rejected",
     nick = "nick97",
     server = "molybdenum.libera.chat",
-    time = "00:00:28",
+    epoch = 1767225628,
     user = "~user77"
   },
   {
@@ -1565,7 +1565,7 @@ return {
     name = "rejected",
     nick = "nick98",
     server = "lead.libera.chat",
-    time = "00:00:28",
+    epoch = 1767225628,
     user = "~user78"
   },
   {
@@ -1576,7 +1576,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:29",
+    epoch = 1767225629,
     user = "~user37"
   },
   {
@@ -1587,7 +1587,7 @@ return {
     name = "rejected",
     nick = "nick99",
     server = "lead.libera.chat",
-    time = "00:00:29",
+    epoch = 1767225629,
     user = "~user79"
   },
   {
@@ -1599,7 +1599,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:29",
+    epoch = 1767225629,
     user = "~user2"
   },
   {
@@ -1609,7 +1609,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:29",
+    epoch = 1767225629,
     user = "~user2"
   },
   {
@@ -1620,7 +1620,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "molybdenum.libera.chat",
-    time = "00:00:29",
+    epoch = 1767225629,
     user = "~user15"
   },
   {
@@ -1631,7 +1631,7 @@ return {
     name = "rejected",
     nick = "nick100",
     server = "tantalum.libera.chat",
-    time = "00:00:30",
+    epoch = 1767225630,
     user = "~user80"
   },
   {
@@ -1643,7 +1643,7 @@ return {
     name = "connect",
     nick = "nick101",
     server = "tungsten.libera.chat",
-    time = "00:00:30",
+    epoch = 1767225630,
     user = "~user5"
   },
   {
@@ -1654,7 +1654,7 @@ return {
     name = "rejected",
     nick = "nick102",
     server = "tungsten.libera.chat",
-    time = "00:00:30",
+    epoch = 1767225630,
     user = "~user81"
   },
   {
@@ -1666,7 +1666,7 @@ return {
     name = "connect",
     nick = "nick103",
     server = "tungsten.libera.chat",
-    time = "00:00:30",
+    epoch = 1767225630,
     user = "~user82"
   },
   {
@@ -1677,7 +1677,7 @@ return {
     name = "rejected",
     nick = "nick104",
     server = "molybdenum.libera.chat",
-    time = "00:00:30",
+    epoch = 1767225630,
     user = "~user83"
   },
   {
@@ -1688,7 +1688,7 @@ return {
     name = "rejected",
     nick = "nick105",
     server = "molybdenum.libera.chat",
-    time = "00:00:31",
+    epoch = 1767225631,
     user = "~user84"
   },
   {
@@ -1699,7 +1699,7 @@ return {
     name = "rejected",
     nick = "nick106",
     server = "tantalum.libera.chat",
-    time = "00:00:31",
+    epoch = 1767225631,
     user = "~user85"
   },
   {
@@ -1710,7 +1710,7 @@ return {
     name = "rejected",
     nick = "nick107",
     server = "molybdenum.libera.chat",
-    time = "00:00:31",
+    epoch = 1767225631,
     user = "~user50"
   },
   {
@@ -1720,7 +1720,7 @@ return {
     nick = "nick108",
     reason = "Ping timeout: 249 seconds",
     server = "osmium.libera.chat",
-    time = "00:00:31",
+    epoch = 1767225631,
     user = "~user86"
   },
   {
@@ -1730,7 +1730,7 @@ return {
     nick = "nick109",
     reason = "Ping timeout: 260 seconds",
     server = "uranium.libera.chat",
-    time = "00:00:31",
+    epoch = 1767225631,
     user = "~user5"
   },
   {
@@ -1741,7 +1741,7 @@ return {
     name = "rejected",
     nick = "nick75",
     server = "iridium.libera.chat",
-    time = "00:00:32",
+    epoch = 1767225632,
     user = "~user32"
   },
   {
@@ -1752,7 +1752,7 @@ return {
     name = "rejected",
     nick = "nick110",
     server = "molybdenum.libera.chat",
-    time = "00:00:32",
+    epoch = 1767225632,
     user = "~user87"
   },
   {
@@ -1763,7 +1763,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "tungsten.libera.chat",
-    time = "00:00:32",
+    epoch = 1767225632,
     user = "~user32"
   },
   {
@@ -1774,7 +1774,7 @@ return {
     name = "rejected",
     nick = "nick111",
     server = "molybdenum.libera.chat",
-    time = "00:00:32",
+    epoch = 1767225632,
     user = "~user88"
   },
   {
@@ -1786,7 +1786,7 @@ return {
     name = "connect",
     nick = "nick112",
     server = "gold.libera.chat",
-    time = "00:00:32",
+    epoch = 1767225632,
     user = "~user89"
   },
   {
@@ -1797,7 +1797,7 @@ return {
     name = "rejected",
     nick = "nick113",
     server = "lead.libera.chat",
-    time = "00:00:33",
+    epoch = 1767225633,
     user = "~user90"
   },
   {
@@ -1808,7 +1808,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:00:33",
+    epoch = 1767225633,
     user = "~user21"
   },
   {
@@ -1819,7 +1819,7 @@ return {
     name = "rejected",
     nick = "nick114",
     server = "tantalum.libera.chat",
-    time = "00:00:33",
+    epoch = 1767225633,
     user = "~user91"
   },
   {
@@ -1830,7 +1830,7 @@ return {
     name = "rejected",
     nick = "nick115",
     server = "molybdenum.libera.chat",
-    time = "00:00:33",
+    epoch = 1767225633,
     user = "~user92"
   },
   {
@@ -1841,7 +1841,7 @@ return {
     name = "rejected",
     nick = "nick115",
     server = "molybdenum.libera.chat",
-    time = "00:00:33",
+    epoch = 1767225633,
     user = "~user92"
   },
   {
@@ -1852,7 +1852,7 @@ return {
     name = "rejected",
     nick = "nick115",
     server = "molybdenum.libera.chat",
-    time = "00:00:34",
+    epoch = 1767225634,
     user = "~user92"
   },
   {
@@ -1863,7 +1863,7 @@ return {
     name = "rejected",
     nick = "nick115",
     server = "molybdenum.libera.chat",
-    time = "00:00:34",
+    epoch = 1767225634,
     user = "~user92"
   },
   {
@@ -1874,7 +1874,7 @@ return {
     name = "rejected",
     nick = "nick116",
     server = "tungsten.libera.chat",
-    time = "00:00:34",
+    epoch = 1767225634,
     user = "~user93"
   },
   {
@@ -1885,7 +1885,7 @@ return {
     name = "rejected",
     nick = "nick117",
     server = "gallium.libera.chat",
-    time = "00:00:34",
+    epoch = 1767225634,
     user = "~user94"
   },
   {
@@ -1897,7 +1897,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:34",
+    epoch = 1767225634,
     user = "~user2"
   },
   {
@@ -1908,7 +1908,7 @@ return {
     name = "rejected",
     nick = "nick118",
     server = "molybdenum.libera.chat",
-    time = "00:00:35",
+    epoch = 1767225635,
     user = "~user95"
   },
   {
@@ -1918,7 +1918,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:35",
+    epoch = 1767225635,
     user = "~user2"
   },
   {
@@ -1929,7 +1929,7 @@ return {
     name = "rejected",
     nick = "nick119",
     server = "tungsten.libera.chat",
-    time = "00:00:35",
+    epoch = 1767225635,
     user = "~user96"
   },
   {
@@ -1940,7 +1940,7 @@ return {
     name = "rejected",
     nick = "nick39",
     server = "molybdenum.libera.chat",
-    time = "00:00:35",
+    epoch = 1767225635,
     user = "~user32"
   },
   {
@@ -1951,7 +1951,7 @@ return {
     name = "rejected",
     nick = "nick120",
     server = "gallium.libera.chat",
-    time = "00:00:35",
+    epoch = 1767225635,
     user = "~user97"
   },
   {
@@ -1962,7 +1962,7 @@ return {
     name = "rejected",
     nick = "nick121",
     server = "molybdenum.libera.chat",
-    time = "00:00:36",
+    epoch = 1767225636,
     user = "~user98"
   },
   {
@@ -1973,7 +1973,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "lead.libera.chat",
-    time = "00:00:36",
+    epoch = 1767225636,
     user = "~user16"
   },
   {
@@ -1981,7 +1981,7 @@ return {
     name = "create_channel",
     nick = "nick103",
     server = "tungsten.libera.chat",
-    time = "00:00:36"
+    epoch = 1767225636
   },
   {
     host = "198.18.0.71",
@@ -1990,7 +1990,7 @@ return {
     nick = "nick103",
     reason = "Client Quit",
     server = "tungsten.libera.chat",
-    time = "00:00:36",
+    epoch = 1767225636,
     user = "~user82"
   },
   {
@@ -2001,7 +2001,7 @@ return {
     name = "rejected",
     nick = "nick122",
     server = "molybdenum.libera.chat",
-    time = "00:00:36",
+    epoch = 1767225636,
     user = "~user99"
   },
   {
@@ -2012,7 +2012,7 @@ return {
     name = "rejected",
     nick = "nick123",
     server = "tungsten.libera.chat",
-    time = "00:00:37",
+    epoch = 1767225637,
     user = "~user100"
   },
   {
@@ -2023,7 +2023,7 @@ return {
     name = "rejected",
     nick = "nick124",
     server = "molybdenum.libera.chat",
-    time = "00:00:37",
+    epoch = 1767225637,
     user = "~user101"
   },
   {
@@ -2034,7 +2034,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "lead.libera.chat",
-    time = "00:00:37",
+    epoch = 1767225637,
     user = "~user22"
   },
   {
@@ -2045,7 +2045,7 @@ return {
     name = "rejected",
     nick = "nick125",
     server = "molybdenum.libera.chat",
-    time = "00:00:37",
+    epoch = 1767225637,
     user = "~user102"
   },
   {
@@ -2056,7 +2056,7 @@ return {
     name = "rejected",
     nick = "nick126",
     server = "gallium.libera.chat",
-    time = "00:00:37",
+    epoch = 1767225637,
     user = "~user103"
   },
   {
@@ -2067,7 +2067,7 @@ return {
     name = "rejected",
     nick = "nick127",
     server = "tantalum.libera.chat",
-    time = "00:00:38",
+    epoch = 1767225638,
     user = "~user104"
   },
   {
@@ -2078,7 +2078,7 @@ return {
     name = "rejected",
     nick = "nick128",
     server = "gallium.libera.chat",
-    time = "00:00:38",
+    epoch = 1767225638,
     user = "~user105"
   },
   {
@@ -2090,7 +2090,7 @@ return {
     name = "connect",
     nick = "nick129",
     server = "molybdenum.libera.chat",
-    time = "00:00:38",
+    epoch = 1767225638,
     user = "~user106"
   },
   {
@@ -2102,7 +2102,7 @@ return {
     name = "connect",
     nick = "nick103",
     server = "tungsten.libera.chat",
-    time = "00:00:38",
+    epoch = 1767225638,
     user = "~user82"
   },
   {
@@ -2114,7 +2114,7 @@ return {
     oper = "nick52",
     reason = "reason 5",
     server = "gallium.libera.chat",
-    time = "00:00:38",
+    epoch = 1767225638,
     user = "nick52"
   },
   {
@@ -2123,7 +2123,7 @@ return {
     name = "kline_active",
     nick = "nick130",
     server = "gallium.libera.chat",
-    time = "00:00:39",
+    epoch = 1767225639,
     user = "~user50"
   },
   {
@@ -2133,7 +2133,7 @@ return {
     nick = "nick130",
     reason = "K-Lined",
     server = "gallium.libera.chat",
-    time = "00:00:39",
+    epoch = 1767225639,
     user = "~user50"
   },
   {
@@ -2144,7 +2144,7 @@ return {
     name = "rejected",
     nick = "nick131",
     server = "gallium.libera.chat",
-    time = "00:00:39",
+    epoch = 1767225639,
     user = "~user107"
   },
   {
@@ -2155,7 +2155,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:39",
+    epoch = 1767225639,
     user = "~user37"
   },
   {
@@ -2165,7 +2165,7 @@ return {
     nick = "nick132",
     reason = "Ping timeout: 246 seconds",
     server = "lead.libera.chat",
-    time = "00:00:39",
+    epoch = 1767225639,
     user = "~user108"
   },
   {
@@ -2177,7 +2177,7 @@ return {
     oper = "nick52",
     reason = "reason 6",
     server = "gallium.libera.chat",
-    time = "00:00:40",
+    epoch = 1767225640,
     user = "nick52"
   },
   {
@@ -2187,7 +2187,7 @@ return {
     nick = "nick133",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:00:40",
+    epoch = 1767225640,
     user = "~user50"
   },
   {
@@ -2199,7 +2199,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "uranium.libera.chat",
-    time = "00:00:40",
+    epoch = 1767225640,
     user = "~user2"
   },
   {
@@ -2209,7 +2209,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "uranium.libera.chat",
-    time = "00:00:40",
+    epoch = 1767225640,
     user = "~user2"
   },
   {
@@ -2220,7 +2220,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "tungsten.libera.chat",
-    time = "00:00:40",
+    epoch = 1767225640,
     user = "~user69"
   },
   {
@@ -2231,7 +2231,7 @@ return {
     name = "rejected",
     nick = "nick134",
     server = "tantalum.libera.chat",
-    time = "00:00:41",
+    epoch = 1767225641,
     user = "~user109"
   },
   {
@@ -2242,7 +2242,7 @@ return {
     name = "rejected",
     nick = "nick135",
     server = "tungsten.libera.chat",
-    time = "00:00:41",
+    epoch = 1767225641,
     user = "~user50"
   },
   {
@@ -2253,7 +2253,7 @@ return {
     name = "rejected",
     nick = "nick136",
     server = "tantalum.libera.chat",
-    time = "00:00:41",
+    epoch = 1767225641,
     user = "~user110"
   },
   {
@@ -2264,7 +2264,7 @@ return {
     name = "rejected",
     nick = "nick137",
     server = "molybdenum.libera.chat",
-    time = "00:00:41",
+    epoch = 1767225641,
     user = "~user50"
   },
   {
@@ -2275,7 +2275,7 @@ return {
     name = "rejected",
     nick = "nick138",
     server = "tantalum.libera.chat",
-    time = "00:00:41",
+    epoch = 1767225641,
     user = "~user111"
   },
   {
@@ -2285,7 +2285,7 @@ return {
     nick = "nick103",
     reason = "Client Quit",
     server = "tungsten.libera.chat",
-    time = "00:00:42",
+    epoch = 1767225642,
     user = "~user82"
   },
   {
@@ -2296,7 +2296,7 @@ return {
     name = "rejected",
     nick = "nick139",
     server = "tantalum.libera.chat",
-    time = "00:00:42",
+    epoch = 1767225642,
     user = "~user112"
   },
   {
@@ -2307,7 +2307,7 @@ return {
     name = "rejected",
     nick = "nick140",
     server = "lead.libera.chat",
-    time = "00:00:42",
+    epoch = 1767225642,
     user = "~user113"
   },
   {
@@ -2317,7 +2317,7 @@ return {
     nick = "nick141",
     reason = "Ping timeout: 257 seconds",
     server = "calcium.libera.chat",
-    time = "00:00:42",
+    epoch = 1767225642,
     user = "~user114"
   },
   {
@@ -2327,7 +2327,7 @@ return {
     nick = "nick142",
     reason = "Ping timeout: 257 seconds",
     server = "calcium.libera.chat",
-    time = "00:00:42",
+    epoch = 1767225642,
     user = "~user115"
   },
   {
@@ -2339,7 +2339,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:43",
+    epoch = 1767225643,
     user = "~user2"
   },
   {
@@ -2350,7 +2350,7 @@ return {
     name = "rejected",
     nick = "nick143",
     server = "lead.libera.chat",
-    time = "00:00:43",
+    epoch = 1767225643,
     user = "~user116"
   },
   {
@@ -2360,7 +2360,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:43",
+    epoch = 1767225643,
     user = "~user2"
   },
   {
@@ -2372,7 +2372,7 @@ return {
     name = "connect",
     nick = "nick144",
     server = "tungsten.libera.chat",
-    time = "00:00:43",
+    epoch = 1767225643,
     user = "~user117"
   },
   {
@@ -2383,7 +2383,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "molybdenum.libera.chat",
-    time = "00:00:43",
+    epoch = 1767225643,
     user = "~user11"
   },
   {
@@ -2395,7 +2395,7 @@ return {
     name = "connect",
     nick = "nick16",
     server = "molybdenum.libera.chat",
-    time = "00:00:44",
+    epoch = 1767225644,
     user = "~user12"
   },
   {
@@ -2406,7 +2406,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "iridium.libera.chat",
-    time = "00:00:44",
+    epoch = 1767225644,
     user = "~user32"
   },
   {
@@ -2418,7 +2418,7 @@ return {
     name = "connect",
     nick = "nick145",
     server = "molybdenum.libera.chat",
-    time = "00:00:44",
+    epoch = 1767225644,
     user = "~user118"
   },
   {
@@ -2430,7 +2430,7 @@ return {
     name = "connect",
     nick = "nick146",
     server = "molybdenum.libera.chat",
-    time = "00:00:44",
+    epoch = 1767225644,
     user = "~user5"
   },
   {
@@ -2441,7 +2441,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "lead.libera.chat",
-    time = "00:00:44",
+    epoch = 1767225644,
     user = "~user8"
   },
   {
@@ -2452,7 +2452,7 @@ return {
     name = "rejected",
     nick = "nick90",
     server = "gallium.libera.chat",
-    time = "00:00:45",
+    epoch = 1767225645,
     user = "~user70"
   },
   {
@@ -2464,7 +2464,7 @@ return {
     name = "connect",
     nick = "nick147",
     server = "tungsten.libera.chat",
-    time = "00:00:45",
+    epoch = 1767225645,
     user = "~user5"
   },
   {
@@ -2475,7 +2475,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "iridium.libera.chat",
-    time = "00:00:45",
+    epoch = 1767225645,
     user = "~user69"
   },
   {
@@ -2486,7 +2486,7 @@ return {
     name = "rejected",
     nick = "nick39",
     server = "tungsten.libera.chat",
-    time = "00:00:45",
+    epoch = 1767225645,
     user = "~user32"
   },
   {
@@ -2494,7 +2494,7 @@ return {
     name = "create_channel",
     nick = "nick144",
     server = "tungsten.libera.chat",
-    time = "00:00:45"
+    epoch = 1767225645
   },
   {
     host = "198.18.0.19",
@@ -2504,7 +2504,7 @@ return {
     name = "rejected",
     nick = "nick148",
     server = "uranium.libera.chat",
-    time = "00:00:46",
+    epoch = 1767225646,
     user = "~user119"
   },
   {
@@ -2516,7 +2516,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:46",
+    epoch = 1767225646,
     user = "~user2"
   },
   {
@@ -2526,7 +2526,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:46",
+    epoch = 1767225646,
     user = "~user2"
   },
   {
@@ -2538,7 +2538,7 @@ return {
     name = "connect",
     nick = "nick149",
     server = "tungsten.libera.chat",
-    time = "00:00:46",
+    epoch = 1767225646,
     user = "~user29"
   },
   {
@@ -2549,7 +2549,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:00:46",
+    epoch = 1767225646,
     user = "~user37"
   },
   {
@@ -2561,7 +2561,7 @@ return {
     name = "connect",
     nick = "nick37",
     server = "calcium.libera.chat",
-    time = "00:00:47",
+    epoch = 1767225647,
     user = "~user5"
   },
   {
@@ -2573,7 +2573,7 @@ return {
     name = "connect",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:47",
+    epoch = 1767225647,
     user = "~user120"
   },
   {
@@ -2584,7 +2584,7 @@ return {
     name = "rejected",
     nick = "nick151",
     server = "molybdenum.libera.chat",
-    time = "00:00:47",
+    epoch = 1767225647,
     user = "~user121"
   },
   {
@@ -2595,7 +2595,7 @@ return {
     name = "rejected",
     nick = "nick75",
     server = "molybdenum.libera.chat",
-    time = "00:00:47",
+    epoch = 1767225647,
     user = "~user32"
   },
   {
@@ -2606,7 +2606,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:00:47",
+    epoch = 1767225647,
     user = "~user21"
   },
   {
@@ -2618,7 +2618,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "gallium.libera.chat",
-    time = "00:00:48",
+    epoch = 1767225648,
     user = "~user2"
   },
   {
@@ -2628,7 +2628,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:00:48",
+    epoch = 1767225648,
     user = "~user2"
   },
   {
@@ -2639,7 +2639,7 @@ return {
     name = "rejected",
     nick = "nick152",
     server = "tungsten.libera.chat",
-    time = "00:00:48",
+    epoch = 1767225648,
     user = "~user50"
   },
   {
@@ -2647,7 +2647,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:48"
+    epoch = 1767225648
   },
   {
     host = "198.18.0.95",
@@ -2657,7 +2657,7 @@ return {
     name = "rejected",
     nick = "nick153",
     server = "tantalum.libera.chat",
-    time = "00:00:48",
+    epoch = 1767225648,
     user = "~user122"
   },
   {
@@ -2668,7 +2668,7 @@ return {
     name = "rejected",
     nick = "nick154",
     server = "molybdenum.libera.chat",
-    time = "00:00:49",
+    epoch = 1767225649,
     user = "~user123"
   },
   {
@@ -2679,7 +2679,7 @@ return {
     name = "rejected",
     nick = "nick155",
     server = "molybdenum.libera.chat",
-    time = "00:00:49",
+    epoch = 1767225649,
     user = "~user124"
   },
   {
@@ -2691,7 +2691,7 @@ return {
     name = "connect",
     nick = "nick156",
     server = "tungsten.libera.chat",
-    time = "00:00:49",
+    epoch = 1767225649,
     user = "~user5"
   },
   {
@@ -2703,7 +2703,7 @@ return {
     name = "connect",
     nick = "nick157",
     server = "molybdenum.libera.chat",
-    time = "00:00:49",
+    epoch = 1767225649,
     user = "~user5"
   },
   {
@@ -2715,7 +2715,7 @@ return {
     name = "connect",
     nick = "nick158",
     server = "molybdenum.libera.chat",
-    time = "00:00:49",
+    epoch = 1767225649,
     user = "~user125"
   },
   {
@@ -2726,7 +2726,7 @@ return {
     name = "rejected",
     nick = "nick159",
     server = "molybdenum.libera.chat",
-    time = "00:00:50",
+    epoch = 1767225650,
     user = "~user50"
   },
   {
@@ -2737,7 +2737,7 @@ return {
     name = "rejected",
     nick = "nick160",
     server = "molybdenum.libera.chat",
-    time = "00:00:50",
+    epoch = 1767225650,
     user = "~user126"
   },
   {
@@ -2745,7 +2745,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:50"
+    epoch = 1767225650
   },
   {
     host = "host31.example.net",
@@ -2755,7 +2755,7 @@ return {
     name = "rejected",
     nick = "nick161",
     server = "tantalum.libera.chat",
-    time = "00:00:50",
+    epoch = 1767225650,
     user = "~user50"
   },
   {
@@ -2765,7 +2765,7 @@ return {
     nick = "nick162",
     reason = "Ping timeout: 260 seconds",
     server = "uranium.libera.chat",
-    time = "00:00:50",
+    epoch = 1767225650,
     user = "~user5"
   },
   {
@@ -2775,7 +2775,7 @@ return {
     nick = "nick145",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:00:51",
+    epoch = 1767225651,
     user = "~user118"
   },
   {
@@ -2786,7 +2786,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tungsten.libera.chat",
-    time = "00:00:51",
+    epoch = 1767225651,
     user = "~user22"
   },
   {
@@ -2797,7 +2797,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "iridium.libera.chat",
-    time = "00:00:51",
+    epoch = 1767225651,
     user = "~user69"
   },
   {
@@ -2807,7 +2807,7 @@ return {
     nick = "nick163",
     reason = "Ping timeout: 254 seconds",
     server = "molybdenum.libera.chat",
-    time = "00:00:51",
+    epoch = 1767225651,
     user = "~user5"
   },
   {
@@ -2819,7 +2819,7 @@ return {
     name = "connect",
     nick = "nick109",
     server = "uranium.libera.chat",
-    time = "00:00:51",
+    epoch = 1767225651,
     user = "~user5"
   },
   {
@@ -2830,7 +2830,7 @@ return {
     name = "rejected",
     nick = "nick164",
     server = "tungsten.libera.chat",
-    time = "00:00:52",
+    epoch = 1767225652,
     user = "~user127"
   },
   {
@@ -2841,7 +2841,7 @@ return {
     name = "rejected",
     nick = "nick165",
     server = "molybdenum.libera.chat",
-    time = "00:00:52",
+    epoch = 1767225652,
     user = "~user50"
   },
   {
@@ -2853,7 +2853,7 @@ return {
     name = "connect",
     nick = "nick166",
     server = "iridium.libera.chat",
-    time = "00:00:52",
+    epoch = 1767225652,
     user = "~user128"
   },
   {
@@ -2865,7 +2865,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:00:52",
+    epoch = 1767225652,
     user = "~user2"
   },
   {
@@ -2875,7 +2875,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:00:52",
+    epoch = 1767225652,
     user = "~user2"
   },
   {
@@ -2883,7 +2883,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:53"
+    epoch = 1767225653
   },
   {
     host = "198.18.0.93",
@@ -2893,7 +2893,7 @@ return {
     name = "rejected",
     nick = "nick167",
     server = "molybdenum.libera.chat",
-    time = "00:00:53",
+    epoch = 1767225653,
     user = "~user129"
   },
   {
@@ -2903,7 +2903,7 @@ return {
     nick = "nick168",
     reason = "Ping timeout: 244 seconds",
     server = "gallium.libera.chat",
-    time = "00:00:53",
+    epoch = 1767225653,
     user = "~user130"
   },
   {
@@ -2913,7 +2913,7 @@ return {
     nick = "nick158",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:00:53",
+    epoch = 1767225653,
     user = "~user125"
   },
   {
@@ -2924,7 +2924,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "lead.libera.chat",
-    time = "00:00:53",
+    epoch = 1767225653,
     user = "~user16"
   },
   {
@@ -2935,7 +2935,7 @@ return {
     name = "rejected",
     nick = "nick77",
     server = "iridium.libera.chat",
-    time = "00:00:54",
+    epoch = 1767225654,
     user = "~user60"
   },
   {
@@ -2946,7 +2946,7 @@ return {
     name = "rejected",
     nick = "nick169",
     server = "tungsten.libera.chat",
-    time = "00:00:54",
+    epoch = 1767225654,
     user = "~user131"
   },
   {
@@ -2957,7 +2957,7 @@ return {
     name = "rejected",
     nick = "nick170",
     server = "tungsten.libera.chat",
-    time = "00:00:54",
+    epoch = 1767225654,
     user = "~user132"
   },
   {
@@ -2965,7 +2965,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:54"
+    epoch = 1767225654
   },
   {
     host = "198.18.0.107",
@@ -2974,7 +2974,7 @@ return {
     nick = "nick171",
     reason = "Ping timeout: 244 seconds",
     server = "lithium.libera.chat",
-    time = "00:00:54",
+    epoch = 1767225654,
     user = "~user133"
   },
   {
@@ -2985,7 +2985,7 @@ return {
     name = "rejected",
     nick = "nick172",
     server = "tantalum.libera.chat",
-    time = "00:00:55",
+    epoch = 1767225655,
     user = "~user134"
   },
   {
@@ -2997,7 +2997,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:00:55",
+    epoch = 1767225655,
     user = "~user2"
   },
   {
@@ -3007,7 +3007,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:00:55",
+    epoch = 1767225655,
     user = "~user2"
   },
   {
@@ -3018,7 +3018,7 @@ return {
     name = "rejected",
     nick = "nick173",
     server = "molybdenum.libera.chat",
-    time = "00:00:55",
+    epoch = 1767225655,
     user = "~user135"
   },
   {
@@ -3029,7 +3029,7 @@ return {
     name = "rejected",
     nick = "nick174",
     server = "molybdenum.libera.chat",
-    time = "00:00:55",
+    epoch = 1767225655,
     user = "~user136"
   },
   {
@@ -3037,7 +3037,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:56"
+    epoch = 1767225656
   },
   {
     host = "198.18.0.106",
@@ -3047,7 +3047,7 @@ return {
     name = "rejected",
     nick = "nick175",
     server = "molybdenum.libera.chat",
-    time = "00:00:56",
+    epoch = 1767225656,
     user = "~user137"
   },
   {
@@ -3059,7 +3059,7 @@ return {
     name = "connect",
     nick = "nick176",
     server = "iridium.libera.chat",
-    time = "00:00:56",
+    epoch = 1767225656,
     user = "~user138"
   },
   {
@@ -3070,7 +3070,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "molybdenum.libera.chat",
-    time = "00:00:56",
+    epoch = 1767225656,
     user = "~user32"
   },
   {
@@ -3081,7 +3081,7 @@ return {
     name = "rejected",
     nick = "nick177",
     server = "tungsten.libera.chat",
-    time = "00:00:56",
+    epoch = 1767225656,
     user = "~user139"
   },
   {
@@ -3092,7 +3092,7 @@ return {
     name = "rejected",
     nick = "nick178",
     server = "tantalum.libera.chat",
-    time = "00:00:57",
+    epoch = 1767225657,
     user = "~user140"
   },
   {
@@ -3103,7 +3103,7 @@ return {
     name = "rejected",
     nick = "nick36",
     server = "zirconium.libera.chat",
-    time = "00:00:57",
+    epoch = 1767225657,
     user = "~user30"
   },
   {
@@ -3114,7 +3114,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "molybdenum.libera.chat",
-    time = "00:00:57",
+    epoch = 1767225657,
     user = "~user3"
   },
   {
@@ -3125,7 +3125,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "tantalum.libera.chat",
-    time = "00:00:57",
+    epoch = 1767225657,
     user = "~user11"
   },
   {
@@ -3137,7 +3137,7 @@ return {
     name = "connect",
     nick = "nick12",
     server = "tungsten.libera.chat",
-    time = "00:00:57",
+    epoch = 1767225657,
     user = "~user5"
   },
   {
@@ -3149,7 +3149,7 @@ return {
     name = "connect",
     nick = "nick163",
     server = "molybdenum.libera.chat",
-    time = "00:00:58",
+    epoch = 1767225658,
     user = "~user5"
   },
   {
@@ -3160,7 +3160,7 @@ return {
     name = "rejected",
     nick = "nick179",
     server = "tantalum.libera.chat",
-    time = "00:00:58",
+    epoch = 1767225658,
     user = "~user141"
   },
   {
@@ -3172,7 +3172,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:00:58",
+    epoch = 1767225658,
     user = "~user2"
   },
   {
@@ -3182,7 +3182,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:00:58",
+    epoch = 1767225658,
     user = "~user2"
   },
   {
@@ -3190,7 +3190,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:00:58"
+    epoch = 1767225658
   },
   {
     account = "*",
@@ -3201,7 +3201,7 @@ return {
     name = "connect",
     nick = "nick180",
     server = "tungsten.libera.chat",
-    time = "00:00:59",
+    epoch = 1767225659,
     user = "~user142"
   },
   {
@@ -3213,7 +3213,7 @@ return {
     name = "connect",
     nick = "nick181",
     server = "tantalum.libera.chat",
-    time = "00:00:59",
+    epoch = 1767225659,
     user = "~user143"
   },
   {
@@ -3223,7 +3223,7 @@ return {
     nick = "nick35",
     reason = "Client Quit",
     server = "tungsten.libera.chat",
-    time = "00:00:59",
+    epoch = 1767225659,
     user = "~user29"
   },
   {
@@ -3234,7 +3234,7 @@ return {
     name = "rejected",
     nick = "nick6",
     server = "tantalum.libera.chat",
-    time = "00:00:59",
+    epoch = 1767225659,
     user = "~user6"
   },
   {
@@ -3246,7 +3246,7 @@ return {
     name = "connect",
     nick = "nick182",
     server = "tantalum.libera.chat",
-    time = "00:00:59",
+    epoch = 1767225659,
     user = "~user5"
   },
   {
@@ -3257,7 +3257,7 @@ return {
     name = "rejected",
     nick = "nick183",
     server = "molybdenum.libera.chat",
-    time = "00:01:00",
+    epoch = 1767225660,
     user = "~user144"
   },
   {
@@ -3268,7 +3268,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "iridium.libera.chat",
-    time = "00:01:00",
+    epoch = 1767225660,
     user = "~user69"
   },
   {
@@ -3279,7 +3279,7 @@ return {
     name = "rejected",
     nick = "nick184",
     server = "tungsten.libera.chat",
-    time = "00:01:00",
+    epoch = 1767225660,
     user = "~user145"
   },
   {
@@ -3290,7 +3290,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "erbium.libera.chat",
-    time = "00:01:00",
+    epoch = 1767225660,
     user = "~user8"
   },
   {
@@ -3302,7 +3302,7 @@ return {
     name = "connect",
     nick = "nick185",
     server = "tantalum.libera.chat",
-    time = "00:01:00",
+    epoch = 1767225660,
     user = "~user5"
   },
   {
@@ -3313,7 +3313,7 @@ return {
     name = "rejected",
     nick = "nick186",
     server = "tungsten.libera.chat",
-    time = "00:01:01",
+    epoch = 1767225661,
     user = "~user146"
   },
   {
@@ -3321,7 +3321,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:01"
+    epoch = 1767225661
   },
   {
     host = "host20.example.net",
@@ -3331,7 +3331,7 @@ return {
     name = "rejected",
     nick = "nick90",
     server = "molybdenum.libera.chat",
-    time = "00:01:01",
+    epoch = 1767225661,
     user = "~user70"
   },
   {
@@ -3342,7 +3342,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:01:01",
+    epoch = 1767225661,
     user = "~user21"
   },
   {
@@ -3353,7 +3353,7 @@ return {
     name = "rejected",
     nick = "nick155",
     server = "tantalum.libera.chat",
-    time = "00:01:01",
+    epoch = 1767225661,
     user = "~user124"
   },
   {
@@ -3363,7 +3363,7 @@ return {
     nick = "nick187",
     reason = "Remote host closed the connection",
     server = "gallium.libera.chat",
-    time = "00:01:02",
+    epoch = 1767225662,
     user = "~user5"
   },
   {
@@ -3374,7 +3374,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "tantalum.libera.chat",
-    time = "00:01:02",
+    epoch = 1767225662,
     user = "~user15"
   },
   {
@@ -3386,7 +3386,7 @@ return {
     name = "connect",
     nick = "nick35",
     server = "tantalum.libera.chat",
-    time = "00:01:02",
+    epoch = 1767225662,
     user = "~user29"
   },
   {
@@ -3396,7 +3396,7 @@ return {
     nick = "nick188",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:02",
+    epoch = 1767225662,
     user = "~user147"
   },
   {
@@ -3407,7 +3407,7 @@ return {
     name = "rejected",
     nick = "nick189",
     server = "tantalum.libera.chat",
-    time = "00:01:02",
+    epoch = 1767225662,
     user = "~user148"
   },
   {
@@ -3419,7 +3419,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:03",
+    epoch = 1767225663,
     user = "~user2"
   },
   {
@@ -3429,7 +3429,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:03",
+    epoch = 1767225663,
     user = "~user2"
   },
   {
@@ -3440,7 +3440,7 @@ return {
     name = "rejected",
     nick = "nick190",
     server = "molybdenum.libera.chat",
-    time = "00:01:03",
+    epoch = 1767225663,
     user = "~user149"
   },
   {
@@ -3451,7 +3451,7 @@ return {
     name = "rejected",
     nick = "nick4",
     server = "tungsten.libera.chat",
-    time = "00:01:03",
+    epoch = 1767225663,
     user = "~user4"
   },
   {
@@ -3463,7 +3463,7 @@ return {
     name = "connect",
     nick = "nick191",
     server = "molybdenum.libera.chat",
-    time = "00:01:03",
+    epoch = 1767225663,
     user = "~user150"
   },
   {
@@ -3471,7 +3471,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:04"
+    epoch = 1767225664
   },
   {
     host = "host39.example.net",
@@ -3480,7 +3480,7 @@ return {
     nick = "nick192",
     reason = "Ping timeout: 253 seconds",
     server = "tantalum.libera.chat",
-    time = "00:01:04",
+    epoch = 1767225664,
     user = "~user151"
   },
   {
@@ -3491,7 +3491,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "tungsten.libera.chat",
-    time = "00:01:04",
+    epoch = 1767225664,
     user = "~user69"
   },
   {
@@ -3502,7 +3502,7 @@ return {
     name = "rejected",
     nick = "nick193",
     server = "molybdenum.libera.chat",
-    time = "00:01:04",
+    epoch = 1767225664,
     user = "~user152"
   },
   {
@@ -3513,7 +3513,7 @@ return {
     name = "rejected",
     nick = "nick194",
     server = "molybdenum.libera.chat",
-    time = "00:01:04",
+    epoch = 1767225664,
     user = "~user50"
   },
   {
@@ -3524,7 +3524,7 @@ return {
     name = "rejected",
     nick = "nick195",
     server = "molybdenum.libera.chat",
-    time = "00:01:05",
+    epoch = 1767225665,
     user = "~user50"
   },
   {
@@ -3535,7 +3535,7 @@ return {
     name = "rejected",
     nick = "nick196",
     server = "lead.libera.chat",
-    time = "00:01:05",
+    epoch = 1767225665,
     user = "~user153"
   },
   {
@@ -3546,7 +3546,7 @@ return {
     name = "rejected",
     nick = "nick197",
     server = "tantalum.libera.chat",
-    time = "00:01:05",
+    epoch = 1767225665,
     user = "~user154"
   },
   {
@@ -3557,7 +3557,7 @@ return {
     name = "rejected",
     nick = "nick198",
     server = "tantalum.libera.chat",
-    time = "00:01:05",
+    epoch = 1767225665,
     user = "~user155"
   },
   {
@@ -3568,7 +3568,7 @@ return {
     name = "rejected",
     nick = "nick199",
     server = "tantalum.libera.chat",
-    time = "00:01:05",
+    epoch = 1767225665,
     user = "~user156"
   },
   {
@@ -3580,7 +3580,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:06",
+    epoch = 1767225666,
     user = "~user2"
   },
   {
@@ -3591,7 +3591,7 @@ return {
     name = "rejected",
     nick = "nick200",
     server = "molybdenum.libera.chat",
-    time = "00:01:06",
+    epoch = 1767225666,
     user = "~user157"
   },
   {
@@ -3602,7 +3602,7 @@ return {
     name = "rejected",
     nick = "nick201",
     server = "tantalum.libera.chat",
-    time = "00:01:06",
+    epoch = 1767225666,
     user = "~user50"
   },
   {
@@ -3612,7 +3612,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:06",
+    epoch = 1767225666,
     user = "~user2"
   },
   {
@@ -3623,7 +3623,7 @@ return {
     name = "rejected",
     nick = "nick202",
     server = "molybdenum.libera.chat",
-    time = "00:01:06",
+    epoch = 1767225666,
     user = "~user158"
   },
   {
@@ -3633,7 +3633,7 @@ return {
     nick = "nick203",
     reason = "reason 7",
     server = "iridium.libera.chat",
-    time = "00:01:07",
+    epoch = 1767225667,
     user = "~user159"
   },
   {
@@ -3644,7 +3644,7 @@ return {
     name = "rejected",
     nick = "nick204",
     server = "tantalum.libera.chat",
-    time = "00:01:07",
+    epoch = 1767225667,
     user = "~user160"
   },
   {
@@ -3655,7 +3655,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tungsten.libera.chat",
-    time = "00:01:07",
+    epoch = 1767225667,
     user = "~user22"
   },
   {
@@ -3665,7 +3665,7 @@ return {
     nick = "nick205",
     reason = "Remote host closed the connection",
     server = "copper.libera.chat",
-    time = "00:01:07",
+    epoch = 1767225667,
     user = "~user161"
   },
   {
@@ -3676,7 +3676,7 @@ return {
     name = "rejected",
     nick = "nick206",
     server = "molybdenum.libera.chat",
-    time = "00:01:07",
+    epoch = 1767225667,
     user = "~user162"
   },
   {
@@ -3684,7 +3684,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:08"
+    epoch = 1767225668
   },
   {
     account = "*",
@@ -3695,7 +3695,7 @@ return {
     name = "connect",
     nick = "nick207",
     server = "tungsten.libera.chat",
-    time = "00:01:08",
+    epoch = 1767225668,
     user = "~user5"
   },
   {
@@ -3706,7 +3706,7 @@ return {
     name = "rejected",
     nick = "nick208",
     server = "molybdenum.libera.chat",
-    time = "00:01:08",
+    epoch = 1767225668,
     user = "~user50"
   },
   {
@@ -3717,7 +3717,7 @@ return {
     name = "rejected",
     nick = "nick209",
     server = "molybdenum.libera.chat",
-    time = "00:01:08",
+    epoch = 1767225668,
     user = "~user163"
   },
   {
@@ -3725,21 +3725,21 @@ return {
     mask = "*@198.18.0.126",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:01:08"
+    epoch = 1767225668
   },
   {
     kind = "propagated",
     mask = "*@2001:db8::7f",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:01:09"
+    epoch = 1767225669
   },
   {
     kind = "propagated",
     mask = "*@198.18.0.128",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:01:09"
+    epoch = 1767225669
   },
   {
     host = "198.18.0.121",
@@ -3749,7 +3749,7 @@ return {
     name = "rejected",
     nick = "nick210",
     server = "molybdenum.libera.chat",
-    time = "00:01:09",
+    epoch = 1767225669,
     user = "~user164"
   },
   {
@@ -3760,7 +3760,7 @@ return {
     name = "rejected",
     nick = "nick211",
     server = "molybdenum.libera.chat",
-    time = "00:01:09",
+    epoch = 1767225669,
     user = "~user165"
   },
   {
@@ -3768,7 +3768,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:09"
+    epoch = 1767225669
   },
   {
     account = "*",
@@ -3779,7 +3779,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:10",
+    epoch = 1767225670,
     user = "~user2"
   },
   {
@@ -3791,7 +3791,7 @@ return {
     oper = "nick52",
     reason = "reason 8",
     server = "gallium.libera.chat",
-    time = "00:01:10",
+    epoch = 1767225670,
     user = "nick52"
   },
   {
@@ -3800,7 +3800,7 @@ return {
     name = "kline_active",
     nick = "nick212",
     server = "tungsten.libera.chat",
-    time = "00:01:10",
+    epoch = 1767225670,
     user = "~user50"
   },
   {
@@ -3810,7 +3810,7 @@ return {
     nick = "nick212",
     reason = "K-Lined",
     server = "tungsten.libera.chat",
-    time = "00:01:10",
+    epoch = 1767225670,
     user = "~user50"
   },
   {
@@ -3821,7 +3821,7 @@ return {
     name = "rejected",
     nick = "nick213",
     server = "molybdenum.libera.chat",
-    time = "00:01:10",
+    epoch = 1767225670,
     user = "~user166"
   },
   {
@@ -3831,7 +3831,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:11",
+    epoch = 1767225671,
     user = "~user2"
   },
   {
@@ -3842,7 +3842,7 @@ return {
     name = "rejected",
     nick = "nick214",
     server = "cobalt.libera.chat",
-    time = "00:01:11",
+    epoch = 1767225671,
     user = "~user167"
   },
   {
@@ -3851,7 +3851,7 @@ return {
     nick = "nick215",
     reason = "Remote host closed the connection",
     server = "palladium.libera.chat",
-    time = "00:01:11",
+    epoch = 1767225671,
     user = "~user168"
   },
   {
@@ -3859,7 +3859,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:11"
+    epoch = 1767225671
   },
   {
     host = "2001:db8::40",
@@ -3869,7 +3869,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "iridium.libera.chat",
-    time = "00:01:11",
+    epoch = 1767225671,
     user = "~user69"
   },
   {
@@ -3880,7 +3880,7 @@ return {
     name = "rejected",
     nick = "nick216",
     server = "molybdenum.libera.chat",
-    time = "00:01:12",
+    epoch = 1767225672,
     user = "~user169"
   },
   {
@@ -3891,7 +3891,7 @@ return {
     name = "rejected",
     nick = "nick217",
     server = "tungsten.libera.chat",
-    time = "00:01:12",
+    epoch = 1767225672,
     user = "~user170"
   },
   {
@@ -3902,7 +3902,7 @@ return {
     name = "rejected",
     nick = "nick217",
     server = "tungsten.libera.chat",
-    time = "00:01:12",
+    epoch = 1767225672,
     user = "~user170"
   },
   {
@@ -3913,7 +3913,7 @@ return {
     name = "rejected",
     nick = "nick218",
     server = "tantalum.libera.chat",
-    time = "00:01:12",
+    epoch = 1767225672,
     user = "~user171"
   },
   {
@@ -3924,7 +3924,7 @@ return {
     name = "rejected",
     nick = "nick217",
     server = "tungsten.libera.chat",
-    time = "00:01:12",
+    epoch = 1767225672,
     user = "~user170"
   },
   {
@@ -3934,7 +3934,7 @@ return {
     nick = "nick5",
     reason = "Client Quit",
     server = "calcium.libera.chat",
-    time = "00:01:13",
+    epoch = 1767225673,
     user = "~user5"
   },
   {
@@ -3945,7 +3945,7 @@ return {
     name = "rejected",
     nick = "nick219",
     server = "molybdenum.libera.chat",
-    time = "00:01:13",
+    epoch = 1767225673,
     user = "~user172"
   },
   {
@@ -3956,7 +3956,7 @@ return {
     name = "rejected",
     nick = "nick217",
     server = "tungsten.libera.chat",
-    time = "00:01:13",
+    epoch = 1767225673,
     user = "~user170"
   },
   {
@@ -3964,7 +3964,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:13"
+    epoch = 1767225673
   },
   {
     account = "*",
@@ -3975,7 +3975,7 @@ return {
     name = "connect",
     nick = "nick220",
     server = "zirconium.libera.chat",
-    time = "00:01:13",
+    epoch = 1767225673,
     user = "~user173"
   },
   {
@@ -3987,7 +3987,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:14",
+    epoch = 1767225674,
     user = "~user2"
   },
   {
@@ -3997,7 +3997,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:14",
+    epoch = 1767225674,
     user = "~user2"
   },
   {
@@ -4007,7 +4007,7 @@ return {
     nick = "nick221",
     reason = "Client Quit",
     server = "lead.libera.chat",
-    time = "00:01:14",
+    epoch = 1767225674,
     user = "~user5"
   },
   {
@@ -4017,7 +4017,7 @@ return {
     nick = "nick222",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:14",
+    epoch = 1767225674,
     user = "~user174"
   },
   {
@@ -4028,7 +4028,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "molybdenum.libera.chat",
-    time = "00:01:14",
+    epoch = 1767225674,
     user = "~user11"
   },
   {
@@ -4040,7 +4040,7 @@ return {
     name = "connect",
     nick = "nick223",
     server = "molybdenum.libera.chat",
-    time = "00:01:15",
+    epoch = 1767225675,
     user = "~user5"
   },
   {
@@ -4052,7 +4052,7 @@ return {
     name = "connect",
     nick = "nick224",
     server = "tungsten.libera.chat",
-    time = "00:01:15",
+    epoch = 1767225675,
     user = "~user5"
   },
   {
@@ -4063,7 +4063,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:01:15",
+    epoch = 1767225675,
     user = "~user21"
   },
   {
@@ -4074,7 +4074,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "molybdenum.libera.chat",
-    time = "00:01:15",
+    epoch = 1767225675,
     user = "~user3"
   },
   {
@@ -4084,7 +4084,7 @@ return {
     nick = "nick225",
     reason = "reason 9",
     server = "osmium.libera.chat",
-    time = "00:01:15",
+    epoch = 1767225675,
     user = "~user175"
   },
   {
@@ -4092,7 +4092,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:16"
+    epoch = 1767225676
   },
   {
     host = "2001:db8::89",
@@ -4101,7 +4101,7 @@ return {
     nick = "nick226",
     reason = "Read error: Connection reset by peer",
     server = "cadmium.libera.chat",
-    time = "00:01:16",
+    epoch = 1767225676,
     user = "~user5"
   },
   {
@@ -4113,7 +4113,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:16",
+    epoch = 1767225676,
     user = "~user2"
   },
   {
@@ -4123,7 +4123,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:16",
+    epoch = 1767225676,
     user = "~user2"
   },
   {
@@ -4135,7 +4135,7 @@ return {
     name = "connect",
     nick = "nick227",
     server = "iridium.libera.chat",
-    time = "00:01:16",
+    epoch = 1767225676,
     user = "~user176"
   },
   {
@@ -4147,7 +4147,7 @@ return {
     name = "connect",
     nick = "nick228",
     server = "tantalum.libera.chat",
-    time = "00:01:17",
+    epoch = 1767225677,
     user = "~user177"
   },
   {
@@ -4158,7 +4158,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "molybdenum.libera.chat",
-    time = "00:01:17",
+    epoch = 1767225677,
     user = "~user15"
   },
   {
@@ -4168,7 +4168,7 @@ return {
     nick = "nick191",
     reason = "Client Quit",
     server = "molybdenum.libera.chat",
-    time = "00:01:17",
+    epoch = 1767225677,
     user = "~user150"
   },
   {
@@ -4180,7 +4180,7 @@ return {
     oper = "nick52",
     reason = "reason 10",
     server = "gallium.libera.chat",
-    time = "00:01:17",
+    epoch = 1767225677,
     user = "nick52"
   },
   {
@@ -4189,7 +4189,7 @@ return {
     name = "kline_active",
     nick = "nick229",
     server = "tungsten.libera.chat",
-    time = "00:01:17",
+    epoch = 1767225677,
     user = "~user50"
   },
   {
@@ -4199,7 +4199,7 @@ return {
     nick = "nick229",
     reason = "K-Lined",
     server = "tungsten.libera.chat",
-    time = "00:01:18",
+    epoch = 1767225678,
     user = "~user50"
   },
   {
@@ -4211,7 +4211,7 @@ return {
     name = "connect",
     nick = "nick230",
     server = "gold.libera.chat",
-    time = "00:01:18",
+    epoch = 1767225678,
     user = "~user178"
   },
   {
@@ -4223,7 +4223,7 @@ return {
     name = "connect",
     nick = "nick221",
     server = "molybdenum.libera.chat",
-    time = "00:01:18",
+    epoch = 1767225678,
     user = "~user5"
   },
   {
@@ -4234,7 +4234,7 @@ return {
     name = "rejected",
     nick = "nick231",
     server = "molybdenum.libera.chat",
-    time = "00:01:18",
+    epoch = 1767225678,
     user = "~user179"
   },
   {
@@ -4244,7 +4244,7 @@ return {
     nick = "nick232",
     reason = "Ping timeout: 268 seconds",
     server = "molybdenum.libera.chat",
-    time = "00:01:18",
+    epoch = 1767225678,
     user = "~user5"
   },
   {
@@ -4255,7 +4255,7 @@ return {
     name = "connect",
     nick = "nick215",
     server = "palladium.libera.chat",
-    time = "00:01:19",
+    epoch = 1767225679,
     user = "~user168"
   },
   {
@@ -4265,7 +4265,7 @@ return {
     nick = "nick233",
     reason = "Read error: Connection reset by peer",
     server = "molybdenum.libera.chat",
-    time = "00:01:19",
+    epoch = 1767225679,
     user = "~user180"
   },
   {
@@ -4277,7 +4277,7 @@ return {
     name = "connect",
     nick = "nick234",
     server = "molybdenum.libera.chat",
-    time = "00:01:19",
+    epoch = 1767225679,
     user = "~user5"
   },
   {
@@ -4289,7 +4289,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:19",
+    epoch = 1767225679,
     user = "~user2"
   },
   {
@@ -4299,7 +4299,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:19",
+    epoch = 1767225679,
     user = "~user2"
   },
   {
@@ -4310,7 +4310,7 @@ return {
     name = "rejected",
     nick = "nick235",
     server = "tungsten.libera.chat",
-    time = "00:01:20",
+    epoch = 1767225680,
     user = "~user50"
   },
   {
@@ -4321,7 +4321,7 @@ return {
     name = "rejected",
     nick = "nick155",
     server = "tungsten.libera.chat",
-    time = "00:01:20",
+    epoch = 1767225680,
     user = "~user124"
   },
   {
@@ -4332,7 +4332,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "tungsten.libera.chat",
-    time = "00:01:20",
+    epoch = 1767225680,
     user = "~user69"
   },
   {
@@ -4342,7 +4342,7 @@ return {
     nick = "nick220",
     reason = "Client Quit",
     server = "zirconium.libera.chat",
-    time = "00:01:20",
+    epoch = 1767225680,
     user = "~user173"
   },
   {
@@ -4353,7 +4353,7 @@ return {
     name = "rejected",
     nick = "nick236",
     server = "lead.libera.chat",
-    time = "00:01:20",
+    epoch = 1767225680,
     user = "~user181"
   },
   {
@@ -4365,7 +4365,7 @@ return {
     name = "connect",
     nick = "nick237",
     server = "tantalum.libera.chat",
-    time = "00:01:21",
+    epoch = 1767225681,
     user = "~user182"
   },
   {
@@ -4375,7 +4375,7 @@ return {
     nick = "nick238",
     reason = "reason 2",
     server = "gold.libera.chat",
-    time = "00:01:21",
+    epoch = 1767225681,
     user = "~user178"
   },
   {
@@ -4383,7 +4383,7 @@ return {
     name = "create_channel",
     nick = "nick150",
     server = "tantalum.libera.chat",
-    time = "00:01:21"
+    epoch = 1767225681
   },
   {
     host = "host31.example.net",
@@ -4393,7 +4393,7 @@ return {
     name = "rejected",
     nick = "nick239",
     server = "molybdenum.libera.chat",
-    time = "00:01:21",
+    epoch = 1767225681,
     user = "~user50"
   },
   {
@@ -4404,7 +4404,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "molybdenum.libera.chat",
-    time = "00:01:21",
+    epoch = 1767225681,
     user = "~user22"
   },
   {
@@ -4416,7 +4416,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:22",
+    epoch = 1767225682,
     user = "~user2"
   },
   {
@@ -4426,7 +4426,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:22",
+    epoch = 1767225682,
     user = "~user2"
   },
   {
@@ -4438,7 +4438,7 @@ return {
     name = "connect",
     nick = "nick240",
     server = "molybdenum.libera.chat",
-    time = "00:01:22",
+    epoch = 1767225682,
     user = "~user183"
   },
   {
@@ -4448,7 +4448,7 @@ return {
     nick = "nick150",
     reason = "Client Quit",
     server = "tantalum.libera.chat",
-    time = "00:01:22",
+    epoch = 1767225682,
     user = "~user120"
   },
   {
@@ -4460,7 +4460,7 @@ return {
     name = "connect",
     nick = "nick241",
     server = "molybdenum.libera.chat",
-    time = "00:01:22",
+    epoch = 1767225682,
     user = "~user5"
   },
   {
@@ -4471,7 +4471,7 @@ return {
     name = "rejected",
     nick = "nick77",
     server = "iridium.libera.chat",
-    time = "00:01:23",
+    epoch = 1767225683,
     user = "~user60"
   },
   {
@@ -4481,7 +4481,7 @@ return {
     nick = "nick242",
     reason = "Ping timeout: 247 seconds",
     server = "lead.libera.chat",
-    time = "00:01:23",
+    epoch = 1767225683,
     user = "~user184"
   },
   {
@@ -4491,7 +4491,7 @@ return {
     nick = "nick243",
     reason = "Ping timeout: 247 seconds",
     server = "lead.libera.chat",
-    time = "00:01:23",
+    epoch = 1767225683,
     user = "~user185"
   },
   {
@@ -4502,7 +4502,7 @@ return {
     name = "rejected",
     nick = "nick244",
     server = "molybdenum.libera.chat",
-    time = "00:01:23",
+    epoch = 1767225683,
     user = "~user186"
   },
   {
@@ -4512,7 +4512,7 @@ return {
     nick = "nick245",
     reason = "reason 2",
     server = "gold.libera.chat",
-    time = "00:01:23",
+    epoch = 1767225683,
     user = "~user187"
   },
   {
@@ -4523,7 +4523,7 @@ return {
     name = "rejected",
     nick = "nick246",
     server = "molybdenum.libera.chat",
-    time = "00:01:24",
+    epoch = 1767225684,
     user = "~user50"
   },
   {
@@ -4535,7 +4535,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:24",
+    epoch = 1767225684,
     user = "~user2"
   },
   {
@@ -4545,7 +4545,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:24",
+    epoch = 1767225684,
     user = "~user2"
   },
   {
@@ -4557,7 +4557,7 @@ return {
     name = "connect",
     nick = "nick247",
     server = "iridium.libera.chat",
-    time = "00:01:24",
+    epoch = 1767225684,
     user = "user188"
   },
   {
@@ -4567,7 +4567,7 @@ return {
     nick = "nick248",
     reason = "Ping timeout: 252 seconds",
     server = "platinum.libera.chat",
-    time = "00:01:24",
+    epoch = 1767225684,
     user = "~user189"
   },
   {
@@ -4579,7 +4579,7 @@ return {
     name = "connect",
     nick = "nick249",
     server = "tantalum.libera.chat",
-    time = "00:01:25",
+    epoch = 1767225685,
     user = "~user190"
   },
   {
@@ -4590,7 +4590,7 @@ return {
     name = "rejected",
     nick = "nick250",
     server = "molybdenum.libera.chat",
-    time = "00:01:25",
+    epoch = 1767225685,
     user = "~user191"
   },
   {
@@ -4601,7 +4601,7 @@ return {
     name = "rejected",
     nick = "nick251",
     server = "molybdenum.libera.chat",
-    time = "00:01:25",
+    epoch = 1767225685,
     user = "~user192"
   },
   {
@@ -4612,7 +4612,7 @@ return {
     name = "rejected",
     nick = "nick252",
     server = "molybdenum.libera.chat",
-    time = "00:01:25",
+    epoch = 1767225685,
     user = "~user193"
   },
   {
@@ -4623,7 +4623,7 @@ return {
     name = "rejected",
     nick = "nick253",
     server = "molybdenum.libera.chat",
-    time = "00:01:25",
+    epoch = 1767225685,
     user = "~user194"
   },
   {
@@ -4634,7 +4634,7 @@ return {
     name = "rejected",
     nick = "nick254",
     server = "molybdenum.libera.chat",
-    time = "00:01:26",
+    epoch = 1767225686,
     user = "~user195"
   },
   {
@@ -4644,7 +4644,7 @@ return {
     nick = "nick149",
     reason = "Client Quit",
     server = "tungsten.libera.chat",
-    time = "00:01:26",
+    epoch = 1767225686,
     user = "~user29"
   },
   {
@@ -4655,7 +4655,7 @@ return {
     name = "rejected",
     nick = "nick255",
     server = "tungsten.libera.chat",
-    time = "00:01:26",
+    epoch = 1767225686,
     user = "~user196"
   },
   {
@@ -4666,7 +4666,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "tungsten.libera.chat",
-    time = "00:01:26",
+    epoch = 1767225686,
     user = "~user11"
   },
   {
@@ -4678,7 +4678,7 @@ return {
     name = "connect",
     nick = "nick232",
     server = "molybdenum.libera.chat",
-    time = "00:01:26",
+    epoch = 1767225686,
     user = "~user5"
   },
   {
@@ -4690,7 +4690,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:27",
+    epoch = 1767225687,
     user = "~user2"
   },
   {
@@ -4700,7 +4700,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:27",
+    epoch = 1767225687,
     user = "~user2"
   },
   {
@@ -4711,7 +4711,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "molybdenum.libera.chat",
-    time = "00:01:27",
+    epoch = 1767225687,
     user = "~user3"
   },
   {
@@ -4719,7 +4719,7 @@ return {
     name = "create_channel",
     nick = "nick249",
     server = "tantalum.libera.chat",
-    time = "00:01:27"
+    epoch = 1767225687
   },
   {
     host = "2001:db8::8",
@@ -4729,7 +4729,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "erbium.libera.chat",
-    time = "00:01:27",
+    epoch = 1767225687,
     user = "~user8"
   },
   {
@@ -4741,7 +4741,7 @@ return {
     name = "connect",
     nick = "nick256",
     server = "iridium.libera.chat",
-    time = "00:01:28",
+    epoch = 1767225688,
     user = "~user197"
   },
   {
@@ -4753,7 +4753,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:28",
+    epoch = 1767225688,
     user = "~user2"
   },
   {
@@ -4763,7 +4763,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:28",
+    epoch = 1767225688,
     user = "~user2"
   },
   {
@@ -4774,7 +4774,7 @@ return {
     name = "rejected",
     nick = "nick257",
     server = "tungsten.libera.chat",
-    time = "00:01:28",
+    epoch = 1767225688,
     user = "~user198"
   },
   {
@@ -4785,7 +4785,7 @@ return {
     name = "rejected",
     nick = "nick258",
     server = "tantalum.libera.chat",
-    time = "00:01:28",
+    epoch = 1767225688,
     user = "~user199"
   },
   {
@@ -4796,7 +4796,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "molybdenum.libera.chat",
-    time = "00:01:29",
+    epoch = 1767225689,
     user = "~user15"
   },
   {
@@ -4808,7 +4808,7 @@ return {
     name = "connect",
     nick = "nick149",
     server = "tantalum.libera.chat",
-    time = "00:01:29",
+    epoch = 1767225689,
     user = "~user29"
   },
   {
@@ -4816,7 +4816,7 @@ return {
     name = "create_channel",
     nick = "nick249",
     server = "tantalum.libera.chat",
-    time = "00:01:29"
+    epoch = 1767225689
   },
   {
     host = "user/anon20",
@@ -4825,7 +4825,7 @@ return {
     nick = "nick259",
     reason = "Ping timeout: 259 seconds",
     server = "zirconium.libera.chat",
-    time = "00:01:29",
+    epoch = 1767225689,
     user = "~user200"
   },
   {
@@ -4833,7 +4833,7 @@ return {
     name = "create_channel",
     nick = "nick249",
     server = "tantalum.libera.chat",
-    time = "00:01:29"
+    epoch = 1767225689
   },
   {
     account = "*",
@@ -4844,7 +4844,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:30",
+    epoch = 1767225690,
     user = "~user2"
   },
   {
@@ -4855,7 +4855,7 @@ return {
     name = "rejected",
     nick = "nick260",
     server = "molybdenum.libera.chat",
-    time = "00:01:30",
+    epoch = 1767225690,
     user = "~user201"
   },
   {
@@ -4865,7 +4865,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:30",
+    epoch = 1767225690,
     user = "~user2"
   },
   {
@@ -4876,7 +4876,7 @@ return {
     name = "rejected",
     nick = "nick4",
     server = "tungsten.libera.chat",
-    time = "00:01:30",
+    epoch = 1767225690,
     user = "~user4"
   },
   {
@@ -4887,7 +4887,7 @@ return {
     name = "rejected",
     nick = "nick261",
     server = "gallium.libera.chat",
-    time = "00:01:30",
+    epoch = 1767225690,
     user = "~user202"
   },
   {
@@ -4898,7 +4898,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tungsten.libera.chat",
-    time = "00:01:31",
+    epoch = 1767225691,
     user = "~user22"
   },
   {
@@ -4908,7 +4908,7 @@ return {
     nick = "nick249",
     reason = "Read error: Connection reset by peer",
     server = "tantalum.libera.chat",
-    time = "00:01:31",
+    epoch = 1767225691,
     user = "~user190"
   },
   {
@@ -4919,7 +4919,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "molybdenum.libera.chat",
-    time = "00:01:31",
+    epoch = 1767225691,
     user = "~user37"
   },
   {
@@ -4929,7 +4929,7 @@ return {
     nick = "nick262",
     reason = "Ping timeout: 268 seconds",
     server = "calcium.libera.chat",
-    time = "00:01:31",
+    epoch = 1767225691,
     user = "~user5"
   },
   {
@@ -4941,7 +4941,7 @@ return {
     name = "connect",
     nick = "nick263",
     server = "tantalum.libera.chat",
-    time = "00:01:31",
+    epoch = 1767225691,
     user = "~user203"
   },
   {
@@ -4949,14 +4949,14 @@ return {
     mask = "*@198.18.0.159",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:01:32"
+    epoch = 1767225692
   },
   {
     kind = "propagated",
     mask = "*@198.18.0.160",
     name = "expired",
     server = "gallium.libera.chat",
-    time = "00:01:32"
+    epoch = 1767225692
   },
   {
     account = "*",
@@ -4967,7 +4967,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:32",
+    epoch = 1767225692,
     user = "~user2"
   },
   {
@@ -4977,7 +4977,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:32",
+    epoch = 1767225692,
     user = "~user2"
   },
   {
@@ -4988,7 +4988,7 @@ return {
     name = "rejected",
     nick = "nick39",
     server = "iridium.libera.chat",
-    time = "00:01:32",
+    epoch = 1767225692,
     user = "~user32"
   },
   {
@@ -4999,7 +4999,7 @@ return {
     name = "rejected",
     nick = "nick264",
     server = "tungsten.libera.chat",
-    time = "00:01:33",
+    epoch = 1767225693,
     user = "~user204"
   },
   {
@@ -5010,7 +5010,7 @@ return {
     name = "rejected",
     nick = "nick265",
     server = "molybdenum.libera.chat",
-    time = "00:01:33",
+    epoch = 1767225693,
     user = "~user205"
   },
   {
@@ -5022,7 +5022,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:33",
+    epoch = 1767225693,
     user = "~user2"
   },
   {
@@ -5032,7 +5032,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:33",
+    epoch = 1767225693,
     user = "~user2"
   },
   {
@@ -5043,7 +5043,7 @@ return {
     name = "rejected",
     nick = "nick266",
     server = "molybdenum.libera.chat",
-    time = "00:01:33",
+    epoch = 1767225693,
     user = "~user206"
   },
   {
@@ -5054,7 +5054,7 @@ return {
     name = "rejected",
     nick = "nick267",
     server = "molybdenum.libera.chat",
-    time = "00:01:34",
+    epoch = 1767225694,
     user = "~user207"
   },
   {
@@ -5064,7 +5064,7 @@ return {
     nick = "nick268",
     reason = "Ping timeout: 260 seconds",
     server = "uranium.libera.chat",
-    time = "00:01:34",
+    epoch = 1767225694,
     user = "~user208"
   },
   {
@@ -5076,7 +5076,7 @@ return {
     name = "connect",
     nick = "nick269",
     server = "lead.libera.chat",
-    time = "00:01:34",
+    epoch = 1767225694,
     user = "~user209"
   },
   {
@@ -5087,7 +5087,7 @@ return {
     name = "rejected",
     nick = "nick270",
     server = "molybdenum.libera.chat",
-    time = "00:01:34",
+    epoch = 1767225694,
     user = "~user210"
   },
   {
@@ -5099,7 +5099,7 @@ return {
     oper = "oper1",
     reason = "reason 11",
     server = "gallium.libera.chat",
-    time = "00:01:34",
+    epoch = 1767225694,
     user = "nick271"
   },
   {
@@ -5108,7 +5108,7 @@ return {
     name = "kline_active",
     nick = "nick269",
     server = "lead.libera.chat",
-    time = "00:01:35",
+    epoch = 1767225695,
     user = "~user209"
   },
   {
@@ -5118,7 +5118,7 @@ return {
     nick = "nick269",
     reason = "K-Lined",
     server = "lead.libera.chat",
-    time = "00:01:35",
+    epoch = 1767225695,
     user = "~user209"
   },
   {
@@ -5129,7 +5129,7 @@ return {
     name = "rejected",
     nick = "nick272",
     server = "uranium.libera.chat",
-    time = "00:01:35",
+    epoch = 1767225695,
     user = "~user211"
   },
   {
@@ -5140,7 +5140,7 @@ return {
     name = "rejected",
     nick = "nick273",
     server = "iridium.libera.chat",
-    time = "00:01:35",
+    epoch = 1767225695,
     user = "~user50"
   },
   {
@@ -5151,7 +5151,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:01:35",
+    epoch = 1767225695,
     user = "~user37"
   },
   {
@@ -5163,7 +5163,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:36",
+    epoch = 1767225696,
     user = "~user2"
   },
   {
@@ -5173,7 +5173,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:36",
+    epoch = 1767225696,
     user = "~user2"
   },
   {
@@ -5184,7 +5184,7 @@ return {
     name = "rejected",
     nick = "nick274",
     server = "tungsten.libera.chat",
-    time = "00:01:36",
+    epoch = 1767225696,
     user = "~user212"
   },
   {
@@ -5195,7 +5195,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "molybdenum.libera.chat",
-    time = "00:01:36",
+    epoch = 1767225696,
     user = "~user11"
   },
   {
@@ -5207,7 +5207,7 @@ return {
     name = "connect",
     nick = "nick275",
     server = "gold.libera.chat",
-    time = "00:01:36",
+    epoch = 1767225696,
     user = "~user213"
   },
   {
@@ -5217,7 +5217,7 @@ return {
     nick = "nick276",
     reason = "Ping timeout: 245 seconds",
     server = "zirconium.libera.chat",
-    time = "00:01:37",
+    epoch = 1767225697,
     user = "~user176"
   },
   {
@@ -5226,7 +5226,7 @@ return {
     new = "nick276",
     old = "nick227",
     server = "iridium.libera.chat",
-    time = "00:01:37",
+    epoch = 1767225697,
     user = "~user176"
   },
   {
@@ -5236,7 +5236,7 @@ return {
     nick = "nick35",
     reason = "Client Quit",
     server = "tantalum.libera.chat",
-    time = "00:01:37",
+    epoch = 1767225697,
     user = "~user29"
   },
   {
@@ -5247,7 +5247,7 @@ return {
     name = "rejected",
     nick = "nick19",
     server = "tantalum.libera.chat",
-    time = "00:01:37",
+    epoch = 1767225697,
     user = "~user15"
   },
   {
@@ -5258,7 +5258,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "tungsten.libera.chat",
-    time = "00:01:37",
+    epoch = 1767225697,
     user = "~user8"
   },
   {
@@ -5270,7 +5270,7 @@ return {
     name = "connect",
     nick = "nick277",
     server = "molybdenum.libera.chat",
-    time = "00:01:38",
+    epoch = 1767225698,
     user = "~user214"
   },
   {
@@ -5281,7 +5281,7 @@ return {
     name = "rejected",
     nick = "nick278",
     server = "molybdenum.libera.chat",
-    time = "00:01:38",
+    epoch = 1767225698,
     user = "~user215"
   },
   {
@@ -5292,7 +5292,7 @@ return {
     name = "rejected",
     nick = "nick279",
     server = "molybdenum.libera.chat",
-    time = "00:01:38",
+    epoch = 1767225698,
     user = "~user216"
   },
   {
@@ -5304,7 +5304,7 @@ return {
     name = "connect",
     nick = "nick280",
     server = "gallium.libera.chat",
-    time = "00:01:38",
+    epoch = 1767225698,
     user = "~user217"
   },
   {
@@ -5315,7 +5315,7 @@ return {
     name = "rejected",
     nick = "nick281",
     server = "molybdenum.libera.chat",
-    time = "00:01:38",
+    epoch = 1767225698,
     user = "~user50"
   },
   {
@@ -5325,7 +5325,7 @@ return {
     nick = "nick282",
     reason = "reason 2",
     server = "gold.libera.chat",
-    time = "00:01:39",
+    epoch = 1767225699,
     user = "~user218"
   },
   {
@@ -5333,7 +5333,7 @@ return {
     name = "create_channel",
     nick = "nick275",
     server = "gold.libera.chat",
-    time = "00:01:39"
+    epoch = 1767225699
   },
   {
     host = "198.18.0.171",
@@ -5343,7 +5343,7 @@ return {
     name = "rejected",
     nick = "nick283",
     server = "molybdenum.libera.chat",
-    time = "00:01:39",
+    epoch = 1767225699,
     user = "~user219"
   },
   {
@@ -5354,7 +5354,7 @@ return {
     name = "rejected",
     nick = "nick284",
     server = "tungsten.libera.chat",
-    time = "00:01:39",
+    epoch = 1767225699,
     user = "~user220"
   },
   {
@@ -5366,7 +5366,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:39",
+    epoch = 1767225699,
     user = "~user2"
   },
   {
@@ -5376,7 +5376,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:40",
+    epoch = 1767225700,
     user = "~user2"
   },
   {
@@ -5387,7 +5387,7 @@ return {
     name = "rejected",
     nick = "nick155",
     server = "tantalum.libera.chat",
-    time = "00:01:40",
+    epoch = 1767225700,
     user = "~user124"
   },
   {
@@ -5398,7 +5398,7 @@ return {
     name = "rejected",
     nick = "nick285",
     server = "molybdenum.libera.chat",
-    time = "00:01:40",
+    epoch = 1767225700,
     user = "~user221"
   },
   {
@@ -5410,7 +5410,7 @@ return {
     name = "connect",
     nick = "nick35",
     server = "molybdenum.libera.chat",
-    time = "00:01:40",
+    epoch = 1767225700,
     user = "~user29"
   },
   {
@@ -5421,7 +5421,7 @@ return {
     name = "rejected",
     nick = "nick286",
     server = "molybdenum.libera.chat",
-    time = "00:01:40",
+    epoch = 1767225700,
     user = "~user222"
   },
   {
@@ -5432,7 +5432,7 @@ return {
     name = "rejected",
     nick = "nick287",
     server = "molybdenum.libera.chat",
-    time = "00:01:41",
+    epoch = 1767225701,
     user = "~user223"
   },
   {
@@ -5443,7 +5443,7 @@ return {
     name = "rejected",
     nick = "nick197",
     server = "molybdenum.libera.chat",
-    time = "00:01:41",
+    epoch = 1767225701,
     user = "~user154"
   },
   {
@@ -5454,7 +5454,7 @@ return {
     name = "rejected",
     nick = "nick289",
     server = "molybdenum.libera.chat",
-    time = "00:01:41",
+    epoch = 1767225701,
     user = "~user224"
   },
   {
@@ -5465,7 +5465,7 @@ return {
     name = "rejected",
     nick = "nick89",
     server = "molybdenum.libera.chat",
-    time = "00:01:41",
+    epoch = 1767225701,
     user = "~user69"
   },
   {
@@ -5475,7 +5475,7 @@ return {
     nick = "nick288",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:41",
+    epoch = 1767225701,
     user = "~user50"
   },
   {
@@ -5483,7 +5483,7 @@ return {
     name = "create_channel",
     nick = "nick290",
     server = "calcium.libera.chat",
-    time = "00:01:42"
+    epoch = 1767225702
   },
   {
     duration = 10080,
@@ -5494,7 +5494,7 @@ return {
     oper = "oper2",
     reason = "reason 12",
     server = "gallium.libera.chat",
-    time = "00:01:42",
+    epoch = 1767225702,
     user = "nick291"
   },
   {
@@ -5503,7 +5503,7 @@ return {
     name = "kline_active",
     nick = "nick280",
     server = "gallium.libera.chat",
-    time = "00:01:42",
+    epoch = 1767225702,
     user = "~user217"
   },
   {
@@ -5513,7 +5513,7 @@ return {
     nick = "nick280",
     reason = "K-Lined",
     server = "gallium.libera.chat",
-    time = "00:01:42",
+    epoch = 1767225702,
     user = "~user217"
   },
   {
@@ -5524,7 +5524,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tungsten.libera.chat",
-    time = "00:01:42",
+    epoch = 1767225702,
     user = "~user22"
   },
   {
@@ -5534,7 +5534,7 @@ return {
     nick = "nick292",
     reason = "Remote host closed the connection",
     server = "zirconium.libera.chat",
-    time = "00:01:43",
+    epoch = 1767225703,
     user = "~user5"
   },
   {
@@ -5545,7 +5545,7 @@ return {
     name = "rejected",
     nick = "nick49",
     server = "iridium.libera.chat",
-    time = "00:01:43",
+    epoch = 1767225703,
     user = "~user32"
   },
   {
@@ -5556,7 +5556,7 @@ return {
     name = "rejected",
     nick = "nick293",
     server = "molybdenum.libera.chat",
-    time = "00:01:43",
+    epoch = 1767225703,
     user = "~user225"
   },
   {
@@ -5567,7 +5567,7 @@ return {
     name = "rejected",
     nick = "nick294",
     server = "molybdenum.libera.chat",
-    time = "00:01:43",
+    epoch = 1767225703,
     user = "~user226"
   },
   {
@@ -5578,7 +5578,7 @@ return {
     name = "rejected",
     nick = "nick295",
     server = "tungsten.libera.chat",
-    time = "00:01:43",
+    epoch = 1767225703,
     user = "~user227"
   },
   {
@@ -5589,7 +5589,7 @@ return {
     name = "rejected",
     nick = "nick296",
     server = "molybdenum.libera.chat",
-    time = "00:01:44",
+    epoch = 1767225704,
     user = "~user228"
   },
   {
@@ -5600,7 +5600,7 @@ return {
     name = "rejected",
     nick = "nick297",
     server = "tantalum.libera.chat",
-    time = "00:01:44",
+    epoch = 1767225704,
     user = "~user229"
   },
   {
@@ -5611,7 +5611,7 @@ return {
     name = "rejected",
     nick = "nick298",
     server = "molybdenum.libera.chat",
-    time = "00:01:44",
+    epoch = 1767225704,
     user = "~user230"
   },
   {
@@ -5622,7 +5622,7 @@ return {
     name = "rejected",
     nick = "nick299",
     server = "cadmium.libera.chat",
-    time = "00:01:44",
+    epoch = 1767225704,
     user = "~user231"
   },
   {
@@ -5633,7 +5633,7 @@ return {
     name = "rejected",
     nick = "nick300",
     server = "molybdenum.libera.chat",
-    time = "00:01:44",
+    epoch = 1767225704,
     user = "~user232"
   },
   {
@@ -5644,7 +5644,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:01:45",
+    epoch = 1767225705,
     user = "~user37"
   },
   {
@@ -5654,7 +5654,7 @@ return {
     nick = "nick301",
     reason = "Ping timeout: 270 seconds",
     server = "lead.libera.chat",
-    time = "00:01:45",
+    epoch = 1767225705,
     user = "~user5"
   },
   {
@@ -5666,7 +5666,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:45",
+    epoch = 1767225705,
     user = "~user2"
   },
   {
@@ -5676,7 +5676,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:45",
+    epoch = 1767225705,
     user = "~user2"
   },
   {
@@ -5687,7 +5687,7 @@ return {
     name = "rejected",
     nick = "nick302",
     server = "molybdenum.libera.chat",
-    time = "00:01:45",
+    epoch = 1767225705,
     user = "~user233"
   },
   {
@@ -5698,7 +5698,7 @@ return {
     name = "rejected",
     nick = "nick77",
     server = "molybdenum.libera.chat",
-    time = "00:01:46",
+    epoch = 1767225706,
     user = "~user60"
   },
   {
@@ -5706,7 +5706,7 @@ return {
     name = "create_channel",
     nick = "nick303",
     server = "osmium.libera.chat",
-    time = "00:01:46"
+    epoch = 1767225706
   },
   {
     account = "*",
@@ -5717,7 +5717,7 @@ return {
     name = "connect",
     nick = "nick304",
     server = "tungsten.libera.chat",
-    time = "00:01:46",
+    epoch = 1767225706,
     user = "~user234"
   },
   {
@@ -5728,7 +5728,7 @@ return {
     name = "rejected",
     nick = "nick305",
     server = "molybdenum.libera.chat",
-    time = "00:01:46",
+    epoch = 1767225706,
     user = "~user235"
   },
   {
@@ -5740,7 +5740,7 @@ return {
     name = "connect",
     nick = "nick222",
     server = "molybdenum.libera.chat",
-    time = "00:01:46",
+    epoch = 1767225706,
     user = "~user174"
   },
   {
@@ -5751,7 +5751,7 @@ return {
     name = "rejected",
     nick = "nick306",
     server = "iridium.libera.chat",
-    time = "00:01:47",
+    epoch = 1767225707,
     user = "~user236"
   },
   {
@@ -5761,7 +5761,7 @@ return {
     nick = "nick307",
     reason = "Ping timeout: 244 seconds",
     server = "gallium.libera.chat",
-    time = "00:01:47",
+    epoch = 1767225707,
     user = "~user197"
   },
   {
@@ -5772,7 +5772,7 @@ return {
     name = "rejected",
     nick = "nick308",
     server = "tungsten.libera.chat",
-    time = "00:01:47",
+    epoch = 1767225707,
     user = "~user237"
   },
   {
@@ -5781,7 +5781,7 @@ return {
     new = "nick307",
     old = "nick256",
     server = "iridium.libera.chat",
-    time = "00:01:47",
+    epoch = 1767225707,
     user = "~user197"
   },
   {
@@ -5793,7 +5793,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:01:47",
+    epoch = 1767225707,
     user = "~user2"
   },
   {
@@ -5804,7 +5804,7 @@ return {
     name = "rejected",
     nick = "nick309",
     server = "molybdenum.libera.chat",
-    time = "00:01:48",
+    epoch = 1767225708,
     user = "~user238"
   },
   {
@@ -5815,7 +5815,7 @@ return {
     name = "rejected",
     nick = "nick310",
     server = "molybdenum.libera.chat",
-    time = "00:01:48",
+    epoch = 1767225708,
     user = "~user239"
   },
   {
@@ -5825,7 +5825,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:01:48",
+    epoch = 1767225708,
     user = "~user2"
   },
   {
@@ -5837,7 +5837,7 @@ return {
     name = "connect",
     nick = "nick292",
     server = "tantalum.libera.chat",
-    time = "00:01:48",
+    epoch = 1767225708,
     user = "~user5"
   },
   {
@@ -5848,7 +5848,7 @@ return {
     name = "rejected",
     nick = "nick311",
     server = "molybdenum.libera.chat",
-    time = "00:01:48",
+    epoch = 1767225708,
     user = "~user240"
   },
   {
@@ -5859,7 +5859,7 @@ return {
     name = "rejected",
     nick = "nick312",
     server = "lead.libera.chat",
-    time = "00:01:49",
+    epoch = 1767225709,
     user = "~user241"
   },
   {
@@ -5867,7 +5867,7 @@ return {
     name = "create_channel",
     nick = "nick313",
     server = "uranium.libera.chat",
-    time = "00:01:49"
+    epoch = 1767225709
   },
   {
     account = "*",
@@ -5878,7 +5878,7 @@ return {
     name = "connect",
     nick = "nick314",
     server = "tantalum.libera.chat",
-    time = "00:01:49",
+    epoch = 1767225709,
     user = "~user5"
   },
   {
@@ -5888,7 +5888,7 @@ return {
     nick = "nick315",
     reason = "Ping timeout: 270 seconds",
     server = "calcium.libera.chat",
-    time = "00:01:49",
+    epoch = 1767225709,
     user = "~user5"
   },
   {
@@ -5900,7 +5900,7 @@ return {
     name = "connect",
     nick = "nick243",
     server = "molybdenum.libera.chat",
-    time = "00:01:49",
+    epoch = 1767225709,
     user = "~user185"
   },
   {
@@ -5911,7 +5911,7 @@ return {
     name = "rejected",
     nick = "nick316",
     server = "molybdenum.libera.chat",
-    time = "00:01:50",
+    epoch = 1767225710,
     user = "~user242"
   },
   {
@@ -5919,7 +5919,7 @@ return {
     name = "create_channel",
     nick = "nick304",
     server = "tungsten.libera.chat",
-    time = "00:01:50"
+    epoch = 1767225710
   },
   {
     host = "host8.example.net",
@@ -5929,7 +5929,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "tantalum.libera.chat",
-    time = "00:01:50",
+    epoch = 1767225710,
     user = "~user16"
   },
   {
@@ -5940,7 +5940,7 @@ return {
     name = "rejected",
     nick = "nick317",
     server = "tungsten.libera.chat",
-    time = "00:01:50",
+    epoch = 1767225710,
     user = "~user243"
   },
   {
@@ -5951,7 +5951,7 @@ return {
     name = "rejected",
     nick = "nick318",
     server = "molybdenum.libera.chat",
-    time = "00:01:50",
+    epoch = 1767225710,
     user = "~user244"
   },
   {
@@ -5962,7 +5962,7 @@ return {
     name = "rejected",
     nick = "nick319",
     server = "molybdenum.libera.chat",
-    time = "00:01:51",
+    epoch = 1767225711,
     user = "~user245"
   },
   {
@@ -5974,7 +5974,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:51",
+    epoch = 1767225711,
     user = "~user2"
   },
   {
@@ -5984,7 +5984,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:51",
+    epoch = 1767225711,
     user = "~user2"
   },
   {
@@ -5995,7 +5995,7 @@ return {
     name = "rejected",
     nick = "nick320",
     server = "tungsten.libera.chat",
-    time = "00:01:51",
+    epoch = 1767225711,
     user = "~user50"
   },
   {
@@ -6006,7 +6006,7 @@ return {
     name = "rejected",
     nick = "nick321",
     server = "molybdenum.libera.chat",
-    time = "00:01:51",
+    epoch = 1767225711,
     user = "~user50"
   },
   {
@@ -6017,7 +6017,7 @@ return {
     name = "rejected",
     nick = "nick174",
     server = "molybdenum.libera.chat",
-    time = "00:01:52",
+    epoch = 1767225712,
     user = "~user136"
   },
   {
@@ -6027,7 +6027,7 @@ return {
     nick = "nick322",
     reason = "reason 13",
     server = "cadmium.libera.chat",
-    time = "00:01:52",
+    epoch = 1767225712,
     user = "~user5"
   },
   {
@@ -6038,7 +6038,7 @@ return {
     name = "rejected",
     nick = "nick323",
     server = "molybdenum.libera.chat",
-    time = "00:01:52",
+    epoch = 1767225712,
     user = "~user50"
   },
   {
@@ -6049,7 +6049,7 @@ return {
     name = "rejected",
     nick = "nick324",
     server = "molybdenum.libera.chat",
-    time = "00:01:52",
+    epoch = 1767225712,
     user = "~user246"
   },
   {
@@ -6060,7 +6060,7 @@ return {
     name = "rejected",
     nick = "nick325",
     server = "gallium.libera.chat",
-    time = "00:01:52",
+    epoch = 1767225712,
     user = "~user247"
   },
   {
@@ -6070,7 +6070,7 @@ return {
     nick = "nick326",
     reason = "Ping timeout: 264 seconds",
     server = "platinum.libera.chat",
-    time = "00:01:53",
+    epoch = 1767225713,
     user = "~user248"
   },
   {
@@ -6081,7 +6081,7 @@ return {
     name = "rejected",
     nick = "nick3",
     server = "tantalum.libera.chat",
-    time = "00:01:53",
+    epoch = 1767225713,
     user = "~user3"
   },
   {
@@ -6092,7 +6092,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "tantalum.libera.chat",
-    time = "00:01:53",
+    epoch = 1767225713,
     user = "~user11"
   },
   {
@@ -6103,7 +6103,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:01:53",
+    epoch = 1767225713,
     user = "~user37"
   },
   {
@@ -6114,7 +6114,7 @@ return {
     name = "rejected",
     nick = "nick327",
     server = "molybdenum.libera.chat",
-    time = "00:01:53",
+    epoch = 1767225713,
     user = "~user50"
   },
   {
@@ -6125,7 +6125,7 @@ return {
     name = "rejected",
     nick = "nick328",
     server = "molybdenum.libera.chat",
-    time = "00:01:54",
+    epoch = 1767225714,
     user = "~user249"
   },
   {
@@ -6137,7 +6137,7 @@ return {
     oper = "nick52",
     reason = "reason 14",
     server = "gallium.libera.chat",
-    time = "00:01:54",
+    epoch = 1767225714,
     user = "nick52"
   },
   {
@@ -6146,7 +6146,7 @@ return {
     name = "kline_active",
     nick = "nick329",
     server = "tungsten.libera.chat",
-    time = "00:01:54",
+    epoch = 1767225714,
     user = "~user50"
   },
   {
@@ -6156,7 +6156,7 @@ return {
     nick = "nick329",
     reason = "K-Lined",
     server = "tungsten.libera.chat",
-    time = "00:01:54",
+    epoch = 1767225714,
     user = "~user50"
   },
   {
@@ -6167,7 +6167,7 @@ return {
     name = "rejected",
     nick = "nick90",
     server = "tantalum.libera.chat",
-    time = "00:01:54",
+    epoch = 1767225714,
     user = "~user70"
   },
   {
@@ -6179,7 +6179,7 @@ return {
     name = "connect",
     nick = "nick330",
     server = "tantalum.libera.chat",
-    time = "00:01:55",
+    epoch = 1767225715,
     user = "~user5"
   },
   {
@@ -6190,7 +6190,7 @@ return {
     name = "rejected",
     nick = "nick331",
     server = "molybdenum.libera.chat",
-    time = "00:01:55",
+    epoch = 1767225715,
     user = "~user50"
   },
   {
@@ -6201,7 +6201,7 @@ return {
     name = "rejected",
     nick = "nick332",
     server = "molybdenum.libera.chat",
-    time = "00:01:55",
+    epoch = 1767225715,
     user = "~user250"
   },
   {
@@ -6213,7 +6213,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:01:55",
+    epoch = 1767225715,
     user = "~user2"
   },
   {
@@ -6223,7 +6223,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:01:55",
+    epoch = 1767225715,
     user = "~user2"
   },
   {
@@ -6234,7 +6234,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "iridium.libera.chat",
-    time = "00:01:56",
+    epoch = 1767225716,
     user = "~user8"
   },
   {
@@ -6244,7 +6244,7 @@ return {
     nick = "nick333",
     reason = "Ping timeout: 258 seconds",
     server = "cadmium.libera.chat",
-    time = "00:01:56",
+    epoch = 1767225716,
     user = "~user251"
   },
   {
@@ -6255,7 +6255,7 @@ return {
     name = "rejected",
     nick = "nick334",
     server = "lead.libera.chat",
-    time = "00:01:56",
+    epoch = 1767225716,
     user = "~user252"
   },
   {
@@ -6266,7 +6266,7 @@ return {
     name = "rejected",
     nick = "nick75",
     server = "iridium.libera.chat",
-    time = "00:01:56",
+    epoch = 1767225716,
     user = "~user32"
   },
   {
@@ -6278,7 +6278,7 @@ return {
     name = "connect",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:01:56",
+    epoch = 1767225716,
     user = "~user253"
   },
   {
@@ -6289,7 +6289,7 @@ return {
     name = "rejected",
     nick = "nick336",
     server = "molybdenum.libera.chat",
-    time = "00:01:57",
+    epoch = 1767225717,
     user = "~user254"
   },
   {
@@ -6300,7 +6300,7 @@ return {
     name = "rejected",
     nick = "nick337",
     server = "molybdenum.libera.chat",
-    time = "00:01:57",
+    epoch = 1767225717,
     user = "~user255"
   },
   {
@@ -6312,7 +6312,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:01:57",
+    epoch = 1767225717,
     user = "~user2"
   },
   {
@@ -6322,7 +6322,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:01:57",
+    epoch = 1767225717,
     user = "~user2"
   },
   {
@@ -6333,7 +6333,7 @@ return {
     name = "rejected",
     nick = "nick338",
     server = "molybdenum.libera.chat",
-    time = "00:01:57",
+    epoch = 1767225717,
     user = "~user256"
   },
   {
@@ -6344,7 +6344,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tantalum.libera.chat",
-    time = "00:01:58",
+    epoch = 1767225718,
     user = "~user22"
   },
   {
@@ -6356,7 +6356,7 @@ return {
     name = "connect",
     nick = "nick315",
     server = "tungsten.libera.chat",
-    time = "00:01:58",
+    epoch = 1767225718,
     user = "~user5"
   },
   {
@@ -6368,7 +6368,7 @@ return {
     name = "connect",
     nick = "nick162",
     server = "uranium.libera.chat",
-    time = "00:01:58",
+    epoch = 1767225718,
     user = "~user5"
   },
   {
@@ -6378,7 +6378,7 @@ return {
     nick = "nick339",
     reason = "reason 15",
     server = "iridium.libera.chat",
-    time = "00:01:58",
+    epoch = 1767225718,
     user = "~user257"
   },
   {
@@ -6390,7 +6390,7 @@ return {
     name = "connect",
     nick = "nick340",
     server = "tantalum.libera.chat",
-    time = "00:01:58",
+    epoch = 1767225718,
     user = "~user258"
   },
   {
@@ -6401,7 +6401,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:01:59",
+    epoch = 1767225719,
     user = "~user21"
   },
   {
@@ -6409,7 +6409,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:01:59"
+    epoch = 1767225719
   },
   {
     account = "*",
@@ -6420,7 +6420,7 @@ return {
     name = "connect",
     nick = "nick262",
     server = "molybdenum.libera.chat",
-    time = "00:01:59",
+    epoch = 1767225719,
     user = "~user5"
   },
   {
@@ -6431,7 +6431,7 @@ return {
     name = "rejected",
     nick = "nick6",
     server = "molybdenum.libera.chat",
-    time = "00:01:59",
+    epoch = 1767225719,
     user = "~user6"
   },
   {
@@ -6442,7 +6442,7 @@ return {
     name = "rejected",
     nick = "nick341",
     server = "molybdenum.libera.chat",
-    time = "00:01:59",
+    epoch = 1767225719,
     user = "~user259"
   },
   {
@@ -6453,7 +6453,7 @@ return {
     name = "rejected",
     nick = "nick342",
     server = "gallium.libera.chat",
-    time = "00:02:00",
+    epoch = 1767225720,
     user = "~user260"
   },
   {
@@ -6465,7 +6465,7 @@ return {
     name = "connect",
     nick = "nick226",
     server = "molybdenum.libera.chat",
-    time = "00:02:00",
+    epoch = 1767225720,
     user = "~user5"
   },
   {
@@ -6477,7 +6477,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:02:00",
+    epoch = 1767225720,
     user = "~user2"
   },
   {
@@ -6487,7 +6487,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:02:00",
+    epoch = 1767225720,
     user = "~user2"
   },
   {
@@ -6498,7 +6498,7 @@ return {
     name = "rejected",
     nick = "nick4",
     server = "tantalum.libera.chat",
-    time = "00:02:00",
+    epoch = 1767225720,
     user = "~user4"
   },
   {
@@ -6509,7 +6509,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tungsten.libera.chat",
-    time = "00:02:01",
+    epoch = 1767225721,
     user = "~user37"
   },
   {
@@ -6517,7 +6517,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:01"
+    epoch = 1767225721
   },
   {
     host = "198.18.0.192",
@@ -6526,7 +6526,7 @@ return {
     nick = "nick343",
     reason = "Ping timeout: 264 seconds",
     server = "lead.libera.chat",
-    time = "00:02:01",
+    epoch = 1767225721,
     user = "~user261"
   },
   {
@@ -6537,7 +6537,7 @@ return {
     name = "rejected",
     nick = "nick344",
     server = "iridium.libera.chat",
-    time = "00:02:01",
+    epoch = 1767225721,
     user = "~user262"
   },
   {
@@ -6549,7 +6549,7 @@ return {
     name = "connect",
     nick = "nick345",
     server = "molybdenum.libera.chat",
-    time = "00:02:01",
+    epoch = 1767225721,
     user = "~user263"
   },
   {
@@ -6559,7 +6559,7 @@ return {
     nick = "nick346",
     reason = "reason 16",
     server = "cadmium.libera.chat",
-    time = "00:02:02",
+    epoch = 1767225722,
     user = "~user264"
   },
   {
@@ -6567,7 +6567,7 @@ return {
     name = "create_channel",
     nick = "nick347",
     server = "tungsten.libera.chat",
-    time = "00:02:02"
+    epoch = 1767225722
   },
   {
     host = "198.18.0.188",
@@ -6577,7 +6577,7 @@ return {
     name = "rejected",
     nick = "nick348",
     server = "molybdenum.libera.chat",
-    time = "00:02:02",
+    epoch = 1767225722,
     user = "~user265"
   },
   {
@@ -6585,7 +6585,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:02"
+    epoch = 1767225722
   },
   {
     host = "host31.example.net",
@@ -6595,7 +6595,7 @@ return {
     name = "rejected",
     nick = "nick349",
     server = "tungsten.libera.chat",
-    time = "00:02:02",
+    epoch = 1767225722,
     user = "~user50"
   },
   {
@@ -6606,7 +6606,7 @@ return {
     name = "rejected",
     nick = "nick20",
     server = "tantalum.libera.chat",
-    time = "00:02:03",
+    epoch = 1767225723,
     user = "~user16"
   },
   {
@@ -6614,7 +6614,7 @@ return {
     name = "create_channel",
     nick = "nick226",
     server = "molybdenum.libera.chat",
-    time = "00:02:03"
+    epoch = 1767225723
   },
   {
     account = "*",
@@ -6625,7 +6625,7 @@ return {
     name = "connect",
     nick = "nick350",
     server = "iridium.libera.chat",
-    time = "00:02:03",
+    epoch = 1767225723,
     user = "~user266"
   },
   {
@@ -6636,7 +6636,7 @@ return {
     name = "rejected",
     nick = "nick351",
     server = "uranium.libera.chat",
-    time = "00:02:03",
+    epoch = 1767225723,
     user = "~user267"
   },
   {
@@ -6648,7 +6648,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tungsten.libera.chat",
-    time = "00:02:03",
+    epoch = 1767225723,
     user = "~user2"
   },
   {
@@ -6658,7 +6658,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tungsten.libera.chat",
-    time = "00:02:04",
+    epoch = 1767225724,
     user = "~user2"
   },
   {
@@ -6666,7 +6666,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:04"
+    epoch = 1767225724
   },
   {
     host = "host17.example.net",
@@ -6675,7 +6675,7 @@ return {
     nick = "nick63",
     reason = "Client Quit",
     server = "tungsten.libera.chat",
-    time = "00:02:04",
+    epoch = 1767225724,
     user = "~user5"
   },
   {
@@ -6686,7 +6686,7 @@ return {
     name = "rejected",
     nick = "nick352",
     server = "tantalum.libera.chat",
-    time = "00:02:04",
+    epoch = 1767225724,
     user = "~user50"
   },
   {
@@ -6697,7 +6697,7 @@ return {
     name = "rejected",
     nick = "nick353",
     server = "molybdenum.libera.chat",
-    time = "00:02:04",
+    epoch = 1767225724,
     user = "~user268"
   },
   {
@@ -6708,7 +6708,7 @@ return {
     name = "rejected",
     nick = "nick75",
     server = "iridium.libera.chat",
-    time = "00:02:05",
+    epoch = 1767225725,
     user = "~user32"
   },
   {
@@ -6718,7 +6718,7 @@ return {
     nick = "nick149",
     reason = "Client Quit",
     server = "tantalum.libera.chat",
-    time = "00:02:05",
+    epoch = 1767225725,
     user = "~user29"
   },
   {
@@ -6726,7 +6726,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:05"
+    epoch = 1767225725
   },
   {
     host = "198.18.0.19",
@@ -6736,7 +6736,7 @@ return {
     name = "rejected",
     nick = "nick354",
     server = "gallium.libera.chat",
-    time = "00:02:05",
+    epoch = 1767225725,
     user = "~user269"
   },
   {
@@ -6748,7 +6748,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "tantalum.libera.chat",
-    time = "00:02:05",
+    epoch = 1767225725,
     user = "~user2"
   },
   {
@@ -6758,7 +6758,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "tantalum.libera.chat",
-    time = "00:02:06",
+    epoch = 1767225726,
     user = "~user2"
   },
   {
@@ -6769,7 +6769,7 @@ return {
     name = "rejected",
     nick = "nick15",
     server = "molybdenum.libera.chat",
-    time = "00:02:06",
+    epoch = 1767225726,
     user = "~user11"
   },
   {
@@ -6780,7 +6780,7 @@ return {
     name = "rejected",
     nick = "nick46",
     server = "tantalum.libera.chat",
-    time = "00:02:06",
+    epoch = 1767225726,
     user = "~user37"
   },
   {
@@ -6788,7 +6788,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:06"
+    epoch = 1767225726
   },
   {
     account = "*",
@@ -6799,7 +6799,7 @@ return {
     name = "connect",
     nick = "nick355",
     server = "iridium.libera.chat",
-    time = "00:02:06",
+    epoch = 1767225726,
     user = "~user5"
   },
   {
@@ -6811,7 +6811,7 @@ return {
     name = "connect",
     nick = "nick356",
     server = "molybdenum.libera.chat",
-    time = "00:02:07",
+    epoch = 1767225727,
     user = "user270"
   },
   {
@@ -6823,7 +6823,7 @@ return {
     name = "connect",
     nick = "nick149",
     server = "tungsten.libera.chat",
-    time = "00:02:07",
+    epoch = 1767225727,
     user = "~user29"
   },
   {
@@ -6834,7 +6834,7 @@ return {
     name = "rejected",
     nick = "nick10",
     server = "tungsten.libera.chat",
-    time = "00:02:07",
+    epoch = 1767225727,
     user = "~user8"
   },
   {
@@ -6842,7 +6842,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:07"
+    epoch = 1767225727
   },
   {
     account = "*",
@@ -6853,7 +6853,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:02:07",
+    epoch = 1767225727,
     user = "~user2"
   },
   {
@@ -6864,7 +6864,7 @@ return {
     name = "rejected",
     nick = "nick155",
     server = "tungsten.libera.chat",
-    time = "00:02:08",
+    epoch = 1767225728,
     user = "~user124"
   },
   {
@@ -6874,7 +6874,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:02:08",
+    epoch = 1767225728,
     user = "~user2"
   },
   {
@@ -6886,7 +6886,7 @@ return {
     name = "connect",
     nick = "nick301",
     server = "molybdenum.libera.chat",
-    time = "00:02:08",
+    epoch = 1767225728,
     user = "~user5"
   },
   {
@@ -6897,7 +6897,7 @@ return {
     name = "rejected",
     nick = "nick357",
     server = "molybdenum.libera.chat",
-    time = "00:02:08",
+    epoch = 1767225728,
     user = "~user271"
   },
   {
@@ -6908,7 +6908,7 @@ return {
     name = "rejected",
     nick = "nick358",
     server = "tantalum.libera.chat",
-    time = "00:02:08",
+    epoch = 1767225728,
     user = "~user272"
   },
   {
@@ -6919,7 +6919,7 @@ return {
     name = "rejected",
     nick = "nick358",
     server = "tantalum.libera.chat",
-    time = "00:02:09",
+    epoch = 1767225729,
     user = "~user272"
   },
   {
@@ -6930,7 +6930,7 @@ return {
     name = "rejected",
     nick = "nick358",
     server = "tantalum.libera.chat",
-    time = "00:02:09",
+    epoch = 1767225729,
     user = "~user272"
   },
   {
@@ -6941,7 +6941,7 @@ return {
     name = "rejected",
     nick = "nick358",
     server = "tantalum.libera.chat",
-    time = "00:02:09",
+    epoch = 1767225729,
     user = "~user272"
   },
   {
@@ -6952,7 +6952,7 @@ return {
     name = "rejected",
     nick = "nick197",
     server = "tungsten.libera.chat",
-    time = "00:02:09",
+    epoch = 1767225729,
     user = "~user154"
   },
   {
@@ -6963,7 +6963,7 @@ return {
     name = "rejected",
     nick = "nick27",
     server = "tungsten.libera.chat",
-    time = "00:02:09",
+    epoch = 1767225729,
     user = "~user21"
   },
   {
@@ -6971,7 +6971,7 @@ return {
     name = "create_channel",
     nick = "nick356",
     server = "molybdenum.libera.chat",
-    time = "00:02:10"
+    epoch = 1767225730
   },
   {
     host = "user/anon24",
@@ -6979,7 +6979,7 @@ return {
     new = "nick359",
     old = "nick356",
     server = "molybdenum.libera.chat",
-    time = "00:02:10",
+    epoch = 1767225730,
     user = "user270"
   },
   {
@@ -6987,7 +6987,7 @@ return {
     name = "create_channel",
     nick = "nick335",
     server = "molybdenum.libera.chat",
-    time = "00:02:10"
+    epoch = 1767225730
   },
   {
     host = "host12.example.net",
@@ -6997,7 +6997,7 @@ return {
     name = "rejected",
     nick = "nick28",
     server = "tantalum.libera.chat",
-    time = "00:02:10",
+    epoch = 1767225730,
     user = "~user22"
   },
   {
@@ -7008,7 +7008,7 @@ return {
     name = "rejected",
     nick = "nick360",
     server = "molybdenum.libera.chat",
-    time = "00:02:10",
+    epoch = 1767225730,
     user = "~user273"
   },
   {
@@ -7019,7 +7019,7 @@ return {
     name = "rejected",
     nick = "nick360",
     server = "molybdenum.libera.chat",
-    time = "00:02:11",
+    epoch = 1767225731,
     user = "~user273"
   },
   {
@@ -7030,7 +7030,7 @@ return {
     name = "rejected",
     nick = "nick360",
     server = "molybdenum.libera.chat",
-    time = "00:02:11",
+    epoch = 1767225731,
     user = "~user273"
   },
   {
@@ -7042,7 +7042,7 @@ return {
     name = "connect",
     nick = "nick140",
     server = "lead.libera.chat",
-    time = "00:02:11",
+    epoch = 1767225731,
     user = "~user113"
   },
   {
@@ -7053,7 +7053,7 @@ return {
     name = "rejected",
     nick = "nick360",
     server = "molybdenum.libera.chat",
-    time = "00:02:11",
+    epoch = 1767225731,
     user = "~user273"
   },
   {
@@ -7065,7 +7065,7 @@ return {
     name = "connect",
     nick = "nick2",
     server = "molybdenum.libera.chat",
-    time = "00:02:11",
+    epoch = 1767225731,
     user = "~user2"
   },
   {
@@ -7077,7 +7077,7 @@ return {
     name = "connect",
     nick = "nick361",
     server = "molybdenum.libera.chat",
-    time = "00:02:12",
+    epoch = 1767225732,
     user = "~user274"
   },
   {
@@ -7087,7 +7087,7 @@ return {
     nick = "nick2",
     reason = "Remote host closed the connection",
     server = "molybdenum.libera.chat",
-    time = "00:02:12",
+    epoch = 1767225732,
     user = "~user2"
   },
   {
@@ -7098,7 +7098,7 @@ return {
     name = "rejected",
     nick = "nick362",
     server = "molybdenum.libera.chat",
-    time = "00:02:12",
+    epoch = 1767225732,
     user = "~user275"
   },
   {
@@ -7110,7 +7110,7 @@ return {
     name = "connect",
     nick = "nick363",
     server = "gold.libera.chat",
-    time = "00:02:12",
+    epoch = 1767225732,
     user = "~user276"
   },
   {
@@ -7121,7 +7121,7 @@ return {
     name = "rejected",
     nick = "nick77",
     server = "molybdenum.libera.chat",
-    time = "00:02:12",
+    epoch = 1767225732,
     user = "~user60"
   },
   {
@@ -7132,7 +7132,7 @@ return {
     name = "rejected",
     nick = "nick364",
     server = "molybdenum.libera.chat",
-    time = "00:02:13",
+    epoch = 1767225733,
     user = "~user277"
   }
 }

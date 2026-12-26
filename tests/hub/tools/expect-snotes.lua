@@ -33,7 +33,7 @@ for line in io.lines(fixture) do
         local msg = assert(snowcone.parse_irc(line), line)
         local notice = snote.parse('test', msg --[[@as hub.Message]])
         if notice then
-            notice.time = msg.tags.time and msg.tags.time:match 'T(%d%d:%d%d:%d%d)'
+            notice.epoch = msg.tags.time and irc_model.message_time(msg)
         end
         table.insert(expected, notice or false)
     end

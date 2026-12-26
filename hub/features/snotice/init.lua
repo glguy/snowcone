@@ -51,7 +51,6 @@ function M.parse(net, msg)
     local ev = snote.parse(net, msg)
     if ev then
         ev.net = net
-        ev.time = msg.time
         ev.epoch = msg.epoch
         ev.timestamp = msg.timestamp
     end

@@ -90,7 +90,7 @@ end
 ---@param marks table|nil more of the line's fields (hub.ChatLine)
 ---@return hub.ChatLine
 function M.line(msg, marks)
-    local line = {msg = msg, time = msg.time, epoch = msg.epoch, timestamp = msg.timestamp}
+    local line = {msg = msg, epoch = msg.epoch, timestamp = msg.timestamp}
     for k, v in pairs(marks or {}) do line[k] = v end
     return line
 end

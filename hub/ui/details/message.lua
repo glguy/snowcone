@@ -161,9 +161,12 @@ local function args_line(ctx, win, msg, first, last)
     line(ctx, win, 'args', {{table.concat(args, ' ')}})
 end
 
--- Parts that say when a message was sent, after `parts`
+-- Parts that say when a message was sent, after `parts`: by its
+-- server-time tag, else when it came or we sent it, written alike. History
+-- without a tag doesn't tell.
 local function stamped(parts, msg)
-    table.insert(parts, {'at ' .. scrub(msg.tags.time or msg.time or '?')})
+    local time = msg.tags.time or not msg.replayed and draw.date('!%Y-%m-%dT%H:%M:%SZ', msg.epoch) or '?'
+    table.insert(parts, {'at ' .. scrub(time)})
     if msg.replayed then
         table.insert(parts, {'from history', draw.yellow})
     end

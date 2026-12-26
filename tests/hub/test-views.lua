@@ -605,7 +605,7 @@ T.case('a scrolled rolling view stays put, counting the entries it shows', funct
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om = OrderedMap.new(100)
-    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local function add(text) OrderedMap.insert(om, nil, {text = text, epoch = 0, timestamp = 0}) end
     for i = 1, 40 do add((i % 2 == 0 and 'foo ' or 'bar ') .. i) end
     local vs = {scroll = 0}
     local foo = function(entry) return entry.text:find 'foo' ~= nil end
@@ -631,7 +631,7 @@ T.case('scrolled back, a full map keeps the screen full as it drops entries', fu
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om = OrderedMap.new(10)
-    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local function add(text) OrderedMap.insert(om, nil, {text = text, epoch = 0, timestamp = 0}) end
     for i = 1, 10 do add('m' .. i) end
     local vs = {scroll = 0}
     local function screen() return rolling_screen(vs, om, 5) end
@@ -658,7 +658,7 @@ T.case('bringing an entry into view among the newest realigns', function()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local draw = T.require 'hub.ui.draw'
     local om = OrderedMap.new(100)
-    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local function add(text) OrderedMap.insert(om, nil, {text = text, epoch = 0, timestamp = 0}) end
     for i = 1, 20 do add('m' .. i) end
     local vs = {scroll = 0}
     local function screen() return rolling_screen(vs, om, 5) end
@@ -677,7 +677,7 @@ T.case('C-l lays a rolling view out from the top', function()
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om = OrderedMap.new(100)
-    local function add(text) OrderedMap.insert(om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local function add(text) OrderedMap.insert(om, nil, {text = text, epoch = 0, timestamp = 0}) end
     local function screen(vs) return rolling_screen(vs, om, 5) end
     for i = 1, 7 do add('m' .. i) end
     local vs = {scroll = 3}
@@ -742,22 +742,21 @@ T.case('the time column tells the day of entries from before today', function()
     os.time = function(t) return t and time(t) or now end -- luacheck: ignore 122
     T.cleanup(function() os.time = time end) -- luacheck: ignore 122
     local om = OrderedMap.new(100)
-    local function add(epoch, dated)
-        OrderedMap.insert(om, nil, {text = 'x', time = os.date('!%H:%M:%S', epoch), timestamp = -100,
-            epoch = dated and epoch or nil})
+    local function add(epoch)
+        OrderedMap.insert(om, nil, {text = 'x', epoch = epoch, timestamp = -100})
     end
-    add(midnight - 2 * day + 60, true)
-    add(midnight - day + 60, true) -- the same time of the next day
-    add(midnight - day + 60, true)
-    add(midnight - day + 61, true)
-    add(midnight + 60, true)
-    add(midnight - day + 62, false)
+    add(midnight - 2 * day + 60)
+    add(midnight - day + 60) -- the same time of the next day
+    add(midnight - day + 60)
+    add(midnight - day + 61)
+    add(midnight + 60)
+    add(nil) -- kept from before entries had one
     local win = ncurses.newwin(8, 1000)
     draw.draw_rotation(win, {scroll = 0}, 0, 8, om, nil, function(w) w:waddstr '|' end)
     local column = {}
     for y = 0, 5 do column[y + 1] = fake_ncurses.row(win, y):match '^(.-)|' end
-    T.eq(column, {'We 00:01', 'Th 00:01', '        ', 'Th 00:01', '00:01:00', '00:01:02'},
-        'blank only for the same second of the same day, and as before without a date')
+    T.eq(column, {'We 00:01', 'Th 00:01', '        ', 'Th 00:01', '00:01:00', '?       '},
+        'blank only for the same second of the same day')
 
     -- an earlier day's is dim on the classic theme, muted on the modern
     local function style(y) return win.style[y][1] end
@@ -771,7 +770,7 @@ T.case('a rolling view realigns when the rows or what it shows change', function
     boot()
     local OrderedMap = T.require 'hub.lib.OrderedMap'
     local om, other = OrderedMap.new(100), OrderedMap.new(100)
-    local function add(text, map) OrderedMap.insert(map or om, nil, {text = text, time = '00:00:00', timestamp = 0}) end
+    local function add(text, map) OrderedMap.insert(map or om, nil, {text = text, epoch = 0, timestamp = 0}) end
     local vs = {scroll = 0}
     local even
     local function screen(rows, map)
@@ -2958,7 +2957,7 @@ T.case('cliconn marks what is cut around its log, and no row for the space it en
     local S = T.require 'hub.features.snotice.stores'.get 'test'
     T.require 'hub.lib.OrderedMap'.insert(S.users, 'x', {
         nick = 'n', user = 'u', host = 'h', ip = '192.0.2.1', server = 'xyz.example',
-        mask = 'n!u@h', time = '00:00:00', timestamp = 0, count = 1,
+        mask = 'n!u@h', epoch = 0, timestamp = 0, count = 1,
     })
     resize(200)
     local y, x

@@ -101,9 +101,8 @@ local M = {}
 --- An inbound message, as handlers and events see it. What chat makes of
 --- one in a buffer is its line's (hub.ChatLine, features/chat/store.lua).
 ---@class hub.Message: snowcone.Message
----@field time string HH:MM:SS, from the server-time tag when present
----@field epoch integer|nil the same in epoch seconds; nil on one from
---- before a reload brought the field
+---@field epoch integer when it happened, epoch seconds: from the
+--- server-time tag when present, else its arrival
 ---@field timestamp number clock.now() on arrival
 ---@field nick string|nil from a nick!user@host source
 ---@field user string|nil
@@ -706,7 +705,6 @@ function events.MSG(rec, msg, flush)
     end
 
     msg.epoch = irc_model.message_time(msg)
-    msg.time = os.date('!%H:%M:%S', msg.epoch) --[[@as string]]
     msg.timestamp = clock.now()
 
     local source = msg.source

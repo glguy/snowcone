@@ -63,8 +63,7 @@ end
 --- the buffer goes on the message. Made by chat/buffers.lua M.line.
 ---@class hub.ChatLine
 ---@field msg hub.Message
----@field time string the message's
----@field epoch integer|nil the message's
+---@field epoch integer the message's
 ---@field timestamp number|nil the message's; nil for history, so it is
 --- drawn as old and not as just received
 ---@field context '>'|'<'|nil of a private PRIVMSG or NOTICE shown in the

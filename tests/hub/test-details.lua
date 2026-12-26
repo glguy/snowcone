@@ -448,7 +448,7 @@ T.case('the message detail sums up a chat line', function()
         '^    from: alice a@h.example, real host real.example$',
         '^identity: account work, identified$',
         '^    role: @ %+o, bot$',
-        '^    sent: action to #c, @ and above only, at %d%d:%d%d:%d%d$',
+        '^    sent: action to #c, @ and above only, at %d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ$',
         '^    text: waves$',
     } do
         T.ok(has_row(rows, want), want)
@@ -3459,7 +3459,7 @@ T.case('the whowas, certs and ban panes keep the heading of the section scrolled
 
     local hits = {}
     for i = 1, 40 do hits[string.format('n%02d', i)] = {count = 1, user = 'u', host = 'h'} end
-    T.eq(at_end('ban', {entry = {kind = 'kline', mask = '*@h', time = 0, hits = hits}}), 'hit 40 users, 40 times', 'ban')
+    T.eq(at_end('ban', {entry = {kind = 'kline', mask = '*@h', hits = hits}}), 'hit 40 users, 40 times', 'ban')
 
     local layers = {}
     for i = 1, 12 do layers[i] = {layer = i, handshake = {version = 'TLSv1.3', cipher = 'c'},
@@ -3808,7 +3808,7 @@ T.case("the ban pane's →cliexit shows its own network's, after a switch to ano
     local fake = FakeTransport.new()
     T.boot {ui = true, transport = fake, config = {networks = {T.network('test'), T.network('other')}}}
     local control = T.require 'hub.ui.control'
-    control.open_detail('ban', 'test', {entry = {kind = 'kline', mask = '*@192.0.2.9', timestamp = 0, time = '00:00:00'}})
+    control.open_detail('ban', 'test', {entry = {kind = 'kline', mask = '*@192.0.2.9', timestamp = 0}})
     control.set_current_net 'other'
     click_detail '→cliexit'
     T.eq({control.current_net(), HUB.state.ui.view}, {'test', 'cliexit'}, "the ban's network")

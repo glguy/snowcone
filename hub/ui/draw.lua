@@ -297,11 +297,12 @@ function M.day_time(epoch, now)
 end
 
 -- An entry's time: an earlier day's (day_time) muted, or dim on the
--- classic theme, whose muted is too dark to read; else as fade_time does
+-- classic theme, whose muted is too dark to read; else as fade_time
+-- does. An entry kept from before it had an epoch shows ?.
 local function entry_time(win, entry, now)
     local earlier = entry.epoch and M.day_time(entry.epoch, now)
     if not earlier then
-        M.fade_time(win, entry.timestamp or 0, entry.time)
+        M.fade_time(win, entry.timestamp or 0, M.cell(M.date('!%H:%M:%S', entry.epoch), 8))
         return
     end
     if theme.modern() then
@@ -479,8 +480,8 @@ end
 ---@param vs hub.ViewState scroll is read, and pin maintained here
 ---@param start integer first row
 ---@param rows integer
----@param data hub.OrderedMap entries with time and timestamp, and epoch
---- (epoch seconds) for the time to tell an earlier day's
+---@param data hub.OrderedMap entries with epoch, when they happened in
+--- epoch seconds, and timestamp
 ---@param show_entry (fun(entry: table): boolean)|nil selects entries
 ---@param draw_entry fun(win: ncurses.Window, entry: table) draws after the time
 ---@param draw_divider fun(win: ncurses.Window)|nil draws over the divider's
@@ -493,9 +494,7 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
     local window, matching = rotating_window(vs, data, rows, show_entry)
     vs.max_scroll = math.max(0, matching - (rows - 1))
     local now = os.time()
-    -- when the row above was, by epoch where it has one, so the same time
-    -- of another day isn't taken for it
-    local last
+    local last -- when the row above was
     for i = 1, rows do
         local entry = window[i]
         local y = start + i - 1
@@ -516,8 +515,8 @@ function M.draw_rotation(win, vs, start, rows, data, show_entry, draw_entry, dra
             end
         elseif entry then
             M.normal(win)
-            local at = entry.epoch or entry.time
-            if at == last then
+            local at = entry.epoch
+            if at and at == last then
                 win:waddstr '        '
             else
                 last = at

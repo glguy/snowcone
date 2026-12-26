@@ -50,9 +50,9 @@ function M.title(detail)
 end
 
 -- When a notice came, with how long ago
-local function when(win, timestamp, time)
+local function when(win, timestamp)
     ---@diagnostic disable-next-line: missing-fields fields.when reads only these of a message
-    fields.when(win, {timestamp = timestamp, time = time})
+    fields.when(win, {timestamp = timestamp})
 end
 
 -- The chips: stage the unban, or cancel and send it once staged; the
@@ -127,7 +127,7 @@ local function tested(win, test)
     win:waddstr(test.minutes and string.format('%d min left', test.minutes) or 'permanent')
     win:waddstr '\n'
     label(win, 'asked')
-    when(win, test.timestamp, test.time)
+    when(win, test.timestamp)
     win:waddstr '\n'
 end
 
@@ -135,7 +135,7 @@ end
 local function origin(win, entry)
     if entry.timestamp then
         label(win, entry.kind == 'kill' and 'killed' or entry.kind == 'removed' and 'removed' or 'set')
-        when(win, entry.timestamp, entry.time)
+        when(win, entry.timestamp)
         win:waddstr '\n'
     end
     if entry.oper then

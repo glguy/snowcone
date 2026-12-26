@@ -10,7 +10,7 @@ A plugin hears what happens on every network through events, asks about a networ
 * A handler must not block, because all of snowcone waits for it. To wait for something, start a xref:plugins/tasks-and-connections.adoc#tasks[task].
 * Payloads are live, shared with the rest of snowcone. Read them, and copy what you keep if it might change.
 
-The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `time`, and, for a message from someone on IRC, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
+The message in `irc.message` has `command` (an integer for a numeric reply: `303`, not `'303'`), the arguments `+msg[1]+`, `+msg[2]+` and so on, `source`, `tags`, `epoch` (when it happened, in seconds since 1970), and, for a message from someone on IRC, `nick`, `user` and `host`. The fields are listed in https://github.com/glguy/snowcone/blob/main/hub/net/manager.lua[hub/net/manager.lua]. Replayed chat history isn't delivered as `irc.message`.
 
 To act on messages only from people you trust, check something the server vouches for, such as a cloak in `msg.host`. Anyone on the network can choose their nick.
 

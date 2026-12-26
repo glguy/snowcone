@@ -309,7 +309,6 @@ function M.find_kline(net, entry)
                     command = command,
                     minutes = msg[2] == 'k' and math.tointeger(tonumber(msg[3])) or nil,
                     timestamp = msg.timestamp,
-                    time = msg.time,
                 },
             }
         end

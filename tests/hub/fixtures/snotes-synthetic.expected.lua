@@ -10,7 +10,7 @@ return {
     name = "connect",
     nick = "alice",
     server = "alpha.example",
-    time = "10:00:00",
+    epoch = 1767348000,
     user = "~al"
   },
   {
@@ -21,7 +21,7 @@ return {
     name = "connect",
     nick = "bob",
     server = "alpha.example",
-    time = "10:00:01",
+    epoch = 1767348001,
     user = "bob"
   },
   {
@@ -33,7 +33,7 @@ return {
     name = "connect",
     nick = "carol",
     server = "beta.example",
-    time = "10:00:02",
+    epoch = 1767348002,
     user = "~c"
   },
   {
@@ -45,7 +45,7 @@ return {
     name = "connect",
     nick = "dave",
     server = "beta.example",
-    time = "10:00:03",
+    epoch = 1767348003,
     user = "~d"
   },
   {
@@ -54,7 +54,7 @@ return {
     new = "alice_",
     old = "alice",
     server = "alpha.example",
-    time = "10:00:04",
+    epoch = 1767348004,
     user = "~al"
   },
   {
@@ -63,7 +63,7 @@ return {
     name = "filter",
     nick = "alice_",
     server = "alpha.example",
-    time = "10:00:05",
+    epoch = 1767348005,
     user = "~al"
   },
   {
@@ -73,7 +73,7 @@ return {
     nick = "alice_",
     reason = "Quit: bye",
     server = "alpha.example",
-    time = "10:00:06",
+    epoch = 1767348006,
     user = "~al"
   },
   {
@@ -82,7 +82,7 @@ return {
     nick = "bob",
     reason = "Ping timeout: 240 seconds",
     server = "alpha.example",
-    time = "10:00:07",
+    epoch = 1767348007,
     user = "bob"
   },
   {
@@ -94,7 +94,7 @@ return {
     oper = "oper1",
     reason = "Spam|!s ticket",
     server = "gamma.example",
-    time = "10:00:08",
+    epoch = 1767348008,
     user = "o"
   },
   {
@@ -106,7 +106,7 @@ return {
     oper = "oper1",
     reason = "no",
     server = "gamma.example",
-    time = "10:00:09",
+    epoch = 1767348009,
     user = "o"
   },
   {
@@ -118,7 +118,7 @@ return {
     oper = "oper2",
     reason = "Abuse",
     server = "gamma.example",
-    time = "10:00:10",
+    epoch = 1767348010,
     user = "o"
   },
   {
@@ -130,7 +130,7 @@ return {
     oper = "oper2",
     reason = "Abuse",
     server = "gamma.example",
-    time = "10:00:11",
+    epoch = 1767348011,
     user = "o"
   },
   {
@@ -141,7 +141,7 @@ return {
     oper = "oper1",
     reason = "Forever|!s",
     server = "gamma.example",
-    time = "10:00:11",
+    epoch = 1767348011,
     user = "o"
   },
   {
@@ -152,7 +152,7 @@ return {
     oper = "oper1",
     reason = "Abuse",
     server = "gamma.example",
-    time = "10:00:11",
+    epoch = 1767348011,
     user = "o"
   },
   {
@@ -164,7 +164,7 @@ return {
     oper = "oper1",
     reason = "Spam",
     server = "gamma.example",
-    time = "10:00:11",
+    epoch = 1767348011,
     user = "o"
   },
   {
@@ -173,7 +173,7 @@ return {
     name = "kline_active",
     nick = "eve",
     server = "alpha.example",
-    time = "10:00:13",
+    epoch = 1767348013,
     user = "~e"
   },
   {
@@ -182,7 +182,7 @@ return {
     name = "dline_active",
     nick = "frank",
     server = "beta.example",
-    time = "10:00:14",
+    epoch = 1767348014,
     user = "f"
   },
   {
@@ -193,7 +193,7 @@ return {
     name = "rejected",
     nick = "grace",
     server = "beta.example",
-    time = "10:00:16",
+    epoch = 1767348016,
     user = "~g"
   },
   {
@@ -203,7 +203,7 @@ return {
     name = "rejected",
     nick = "heidi",
     server = "beta.example",
-    time = "10:00:17",
+    epoch = 1767348017,
     user = "~h"
   },
   {
@@ -212,7 +212,7 @@ return {
     name = "xline_active",
     nick = "ivan",
     server = "beta.example",
-    time = "10:00:17",
+    epoch = 1767348017,
     user = "~i"
   },
   {
@@ -220,21 +220,21 @@ return {
     mask = "*@192.0.2.99",
     name = "expired",
     server = "alpha.example",
-    time = "10:00:18"
+    epoch = 1767348018
   },
   {
     kind = "resv",
     mask = "#oldchan",
     name = "expired",
     server = "alpha.example",
-    time = "10:00:19"
+    epoch = 1767348019
   },
   {
     kind = "propagated",
     mask = "*@192.0.2.98",
     name = "expired",
     server = "alpha.example",
-    time = "10:00:20"
+    epoch = 1767348020
   },
   {
     host = "staff/oper1",
@@ -244,7 +244,7 @@ return {
     nick = "oper1",
     oper = "oper1",
     server = "gamma.example",
-    time = "10:00:21",
+    epoch = 1767348021,
     user = "o"
   },
   {
@@ -255,7 +255,7 @@ return {
     nick = "oper2",
     oper = "oper2",
     server = "gamma.example",
-    time = "10:00:22",
+    epoch = 1767348022,
     user = "o"
   },
   {
@@ -266,7 +266,7 @@ return {
     nick = "oper1",
     oper = "oper1",
     server = "gamma.example",
-    time = "10:00:22",
+    epoch = 1767348022,
     user = "o"
   },
   {
@@ -276,7 +276,7 @@ return {
     server1 = "hub.example",
     server2 = "beta.example",
     servers = 2,
-    time = "10:00:23",
+    epoch = 1767348023,
     users = 15
   },
   {
@@ -285,7 +285,7 @@ return {
     server = "alpha.example",
     server1 = "hub.example",
     server2 = "delta.example",
-    time = "10:00:23"
+    epoch = 1767348023
   },
   {
     name = "netjoin",
@@ -293,7 +293,7 @@ return {
     server1 = "hub.example",
     server2 = "beta.example",
     servers = 2,
-    time = "10:00:24",
+    epoch = 1767348024,
     users = 15
   },
   {
@@ -303,7 +303,7 @@ return {
     nick = "ivan",
     reason = "Nick collision",
     server = "alpha.example",
-    time = "10:00:25",
+    epoch = 1767348025,
     user = "~i"
   },
   {
@@ -313,7 +313,7 @@ return {
     nick = "judy",
     reason = "spamming",
     server = "alpha.example",
-    time = "10:00:26",
+    epoch = 1767348026,
     user = "~j"
   },
   {
@@ -323,14 +323,14 @@ return {
     nick = "kim",
     reason = "flooding",
     server = "alpha.example",
-    time = "10:00:26",
+    epoch = 1767348026,
     user = "~k"
   },
   {
     clients = 12345,
     name = "newmaxlocal",
     server = "alpha.example",
-    time = "10:00:27"
+    epoch = 1767348027
   },
   {
     host = "host11.example.net",
@@ -338,7 +338,7 @@ return {
     nick = "mallory",
     server = "beta.example",
     target = "#chan1",
-    time = "10:00:28",
+    epoch = 1767348028,
     user = "~m"
   },
   {
@@ -347,7 +347,7 @@ return {
     nick = "mallory",
     server = "beta.example",
     target = "#chan2",
-    time = "10:00:29",
+    epoch = 1767348029,
     user = "~m"
   },
   {
@@ -355,7 +355,7 @@ return {
     name = "targetchange",
     nick = "mallory",
     server = "beta.example",
-    time = "10:00:30",
+    epoch = 1767348030,
     user = "~m"
   },
   {
@@ -363,14 +363,14 @@ return {
     name = "create_channel",
     nick = "mallory",
     server = "beta.example",
-    time = "10:00:31"
+    epoch = 1767348031
   },
   {
     channel = "#chan4",
     name = "create_channel",
     nick = "niaj",
     server = "beta.example",
-    time = "10:00:32"
+    epoch = 1767348032
   },
   {
     arg = "someone",
@@ -379,7 +379,7 @@ return {
     nick = "oper1",
     oper = "oper1",
     server = "gamma.example",
-    time = "10:00:33",
+    epoch = 1767348033,
     token = "WHOIS",
     user = "o"
   },
@@ -391,7 +391,7 @@ return {
     oper = "oper2",
     server = "gamma.example",
     target = "#chan1",
-    time = "10:00:34",
+    epoch = 1767348034,
     user = "o"
   },
   {
@@ -401,7 +401,7 @@ return {
     name = "toomany",
     nick = "olivia",
     server = "alpha.example",
-    time = "10:00:36",
+    epoch = 1767348036,
     user = "~o"
   },
   {
@@ -410,7 +410,7 @@ return {
     host = "192.0.2.13",
     name = "badlogin",
     server = "services.example",
-    time = "10:00:37"
+    epoch = 1767348037
   },
   {
     account = "account3",
@@ -419,7 +419,7 @@ return {
     name = "badlogin",
     nick = "peggy",
     server = "services.example",
-    time = "10:00:38",
+    epoch = 1767348038,
     user = "~p"
   },
   {
@@ -427,7 +427,7 @@ return {
     name = "oper",
     nick = "oper3",
     server = "alpha.example",
-    time = "10:00:39",
+    epoch = 1767348039,
     user = "o"
   },
   {
@@ -436,7 +436,7 @@ return {
     nick = "oper4",
     oper = "opername",
     server = "alpha.example",
-    time = "10:00:39",
+    epoch = 1767348039,
     user = "o"
   },
   {
@@ -447,7 +447,7 @@ return {
     privset = "helper",
     server = "gamma.example",
     target = "oper3",
-    time = "10:00:40",
+    epoch = 1767348040,
     user = "o"
   },
   {
@@ -458,7 +458,7 @@ return {
     privset = "admin",
     server = "gamma.example",
     target = "oper3",
-    time = "10:00:41",
+    epoch = 1767348041,
     user = "o"
   },
   {
@@ -468,20 +468,20 @@ return {
     oper = "oper1",
     server = "gamma.example",
     target = "oper3",
-    time = "10:00:42",
+    epoch = 1767348042,
     user = "o"
   },
   {
     module = "drain",
     name = "modload",
     server = "alpha.example",
-    time = "10:00:43"
+    epoch = 1767348043
   },
   {
     module = "drain",
     name = "modunload",
     server = "alpha.example",
-    time = "10:00:44"
+    epoch = 1767348044
   },
   {
     host = "staff/oper1",
@@ -491,7 +491,7 @@ return {
     oper = "oper1",
     reason = "maintenance",
     server = "gamma.example",
-    time = "10:00:45",
+    epoch = 1767348045,
     user = "o"
   },
   {
@@ -500,33 +500,33 @@ return {
     nick = "oper1",
     oper = "oper1",
     server = "gamma.example",
-    time = "10:00:46",
+    epoch = 1767348046,
     user = "o"
   },
   {
     name = "filtering_enabled",
     server = "alpha.example",
-    time = "10:00:47"
+    epoch = 1767348047
   },
   {
     name = "filtering_disabled",
     server = "alpha.example",
-    time = "10:00:47"
+    epoch = 1767348047
   },
   {
     name = "filtering_loaded",
     server = "alpha.example",
-    time = "10:00:48"
+    epoch = 1767348048
   },
   {
     name = "rehash_config",
     server = "alpha.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     name = "rehash_motd",
     server = "alpha.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     duration = 1440,
@@ -534,7 +534,7 @@ return {
     mask = "*@192.0.2.10",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     duration = 30,
@@ -542,14 +542,14 @@ return {
     mask = "~u@192.0.2.12",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "k-line",
     mask = "*@192.0.2.11",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     duration = 60,
@@ -557,14 +557,14 @@ return {
     mask = "198.51.100.0/24",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "x-line",
     mask = "*spam?gecos*",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     duration = 525600,
@@ -572,35 +572,35 @@ return {
     mask = "#badchan",
     name = "ban_added",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "k-line",
     mask = "*@192.0.2.10",
     name = "ban_removed",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "d-line",
     mask = "198.51.100.0/24",
     name = "ban_removed",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "k-line",
     mask = "*@192.0.2.11",
     name = "ban_removed",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   {
     kind = "resv",
     mask = "#badchan",
     name = "ban_removed",
     server = "gamma.example",
-    time = "10:00:49"
+    epoch = 1767348049
   },
   false,
   false,

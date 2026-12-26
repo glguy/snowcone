@@ -86,14 +86,14 @@ function M.time(win, t, now)
     win:waddstr(draw.duration((now or os.time()) - seconds))
 end
 
---- When a message came, with how long ago it was, or the message's own
---- time of day.
+--- When a message came, with how long ago it was; for history without a
+--- tag, the time of day it came to us.
 ---@param win ncurses.Window
 ---@param msg hub.Message
 function M.when(win, msg)
     local t = epoch(msg)
     if not t then
-        win:waddstr(msg.time or '?')
+        win:waddstr(draw.date('!%H:%M:%S', msg.epoch))
         return
     end
     M.time(win, t)
@@ -104,7 +104,7 @@ end
 ---@param line hub.ChatLine
 function M.when_line(win, line)
     ---@diagnostic disable-next-line: missing-fields M.when reads only these
-    M.when(win, {tags = line.msg.tags, timestamp = line.timestamp, time = line.time})
+    M.when(win, {tags = line.msg.tags, timestamp = line.timestamp, epoch = line.epoch})
 end
 
 --- The rows of a buffer's pane that say when who it is with last spoke,
