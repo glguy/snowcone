@@ -30,5 +30,8 @@ return function(str)
     -- A zero-width space is left out: ncurses gives it no cell, but iTerm2,
     -- Terminal.app and Konsole give it one, which pushes the rest of the
     -- row over and its end onto the next.
-    return (string.gsub(str, '\u{200b}', ''))
+    str = string.gsub(str, '\u{200b}', '')
+    -- So is the selector that asks for a symbol as an emoji (U+FE0F, as in
+    -- ❤️): terminals then give the symbol two columns, and ncurses still one
+    return (string.gsub(str, '\u{fe0f}', ''))
 end

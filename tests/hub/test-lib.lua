@@ -91,6 +91,7 @@ T.case('scrub shows controls and bytes that are not UTF-8', function()
     T.eq(scrub '日\xe6\x97', '日\u{fffd}\u{fffd}', 'a character cut short: one a byte')
     T.eq(scrub '\xed\xa0\x80', ('\u{fffd}'):rep(3), 'a surrogate')
     T.eq({scrub '|\u{200b} a\u{200b}\u{200b}b'}, {'| ab'}, 'zero-width spaces left out')
+    T.eq({scrub 'I \u{2764}\u{fe0f} it\u{2122}\u{fe0f}'}, {'I \u{2764} it\u{2122}'}, 'symbols not made emoji')
 end)
 
 T.case('byte_cut keeps whole characters', function()
